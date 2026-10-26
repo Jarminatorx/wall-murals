@@ -1,0 +1,25 @@
+{
+  "PENUMBRA_MURALS": {
+    "DefaultHeight": {
+      "Name": "Mural height",
+      "Hint": "How tall a mural stands (scene units) when its wall has no top (Wall Height) and no Height of its own."
+    },
+    "FloorLampHeight": {
+      "Name": "Height of lights on the floor",
+      "Hint": "A light at floor level (elevation 0) is treated as this high above the floor (scene units) when it throws a mural's shadow."
+    },
+    "Sheet": {
+      "Legend": "Mural",
+      "Image": "Image",
+      "ImageHint": "Stands on the wall from end to end, bottom to top, and casts its shadow from every light. Empty: no mural.",
+      "Browse": "Browse",
+      "Glass": "Glass",
+      "GlassHint": "0: a solid object (the image's alpha is its shadow). 1: stained glass (coloured panes let coloured light through).",
+      "Thickness": "Thickness",
+      "ThicknessHint": "How deep the mural is, centred on the wall's line. Keeps its shadow solid when light comes along the wall.",
+      "Height": "Height",
+      "HeightHint": "Used when the wall has no top of its own (Wall Height). Blank: the world's Mural height.",
+      "LightNote": "This wall still blocks light, so nothing behind it is lit and the image's shadow can't show. Set its Light restriction to None."
+    }
+  }
+}

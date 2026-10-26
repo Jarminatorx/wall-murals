@@ -1,0 +1,131 @@
+// A look sheet: mural shadows rendered on the GPU (MuralPainter, as in Foundry)
+// over a lit stone floor, six cases side by side. Writes test/out/look.png.
+// Not a pass / fail test: it's for looking at.
+// Run: node test/look.mjs   (PLAYWRIGHT_PATH, PIXI_PATH to override)
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
+const pixiDir = (() => { let d = path.dirname(require.resolve("pixi.js")); while (!fs.existsSync(path.join(d, "dist/pixi.min.js")) && d !== path.dirname(d)) d = path.dirname(d); return d; })();
+const pixiFile = process.env.PIXI_PATH ?? path.join(pixiDir, "dist/pixi.min.js");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const outFile = path.join(root, "test/out/look.png");
+
+const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage();
+page.on("console", m => { if (m.type() === "error") console.log("[page]", m.text()); });
+await page.route("http://t/**", route => {
+  const url = new URL(route.request().url());
+  if (url.pathname === "/") return route.fulfill({ body: `<!doctype html><html><body><script src="http://t/pixi.js"></script></body></html>`, contentType: "text/html" });
+  if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
+  return route.fulfill({ path: path.join(root, url.pathname), contentType: "text/javascript" });
+});
+await page.goto("http://t/");
+
+const dataUrl = await page.evaluate(async () => {
+  const G = await import("http://t/scripts/mural-geometry.js");
+  const R = await import("http://t/scripts/mural-render.js");
+  const renderer = new PIXI.Renderer({ width: 64, height: 64 });
+  const painter = new R.MuralPainter(renderer);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const canvasOf = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); return c; };
+
+  // ---- Images (as a user would paint them: alpha for the shape) ----
+  const tree = canvasOf(192, 256, (g, w, h) => {
+    g.fillStyle = "#5a3a1e"; g.fillRect(w / 2 - 12, 140, 24, h - 140);
+    g.strokeStyle = "#5a3a1e"; g.lineWidth = 7;
+    for (const [x, y] of [[50, 90], [140, 80], [70, 50], [125, 120]]) { g.beginPath(); g.moveTo(w / 2, 150); g.lineTo(x, y); g.stroke(); }
+    g.fillStyle = "#2f6b2a";
+    for (let i = 0; i < 70; i++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 80; g.beginPath(); g.arc(96 + Math.cos(a) * r, 95 + Math.sin(a) * r * 0.85, 10 + rnd() * 16, 0, 6.283); g.fill(); }
+    g.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < 26; i++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 70; g.beginPath(); g.arc(96 + Math.cos(a) * r, 95 + Math.sin(a) * r * 0.85, 4 + rnd() * 9, 0, 6.283); g.fill(); }
+  });
+  const glass = canvasOf(128, 128, (g, w, h) => {
+    const cols = ["#d22b2b", "#2b5bd2", "#e8c230", "#2ba84a", "#9b2bd2", "#e8782b"];
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { g.fillStyle = cols[(i * 3 + j * 5) % cols.length]; g.globalAlpha = 0.9; g.fillRect(i * 32, j * 32, 32, 32); }
+    g.globalAlpha = 1; g.strokeStyle = "#111"; g.lineWidth = 5;
+    for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, h); g.moveTo(0, k * 32); g.lineTo(w, k * 32); g.stroke(); }
+    g.beginPath(); g.arc(64, 64, 30, 0, 6.283); g.stroke();
+  });
+  const fence = canvasOf(512, 96, (g, w, h) => {
+    g.fillStyle = "#6b4a2b";
+    for (let x = 4; x < w; x += 40) { g.beginPath(); g.moveTo(x, 12); g.lineTo(x + 6, 2); g.lineTo(x + 12, 12); g.lineTo(x + 12, h); g.lineTo(x, h); g.fill(); }
+    g.fillRect(0, 24, w, 9); g.fillRect(0, 62, w, 9);
+  });
+  const hedge = canvasOf(256, 64, (g, w, h) => {
+    g.fillStyle = "#2c5e26"; g.beginPath(); g.moveTo(0, h);
+    for (let x = 0; x <= w; x += 8) g.lineTo(x, 6 + rnd() * 10);
+    g.lineTo(w, h); g.fill();
+    g.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < 30; i++) { g.beginPath(); g.arc(rnd() * w, 20 + rnd() * 40, 2 + rnd() * 4, 0, 6.283); g.fill(); }
+  });
+  const tex = c => PIXI.Texture.from(c, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF });
+
+  // ---- Cases (1000 × 1000 world px, 100 px = 5 ft: 20 px a foot) ----
+  const ft = 20;
+  const cases = [
+    { title: "Tree card (25 ft), lamp 20 ft up", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft }, lamp: { x: 500, y: 230, z: 20 * ft, r: 750 } },
+    { title: "Same tree, lamp 40 ft up", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft }, lamp: { x: 500, y: 230, z: 40 * ft, r: 750 } },
+    { title: "Stained glass (Glass 1), lamp behind", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, glass: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Fence, directional 35°, slanting", img: fence, m: { ax: 150, ay: 380, bx: 850, by: 380, bottom: 0, top: 6 * ft }, dir: { toLight: 235, altitude: 35 } },
+    { title: "Hedge end on, no thickness", img: hedge, m: { ax: 500, ay: 250, bx: 500, by: 650, bottom: 0, top: 6 * ft }, dir: { toLight: 265, altitude: 30 } },
+    { title: "Hedge end on, 3 ft thick", img: hedge, m: { ax: 500, ay: 250, bx: 500, by: 650, bottom: 0, top: 6 * ft, thickness: 3 * ft }, dir: { toLight: 265, altitude: 30 } }
+  ];
+  const P = 300, S = 1000 / P;   // panel px, world px per panel px
+  const sheet = document.createElement("canvas");
+  sheet.width = 3 * P; sheet.height = 2 * (P + 26);
+  const sg = sheet.getContext("2d");
+  sg.fillStyle = "#1b1b1b"; sg.fillRect(0, 0, sheet.width, sheet.height);
+  for (const [k, cs] of cases.entries()) {
+    const m = G.muralFrom(cs.m);
+    const rig = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
+    const layout = { rect: [0, 0, 1000, 1000], tw: P, th: P, texel: S };
+    const rt = PIXI.RenderTexture.create({ width: P, height: P });
+    painter.paint(rt, layout, rig, G.relevant(m, rig) ? [{ mural: m, texture: tex(cs.img), footprint: G.footprint(m, rig) }] : []);
+    const T = renderer.extract.pixels(rt);
+    rt.destroy(true);
+    const img = sg.createImageData(P, P);
+    for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
+      const x = (i + 0.5) * S, y = (j + 0.5) * S, o = (j * P + i) * 4;
+      // Stone floor with a 5 ft grid.
+      const grid = (x % 100 < 2.5 || y % 100 < 2.5) ? 0.8 : 1;
+      const n = 0.93 + 0.07 * Math.sin(x * 0.07) * Math.cos(y * 0.05);
+      const floor = [0.74 * grid * n, 0.70 * grid * n, 0.63 * grid * n];
+      let k0 = 1;
+      if (cs.lamp) { const d = Math.hypot(x - cs.lamp.x, y - cs.lamp.y) / cs.lamp.r; k0 = d >= 1 ? 0 : d < 0.4 ? 1 : 1 - (d - 0.4) / 0.6; }
+      for (let c = 0; c < 3; c++) img.data[o + c] = Math.round(255 * Math.min(1, floor[c] * (0.12 + 0.95 * k0 * T[o + c] / 255)));
+      img.data[o + 3] = 255;
+    }
+    const px = (k % 3) * P, py = Math.floor(k / 3) * (P + 26) + 26;
+    sg.putImageData(img, px, py);
+    // The wall (a white line, or its thickness), the lamp, the light's direction.
+    sg.save(); sg.translate(px, py); sg.scale(1 / S, 1 / S);
+    sg.strokeStyle = "rgba(255,255,255,0.9)"; sg.lineWidth = 4; sg.lineCap = "butt";
+    if (m.half > 0) {
+      // A thick mural: its outline.
+      const ox = m.nx * m.half, oy = m.ny * m.half;
+      sg.beginPath(); sg.moveTo(m.ax + ox, m.ay + oy); sg.lineTo(m.bx + ox, m.by + oy); sg.lineTo(m.bx - ox, m.by - oy); sg.lineTo(m.ax - ox, m.ay - oy); sg.closePath(); sg.stroke();
+    } else { sg.beginPath(); sg.moveTo(cs.m.ax, cs.m.ay); sg.lineTo(cs.m.bx, cs.m.by); sg.stroke(); }
+    if (cs.lamp) { sg.fillStyle = "#ffd84a"; sg.beginPath(); sg.arc(cs.lamp.x, cs.lamp.y, 14, 0, 6.283); sg.fill(); }
+    else {
+      const t = cs.dir.toLight * Math.PI / 180, cx = 880, cy = 120, L = 70;
+      sg.strokeStyle = "#ffd84a"; sg.lineWidth = 8; sg.beginPath(); sg.moveTo(cx + Math.cos(t) * L, cy + Math.sin(t) * L); sg.lineTo(cx - Math.cos(t) * L, cy - Math.sin(t) * L); sg.stroke();
+      sg.fillStyle = "#ffd84a"; sg.beginPath(); sg.arc(cx - Math.cos(t) * L, cy - Math.sin(t) * L, 14, 0, 6.283); sg.fill();
+    }
+    sg.restore();
+    // The image itself, small, in the corner.
+    const th = 60, tw = th * cs.img.width / cs.img.height;
+    sg.fillStyle = "rgba(255,255,255,0.15)"; sg.fillRect(px + 6, py + P - th - 6, Math.min(tw, 120), th);
+    sg.drawImage(cs.img, px + 6, py + P - th - 6, Math.min(tw, 120), th);
+    sg.fillStyle = "#eee"; sg.font = "14px sans-serif"; sg.fillText(cs.title, px + 8, py - 8);
+  }
+  return sheet.toDataURL("image/png");
+});
+await browser.close();
+fs.mkdirSync(path.dirname(outFile), { recursive: true });
+fs.writeFileSync(outFile, Buffer.from(dataUrl.split(",")[1], "base64"));
+console.log(`look: wrote ${path.relative(root, outFile)}`);

@@ -1,0 +1,238 @@
+/**
+ * Penumbra – Wall Murals: the geometry (pure: no Foundry, no PIXI).
+ *
+ * A mural is an image standing on a wall segment: along the wall from its
+ * end a to its end b, up from the wall's bottom to its top (Wall Height), and
+ * optionally `thickness` deep (centred on the wall's line). Every light that
+ * reaches it sees it from where it is and throws its image onto the floor.
+ *
+ * Units: world px for x / y, and px for heights too (elevation × px per unit),
+ * so one 3D space.
+ *
+ * How much light gets through to a floor point (transmissionAt, the same sums
+ * as the GPU's fragment shader in mural-render.js): the ray from the floor
+ * point to the light, clipped to the mural's box (along the wall, its height,
+ * its thickness), sampled n times along the part inside:
+ * - each sample gives T = (1 − a) + Glass × a × rgb (Glass 0: a solid object,
+ *   the image's alpha is its shadow; Glass 1: stained glass, coloured light
+ *   passes through coloured panes);
+ * - no thickness: one sample where the ray crosses the wall;
+ * - with thickness: 2 to 6 samples from where the ray goes in to where it
+ *   comes out (one per thickness of path), combined as (Π T)^(2 / n): face
+ *   on, the front face times the back face; end on, the image's columns along
+ *   the way, as dark in all as two faces. So gaps narrow when seen at a slant,
+ *   and a hedge seen end on still casts its end.
+ * A footprint (convex, conservative) bounds where a mural's shadow can fall
+ * from a light, so the GPU only shades there.
+ */
+
+export const MODULE_ID = "penumbra-wall-murals";
+
+/** The most samples along a ray through a thick mural (the shader's loop bound). */
+export const MAX_SAMPLES = 6;
+
+/**
+ * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px),
+ * glass (0–1). Null if it has no length or no height.
+ */
+export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, glass = 0 }) {
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+  if (!(len > 1e-6) || !(top > bottom)) return null;
+  const ex = dx / len, ey = dy / len;
+  return {
+    ax, ay, bx, by, len, ex, ey, nx: -ey, ny: ex,
+    half: Math.max(0, Number(thickness) || 0) / 2,
+    bottom, top, glass: Math.min(1, Math.max(0, Number(glass) || 0))
+  };
+}
+
+/** A lamp at (x, y, z) over a floor at `floor`, reaching `radius` px. z must be above the floor. */
+export function pointRig({ x, y, z, floor = 0, radius }) {
+  return { kind: "point", x, y, z: Math.max(z, floor + 1), floor, radius };
+}
+
+/** Parallel light from `toLight` (screen degrees, 0 = east, 90 = south) at `altitude` degrees. */
+export function directionalRig({ toLight, altitude, floor = 0 }) {
+  const t = toLight * Math.PI / 180, a = Math.min(89.9, Math.max(0.5, altitude)) * Math.PI / 180;
+  return { kind: "directional", dx: Math.cos(t) * Math.cos(a), dy: Math.sin(t) * Math.cos(a), dz: Math.sin(a), floor };
+}
+
+/** Does this light's light cross this mural at all? */
+export function relevant(m, rig) {
+  if (!m || !(m.top > rig.floor)) return false;
+  if (rig.kind === "directional") return true;
+  if (!(m.bottom < rig.z)) return false;   // all of it above the lamp: light reaches the floor under it
+  return segDist(rig.x, rig.y, m.ax, m.ay, m.bx, m.by) <= rig.radius + m.half;
+}
+
+/** The ray from a floor point towards the light: origin O and step V (t from 0 to 1). */
+export function rayFrom(m, rig, px, py) {
+  const O = [px, py, rig.floor];
+  if (rig.kind === "point") return { O, V: [rig.x - px, rig.y - py, rig.z - rig.floor] };
+  // Directional: as far along the light as it takes to clear the mural's top.
+  const k = (m.top - rig.floor + 1) / Math.max(rig.dz, 1e-3);
+  return { O, V: [rig.dx * k, rig.dy * k, rig.dz * k] };
+}
+
+/** Clip [lo, hi] to where f0 + t·fv lies within [a, b]. */
+function clipLinear(f0, fv, a, b, r) {
+  if (Math.abs(fv) < 1e-9) { if (f0 < a || f0 > b) { r.lo = 1; r.hi = 0; } return; }
+  const t1 = (a - f0) / fv, t2 = (b - f0) / fv;
+  r.lo = Math.max(r.lo, Math.min(t1, t2));
+  r.hi = Math.min(r.hi, Math.max(t1, t2));
+}
+
+/** One sample's transmission from an image texel [r, g, b, a] (not premultiplied). */
+export function texelTransmission([r, g, b, a], glass) {
+  const k = glass * a;
+  return [Math.min(1, 1 - a + k * r), Math.min(1, 1 - a + k * g), Math.min(1, 1 - a + k * b)];
+}
+
+/**
+ * How much light reaches floor point (px, py) past this mural: [r, g, b], 0–1.
+ * `sample(u, v)` reads the image (u along a → b, v down from the top), [r, g, b, a] not premultiplied.
+ * The shader in mural-render.js does the same sums.
+ */
+export function transmissionAt(m, rig, px, py, sample) {
+  const { O, V } = rayFrom(m, rig, px, py);
+  const r = { lo: 0, hi: 1 };
+  clipLinear(O[2], V[2], m.bottom, m.top, r);
+  const rx = O[0] - m.ax, ry = O[1] - m.ay;
+  clipLinear(rx * m.ex + ry * m.ey, V[0] * m.ex + V[1] * m.ey, 0, m.len, r);
+  const d0 = rx * m.nx + ry * m.ny, dv = V[0] * m.nx + V[1] * m.ny;
+  const thin = m.half < 1e-3;
+  if (thin) {
+    if (Math.abs(dv) < 1e-9) return [1, 1, 1];
+    const tc = -d0 / dv;
+    if (tc < r.lo || tc > r.hi) return [1, 1, 1];
+    r.lo = r.hi = tc;
+  } else clipLinear(d0, dv, -m.half, m.half, r);
+  if (r.hi < r.lo) return [1, 1, 1];
+  const planLen = (r.hi - r.lo) * Math.hypot(V[0], V[1]);
+  const n = thin ? 1 : Math.min(MAX_SAMPLES, Math.max(2, 1 + Math.ceil(planLen / (2 * m.half))));
+  const acc = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const t = n < 1.5 ? 0.5 * (r.lo + r.hi) : r.lo + (r.hi - r.lo) * i / (n - 1);
+    const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
+    const u = ((x - m.ax) * m.ex + (y - m.ay) * m.ey) / m.len, v = (m.top - z) / (m.top - m.bottom);
+    const T = texelTransmission(sample(u, v), m.glass);
+    for (let c = 0; c < 3; c++) acc[c] += Math.log(Math.max(T[c], 1e-4));
+  }
+  const w = thin ? 1 : 2 / n;
+  return acc.map(s => Math.exp(w * s));
+}
+
+/**
+ * Where this mural's shadow can fall from this light: a convex polygon (flat
+ * [x, y, …], world px), a little larger than needed, or null for "anywhere
+ * in reach" (a lamp inside the mural, or with it all round).
+ */
+export function footprint(m, rig) {
+  const zs = [Math.max(m.bottom, rig.floor), m.top];
+  const offs = m.half > 0 ? [-m.half, m.half] : [0];
+  const corners = [];
+  for (const o of offs) for (const [x, y] of [[m.ax, m.ay], [m.bx, m.by]]) for (const z of zs) corners.push([x + o * m.nx, y + o * m.ny, z]);
+  const pts = corners.map(([x, y]) => [x, y]);
+  if (rig.kind === "directional") {
+    const hx = rig.dx / rig.dz, hy = rig.dy / rig.dz;
+    for (const [x, y, z] of corners) pts.push([x - (z - rig.floor) * hx, y - (z - rig.floor) * hy]);
+    return grow(hull(pts), 2);
+  }
+  // A lamp inside the mural's box (in plan): its shadow goes every way.
+  const lx = rig.x - m.ax, ly = rig.y - m.ay, along = lx * m.ex + ly * m.ey, across = lx * m.nx + ly * m.ny;
+  if (along >= -1 && along <= m.len + 1 && Math.abs(across) <= m.half + 1) return null;
+  const far = rig.radius * 1.05, h = rig.z - rig.floor;
+  let clamped = false;
+  for (const [x, y, z] of corners) {
+    const dx = x - rig.x, dy = y - rig.y, d = Math.hypot(dx, dy);
+    if (!(d > 1e-6)) return null;
+    let s = z < rig.z - 1e-6 ? h / (rig.z - z) : Infinity;
+    if (s * d > far) { s = far / d; clamped = true; }
+    pts.push([rig.x + s * dx, rig.y + s * dy]);
+  }
+  if (clamped) {
+    // The far side follows the light's edge: arc points (every 10°) between the corners' outermost directions.
+    const mid = Math.atan2((m.ay + m.by) / 2 - rig.y, (m.ax + m.bx) / 2 - rig.x);
+    let lo = Infinity, hi = -Infinity;
+    for (const [x, y] of corners) {
+      let a = Math.atan2(y - rig.y, x - rig.x) - mid;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      lo = Math.min(lo, a); hi = Math.max(hi, a);
+    }
+    if (hi - lo >= Math.PI - 0.01) return null;
+    const steps = Math.max(1, Math.ceil((hi - lo) / (Math.PI / 18)));
+    for (let i = 0; i <= steps; i++) {
+      const a = mid + lo + (hi - lo) * i / steps;
+      pts.push([rig.x + far * Math.cos(a), rig.y + far * Math.sin(a)]);
+    }
+  }
+  return grow(hull(pts), 2);
+}
+
+/** Convex hull (monotone chain), flat [x, y, …], counter-clockwise in screen terms. */
+export function hull(points) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p.flat();
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const q of p) { while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), q) <= 0) lower.pop(); lower.push(q); }
+  for (const q of p.reverse()) { while (upper.length >= 2 && cross(upper.at(-2), upper.at(-1), q) <= 0) upper.pop(); upper.push(q); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1)).flat();
+}
+
+/** A convex polygon pushed out by `by` px from its centre (cheap padding). */
+function grow(flat, by) {
+  const n = flat.length / 2;
+  if (n < 3) return flat;
+  let cx = 0, cy = 0;
+  for (let i = 0; i < flat.length; i += 2) { cx += flat[i]; cy += flat[i + 1]; }
+  cx /= n; cy /= n;
+  const out = [];
+  for (let i = 0; i < flat.length; i += 2) {
+    const dx = flat[i] - cx, dy = flat[i + 1] - cy, d = Math.hypot(dx, dy) || 1;
+    out.push(flat[i] + by * dx / d, flat[i + 1] + by * dy / d);
+  }
+  return out;
+}
+
+/** Is (x, y) inside a convex polygon (flat, either winding)? */
+export function insideConvex(flat, x, y) {
+  let sign = 0;
+  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
+    const c = (flat[i] - flat[j]) * (y - flat[j + 1]) - (flat[i + 1] - flat[j + 1]) * (x - flat[j]);
+    if (Math.abs(c) < 1e-9) continue;
+    const s = Math.sign(c);
+    if (sign && s !== sign) return false;
+    sign = s;
+  }
+  return true;
+}
+
+/**
+ * The mask's world rect and size for a set of footprints (null = the whole
+ * bound), within `bound` [x, y, w, h]: on a grid of `texel` px (at least
+ * minTexel, doubled until the longest side fits maxSide), so a light that
+ * moves a little keeps its texels where they were. Null if nothing's inside.
+ */
+export function maskLayout(footprints, bound, { minTexel = 2, maxSide = 1024 } = {}) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const f of footprints) {
+    if (f === null) { x0 = bound[0]; y0 = bound[1]; x1 = bound[0] + bound[2]; y1 = bound[1] + bound[3]; break; }
+    for (let i = 0; i < f.length; i += 2) { x0 = Math.min(x0, f[i]); x1 = Math.max(x1, f[i]); y0 = Math.min(y0, f[i + 1]); y1 = Math.max(y1, f[i + 1]); }
+  }
+  x0 = Math.max(x0, bound[0]); y0 = Math.max(y0, bound[1]);
+  x1 = Math.min(x1, bound[0] + bound[2]); y1 = Math.min(y1, bound[1] + bound[3]);
+  if (!(x1 > x0 && y1 > y0)) return null;
+  let texel = minTexel;
+  while (Math.max(x1 - x0, y1 - y0) / texel > maxSide) texel *= 2;
+  const gx0 = Math.floor(x0 / texel) * texel, gy0 = Math.floor(y0 / texel) * texel;
+  const tw = Math.max(1, Math.ceil((x1 - gx0) / texel)), th = Math.max(1, Math.ceil((y1 - gy0) / texel));
+  return { rect: [gx0, gy0, tw * texel, th * texel], tw, th, texel };
+}
+
+/** Distance from (px, py) to the segment a–b. */
+export function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+  const t = L2 > 0 ? Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}

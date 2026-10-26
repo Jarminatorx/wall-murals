@@ -1,0 +1,192 @@
+// The GPU side in headless Chromium against real PIXI 7.4 (Foundry's renderer):
+// - masks drawn by MuralPainter match mural-geometry.js's transmissionAt texel
+//   for texel (point and directional lights, thin and thick, glass, two murals
+//   multiplying, images premultiplied or not);
+// - a light shader patched by injectMural multiplies its output by the mask at
+//   the right place and the right way up;
+// - with Penumbra's own patches (soft shadows' mask, the animation projection,
+//   gobos), in either order: compiles, and the mural stays on the light's real
+//   position when an animation is projected.
+// Run: node test/render.test.mjs   (PLAYWRIGHT_PATH, PIXI_PATH, PENUMBRA_PATH to override)
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
+const pixiDir = (() => { let d = path.dirname(require.resolve("pixi.js")); while (!fs.existsSync(path.join(d, "dist/pixi.min.js")) && d !== path.dirname(d)) d = path.dirname(d); return d; })();
+const pixiFile = process.env.PIXI_PATH ?? path.join(pixiDir, "dist/pixi.min.js");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const penumbra = process.env.PENUMBRA_PATH ?? path.resolve(root, "../penumbra");
+const havePenumbra = fs.existsSync(path.join(penumbra, "scripts/soft-geometry.js"));
+
+const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage();
+page.on("console", m => { if (m.type() === "error") console.log("[page]", m.text()); });
+await page.route("http://t/**", route => {
+  const url = new URL(route.request().url());
+  if (url.pathname === "/") return route.fulfill({ body: `<!doctype html><html><body><script src="http://t/pixi.js"></script></body></html>`, contentType: "text/html" });
+  if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
+  if (url.pathname.startsWith("/penumbra/")) return route.fulfill({ path: path.join(penumbra, url.pathname.slice("/penumbra/".length)), contentType: "text/javascript" });
+  return route.fulfill({ path: path.join(root, url.pathname), contentType: "text/javascript" });
+});
+await page.goto("http://t/");
+
+const result = await page.evaluate(async havePenumbra => {
+  const G = await import("http://t/scripts/mural-geometry.js");
+  const R = await import("http://t/scripts/mural-render.js");
+  const out = { passed: 0, fails: [], notes: [] };
+  const check = (name, ok, extra = "") => { if (ok) out.passed++; else out.fails.push(`${name} ${extra}`); };
+  const renderer = new PIXI.Renderer({ width: 64, height: 64, backgroundAlpha: 0 });
+  out.notes.push(`webgl ${renderer.context.webGLVersion}`);
+
+  // ---- A test image: holes, an opaque frame, a translucent red pane ----
+  const W = 64, H = 32, data = new Uint8Array(W * H * 4);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const o = (j * W + i) * 4;
+    let px = [80, 50, 20, 255];
+    if (((i >> 3) + (j >> 3)) % 3 === 0) px = [0, 0, 0, 0];
+    if (i >= 40 && i < 56 && j >= 8 && j < 24) px = [220, 40, 40, 200];
+    data.set(px, o);
+  }
+  const sample = (u, v) => {
+    const i = Math.min(W - 1, Math.max(0, Math.floor(u * W))), j = Math.min(H - 1, Math.max(0, Math.floor(v * H)));
+    const o = (j * W + i) * 4;
+    return [data[o] / 255, data[o + 1] / 255, data[o + 2] / 255, data[o + 3] / 255];
+  };
+  const npm = PIXI.Texture.fromBuffer(data, W, H, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
+  const cnv = document.createElement("canvas"); cnv.width = W; cnv.height = H;
+  const cctx = cnv.getContext("2d"); const id = cctx.createImageData(W, H); id.data.set(data); cctx.putImageData(id, 0, 0);
+  const pma = PIXI.Texture.from(cnv, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+
+  const painter = new R.MuralPainter(renderer);
+  const read = rt => renderer.extract.pixels(rt);
+
+  /** Paint a mask for these murals and compare with the CPU, texel by texel. */
+  const compare = (name, rig, murals, texture, bound) => {
+    const items = murals.filter(m => G.relevant(m, rig)).map(m => ({ mural: m, texture, footprint: G.footprint(m, rig) }));
+    const layout = G.maskLayout(items.map(i => i.footprint), bound, { minTexel: 4, maxSide: 256 });
+    const rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
+    painter.paint(rt, layout, rig, items);
+    const px = read(rt);
+    let bad = 0, sum = 0, n = 0, shaded = 0;
+    for (let j = 0; j < layout.th; j++) for (let i = 0; i < layout.tw; i++) {
+      const x = layout.rect[0] + (i + 0.5) * layout.texel, y = layout.rect[1] + (j + 0.5) * layout.texel;
+      let want = [1, 1, 1];
+      for (const it of items) {
+        if (it.footprint && !G.insideConvex(it.footprint, x, y)) continue;
+        const T = G.transmissionAt(it.mural, rig, x, y, sample);
+        want = want.map((v, c) => v * T[c]);
+      }
+      if (want[0] < 0.9) shaded++;
+      const o = (j * layout.tw + i) * 4;
+      const err = Math.max(...[0, 1, 2].map(c => Math.abs(px[o + c] / 255 - want[c])));
+      sum += err; n++;
+      if (err > 0.06) bad++;
+    }
+    rt.destroy(true);
+    check(`${name}: matches the CPU`, bad / n < 0.01 && sum / n < 0.01, `bad ${bad}/${n} mean ${(sum / n).toFixed(4)}`);
+    check(`${name}: has a shadow`, shaded > 20, `shaded ${shaded}`);
+  };
+
+  const bound = [-600, -600, 1600, 1600];
+  const thin = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 });
+  const glass = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1 });
+  const thick = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30 });
+  const second = G.muralFrom({ ax: 150, ay: 420, bx: 380, by: 380, bottom: 0, top: 90 });
+  const lampHigh = G.pointRig({ x: 250, y: 0, z: 260, floor: 0, radius: 800 });
+  const lampLow = G.pointRig({ x: 250, y: 20, z: 90, floor: 0, radius: 700 });
+  const slant = G.directionalRig({ toLight: 230, altitude: 35, floor: 0 });
+  const along = G.directionalRig({ toLight: 180, altitude: 40, floor: 0 });
+  compare("lamp above, thin", lampHigh, [thin], npm, bound);
+  compare("lamp below the top, thin", lampLow, [thin], npm, bound);
+  compare("lamp, glass", lampHigh, [glass], npm, bound);
+  compare("lamp, premultiplied image", lampHigh, [glass], pma, bound);
+  compare("directional, thick at a slant", slant, [thick], npm, bound);
+  compare("directional, thick end on", along, [thick], npm, bound);
+  compare("lamp, two murals multiply", lampHigh, [thin, second], npm, bound);
+
+  // ---- The light-shader patch ----
+  const vert3 = `#version 300 es
+precision highp float;
+in vec2 aVertexPosition; in vec2 aUv;
+uniform mat3 projectionMatrix;
+out vec2 vUvs;
+void main() { vUvs = aUv; gl_Position = vec4((projectionMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`;
+  const frag3 = `#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float brightness;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(vec3(brightness), 1.0);
+}`;
+  const vert1 = vert3.replace("#version 300 es\n", "").replace("in vec2 aVertexPosition; in vec2 aUv;", "attribute vec2 aVertexPosition; attribute vec2 aUv;").replace("out vec2 vUvs;", "varying vec2 vUvs;");
+  const frag1 = `precision mediump float;
+varying vec2 vUvs;
+uniform float brightness;
+void main() {
+  gl_FragColor = vec4(vec3(brightness), 1.0);
+}`;
+  const S = 64;
+  const quad = () => new PIXI.Geometry()
+    .addAttribute("aVertexPosition", new Float32Array([0, 0, S, 0, S, S, 0, S]), 2)
+    .addAttribute("aUv", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
+    .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+  // A 32 × 32 mask, black in its top-left quarter, red in its top-right (which way up it's read).
+  const mdata = new Uint8Array(32 * 32 * 4);
+  for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) mdata.set(j < 16 ? (i < 16 ? [0, 0, 0, 255] : [255, 0, 0, 255]) : [255, 255, 255, 255], (j * 32 + i) * 4);
+  const mask = PIXI.Texture.fromBuffer(mdata, 32, 32, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+  const renderLight = (vert, frag, extra = {}) => {
+    const shader = PIXI.Shader.from(vert, frag, { brightness: 1, ...R.MURAL_UNIFORMS(), penumbraMuralMask: mask, penumbraMuralRect: new Float32Array([0.25, 0.25, 0.5, 0.5]), penumbraMuralOn: 1, ...extra });
+    const mesh = new PIXI.Mesh(quad(), shader);
+    const rt = PIXI.RenderTexture.create({ width: S, height: S });
+    renderer.render(mesh, { renderTexture: rt, clear: true });
+    const px = read(rt);
+    rt.destroy(true); mesh.destroy();
+    // As premultiplied values (extract un-premultiplies; the patch scales alpha with the colour).
+    const at = (x, y) => { const o = (y * S + x) * 4; return [0, 1, 2].map(c => Math.round(px[o + c] * px[o + 3] / 255)); };
+    return at;
+  };
+  const expectMask = (name, at) => {
+    const ok = at(20, 20).every(v => v < 5) && at(40, 20)[0] > 250 && at(40, 20)[1] < 5 && at(20, 40).every(v => v > 250) && at(4, 4).every(v => v > 250) && at(60, 60).every(v => v > 250);
+    check(`${name}: mask read at the right place, right way up`, ok, JSON.stringify([at(20, 20), at(40, 20), at(20, 40), at(4, 4)]));
+  };
+  for (const [nm, v, f] of [["GLSL 3", vert3, frag3], ["GLSL 1", vert1, frag1]]) {
+    const inj = R.injectMural(f);
+    check(`${nm}: injected`, !!inj);
+    expectMask(nm, renderLight(v, inj));
+    const off = renderLight(v, inj, { penumbraMuralOn: 0 });
+    check(`${nm}: off = untouched`, off(20, 20).every(c => c > 250));
+    const half = renderLight(v, inj, { penumbraMuralDarkness: 0.25 });
+    check(`${nm}: darkness 0.25 lets 75% through`, Math.abs(half(20, 20)[0] - 191) <= 3, half(20, 20));
+    check(`${nm}: injected once only`, R.injectMural(inj) === null);
+  }
+
+  if (havePenumbra) {
+    const sg = await import("http://t/penumbra/scripts/soft-geometry.js");
+    const pj = await import("http://t/penumbra/scripts/projection.js");
+    const variants = {
+      "mural then Penumbra mask": sg.injectMask(R.injectMural(frag3)),
+      "Penumbra mask then mural": R.injectMural(sg.injectMask(frag3)),
+      "mural then projection + gobo + mask": sg.injectMask(pj.projectSource(R.injectMural(frag3))),
+      "projection + gobo, then mural, then mask": sg.injectMask(R.injectMural(pj.projectSource(frag3)))
+    };
+    for (const [nm, src] of Object.entries(variants)) {
+      check(`${nm}: built`, typeof src === "string" && src.includes("penumbraMural(vUvs)") && !src.includes("penumbraMural(pnUvs"));
+      const extra = { penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), ...(pj.PROJ_UNIFORMS?.() ?? {}), ...(pj.GOBO_UNIFORMS?.() ?? {}) };
+      // An animation projected somewhere else entirely: the mural must stay where it is.
+      if ("pnProjOn" in extra) { extra.pnProjOn = 1; extra.pnProjA = new Float32Array([0, 1, 1, 0]); extra.pnProjB = new Float32Array([0.3, -0.2]); }
+      let at = null;
+      try { at = renderLight(vert3, src, extra); } catch (err) { check(`${nm}: compiles`, false, String(err)); continue; }
+      expectMask(nm, at);
+    }
+  } else out.notes.push("Penumbra not found next to this module: its patches weren't checked");
+  return out;
+}, havePenumbra);
+
+await browser.close();
+for (const n of result.notes) console.log(`note: ${n}`);
+if (result.fails.length) { console.log(result.fails.join("\n")); console.log(`render: ${result.passed} passed, ${result.fails.length} FAILED`); process.exit(1); }
+console.log(`render: ${result.passed} passed`);

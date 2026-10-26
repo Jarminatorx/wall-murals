@@ -1,0 +1,223 @@
+// The module's Foundry plumbing in headless Chromium against real PIXI 7.4 with
+// a stubbed Foundry (settings, hooks, a v14-like PointLightSource, walls):
+// shader patching (at configure and at draw), which lights get a mask and how
+// they see the mural (lamps, lights on the floor, tokens, Penumbra spotlights
+// and directional lights), Penumbra's shadow darkness, masks kept when nothing
+// changed, a wall moving away, Bounce's and wall-less lights skipped, image
+// errors, and the wall sheet's Mural section.
+// Run: node test/mock.test.mjs   (PLAYWRIGHT_PATH, PIXI_PATH to override)
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
+const pixiDir = (() => { let d = path.dirname(require.resolve("pixi.js")); while (!fs.existsSync(path.join(d, "dist/pixi.min.js")) && d !== path.dirname(d)) d = path.dirname(d); return d; })();
+const pixiFile = process.env.PIXI_PATH ?? path.join(pixiDir, "dist/pixi.min.js");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+const page_html = `<!doctype html><html><body>
+<script src="http://t/pixi.js"></script>
+<script>
+const hooks = {};
+window.Hooks = {
+  once: (n, f) => (hooks[n] ??= []).push(f), on: (n, f) => (hooks[n] ??= []).push(f),
+  callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
+};
+const settings = {};
+const mods = { "penumbra-wall-murals": {}, penumbra: { active: true, api: null } };
+window.game = {
+  settings: { register: (m, k, o) => { settings[k] = o.default; }, get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; } },
+  i18n: { localize: k => k, format: k => k },
+  user: { isGM: true },
+  modules: { get: id => mods[id] }
+};
+window.CONST = { EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 } };
+window.foundry = { utils: { hasProperty: (o, p) => p.split(".").reduce((x, k) => (x == null ? undefined : x[k]), o) !== undefined } };
+class FakeShader {
+  static _createFragmentShader() { return "#version 300 es\\nprecision mediump float;\\nin vec2 vUvs;\\nout vec4 fragColor;\\nvoid main() {\\n  fragColor = vec4(1.0);\\n}"; }
+  static get defaultUniforms() { return { brightness: 1 }; }
+  static create() { const s = new this(); s.uniforms = { ...this.defaultUniforms }; s.src = this._createFragmentShader(); return s; }
+}
+class FakeIllumination extends FakeShader {}
+window.__mode = "configure";
+class PointLightSource {
+  constructor({ sourceId } = {}) { this.sourceId = sourceId; this.layers = { background: {}, coloration: {}, illumination: {} }; }
+  get radius() { return Math.max(this.data.bright, this.data.dim); }
+  initialize(data) { this.data = { walls: true, ...data }; this._shaderClasses = this._configureShaders(); return this; }
+  _configureShaders() { return { background: FakeShader, coloration: FakeShader, illumination: FakeIllumination }; }
+  draw() { for (const k in this.layers) this._drawMesh(k); }
+  _drawMesh(k) {
+    const Cls = window.__mode === "configure" ? this._shaderClasses[k] : (k === "illumination" ? FakeIllumination : FakeShader);
+    const shader = Cls.create();
+    const mesh = { shader };
+    Object.assign(this.layers[k], { mesh, shader });
+    this._updateCommonUniforms(shader);
+    return mesh;
+  }
+  _updateCommonUniforms(shader) { shader.uniforms.brightness = 1; }
+  destroy() { this.destroyed = true; }
+}
+foundry.canvas = { sources: { PointLightSource } };
+window.__PointLightSource = PointLightSource;
+</script></body></html>`;
+
+const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage();
+page.on("console", m => { if (m.type() === "error") console.log("[page]", m.text()); });
+await page.route("http://t/**", route => {
+  const url = new URL(route.request().url());
+  if (url.pathname === "/") return route.fulfill({ body: page_html, contentType: "text/html" });
+  if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
+  if (url.pathname === "/missing.png") return route.fulfill({ status: 404, body: "" });
+  return route.fulfill({ path: path.join(root, url.pathname), contentType: "text/javascript" });
+});
+await page.goto("http://t/");
+
+const result = await page.evaluate(async () => {
+  const out = { passed: 0, fails: [] };
+  const check = (name, ok, extra = "") => { if (ok) out.passed++; else out.fails.push(`${name} ${extra}`); };
+  const renderer = new PIXI.Renderer({ width: 64, height: 64 });
+  // An image: opaque except a transparent left quarter.
+  const c = document.createElement("canvas"); c.width = 64; c.height = 32;
+  const g2 = c.getContext("2d"); g2.fillStyle = "#402010"; g2.fillRect(16, 0, 48, 32);
+  const image = c.toDataURL("image/png");
+
+  const walls = [];
+  window.canvas = {
+    dimensions: { size: 100, distance: 5, distancePixels: 20, sceneRect: { x: 0, y: 0, width: 2000, height: 1500 }, rect: { x: -200, y: -200, width: 2400, height: 1900 } },
+    app: { renderer, ticker: new PIXI.Ticker() },
+    effects: { lightSources: new Map() },
+    walls: { placeables: walls },
+    level: null,
+    scene: { grid: { distance: 5, units: "ft" } }
+  };
+  const M = await import("http://t/scripts/murals.js");
+  const G = await import("http://t/scripts/mural-geometry.js");
+  Hooks.callAll("init");
+  check("api", !!game.modules.get("penumbra-wall-murals").api?.diagnose);
+
+  const wallDoc = (id, c, flags) => ({ id, c, light: 20, flags });
+  const mural = wallDoc("w1", [300, 500, 700, 500], { "penumbra-wall-murals": { mural: { image, glass: 0, thickness: 0 } }, "wall-height": { bottom: 0, top: 10 } });
+  walls.push({ document: mural });
+  Hooks.callAll("canvasReady");
+
+  const P = window.__PointLightSource;
+  const lights = canvas.effects.lightSources;
+  const make = (id, data, object = null, Cls = P) => {
+    const s = new Cls({ sourceId: id });
+    s.object = object;
+    s.initialize({ x: 0, y: 0, bright: 0, dim: 0, elevation: 0, ...data });
+    s.draw();
+    lights.set(id, s);
+    return s;
+  };
+  const lamp = make("lamp", { x: 500, y: 300, dim: 800, elevation: 15 }, { document: { documentName: "AmbientLight", elevation: 15 } });
+  // Wait for the image, then draw what's queued.
+  await Promise.all([...M._test.images.values()].map(e => e.promise));
+  M.flush();
+  const u = lamp.layers.illumination.shader.uniforms;
+  const st = M._test.stateOf(lamp);
+  check("lamp: patched at configure", "penumbraMuralOn" in u && lamp.layers.background.shader.constructor.name.startsWith("PenumbraMural"));
+  check("lamp: mask on", u.penumbraMuralOn === 1 && u.penumbraMuralMask === st.rt && !!st.rt, JSON.stringify({ on: u.penumbraMuralOn, st: !!st?.rt }));
+  check("lamp: rig", st && M.rigFor(lamp).z === 15 * 20 && M.rigFor(lamp).floor === 0);
+  // Read the mask where the shadow is and isn't.
+  const at = (s, x, y) => {
+    const t = M._test.stateOf(s), L = t.layout, px = renderer.extract.pixels(t.rt);
+    const i = Math.floor((x - L.rect[0]) / L.texel), j = Math.floor((y - L.rect[1]) / L.texel);
+    if (i < 0 || j < 0 || i >= L.tw || j >= L.th) return [255, 255, 255];
+    return [...px.slice((j * L.tw + i) * 4, (j * L.tw + i) * 4 + 3)];
+  };
+  check("lamp: shadow behind the opaque part", at(lamp, 560, 540)[0] < 10, at(lamp, 560, 540));
+  check("lamp: light through the clear quarter", at(lamp, 330, 540)[0] > 245, at(lamp, 330, 540));
+  check("lamp: lit in front", at(lamp, 500, 450)[0] > 245);
+  check("lamp: uv rect in its square", Math.abs(st.uvRect[0] - (st.layout.rect[0] - (500 - 800)) / 1600) < 1e-6);
+
+  // Unchanged: kept, not redrawn.
+  const draws = M._test.stats.draws;
+  lamp.initialize({ ...lamp.data }); M.flush();
+  check("unchanged: kept", M._test.stats.draws === draws && M._test.stats.kept > 0);
+
+  // Lights that don't get a mask.
+  const far = make("far", { x: 1800, y: 100, dim: 200, elevation: 10 }, { document: { documentName: "AmbientLight", elevation: 10 } });
+  const bounce = make("penumbra.bounce.area.x", { x: 500, y: 300, dim: 800, walls: false });
+  const wallless = make("wallless", { x: 500, y: 300, dim: 800, elevation: 10, walls: false });
+  M.flush();
+  for (const [n, s] of [["out of reach", far], ["Bounce's light", bounce], ["walls off", wallless]]) {
+    check(`${n}: no mask`, s.layers.illumination.shader.uniforms.penumbraMuralOn === 0 && !M._test.stateOf(s)?.rt);
+  }
+
+  // Heights: on the floor, tokens, Penumbra spotlights.
+  const floorLamp = make("floor", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 0 } });
+  check("on the floor: Height of lights on the floor", M.rigFor(floorLamp).z === 5 * 20);
+  const tok = make("tok", { x: 500, y: 300, dim: 800 }, { document: { documentName: "Token", elevation: 10, width: 2, height: 2, flags: {} } });
+  check("token: floor at its elevation, light at its top", M.rigFor(tok).floor === 200 && M.rigFor(tok).z === (10 + 10) * 20);
+  const spot = make("spot", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 30 }, _penumbraSpot: { target: { elevation: 5 } } });
+  check("spotlight: floor at its target", M.rigFor(spot).floor === 100 && M.rigFor(spot).z === 600);
+
+  // Penumbra directional light: parallel, mask over the scene's murals; Penumbra's shadow darkness.
+  class DirectionalLightSource extends P { static penumbraSizeUnit = "deg"; }
+  game.modules.get("penumbra").api = { softShadows: { config: s => ({ on: true, darkness: s.sourceId === "dir" ? 0.6 : 1 }) } };
+  const dir = make("dir", { x: 1000, y: -3000, dim: 6000 }, { document: { documentName: "AmbientLight", elevation: 0 }, _penumbraDir: { toLight: 270, altitude: 45 } }, DirectionalLightSource);
+  M.flush();
+  const du = dir.layers.illumination.shader.uniforms;
+  check("directional: parallel rig", M.rigFor(dir).kind === "directional");
+  check("directional: mask on, Penumbra darkness", du.penumbraMuralOn === 1 && Math.abs(du.penumbraMuralDarkness - 0.6) < 1e-6, du.penumbraMuralDarkness);
+  // 10 ft at 45°: a 10 ft (200 px) shadow to the south.
+  check("directional: shadow 10 ft long", at(dir, 560, 650)[0] < 10 && at(dir, 560, 720)[0] > 245, `${at(dir, 560, 650)} ${at(dir, 560, 720)}`);
+
+  // Shaders swapped at draw (classes not from _configureShaders).
+  window.__mode = "layers";
+  const late = make("late", { x: 500, y: 300, dim: 800, elevation: 15 }, { document: { documentName: "AmbientLight", elevation: 15 } });
+  M.flush();
+  check("swapped at draw", late.layers.coloration.shader.uniforms.penumbraMuralOn === 1 && late.layers.coloration.shader.uniforms.brightness === 1);
+  window.__mode = "configure";
+
+  // The wall moves away: masks go.
+  mural.c = [1500, 1400, 1600, 1400];
+  Hooks.callAll("updateWall", mural, { c: mural.c });
+  M.flush();
+  check("wall moved away: lamp's mask off", lamp.layers.illumination.shader.uniforms.penumbraMuralOn === 0);
+  mural.c = [300, 500, 700, 500];
+  Hooks.callAll("updateWall", mural, { c: mural.c });
+  M.flush();
+  check("wall back: lamp's mask on", lamp.layers.illumination.shader.uniforms.penumbraMuralOn === 1);
+
+  // A missing image: an error, no mural.
+  const bad = wallDoc("w2", [300, 600, 700, 600], { "penumbra-wall-murals": { mural: { image: "http://t/missing.png" } } });
+  walls.push({ document: bad });
+  Hooks.callAll("createWall", bad);
+  M.flush();
+  await Promise.all([...M._test.images.values()].map(e => e.promise));
+  check("missing image: an error, skipped", M._test.images.get("http://t/missing.png")?.error && !M._test.currentMurals().some(e => e.id === "w2"));
+  // No top of its own: the world's Mural height.
+  check("no top: world height", M.wallHeights(bad).top === 10 && M.wallHeights({ flags: { "penumbra-wall-murals": { mural: { image: "x", height: 4 } } } }).top === 4);
+
+  // ---- The wall sheet ----
+  const form = document.createElement("form");
+  form.innerHTML = `<div class="form-group"><select name="light"><option value="0">None</option><option value="20" selected>Normal</option></select></div><footer class="form-footer"><button type="submit">Save</button></footer>`;
+  document.body.append(form);
+  let refit = 0;
+  Hooks.callAll("renderWallConfig", { document: mural, setPosition: () => refit++ }, form);
+  const fs = form.querySelector("fieldset.pwm-mural");
+  check("sheet: section before the footer", fs && fs.nextElementSibling?.classList.contains("form-footer"));
+  const names = [...fs.querySelectorAll("[name]")].map(e => e.getAttribute("name"));
+  check("sheet: fields named after the flags", ["image", "glass", "thickness", "height"].every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
+  check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
+  const note = fs.querySelector(".pwm-light-note");
+  check("sheet: note while the wall blocks light", !note.hidden);
+  form.querySelector('[name="light"]').value = "0"; form.dispatchEvent(new Event("change"));
+  check("sheet: no note at Light None", note.hidden);
+  Hooks.callAll("renderWallConfig", { document: mural, setPosition: () => refit++ }, form);
+  check("sheet: added once", form.querySelectorAll("fieldset.pwm-mural").length === 1 && refit === 1);
+
+  // Tear down: masks freed.
+  Hooks.callAll("canvasTearDown");
+  check("tear down: masks freed", !M._test.stateOf(lamp).rt);
+  return out;
+});
+
+await browser.close();
+if (result.fails.length) { console.log(result.fails.join("\n")); console.log(`mock: ${result.passed} passed, ${result.fails.length} FAILED`); process.exit(1); }
+console.log(`mock: ${result.passed} passed`);

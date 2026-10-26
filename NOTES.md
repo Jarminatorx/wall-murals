@@ -1,0 +1,111 @@
+# Penumbra – Wall Murals (prototype) — notes
+
+**Module id:** `penumbra-wall-murals` · **Version:** 0.1.0 · **Target:** Foundry v14 only · **Status:** first prototype; all tests pass in Node and headless Chromium with PIXI 7.4; **not yet run in Foundry.**
+
+A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
+
+Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.1.0 (first prototype)
+
+**What it does:** an image on a wall casts its shadow from every light that reaches it, with or without Penumbra.
+
+- **A mural is a wall with an image.** The wall sheet has a **Mural** section with four fields:
+  - **Image:** empty means no mural.
+  - **Glass** (0–1).
+  - **Thickness** (scene units).
+  - **Height** (scene units).
+  They're stored in `flags["penumbra-wall-murals"].mural = { image, glass, thickness, height }`.
+- **Its shape:** the image stands along the wall from its end a to its end b (left to right as seen from the side the wall's normal points to; to mirror it, draw the wall the other way), from the wall's bottom to its top.
+  - Heights come from Wall Height's flags (or Levels' range).
+  - Without a top: the mural's own Height, else the world's **Mural height** (10).
+  - Without a bottom: the level's floor.
+- **Glass:**
+  - 0: a solid object; the image's alpha is its shadow.
+  - 1: stained glass; coloured panes let coloured light through, and the opaque parts (lead) still block.
+  - Each texel lets through (1 − a) + Glass × a × rgb.
+- **Thickness:** the mural is a slab centred on the wall's line. A ray through it is sampled 2–6 times from where it goes in to where it comes out, and the samples are combined as (Π T)^(2 / n).
+  - Face on, that's the front face × the back face.
+  - End on, it's the image's columns along the way.
+  - So gaps narrow at a slant, and a hedge seen end on still casts its end.
+- **Visual only:** Foundry's vision, movement and lighting rules never see it. The wall keeps whatever restrictions it has; for the image's shadow to show, its **Light** restriction should be None (the sheet says so while it isn't).
+- **Sight from the image's alpha: on hold** (agreed; see the handoff).
+
+**Lights:** every `PointLightSource`.
+- **Ambient lights:** the lamp at its elevation, the floor at the level's bottom.
+- **A light at floor level** is treated as **Height of lights on the floor** (world setting, 5) above it. At elevation 0 a ray along the floor would only see the image's bottom row.
+- **Token lights:** the floor at the token's elevation, the lamp at its top (Wall Height's token height, else its size × the grid distance), as Soft Shadows does.
+- **Penumbra spotlights:** the lamp at the light, the floor at its target's elevation.
+- **Penumbra directional lights:** parallel, at their altitude. A wall of height h casts h ÷ tan(altitude).
+- **Skipped:** lights with walls off, Penumbra's Bounce lights, global light.
+- **With Penumbra's Soft Shadows on:** a light's shadow darkness applies to its mural shadows too (`api.softShadows.config(source).darkness`).
+
+**How it works:**
+- **Geometry** (`scripts/mural-geometry.js`, pure):
+  - `muralFrom` (wall → mural in px; heights in px too)
+  - `pointRig` / `directionalRig`
+  - `relevant` (does the light cross it at all)
+  - `transmissionAt` (the per-floor-point sums, the same as the shader)
+  - `footprint` (a conservative convex polygon where the shadow can fall: corners projected from the lamp, clamped to its reach with an arc; null for a lamp inside the mural)
+  - `maskLayout` (the mask's rect on a stable texel grid: at least 2 px a texel, doubled until it fits 1024 a side)
+- **GPU** (`scripts/mural-render.js`):
+  - `MuralPainter` draws a light's mask: an RGB texture over its murals' footprints, white elsewhere. Each mural is one mesh over its footprint, multiplied in (custom blend DST_COLOR × src).
+  - `injectMural` patches a light shader to multiply its output by the mask. Colour too, so stained glass tints the light. Alpha is scaled by the brightest channel.
+  - The call is `penumbraMural(vUvs)`: Penumbra's animation rewrite (projection.js) keeps `penumbra…(vUvs)` calls on the real position, so a projected animation doesn't move the shadow.
+- **Foundry** (`scripts/murals.js`):
+  - Wraps `PointLightSource` `_configureShaders`, `_drawMesh` (swaps in a patched shader if needed), `_updateCommonUniforms`, `initialize` (queues the light) and `destroy`. Uses libWrapper when there.
+  - Masks are drawn on the canvas ticker just before the render (LOW + 1), only for lights with a mural in reach, and kept while nothing changes.
+  - Images are loaded once per path into a ≤ 512 px copy without mipmaps; they start loading when the canvas is drawn.
+  - Walls created, updated or deleted redraw every light's mask.
+- **Wall sheet** (`scripts/wall-sheet.js`): plain Foundry markup (fieldset and form-groups, `<file-picker>` and `<range-picker>` when available), placed before the footer.
+- **API:** `game.modules.get("penumbra-wall-murals").api = { refresh(), diagnose(light?), maskFor(source) }`. `diagnose()` prints one JSON line: the murals, images (loaded or the error), and the light's rig, mask size, texel and darkness.
+
+**Settings (world):** Mural height (10), Height of lights on the floor (5).
+
+**Known limits (first version):**
+- **With Penumbra, in a scene whose darkness is below 1:** Penumbra's shadow overlay (which deepens shadows over the ambient light) doesn't include mural shadows, so they can look lighter than wall shadows. Fix: a small hook in Penumbra so murals draw into its own masks (a Penumbra release).
+- **Hard edges:** a mural's shadow isn't softened by the light's bulb size yet. That would come with the same Penumbra hook, or a blur by the light's size and the distance from the wall.
+- **Not touched yet:** Bounce's light field, gobos and volumetrics ignore murals.
+- **The floor is flat:** the level's bottom, so no shadows on raised ground.
+- **Video images:** the first frame only.
+
+## Tests (`bash test/run-all.sh`)
+
+Needs Node 22, `npm install` here (pixi.js@7) and Playwright with Chromium (`PLAYWRIGHT_PATH`, else the global one).
+
+- `geometry.test.mjs` (Node, 31):
+  - directional shadow lengths (h ÷ tan altitude at 30°, 45° and 60°)
+  - a lamp above the top (finite, ends where the formula says) and below it (runs past reach)
+  - a hanging mural lets light under it
+  - thin murals match an independent ray march
+  - thick face on = front × back; end on, thin casts nothing and thick casts its end
+  - glass colours
+  - footprints hold every shadowed point (24 random cases)
+  - mask layout on its grid and within its size
+- `render.test.mjs` (Chromium, 32):
+  - masks match the CPU texel for texel: lamp above and below the top, glass, premultiplied and straight images, thick at a slant and end on, two murals multiplying
+  - the patched light shader reads the mask at the right place and the right way up, off when off, at the given darkness, GLSL 1 and 3
+  - with Penumbra's own patches (soft-shadow mask, animation projection, gobo) in either order: compiles, and the mural stays put while an animation is projected elsewhere
+- `mock.test.mjs` (Chromium, stubbed Foundry, 30):
+  - patching at configure and at draw
+  - shadow behind the opaque part, light through the clear part
+  - the uv rect, kept when unchanged
+  - no mask out of reach, for Bounce's lights or with walls off
+  - lamp heights: on the floor, tokens, spotlight floors
+  - a directional light (10 ft at 45° = 10 ft shadow) with Penumbra's darkness
+  - a wall moving away and back
+  - a missing image
+  - heights without Wall Height
+  - the wall sheet (section, field names, light note, added once)
+  - tear down
+- `look.mjs`: writes `test/out/look.png`: a tree card with a lamp at 20 ft and at 40 ft, a stained-glass window, a fence at a slant, and a hedge end on without and with thickness.
+
+## Roadmap
+
+- First look in Foundry (v14, with and without Penumbra; with Wall Height).
+- A Penumbra hook so murals draw into its per-light masks: soft edges by bulb size, finite heights, and the shadow overlay. Through `shared/edge-conventions.md` if Slow Doors or Heightmaps need to know about murals.
+- **Sight from the image's alpha (on hold):** split the wall into short sight-blocking edges where its columns are solid (Limited where partly), from the image only (never from Quality).
+- Light filters: a glass mural is a light filter that varies across its image (the same machinery as the proposed `edge.lightFilter`).
+- Bounce: murals dim the light field a little (a partial wall, `block` 0–1).
+- Gobos and Volumetrics through murals.
+- Facing: an optional "turn to face each light" for trees standing alone.

@@ -1,0 +1,17 @@
+{
+  "id": "penumbra-wall-murals",
+  "title": "Penumbra – Wall Murals",
+  "description": "Prototype: an image on a wall casts its shadow from every light. Alpha is the shadow, colour can pass through like stained glass, and a thickness keeps it solid from the side. Visual only. Works with Foundry's own lights and with Penumbra's spotlights and directional lights.",
+  "version": "0.1.0",
+  "authors": [{ "name": "You" }],
+  "compatibility": { "minimum": "14", "verified": "14" },
+  "esmodules": ["scripts/murals.js"],
+  "languages": [{ "lang": "en", "name": "English", "path": "lang/en.json" }],
+  "relationships": {
+    "recommends": [
+      { "id": "wall-height", "type": "module", "reason": "A mural stands from its wall's bottom to its top." },
+      { "id": "penumbra", "type": "module", "reason": "Spotlights and directional lights cast mural shadows too, at each light's shadow darkness." },
+      { "id": "lib-wrapper", "type": "module", "reason": "Wraps light source methods cooperatively with other modules." }
+    ]
+  }
+}
