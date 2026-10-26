@@ -1,10 +1,39 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.1.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brings it back.
+**Module id:** `penumbra-wall-murals` · **Version:** 0.2.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 adds Opacity, colour grading and placement controls.
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.2.0 (Opacity, colour grading, Repeat / Scale / Offset; live sheet)
+
+From the user: 0.1.2 works really well. They asked for brightness, saturation and similar controls, with colour grading and opacity as separate groups, plus tile, scale and offset.
+
+- **The wall sheet has three groups:**
+  - **Mural:** Image, **Opacity**, Thickness, Height.
+  - **Mural Colour:** Glass, **Brightness**, **Saturation**, **Contrast**.
+  - **Mural Placement:** **Repeat**, **Scale** (X / Y), **Offset** (X / Y).
+- **New flags** (blank = the default): `opacity`, `brightness`, `saturation`, `contrast`, `repeat`, `scaleX`, `scaleY`, `offsetX`, `offsetY`.
+- **Opacity** (0–2, default 1): × the image's alpha, so it sets how dark the shadow is. Above 1 it thickens see-through parts. It's separate from the colour.
+- **Brightness** (0–2, ×), **Saturation** (−1 grey … 1 stronger) and **Contrast** (−1 … 1), in that order, grade the colour that passes through. They show with Glass above 0.
+  - A premultiplied image is un-premultiplied first, so grading works on the true colour.
+- **Repeat, Scale, Offset:** Scale is the share of the wall one copy covers (X along it, Y up it). A negative scale mirrors. Offset moves the image along and down, as a share of the wall.
+  - Without Repeat there's one copy, and the rest of the wall is clear (no shadow).
+  - With Repeat it tiles (`fract`).
+- **Live:** every change in the sheet shows on the canvas at once, at most once a frame (`setPreview`: the sheet's values override the wall's flags until it closes). Saving writes them, as before. Closing without saving puts the wall's own values back.
+- **Code:**
+  - mural-geometry.js: `LOOK_DEFAULTS`, `lookFrom`, `imageUv`, `gradeTexel`; `muralFrom` keeps a `look`.
+  - The draw shader does the same: uniforms `uOpacity`, `uGrade`, `uRepeat`, `uScale`, `uOffset`.
+  - Defaults give exactly the old result (a test checks it).
+- **Found on the way (tests only):** the render test's image got mipmaps by default (power-of-two size), so near the foot of a wall the GPU read a blurred mip level. That was the small residue of mismatched texels in earlier versions.
+  - The module's own image copies already turn mipmaps off.
+  - The test now samples bilinearly with no mipmaps, like the module, and the bar is tighter: under 0.2% of texels may truly differ (was 1%), with edge flips counted apart.
+- **Tests:**
+  - geometry 46: uv defaults, scale without and with repeat, offset, mirror, wrap; grading defaults, saturation −1, brightness, contrast, opacity; shadows with opacity and scale; defaults unchanged
+  - render 44: every control set, straight and premultiplied, thick with one copy offset
+  - mock 39: three groups, all fields, the live preview (used, redrawn, half opacity lets half through, nothing saved, closing restores)
+  - The look sheet gains tiled glass, graded glass and a half-opacity mirrored tree.
 
 ## 0.1.2 (the shadow is back)
 

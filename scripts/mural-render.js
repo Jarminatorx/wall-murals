@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { MAX_SAMPLES } from "./mural-geometry.js";
+import { MAX_SAMPLES, LOOK_DEFAULTS } from "./mural-geometry.js";
 
 const DRAW_VERT = `
 precision highp float;
@@ -44,10 +44,27 @@ uniform float uTop;
 uniform float uGlass;
 uniform float uPremult;   // 1: the image's texels are premultiplied
 uniform sampler2D uImage;
+uniform float uOpacity;
+uniform vec3 uGrade;      // brightness, saturation, contrast
+uniform float uRepeat;
+uniform vec2 uScale;      // share of the wall one copy covers (negative: mirrored)
+uniform vec2 uOffset;
+/** mural-geometry.js imageUv, gradeTexel and texelTransmission. */
 vec3 texelT(float u, float z) {
-  vec4 c = texture2D(uImage, vec2(u, (uTop - z) / (uTop - uBottom)));
-  vec3 rgb = uPremult > 0.5 ? c.rgb : c.rgb * c.a;
-  return clamp(vec3(1.0 - c.a) + uGlass * rgb, 0.0, 1.0);
+  vec2 w = vec2(u, (uTop - z) / (uTop - uBottom));
+  vec2 q = (w - uOffset) / max(abs(uScale), vec2(1e-3));
+  if (uRepeat > 0.5) q = fract(q);
+  else if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec3(1.0);
+  if (uScale.x < 0.0) q.x = 1.0 - q.x;
+  if (uScale.y < 0.0) q.y = 1.0 - q.y;
+  vec4 c = texture2D(uImage, q);
+  vec3 rgb = uPremult > 0.5 ? (c.a > 1e-4 ? c.rgb / c.a : vec3(0.0)) : c.rgb;
+  rgb *= uGrade.x;
+  float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  rgb = l + (rgb - l) * (1.0 + uGrade.y);
+  rgb = clamp((rgb - 0.5) * (1.0 + uGrade.z) + 0.5, 0.0, 1.0);
+  float a = clamp(c.a * uOpacity, 0.0, 1.0);
+  return clamp(vec3(1.0 - a) + uGlass * a * rgb, 0.0, 1.0);
 }
 void clipLinear(float f0, float fv, float a, float b, inout float lo, inout float hi) {
   if (abs(fv) < 1e-9) { if (f0 < a || f0 > b) { lo = 1.0; hi = 0.0; } return; }
@@ -121,13 +138,15 @@ export class MuralPainter {
       const idx = [];
       for (let i = 1; i < n - 1; i++) idx.push(0, i, i + 1);
       const geom = new PIXI.Geometry().addAttribute("aPos", new Float32Array(poly), 2).addIndex(new Uint16Array(idx));
-      const point = rig.kind === "point";
+      const point = rig.kind === "point", look = m.look ?? LOOK_DEFAULTS;
       const shader = new PIXI.Shader(this.program, {
         uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]),
         uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
         uHalf: m.half, uBottom: m.bottom, uTop: m.top, uGlass: m.glass,
-        uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture
+        uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
+        uOpacity: look.opacity, uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
+        uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY])
       });
       const state = PIXI.State.for2d();
       state.blendMode = blend;

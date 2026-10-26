@@ -35,15 +35,57 @@ export const MAX_SAMPLES = 6;
  * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px),
  * glass (0–1). Null if it has no length or no height.
  */
-export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, glass = 0 }) {
+export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, glass = 0, ...look }) {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
   if (!(len > 1e-6) || !(top > bottom)) return null;
   const ex = dx / len, ey = dy / len;
   return {
     ax, ay, bx, by, len, ex, ey, nx: -ey, ny: ex,
     half: Math.max(0, Number(thickness) || 0) / 2,
-    bottom, top, glass: Math.min(1, Math.max(0, Number(glass) || 0))
+    bottom, top, glass: Math.min(1, Math.max(0, Number(glass) || 0)),
+    look: lookFrom(look)
   };
+}
+
+/**
+ * How the image is used (0.2.0), defaults = the image as it is, once across the whole wall:
+ * - opacity (0–2): × the image's alpha (how dark its shadow is; past 1 thickens see-through parts);
+ * - brightness (0–2, ×), saturation (−1 grey … 1 boosted), contrast (−1 … 1): the colour that passes
+ *   through (shows with Glass above 0);
+ * - repeat, scaleX / scaleY (the share of the wall one copy covers; negative mirrors), offsetX / offsetY
+ *   (a share of the wall): where the image sits on the wall. Outside it (no repeat): clear.
+ */
+export const LOOK_DEFAULTS = Object.freeze({ opacity: 1, brightness: 1, saturation: 0, contrast: 0, repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0 });
+
+export function lookFrom(o = {}) {
+  const n = (v, d, lo, hi) => { const x = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
+  const scale = v => { const x = n(v, 1, -100, 100); return Math.abs(x) < 1e-3 ? (x < 0 ? -1e-3 : 1e-3) : x; };
+  return {
+    opacity: n(o.opacity, 1, 0, 2), brightness: n(o.brightness, 1, 0, 2), saturation: n(o.saturation, 0, -1, 1), contrast: n(o.contrast, 0, -1, 1),
+    repeat: o.repeat === true || o.repeat === "true", scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100)
+  };
+}
+
+/** Where on the image a point of the wall (u along a → b, v down from the top, 0–1) falls: [u, v], or null (none). */
+export function imageUv(look, u, v) {
+  const axis = (w, s, o) => {
+    let q = (w - o) / Math.abs(s);
+    if (look.repeat) q -= Math.floor(q);
+    else if (q < 0 || q > 1) return null;
+    return s < 0 ? 1 - q : q;
+  };
+  const iu = axis(u, look.scaleX, look.offsetX), iv = axis(v, look.scaleY, look.offsetY);
+  return iu === null || iv === null ? null : [iu, iv];
+}
+
+/** An image texel [r, g, b, a] (not premultiplied) after Opacity, Brightness, Saturation and Contrast. */
+export function gradeTexel([r, g, b, a], look) {
+  const k = look.brightness;
+  let c = [r * k, g * k, b * k];
+  const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  c = c.map(x => l + (x - l) * (1 + look.saturation));
+  c = c.map(x => Math.min(1, Math.max(0, (x - 0.5) * (1 + look.contrast) + 0.5)));
+  return [...c, Math.min(1, Math.max(0, a * look.opacity))];
 }
 
 /** A lamp at (x, y, z) over a floor at `floor`, reaching `radius` px. z must be above the floor. */
@@ -90,7 +132,8 @@ export function texelTransmission([r, g, b, a], glass) {
 
 /**
  * How much light reaches floor point (px, py) past this mural: [r, g, b], 0–1.
- * `sample(u, v)` reads the image (u along a → b, v down from the top), [r, g, b, a] not premultiplied.
+ * `sample(u, v)` reads the image (u across it, v down it, 0–1), [r, g, b, a] not premultiplied; the mural's
+ * look places and grades it (imageUv, gradeTexel).
  * The shader in mural-render.js does the same sums.
  */
 export function transmissionAt(m, rig, px, py, sample) {
@@ -115,7 +158,8 @@ export function transmissionAt(m, rig, px, py, sample) {
     const t = n < 1.5 ? 0.5 * (r.lo + r.hi) : r.lo + (r.hi - r.lo) * i / (n - 1);
     const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
     const u = ((x - m.ax) * m.ex + (y - m.ay) * m.ey) / m.len, v = (m.top - z) / (m.top - m.bottom);
-    const T = texelTransmission(sample(u, v), m.glass);
+    const look = m.look ?? LOOK_DEFAULTS, iuv = imageUv(look, u, v);
+    const T = iuv ? texelTransmission(gradeTexel(sample(iuv[0], iuv[1]), look), m.glass) : [1, 1, 1];
     for (let c = 0; c < 3; c++) acc[c] += Math.log(Math.max(T[c], 1e-4));
   }
   const w = thin ? 1 : 2 / n;

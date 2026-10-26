@@ -25,7 +25,7 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, maskFor }.
  */
 
-import { MODULE_ID, muralFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { MODULE_ID, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection } from "./wall-sheet.js";
 
@@ -64,11 +64,22 @@ const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(
 const pxPerUnit = () => { const d = canvas.dimensions; return d.distancePixels ?? (d.size / (d.distance || 1)); };
 const levelBottom = (lvl = canvas.level) => Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? 0) || 0;
 
-/** A wall's mural settings (raw flags: getFlag throws while this module's scope isn't registered). */
+/** Unsaved values from an open wall sheet (live preview), by wall id; dropped when the sheet closes. */
+const previews = new Map();
+
+/** A wall's mural settings: the open sheet's unsaved values first, else its flags (raw: getFlag throws while this module's scope isn't registered). */
 export const muralFlags = doc => {
-  const f = doc?.flags?.[MODULE_ID]?.[FLAG];
+  const f = previews.get(doc?.id) ?? doc?.flags?.[MODULE_ID]?.[FLAG];
   return f && typeof f === "object" && typeof f.image === "string" && f.image.trim() ? f : null;
 };
+
+/** The sheet's live preview: these values for this wall until saved or closed (null: back to its flags). */
+export function setPreview(id, values) {
+  if (!id) return;
+  if (values) previews.set(id, values); else if (!previews.delete(id)) return;
+  murals.dirty = true;
+  queueAll();
+}
 
 /** A wall's bottom and top (scene units): Wall Height's flags, else the floor and the mural's own height. */
 export function wallHeights(doc, f = muralFlags(doc)) {
@@ -118,11 +129,11 @@ function currentMurals() {
     const f = muralFlags(doc);
     if (!f || !Array.isArray(doc.c) || doc.c.length < 4) continue;
     const { bottom, top } = wallHeights(doc, f);
-    const m = muralFrom({ ax: doc.c[0], ay: doc.c[1], bx: doc.c[2], by: doc.c[3], bottom: bottom * k, top: top * k, thickness: (num(f.thickness) ?? 0) * k, glass: num(f.glass) ?? 0 });
+    const m = muralFrom({ ...lookFrom(f), ax: doc.c[0], ay: doc.c[1], bx: doc.c[2], by: doc.c[3], bottom: bottom * k, top: top * k, thickness: (num(f.thickness) ?? 0) * k, glass: num(f.glass) ?? 0 });
     if (!m) continue;
     const img = imageFor(f.image.trim());
     if (!img.texture) continue;
-    out.push({ id: doc.id, mural: m, texture: img.texture, sig: `${doc.id}:${doc.c.join(",")}:${bottom},${top}:${m.half},${m.glass}:${f.image}` });
+    out.push({ id: doc.id, mural: m, texture: img.texture, sig: `${doc.id}:${doc.c.join(",")}:${bottom},${top}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${f.image}` });
   }
   murals.list = out;
   return out;
@@ -438,7 +449,9 @@ Hooks.once("init", () => {
   });
   for (const h of ["createWall", "deleteWall"]) Hooks.on(h, doc => { if (muralFlags(doc)) { murals.dirty = true; queueAll(); } });
   Hooks.on("updateWall", (doc, changes) => { if (touchesMural(doc, changes) || murals.list.some(e => e.id === doc.id)) { murals.dirty = true; queueAll(); } });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element));
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview }));
+  // Closed (saved or not): the wall's own flags again (a save has already written them).
+  Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));
   // The scene's darkness changing (its colour is the illumination layer's floor): uniforms again, nothing redrawn.
   Hooks.on("lightingRefresh", () => { for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src); });
   const mod = game.modules.get(MODULE_ID);

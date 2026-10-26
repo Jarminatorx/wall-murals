@@ -138,6 +138,30 @@ for (const alt of [45, 30, 60]) {
   check("lamp inside: footprint is everywhere", G.footprint(wall({ thickness: 20 }), G.pointRig({ x: 200, y: 0, z: 50, radius: 500 })) === null);
 }
 
+// ---- The look: opacity, grading, placement --------------------------------------------------
+{
+  const L = o => G.lookFrom(o);
+  const uv = (o, u, v) => G.imageUv(L(o), u, v);
+  check("uv: defaults are the wall", JSON.stringify(uv({}, 0.3, 0.7)) === "[0.3,0.7]");
+  check("uv: half scale, no repeat: clear past it", JSON.stringify(uv({ scaleX: 0.5 }, 0.25, 0.5)) === "[0.5,0.5]" && uv({ scaleX: 0.5 }, 0.75, 0.5) === null);
+  check("uv: repeat tiles", near(uv({ scaleX: 0.5, repeat: true }, 0.75, 0.5)[0], 0.5));
+  check("uv: offset moves it", near(uv({ offsetX: 0.25 }, 0.5, 0.5)[0], 0.25) && uv({ offsetX: 0.25 }, 0.1, 0.5) === null);
+  check("uv: negative scale mirrors", near(uv({ scaleX: -1 }, 0.2, 0.5)[0], 0.8) && near(uv({ scaleY: -1 }, 0.5, 0.1)[1], 0.9));
+  check("uv: offset with repeat wraps", near(uv({ offsetX: 0.25, repeat: true }, 0.1, 0.5)[0], 0.85));
+  const g = (o, t) => G.gradeTexel(t, L(o));
+  check("grade: defaults leave it", JSON.stringify(g({}, [0.2, 0.4, 0.6, 0.8])) === JSON.stringify([0.2, 0.4, 0.6, 0.8]));
+  const grey = g({ saturation: -1 }, [1, 0, 0, 1]);
+  check("grade: saturation −1 is grey", near(grey[0], grey[1]) && near(grey[1], grey[2]) && near(grey[0], 0.2126));
+  check("grade: brightness", near(g({ brightness: 0.5 }, [0.8, 0.4, 0.2, 1])[0], 0.4) && near(g({ brightness: 2 }, [0.8, 0.4, 0.2, 1])[0], 1));
+  check("grade: contrast", near(g({ contrast: 1 }, [0.75, 0.5, 0.25, 1])[0], 1) && near(g({ contrast: -1 }, [0.75, 0.5, 0.25, 1])[0], 0.5));
+  check("grade: opacity", near(g({ opacity: 0.5 }, [0, 0, 0, 1])[3], 0.5) && near(g({ opacity: 2 }, [0, 0, 0, 0.3])[3], 0.6));
+  const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
+  check("opacity 0.5 on an opaque image: half the light", near(G.transmissionAt(wall({ opacity: 0.5 }), rig, 200, 50, solid)[0], 0.5));
+  check("scale 0.5, no repeat: the far half casts nothing", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 100, 50, solid)[0] < 1e-3 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 300, 50, solid)[0] > 0.999);
+  check("scale 0.5, repeat: both halves", G.transmissionAt(wall({ scaleX: 0.5, repeat: true }), rig, 300, 50, solid)[0] < 1e-3);
+  check("defaults: no change from before", G.transmissionAt(wall({}), rig, 200, 50, smooth).every((v, c) => near(v, G.transmissionAt(G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100 }), rig, 200, 50, smooth)[c], 1e-9)));
+}
+
 // ---- Mask layout ------------------------------------------------------------------------
 {
   const a = G.maskLayout([[10, 10, 300, 10, 300, 200]], [0, 0, 1000, 1000]);

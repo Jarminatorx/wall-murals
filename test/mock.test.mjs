@@ -214,9 +214,11 @@ const result = await page.evaluate(async () => {
   let refit = 0;
   Hooks.callAll("renderWallConfig", { document: mural, setPosition: () => refit++ }, form);
   const fs = form.querySelector("fieldset.pwm-mural");
-  check("sheet: section before the footer", fs && fs.nextElementSibling?.classList.contains("form-footer"));
-  const names = [...fs.querySelectorAll("[name]")].map(e => e.getAttribute("name"));
-  check("sheet: fields named after the flags", ["image", "glass", "thickness", "height"].every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
+  const groups = [...form.querySelectorAll("fieldset")].map(f => f.className);
+  check("sheet: three groups in order, before the footer", groups.join() === "pwm-mural,pwm-colour,pwm-placement" && form.querySelector("fieldset.pwm-placement").nextElementSibling?.classList.contains("form-footer"), groups.join());
+  const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
+  const keys = ["image", "opacity", "thickness", "height", "glass", "brightness", "saturation", "contrast", "repeat", "scaleX", "scaleY", "offsetX", "offsetY"];
+  check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
   const note = fs.querySelector(".pwm-light-note");
   check("sheet: note while the wall blocks light", !note.hidden);
@@ -224,6 +226,26 @@ const result = await page.evaluate(async () => {
   check("sheet: no note at Light None", note.hidden);
   Hooks.callAll("renderWallConfig", { document: mural, setPosition: () => refit++ }, form);
   check("sheet: added once", form.querySelectorAll("fieldset.pwm-mural").length === 1 && refit === 1);
+
+  // Live preview: a change shows on the canvas before saving; closing puts the wall's own values back.
+  const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+  const before = M._test.stats.draws;
+  const op = form.querySelector('[name="flags.penumbra-wall-murals.mural.opacity"]');
+  op.value = "0.5"; op.dispatchEvent(new Event("input", { bubbles: true }));
+  const sc = form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleX"]');
+  sc.value = "-0.5"; sc.dispatchEvent(new Event("input", { bubbles: true }));
+  form.querySelector('[name="flags.penumbra-wall-murals.mural.repeat"]').checked = true;
+  form.querySelector('[name="flags.penumbra-wall-murals.mural.repeat"]').dispatchEvent(new Event("change", { bubbles: true }));
+  await frame(); await frame();
+  M.flush();
+  const live = M._test.currentMurals().find(e => e.id === "w1")?.mural.look;
+  check("live: the sheet's values used", live?.opacity === 0.5 && live?.scaleX === -0.5 && live?.repeat === true, JSON.stringify(live));
+  check("live: masks redrawn", M._test.stats.draws > before);
+  check("live: half opacity lets half through", Math.abs(at(lamp, 560, 540)[0] - 128) <= 6, at(lamp, 560, 540));
+  check("live: nothing saved", mural.flags["penumbra-wall-murals"].mural.opacity === undefined);
+  Hooks.callAll("closeWallConfig", { document: mural });
+  M.flush();
+  check("closed: the wall's own values again", M._test.currentMurals().find(e => e.id === "w1")?.mural.look.opacity === 1 && at(lamp, 560, 540)[0] < 10);
 
   // Tear down: masks freed.
   Hooks.callAll("canvasTearDown");

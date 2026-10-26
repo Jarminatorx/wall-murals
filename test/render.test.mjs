@@ -50,43 +50,66 @@ const result = await page.evaluate(async havePenumbra => {
     if (i >= 40 && i < 56 && j >= 8 && j < 24) px = [220, 40, 40, 200];
     data.set(px, o);
   }
-  const sample = (u, v) => {
-    const i = Math.min(W - 1, Math.max(0, Math.floor(u * W))), j = Math.min(H - 1, Math.max(0, Math.floor(v * H)));
-    const o = (j * W + i) * 4;
-    return [data[o] / 255, data[o + 1] / 255, data[o + 2] / 255, data[o + 3] / 255];
+  // Bilinear with clamp to edge, as the GPU samples (LINEAR, CLAMP). A premultiplied texture is filtered
+  // premultiplied (then the shader divides by alpha); a straight one straight.
+  const texel = (i, j) => { const o = (Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))) * 4; return [0, 1, 2, 3].map(c => data[o + c] / 255); };
+  const sampler = premult => (u, v) => {
+    const x = u * W - 0.5, y = v * H - 0.5, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+    const acc = [0, 0, 0, 0];
+    for (const [di, dj, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) {
+      const t = texel(i + di, j + dj), k = premult ? t[3] : 1;
+      for (let c = 0; c < 3; c++) acc[c] += w * t[c] * k;
+      acc[3] += w * t[3];
+    }
+    if (premult) for (let c = 0; c < 3; c++) acc[c] = acc[3] > 1e-4 ? acc[c] / acc[3] : 0;
+    return acc;
   };
-  const npm = PIXI.Texture.fromBuffer(data, W, H, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
+  const samplers = new Map();
+  const npm = PIXI.Texture.fromBuffer(data, W, H, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
   const cnv = document.createElement("canvas"); cnv.width = W; cnv.height = H;
   const cctx = cnv.getContext("2d"); const id = cctx.createImageData(W, H); id.data.set(data); cctx.putImageData(id, 0, 0);
-  const pma = PIXI.Texture.from(cnv, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+  const pma = PIXI.Texture.from(cnv, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF });
+  samplers.set(npm, sampler(false)); samplers.set(pma, sampler(true));
 
   const painter = new R.MuralPainter(renderer);
   const read = rt => renderer.extract.pixels(rt);
 
   /** Paint a mask for these murals and compare with the CPU, texel by texel. */
   const compare = (name, rig, murals, texture, bound) => {
+    const sample = samplers.get(texture);
     const items = murals.filter(m => G.relevant(m, rig)).map(m => ({ mural: m, texture, footprint: G.footprint(m, rig) }));
     const layout = G.maskLayout(items.map(i => i.footprint), bound, { minTexel: 4, maxSide: 256 });
     const rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
     painter.paint(rt, layout, rig, items);
     const px = read(rt);
-    let bad = 0, sum = 0, n = 0, shaded = 0;
-    for (let j = 0; j < layout.th; j++) for (let i = 0; i < layout.tw; i++) {
-      const x = layout.rect[0] + (i + 0.5) * layout.texel, y = layout.rect[1] + (j + 0.5) * layout.texel;
+    let bad = 0, flips = 0, sum = 0, n = 0, shaded = 0;
+    const cpuAt = (x, y) => {
       let want = [1, 1, 1];
       for (const it of items) {
         if (it.footprint && !G.insideConvex(it.footprint, x, y)) continue;
         const T = G.transmissionAt(it.mural, rig, x, y, sample);
         want = want.map((v, c) => v * T[c]);
       }
+      return want;
+    };
+    for (let j = 0; j < layout.th; j++) for (let i = 0; i < layout.tw; i++) {
+      const x = layout.rect[0] + (i + 0.5) * layout.texel, y = layout.rect[1] + (j + 0.5) * layout.texel;
+      const want = cpuAt(x, y);
       if (want[0] < 0.9) shaded++;
       const o = (j * layout.tw + i) * 4;
-      const err = Math.max(...[0, 1, 2].map(c => Math.abs(px[o + c] / 255 - want[c])));
+      const errOf = w => Math.max(...[0, 1, 2].map(c => Math.abs(px[o + c] / 255 - w[c])));
+      const err = errOf(want);
       sum += err; n++;
-      if (err > 0.06) bad++;
+      if (err > 0.06) {
+        // Right at an edge between two image pixels (nearest sampling), GPU and CPU can land on either side:
+        // a flip if a CPU sample within a third of a mask texel matches. Anything else is a real miss.
+        const d = layout.texel / 3;
+        if ([[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]].some(([dx, dy]) => errOf(cpuAt(x + dx, y + dy)) <= 0.06)) flips++;
+        else bad++;
+      }
     }
     rt.destroy(true);
-    check(`${name}: matches the CPU`, bad / n < 0.01 && sum / n < 0.01, `bad ${bad}/${n} mean ${(sum / n).toFixed(4)}`);
+    check(`${name}: matches the CPU`, bad / n < 0.002 && flips / n < 0.05 && sum / n < 0.01, `bad ${bad}/${n} edge flips ${flips} mean ${(sum / n).toFixed(4)}`);
     check(`${name}: has a shadow`, shaded > 20, `shaded ${shaded}`);
   };
 
@@ -106,6 +129,12 @@ const result = await page.evaluate(async havePenumbra => {
   compare("directional, thick at a slant", slant, [thick], npm, bound);
   compare("directional, thick end on", along, [thick], npm, bound);
   compare("lamp, two murals multiply", lampHigh, [thin, second], npm, bound);
+  // Every control set: opacity, grading, repeat, scale (mirrored), offset.
+  const styled = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1, opacity: 0.8, brightness: 1.4, saturation: 0.6, contrast: 0.3, repeat: true, scaleX: -0.4, scaleY: 0.7, offsetX: 0.13, offsetY: -0.2 });
+  compare("lamp, glass with every control set", lampHigh, [styled], npm, bound);
+  compare("lamp, every control set, premultiplied", lampHigh, [styled], pma, bound);
+  const once = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, scaleX: 0.5, offsetX: 0.3, saturation: -1, glass: 0.5 });
+  compare("directional, thick, one copy offset", slant, [once], npm, bound);
 
   // ---- The light-shader patch ----
   const vert3 = `#version 300 es
