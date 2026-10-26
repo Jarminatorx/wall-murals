@@ -22,7 +22,8 @@ const page_html = `<!doctype html><html><body>
 <script>
 const hooks = {};
 window.Hooks = {
-  once: (n, f) => (hooks[n] ??= []).push(f), on: (n, f) => (hooks[n] ??= []).push(f),
+  once: (n, f) => (hooks[n] ??= []).push(f), on: (n, f) => { (hooks[n] ??= []).push(f); return f; },
+  off: (n, f) => { hooks[n] = (hooks[n] ?? []).filter(g => g !== f); },
   callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
 };
 const settings = {};
@@ -212,7 +213,8 @@ const result = await page.evaluate(async () => {
   form.innerHTML = `<div class="form-group"><select name="light"><option value="0">None</option><option value="20" selected>Normal</option></select></div><footer class="form-footer"><button type="submit">Save</button></footer>`;
   document.body.append(form);
   let refit = 0;
-  Hooks.callAll("renderWallConfig", { document: mural, setPosition: () => refit++ }, form);
+  const sheetApp = { document: mural, setPosition: () => refit++ };
+  Hooks.callAll("renderWallConfig", sheetApp, form);
   const fs = form.querySelector("fieldset.pwm-mural");
   const groups = [...form.querySelectorAll("fieldset")].map(f => f.className);
   check("sheet: three groups in order, before the footer", groups.join() === "pwm-mural,pwm-colour,pwm-placement" && form.querySelector("fieldset.pwm-placement").nextElementSibling?.classList.contains("form-footer"), groups.join());
@@ -224,8 +226,28 @@ const result = await page.evaluate(async () => {
   check("sheet: note while the wall blocks light", !note.hidden);
   form.querySelector('[name="light"]').value = "0"; form.dispatchEvent(new Event("change"));
   check("sheet: no note at Light None", note.hidden);
-  Hooks.callAll("renderWallConfig", { document: mural, setPosition: () => refit++ }, form);
+  Hooks.callAll("renderWallConfig", sheetApp, form);
   check("sheet: added once", form.querySelectorAll("fieldset.pwm-mural").length === 1 && refit === 1);
+
+  // The card: the wall's shape (20 ft × 10 ft), the image on it once loaded (its left quarter is clear).
+  const card = form.querySelector(".pwm-card-canvas");
+  check("card: the wall's shape", card.width === 220 && card.height === 110, `${card.width}x${card.height}`);
+  check("card: its size", form.querySelector(".pwm-card-size").textContent === "20 × 10 ft", form.querySelector(".pwm-card-size").textContent);
+  await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
+  const cpx = (cv, x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
+  const isChecker = p => p[0] === p[1] && p[1] === p[2] && (p[0] === 77 || p[0] === 107 || p[0] === 76 || p[0] === 106);
+  check("card: clear quarter shows the checkerboard", isChecker(cpx(card, 20, 50)), cpx(card, 20, 50));
+  check("card: the image (#402010) on the rest", (() => { const p = cpx(card, 150, 50); return Math.abs(p[0] - 64) < 4 && Math.abs(p[1] - 32) < 4 && Math.abs(p[2] - 16) < 4; })(), cpx(card, 150, 50));
+  form.querySelector(".pwm-popout").click();
+  const win = document.querySelector(".pwm-card-window");
+  check("card: popped out, bigger", !!win && win.querySelector("canvas").width === 560 && win.querySelector("canvas").height === 280, win && `${win.querySelector("canvas").width}x${win.querySelector("canvas").height}`);
+  const sx = form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleX"]');
+  sx.value = "-1"; sx.dispatchEvent(new Event("input", { bubbles: true }));
+  await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
+  check("card: follows the sheet (mirrored: the clear quarter moves right)", isChecker(cpx(card, 200, 50)) && !isChecker(cpx(card, 20, 50)), `${cpx(card, 200, 50)} ${cpx(card, 20, 50)}`);
+  check("card: the popped-out one too", isChecker(cpx(win.querySelector("canvas"), 520, 100)));
+  sx.value = ""; sx.dispatchEvent(new Event("input", { bubbles: true }));
+  await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
 
   // Live preview: a change shows on the canvas before saving; closing puts the wall's own values back.
   const frame = () => new Promise(r => requestAnimationFrame(() => r()));
@@ -243,8 +265,9 @@ const result = await page.evaluate(async () => {
   check("live: masks redrawn", M._test.stats.draws > before);
   check("live: half opacity lets half through", Math.abs(at(lamp, 560, 540)[0] - 128) <= 6, at(lamp, 560, 540));
   check("live: nothing saved", mural.flags["penumbra-wall-murals"].mural.opacity === undefined);
-  Hooks.callAll("closeWallConfig", { document: mural });
+  Hooks.callAll("closeWallConfig", sheetApp);
   M.flush();
+  check("closed: the card window goes too", !document.querySelector(".pwm-card-window"));
   check("closed: the wall's own values again", M._test.currentMurals().find(e => e.id === "w1")?.mural.look.opacity === 1 && at(lamp, 560, 540)[0] < 10);
 
   // Tear down: masks freed.

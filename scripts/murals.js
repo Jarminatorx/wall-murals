@@ -73,6 +73,14 @@ export const muralFlags = doc => {
   return f && typeof f === "object" && typeof f.image === "string" && f.image.trim() ? f : null;
 };
 
+/** A wall's length and the mural's height (scene units) for the sheet's card, with the sheet's values. */
+function cardSizeOf(doc, values) {
+  const c = doc?.c ?? [], k = pxPerUnit();
+  const length = c.length >= 4 ? Math.hypot(c[2] - c[0], c[3] - c[1]) / k : 0;
+  const { bottom, top } = wallHeights(doc, { ...(doc?.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...(values ?? {}) });
+  return { length, height: Math.max(0, top - bottom), units: canvas?.scene?.grid?.units ?? "" };
+}
+
 /** The sheet's live preview: these values for this wall until saved or closed (null: back to its flags). */
 export function setPreview(id, values) {
   if (!id) return;
@@ -449,7 +457,7 @@ Hooks.once("init", () => {
   });
   for (const h of ["createWall", "deleteWall"]) Hooks.on(h, doc => { if (muralFlags(doc)) { murals.dirty = true; queueAll(); } });
   Hooks.on("updateWall", (doc, changes) => { if (touchesMural(doc, changes) || murals.list.some(e => e.id === doc.id)) { murals.dirty = true; queueAll(); } });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview }));
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf }));
   // Closed (saved or not): the wall's own flags again (a save has already written them).
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));
   // The scene's darkness changing (its colour is the illumination layer's floor): uniforms again, nothing redrawn.

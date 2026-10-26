@@ -35,7 +35,9 @@
       "Scale": "Scale",
       "ScaleHint": "The share of the wall one copy covers: X along it, Y up it (0.25 = a quarter). Negative mirrors.",
       "Offset": "Offset",
-      "OffsetHint": "Moves the image along (X) and down (Y) the wall, as a share of the wall."
+      "OffsetHint": "Moves the image along (X) and down (Y) the wall, as a share of the wall.",
+      "PopOut": "Pop out a bigger card",
+      "CardTitle": "Mural card"
     }
   }
 }

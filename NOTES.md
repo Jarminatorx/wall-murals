@@ -1,10 +1,44 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.2.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 adds Opacity, colour grading and placement controls.
+**Module id:** `penumbra-wall-murals` · **Version:** 0.3.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview.
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.3.0 (thickness as a solid, stepped by image texels; card preview)
+
+From the user: working really well. Two asks:
+- A 1 ft thickness spread to about 4 ft on the canvas, in visible copies. They asked for more steps, and more when the distance is greater.
+- A popout in Mural Placement showing a low-res version of the wall card, unprojected.
+
+- **Why it spread:**
+  - Part of it is real geometry. A lamp 22 ft up throws the front and back faces of a 1 ft deep card to places on the floor about 1 × 22 ÷ (22 − height) apart, so 3–4 ft near the top of a tall card.
+  - The copies were the old sampling: 2–6 steps combined as front × back, so each thin feature landed as a few see-through copies.
+- **Now thickness is a solid** (the image pushed straight through it):
+  - The ray is stepped from where it enters to where it leaves, **1.5 steps per image texel it crosses** inside, along the wall and up it, through Scale (`steps`). That's at least 2 and at most 24 (`MAX_SAMPLES`, was 6). A steep or long path, or an image stretched small, gets more.
+  - It lets through **the least any step does**, raised to max(1, path in plan ÷ thickness).
+  - Face on, that's the image's own shadow: a thick mural is no darker than a thin one.
+  - At a slant, one continuous shadow of every feature crossed: no copies, no gaps, crisp edges.
+  - End on, darker the longer it is (a half see-through hedge: 0.5^(path ÷ thickness)).
+  - Same sums on the CPU (`transmissionAt`, which takes the image size) and the GPU (uniform `uTexSize`).
+- **Tried and dropped on the way:** a density model, where each step's T is raised to its share of the path. It's physically neat, but an opaque texel then needs a tiny floor (10⁻²⁰) to keep edges crisp. That makes nearly opaque, filtered edge pixels extremely sensitive: GPU and CPU disagreed by up to 0.6 at 0.6% of texels. The minimum rule has no such sensitivity.
+- **Card preview** (new `scripts/card-preview.js`, in the Mural Placement group):
+  - The mural as it stands on its wall: the wall's length across and the mural's height up, with its size shown ("20 × 10 ft").
+  - Repeat, Scale (mirrored when negative), Offset, Opacity, Brightness, Saturation and Contrast are applied with the same sums as the shadows (`imageUv`, `gradeTexel`), over a checkerboard.
+  - It redraws live with the sheet.
+  - **Pop-out button:** a bigger card (560 px) in a small floating window you drag by its title. It closes with its sheet.
+  - It reads a ≤ 192 px copy of the image (`pixelsFor`, loaded once per path).
+  - `cardSizeOf` in murals.js gives the wall's length and height (Wall Height, else the mural's Height, else the world's).
+- **Look change:**
+  - Thick murals at a slant cast one continuous, crisp shadow instead of ghost copies.
+  - Face on, a thick mural is now exactly as dark as a thin one (0.1–0.2 had it darker: front × back).
+  - End on, as before.
+- **Tests:**
+  - geometry 50: face on = thin exactly; end on 0.5^(50/20); the user's case (1 ft deep, lamp 22 ft, a rail) continuous with nothing past the faces; steps grow with the path and with a finer image or Scale below 1
+  - render 46: the user's case on the GPU, stepped by texels, against the CPU
+  - mock 47: the card (the wall's shape, its size label, the checkerboard through the clear quarter, the image, live mirroring, the pop-out bigger and closed with the sheet)
+  - The look sheet gains the railing at 1 ft and 3 ft deep with a lamp 22 ft up, and a card.
 
 ## 0.2.0 (Opacity, colour grading, Repeat / Scale / Offset; live sheet)
 

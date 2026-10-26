@@ -75,25 +75,42 @@ for (const alt of [45, 30, 60]) {
   check("thin: matches an independent ray march", worst < 2e-3, `worst ${worst}`);
 }
 
-// ---- Thickness: face on = front × back; end on = still a shadow --------------------------
+// ---- Thickness (0.3.0): a solid, the image pushed through it --------------------------------
 {
   const thick = wall({ thickness: 20 });
-  const front = G.muralFrom({ ax: 0, ay: -10, bx: 400, by: -10, bottom: 0, top: 100 });
-  const back = G.muralFrom({ ax: 0, ay: 10, bx: 400, by: 10, bottom: 0, top: 100 });
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
+  // An image that changes only along the wall: face on, the ray keeps its u, so thick = thin exactly.
+  const alongOnly = u => [0.4, 0.6, 0.2, 0.2 + 0.7 * (0.5 + 0.5 * Math.sin(9 * u))];
   let worst = 0;
-  for (let k = 0; k < 60; k++) {
-    const px = 20 + k * 6, py = 15 + (k % 7) * 9;
-    const got = G.transmissionAt(thick, rig, px, py, smooth);
-    const f = G.transmissionAt(front, rig, px, py, smooth), b = G.transmissionAt(back, rig, px, py, smooth);
-    worst = Math.max(worst, ...got.map((g, c) => Math.abs(g - f[c] * b[c])));
+  for (let k = 0; k < 40; k++) {
+    const px = 30 + k * 9, py = 25 + (k % 5) * 12;
+    const a = G.transmissionAt(thick, rig, px, py, alongOnly), b = G.transmissionAt(wall(), rig, px, py - 0, alongOnly);
+    worst = Math.max(worst, ...a.map((v, c) => Math.abs(v - b[c])));
   }
-  check("thick face on: front × back", worst < 0.02, `worst ${worst}`);
-  // Light straight along the wall: a thin mural casts nothing, a thick one does.
+  check("thick face on: the image's own shadow (no darker)", worst < 0.03, `worst ${worst}`);
+  // Light straight along the wall: a thin mural casts nothing; a thick one is a solid, darker the longer the path.
   const along = G.directionalRig({ toLight: 180, altitude: 45, floor: 0 });   // light to the west: shadow east, past b
   check("end on: thin casts nothing", G.transmissionAt(wall(), along, 450, 0, solid)[0] > 0.999);
   check("end on: thick casts its end", G.transmissionAt(thick, along, 450, 0, solid)[0] < 1e-3);
-  check("end on: grey stays as dark as two faces", near(G.transmissionAt(thick, along, 450, 0, grey)[0], 0.25, 0.01), G.transmissionAt(thick, along, 450, 0, grey)[0]);
+  // From (450, 0) the ray enters the end at x = 400 (z = 50) and leaves through the top at x = 350: 50 px of path.
+  const g = G.transmissionAt(thick, along, 450, 0, grey)[0];
+  check("end on: half see-through goes as 0.5^(path ÷ thickness)", near(g, 0.5 ** (50 / 20), 0.01), g);
+  // The user's case: 1 ft deep (20 px), lamp 22 ft up (440), 15 ft tall (300), a thin opaque rail across it
+  // (v 0.45–0.55, z 135–165). The front face throws it to y 29.8–44, the back face to 58.7–76: one continuous
+  // shadow between, no ghost copies or gaps.
+  const rail = (u, v) => [0, 0, 0, v >= 0.45 && v <= 0.55 ? 1 : 0];
+  const m1 = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 300, thickness: 20 });
+  const lamp = G.pointRig({ x: 200, y: -100, z: 440, floor: 0, radius: 3000 });
+  let gaps = 0, spill = 0;
+  for (let y = 32; y <= 73; y += 0.5) if (G.transmissionAt(m1, lamp, 200, y, rail, { texW: 64, texH: 64 })[0] > 0.05) gaps++;
+  for (const y of [15, 22, 84, 95]) if (G.transmissionAt(m1, lamp, 200, y, rail, { texW: 64, texH: 64 })[0] < 0.95) spill++;
+  check("thick at a slant: one continuous smear, no gaps", gaps === 0, `gaps ${gaps}`);
+  check("thick at a slant: nothing past its two faces", spill === 0, `spill ${spill}`);
+  // Steps: more for a longer or steeper path, at least 2, at most MAX_SAMPLES.
+  const L = G.lookFrom({});
+  const few = G.steps(m1, L, 0.01, 10, 10, 64, 64), many = G.steps(m1, L, 0.2, 10, 200, 64, 64), cap = G.steps(m1, L, 1, 400, 4000, 512, 512);
+  check("steps: grow with the path", few >= 2 && many > few && cap === G.MAX_SAMPLES, `${few} ${many} ${cap}`);
+  check("steps: a finer image or Scale below 1 needs more", G.steps(m1, G.lookFrom({ scaleY: 0.25 }), 0.05, 10, 200, 64, 64) > G.steps(m1, L, 0.05, 10, 200, 64, 64));
 }
 
 // ---- Glass -------------------------------------------------------------------------------

@@ -12,6 +12,7 @@
  */
 
 import { MODULE_ID, LOOK_DEFAULTS } from "./mural-geometry.js";
+import { drawCard, pixelsFor } from "./card-preview.js";
 
 const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
 const field = k => `flags.${MODULE_ID}.mural.${k}`;
@@ -56,7 +57,7 @@ function readValues(form) {
 }
 
 /** Add the mural sections to a Wall config sheet (once per render). `preview(id, values | null)`: the live preview. */
-export function addWallSection(app, element, { preview } = {}) {
+export function addWallSection(app, element, { preview, sizeOf } = {}) {
   try {
     const doc = app?.document;
     if (!doc || !game.user?.isGM) return;
@@ -88,6 +89,13 @@ export function addWallSection(app, element, { preview } = {}) {
       ${row(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${field("repeat")}" ${f.repeat === true ? "checked" : ""}>`)}
       ${row(L("Scale"), L("ScaleHint"), pair("scaleX", "scaleY", f, 0.05))}
       ${row(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY", f, 0.05))}
+      <div class="pwm-card" style="display:flex;align-items:flex-start;gap:6px;margin:4px 0 2px">
+        <canvas class="pwm-card-canvas" style="border:1px solid var(--color-border-dark, #111);image-rendering:pixelated;max-width:100%"></canvas>
+        <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+          <button type="button" class="pwm-popout" data-tooltip="${esc(L("PopOut"))}" style="flex:0 0 auto;width:28px;height:24px;padding:0;line-height:1"><i class="fa-solid fa-up-right-from-square"></i></button>
+          <span class="pwm-card-size hint" style="font-size:var(--font-size-11, 11px);white-space:nowrap"></span>
+        </div>
+      </div>
     </fieldset>`;
     const footer = form.querySelector(":scope > footer, .form-footer");
     const sections = [...box.children];
@@ -110,21 +118,76 @@ export function addWallSection(app, element, { preview } = {}) {
       const blocks = Number(light ? light.value : doc.light) !== NONE;
       note.hidden = !(String(img?.value ?? "").trim() && blocks);
     };
-    // Live: every change to the mural's fields shows at once (at most once a frame).
+    // The card: the mural as it stands on its wall (in the Placement group, and a bigger one popped out).
+    const card = form.querySelector(".pwm-card-canvas"), sizeLabel = form.querySelector(".pwm-card-size");
+    let pop = null;
+    const drawCards = () => {
+      const values = readValues(form);
+      const size = sizeOf?.(doc, values) ?? { length: 0, height: 0, units: "" };
+      const pixels = pixelsFor(String(values.image ?? "").trim(), drawCards);
+      drawCard(card, { pixels, look: values, length: size.length, height: size.height, width: 220, maxHeight: 110 });
+      const r = v => Math.round(v * 10) / 10;
+      sizeLabel.textContent = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";
+      if (pop?.isConnected) drawCard(pop.querySelector("canvas"), { pixels, look: values, length: size.length, height: size.height, width: 560, maxHeight: 420 });
+    };
+    form.querySelector(".pwm-popout")?.addEventListener("click", ev => {
+      ev.preventDefault();
+      if (pop?.isConnected) { pop.remove(); pop = null; return; }
+      pop = popOut(`${L("CardTitle")}${doc.id ? ` (${doc.id})` : ""}`);
+      drawCards();
+    });
+    // The card window goes with the sheet.
+    const hookId = Hooks.on("closeWallConfig", closing => {
+      if (closing !== app) return;
+      pop?.remove(); pop = null;
+      Hooks.off("closeWallConfig", hookId);
+    });
+
+    // Live: every change to the mural's fields shows at once (at most once a frame), on the canvas and the card.
     let frame = 0;
     const onEdit = ev => {
       sync();
-      if (!preview || !ev?.target?.closest?.(".pwm-mural, .pwm-colour, .pwm-placement")) return;
+      if (!ev?.target?.closest?.(".pwm-mural, .pwm-colour, .pwm-placement")) return;
       if (frame) return;
-      frame = requestAnimationFrame(() => { frame = 0; preview(doc.id, readValues(form)); });
+      frame = requestAnimationFrame(() => { frame = 0; preview?.(doc.id, readValues(form)); drawCards(); });
     };
     form.addEventListener("change", onEdit);
     form.addEventListener("input", onEdit);
     sync();
+    drawCards();
     app.setPosition?.({ height: "auto" });
   } catch (err) {
     console.error(`${MODULE_ID} | failed to add the mural sections to the wall sheet`, err);
   }
+}
+
+/**
+ * A small floating window for the bigger card (plain DOM: no Foundry window API needed): a title bar to drag
+ * it by and a close button. Returns its element (removed to close it).
+ */
+function popOut(title) {
+  const el = document.createElement("div");
+  el.className = "pwm-card-window";
+  Object.assign(el.style, {
+    position: "fixed", left: "120px", top: "120px", zIndex: 1000, padding: "0 8px 8px", background: "var(--color-cool-5, #1f1f24)",
+    border: "1px solid var(--color-border-dark, #000)", borderRadius: "6px", boxShadow: "0 4px 18px rgba(0,0,0,0.6)", color: "var(--color-text-light-1, #eee)"
+  });
+  el.innerHTML = `<header style="display:flex;align-items:center;gap:8px;cursor:move;padding:6px 0;user-select:none">
+      <span style="flex:1;font-weight:bold">${esc(title)}</span>
+      <a class="pwm-card-close" style="cursor:pointer" aria-label="Close"><i class="fa-solid fa-xmark"></i></a>
+    </header><canvas style="display:block;image-rendering:pixelated"></canvas>`;
+  el.querySelector(".pwm-card-close").addEventListener("click", () => el.remove());
+  const head = el.querySelector("header");
+  head.addEventListener("pointerdown", ev => {
+    if (ev.target.closest(".pwm-card-close")) return;
+    const sx = ev.clientX - el.offsetLeft, sy = ev.clientY - el.offsetTop;
+    const move = e => { el.style.left = `${e.clientX - sx}px`; el.style.top = `${e.clientY - sy}px`; };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+  document.body.append(el);
+  return el;
 }
 
 export const _test = { readValues, KEYS };

@@ -83,11 +83,11 @@ const result = await page.evaluate(async havePenumbra => {
     painter.paint(rt, layout, rig, items);
     const px = read(rt);
     let bad = 0, flips = 0, sum = 0, n = 0, shaded = 0;
-    const cpuAt = (x, y) => {
+    const cpuAt = (x, y, k = 1) => {
       let want = [1, 1, 1];
       for (const it of items) {
         if (it.footprint && !G.insideConvex(it.footprint, x, y)) continue;
-        const T = G.transmissionAt(it.mural, rig, x, y, sample);
+        const T = G.transmissionAt(it.mural, rig, x, y, sample, { texW: W * k, texH: H * k });
         want = want.map((v, c) => v * T[c]);
       }
       return want;
@@ -104,7 +104,9 @@ const result = await page.evaluate(async havePenumbra => {
         // Right at an edge between two image pixels (nearest sampling), GPU and CPU can land on either side:
         // a flip if a CPU sample within a third of a mask texel matches. Anything else is a real miss.
         const d = layout.texel / 3;
-        if ([[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]].some(([dx, dy]) => errOf(cpuAt(x + dx, y + dy)) <= 0.06)) flips++;
+        // Or where a thick mural's step count (rounded up) lands one way on the GPU and the other on the CPU.
+        if ([[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]].some(([dx, dy]) => errOf(cpuAt(x + dx, y + dy)) <= 0.06)
+          || [0.97, 0.985, 1.015, 1.03].some(k => errOf(cpuAt(x, y, k)) <= 0.06)) flips++;
         else bad++;
       }
     }
@@ -135,6 +137,9 @@ const result = await page.evaluate(async havePenumbra => {
   compare("lamp, every control set, premultiplied", lampHigh, [styled], pma, bound);
   const once = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, scaleX: 0.5, offsetX: 0.3, saturation: -1, glass: 0.5 });
   compare("directional, thick, one copy offset", slant, [once], npm, bound);
+  // The user's case: a 1 ft deep mural (20 px at 20 px a foot), 15 ft tall, a spotlight-like lamp 22 ft up off to the side.
+  const deep = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 300, thickness: 20 });
+  compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 
   // ---- The light-shader patch ----
   const vert3 = `#version 300 es

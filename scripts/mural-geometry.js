@@ -17,11 +17,12 @@
  *   the image's alpha is its shadow; Glass 1: stained glass, coloured light
  *   passes through coloured panes);
  * - no thickness: one sample where the ray crosses the wall;
- * - with thickness: 2 to 6 samples from where the ray goes in to where it
- *   comes out (one per thickness of path), combined as (Π T)^(2 / n): face
- *   on, the front face times the back face; end on, the image's columns along
- *   the way, as dark in all as two faces. So gaps narrow when seen at a slant,
- *   and a hedge seen end on still casts its end.
+ * - with thickness (0.3.0): a solid, the image pushed straight through it.
+ *   The ray is stepped from where it goes in to where it comes out, 1.5 steps
+ *   per image texel it crosses (2 to MAX_SAMPLES), and lets through the least
+ *   any step does, raised to max(1, its length in plan ÷ the thickness): face
+ *   on, the image's own shadow; at a slant, one continuous shadow of every
+ *   feature it crosses (no ghost copies); end on, darker the longer it is.
  * A footprint (convex, conservative) bounds where a mural's shadow can fall
  * from a light, so the GPU only shades there.
  */
@@ -29,7 +30,11 @@
 export const MODULE_ID = "penumbra-wall-murals";
 
 /** The most samples along a ray through a thick mural (the shader's loop bound). */
-export const MAX_SAMPLES = 6;
+export const MAX_SAMPLES = 24;
+
+/** Steps per image texel crossed inside a thick mural (a little over 1, so thin features are never stepped over). */
+export const STEPS_PER_TEXEL = 1.5;
+
 
 /**
  * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px),
@@ -136,12 +141,13 @@ export function texelTransmission([r, g, b, a], glass) {
  * look places and grades it (imageUv, gradeTexel).
  * The shader in mural-render.js does the same sums.
  */
-export function transmissionAt(m, rig, px, py, sample) {
+export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256 } = {}) {
   const { O, V } = rayFrom(m, rig, px, py);
   const r = { lo: 0, hi: 1 };
   clipLinear(O[2], V[2], m.bottom, m.top, r);
   const rx = O[0] - m.ax, ry = O[1] - m.ay;
-  clipLinear(rx * m.ex + ry * m.ey, V[0] * m.ex + V[1] * m.ey, 0, m.len, r);
+  const ve = V[0] * m.ex + V[1] * m.ey;
+  clipLinear(rx * m.ex + ry * m.ey, ve, 0, m.len, r);
   const d0 = rx * m.nx + ry * m.ny, dv = V[0] * m.nx + V[1] * m.ny;
   const thin = m.half < 1e-3;
   if (thin) {
@@ -151,19 +157,33 @@ export function transmissionAt(m, rig, px, py, sample) {
     r.lo = r.hi = tc;
   } else clipLinear(d0, dv, -m.half, m.half, r);
   if (r.hi < r.lo) return [1, 1, 1];
-  const planLen = (r.hi - r.lo) * Math.hypot(V[0], V[1]);
-  const n = thin ? 1 : Math.min(MAX_SAMPLES, Math.max(2, 1 + Math.ceil(planLen / (2 * m.half))));
-  const acc = [0, 0, 0];
+  const look = m.look ?? LOOK_DEFAULTS;
+  const span = r.hi - r.lo, n = thin ? 1 : steps(m, look, span, ve, V[2], texW, texH);
+  // A solid: the image pushed straight through the thickness. The light through it is the least that gets
+  // past any step (a solid feature anywhere on the way stops it: crisp, one continuous shadow), darkened
+  // further only for a path longer than the thickness (end on): (min T)^(max(1, path in plan ÷ thickness)).
+  const k = thin ? 1 : Math.max(1, span * Math.hypot(V[0], V[1]) / (2 * m.half));
+  const least = [1, 1, 1];
   for (let i = 0; i < n; i++) {
-    const t = n < 1.5 ? 0.5 * (r.lo + r.hi) : r.lo + (r.hi - r.lo) * i / (n - 1);
+    const t = r.lo + span * (i + 0.5) / n;
     const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
     const u = ((x - m.ax) * m.ex + (y - m.ay) * m.ey) / m.len, v = (m.top - z) / (m.top - m.bottom);
-    const look = m.look ?? LOOK_DEFAULTS, iuv = imageUv(look, u, v);
+    const iuv = imageUv(look, u, v);
     const T = iuv ? texelTransmission(gradeTexel(sample(iuv[0], iuv[1]), look), m.glass) : [1, 1, 1];
-    for (let c = 0; c < 3; c++) acc[c] += Math.log(Math.max(T[c], 1e-4));
+    for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], T[c]);
   }
-  const w = thin ? 1 : 2 / n;
-  return acc.map(s => Math.exp(w * s));
+  return least.map(v => Math.max(0, v) ** k);
+}
+
+/**
+ * How many steps a ray takes through a thick mural: one and a half per image texel its path crosses inside
+ * (along the wall and up it, through Scale), at least 2, at most MAX_SAMPLES. A steep or long path, or an
+ * image stretched small, gets more.
+ */
+export function steps(m, look, span, ve, vz, texW, texH) {
+  const du = Math.abs(span * ve) / m.len * texW / Math.abs(look.scaleX);
+  const dv = Math.abs(span * vz) / (m.top - m.bottom) * texH / Math.abs(look.scaleY);
+  return Math.min(MAX_SAMPLES, Math.max(2, Math.ceil(Math.max(du, dv) * STEPS_PER_TEXEL) + 1));
 }
 
 /**

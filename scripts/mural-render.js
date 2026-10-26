@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { MAX_SAMPLES, LOOK_DEFAULTS } from "./mural-geometry.js";
+import { MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS } from "./mural-geometry.js";
 
 const DRAW_VERT = `
 precision highp float;
@@ -44,6 +44,7 @@ uniform float uTop;
 uniform float uGlass;
 uniform float uPremult;   // 1: the image's texels are premultiplied
 uniform sampler2D uImage;
+uniform vec2 uTexSize;     // the image's size in texels (how many steps a thick mural needs)
 uniform float uOpacity;
 uniform vec3 uGrade;      // brightness, saturation, contrast
 uniform float uRepeat;
@@ -88,16 +89,20 @@ void main() {
     lo = tc; hi = tc;
   } else clipLinear(d0, dv, -uHalf, uHalf, lo, hi);
   if (hi < lo) discard;
-  float planLen = (hi - lo) * length(V.xy);
-  float n = thin ? 1.0 : clamp(1.0 + ceil(planLen / (2.0 * uHalf)), 2.0, ${MAX_SAMPLES}.0);
-  vec3 acc = vec3(0.0);
+  // mural-geometry.js steps and transmissionAt: a solid, stepped by image texels crossed.
+  float span = hi - lo;
+  float du = abs(span * dot(V.xy, uE)) / uLen * uTexSize.x / max(abs(uScale.x), 1e-3);
+  float dvt = abs(span * V.z) / (uTop - uBottom) * uTexSize.y / max(abs(uScale.y), 1e-3);
+  float n = thin ? 1.0 : clamp(ceil(max(du, dvt) * ${STEPS_PER_TEXEL.toFixed(2)}) + 1.0, 2.0, ${MAX_SAMPLES}.0);
+  // The least any step lets through, darkened for a path longer than the thickness.
+  float k = thin ? 1.0 : max(1.0, span * length(V.xy) / (2.0 * uHalf));
+  vec3 least = vec3(1.0);
   for (int i = 0; i < ${MAX_SAMPLES}; i++) {
     if (float(i) >= n) break;
-    float t = n < 1.5 ? 0.5 * (lo + hi) : mix(lo, hi, float(i) / (n - 1.0));
-    vec3 X = O + t * V;
-    acc += log(max(texelT(dot(X.xy - uA, uE) / uLen, X.z), vec3(1e-4)));
+    vec3 X = O + (lo + span * (float(i) + 0.5) / n) * V;
+    least = min(least, texelT(dot(X.xy - uA, uE) / uLen, X.z));
   }
-  gl_FragColor = vec4(exp((thin ? 1.0 : 2.0 / n) * acc), 1.0);
+  gl_FragColor = vec4(pow(max(least, vec3(0.0)), vec3(k)), 1.0);
 }`;
 
 /** A blend mode that multiplies the mask by what's drawn (dst × src), registered once per renderer. */
@@ -145,6 +150,7 @@ export class MuralPainter {
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
         uHalf: m.half, uBottom: m.bottom, uTop: m.top, uGlass: m.glass,
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
+        uTexSize: new Float32Array([texture.width || 256, texture.height || 256]),
         uOpacity: look.opacity, uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY])
       });
