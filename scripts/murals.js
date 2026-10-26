@@ -244,11 +244,13 @@ function rgbOf(c) {
 }
 
 /**
- * The darkness the illumination layer is drawn over: the shader's own background colour (Foundry's
- * colorBackground) when it has one, else the scene's darkness colour.
+ * What the illumination layer is drawn over: canvas.colors.background, the daylight colour mixed towards the
+ * darkness colour by the scene's darkness (seen in v14: darkness 0.65 gives 0.447 from 0.933 and 0.188).
+ * Not the light shader's colorBackground uniform: in v14 that's white (as are colorDim and colorBright), and
+ * shading towards it erased the shadow (0.1.1). Without a background colour: the darkness colour.
  */
-function floorColour(u) {
-  return rgbOf(u?.colorBackground) ?? rgbOf(canvas?.colors?.ambientDarkness) ?? [0, 0, 0];
+function floorColour() {
+  return rgbOf(canvas?.colors?.background) ?? rgbOf(canvas?.colors?.ambientDarkness) ?? [0, 0, 0];
 }
 
 function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
@@ -265,7 +267,7 @@ function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
     const illum = (layerId ?? layerOf(source, sh)) === "illumination";
     u.penumbraMuralFloorOn = illum ? 1 : 0;
     if (illum) {
-      const f = floorColour(u);
+      const f = floorColour();
       if (u.penumbraMuralFloor instanceof Float32Array) u.penumbraMuralFloor.set(f); else u.penumbraMuralFloor = new Float32Array(f);
     }
   }

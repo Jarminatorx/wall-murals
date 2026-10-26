@@ -1,17 +1,25 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.1.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixes the crease they found.
+**Module id:** `penumbra-wall-murals` · **Version:** 0.1.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brings it back.
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.1.2 (the shadow is back)
+
+From the user: with 0.1.1 there was no shadow at all.
+
+- **Cause:** 0.1.1 shaded towards the light shader's `colorBackground` uniform, which is white in v14. So were `colorDim` and `colorBright`. The values came from the user's console in a v14 world at darkness 0.65.
+- **Fix:** the floor is `canvas.colors.background`: the daylight colour mixed towards the darkness colour by the scene's darkness (0.933 → 0.188 at 0.65 gives 0.447, as seen). Else `canvas.colors.ambientDarkness`. The shader's own uniforms are no longer read.
+- **Tests:** mock now uses the user's v14 numbers (white `colorBackground`, `colorDim` and `colorBright`; background 0.447), follows a darkness change, and falls back to the darkness colour.
 
 ## 0.1.1 (no crease where the hotspot meets the dim light)
 
 From the user's first look at 0.1.0 in Foundry: it works. The mural's shadow showed creases: one where the light's hotspot meets its dim part, and another further out.
 
 - **Cause:** Foundry's illumination layer draws each light as a brightness level, and the brightest wins (MAX) over the scene's darkness colour. The patch scaled the light's output towards black. So for a partly see-through part of the image (0 < T < 1), the scaled light dropped below the darkness partway out from the lamp. The shadow went flat there, with a crease where it crossed.
-- **Fix:** in the illumination layer, the shadow now scales the light towards the darkness colour: mix(darkness, light, T). The darkness is the shader's own `colorBackground` when it has one, else `canvas.colors.ambientDarkness`. It's followed on `lightingRefresh`.
+- **Fix:** in the illumination layer, the shadow now scales the light towards the darkness colour: mix(darkness, light, T), followed on `lightingRefresh`. (0.1.1 took that colour from the wrong place, the shader's white `colorBackground`; fixed in 0.1.2.)
   - The shadow now keeps the light's own soft falloff.
   - The coloration and background layers (added, or covering by their alpha) still scale towards nothing.
   - New uniforms: `penumbraMuralFloorOn` (illumination only) and `penumbraMuralFloor`.

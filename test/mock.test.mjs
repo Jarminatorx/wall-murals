@@ -40,7 +40,7 @@ class FakeShader {
   static get defaultUniforms() { return { brightness: 1 }; }
   static create() { const s = new this(); s.uniforms = { ...this.defaultUniforms }; s.src = this._createFragmentShader(); return s; }
 }
-class FakeIllumination extends FakeShader { static get defaultUniforms() { return { brightness: 1, colorBackground: new Float32Array([0.1, 0.2, 0.3]) }; } }
+class FakeIllumination extends FakeShader { static get defaultUniforms() { return { brightness: 1, colorBackground: new Float32Array([1, 1, 1]), colorDim: new Float32Array([1, 1, 1]), colorBright: new Float32Array([1, 1, 1]) }; } }
 window.__mode = "configure";
 class PointLightSource {
   constructor({ sourceId } = {}) { this.sourceId = sourceId; this.layers = { background: {}, coloration: {}, illumination: {} }; }
@@ -91,7 +91,7 @@ const result = await page.evaluate(async () => {
     effects: { lightSources: new Map() },
     walls: { placeables: walls },
     level: null,
-    colors: { ambientDarkness: { rgb: [0.25, 0.25, 0.4] } },
+    colors: { background: { rgb: [0.447, 0.447, 0.447] }, ambientDarkness: { rgb: [0.188, 0.188, 0.188] }, ambientDaylight: { rgb: [0.933, 0.933, 0.933] } },
     scene: { grid: { distance: 5, units: "ft" } }
   };
   const M = await import("http://t/scripts/murals.js");
@@ -123,11 +123,17 @@ const result = await page.evaluate(async () => {
   check("lamp: patched at configure", "penumbraMuralOn" in u && lamp.layers.background.shader.constructor.name.startsWith("PenumbraMural"));
   check("lamp: mask on", u.penumbraMuralOn === 1 && u.penumbraMuralMask === st.rt && !!st.rt, JSON.stringify({ on: u.penumbraMuralOn, st: !!st?.rt }));
   const fu = [...u.penumbraMuralFloor].map(v => +v.toFixed(3));
-  check("illumination: towards Foundry's background colour", u.penumbraMuralFloorOn === 1 && fu.join() === "0.1,0.2,0.3", fu);
+  // Values seen in the user's v14 world (darkness 0.65): the shader's colorBackground is white, the floor is canvas.colors.background.
+  check("illumination: towards the scene's background, not the shader's white colorBackground", u.penumbraMuralFloorOn === 1 && fu.join() === "0.447,0.447,0.447", fu);
   check("other layers: towards nothing", lamp.layers.coloration.shader.uniforms.penumbraMuralFloorOn === 0 && lamp.layers.background.shader.uniforms.penumbraMuralFloorOn === 0);
-  delete u.colorBackground;
+  // The scene's darkness changes: followed on the next lighting refresh.
+  canvas.colors.background = { rgb: [0.3, 0.3, 0.3] };
   Hooks.callAll("lightingRefresh");
-  check("illumination: else the scene's darkness", [...u.penumbraMuralFloor].map(v => +v.toFixed(3)).join() === "0.25,0.25,0.4", [...u.penumbraMuralFloor]);
+  check("illumination: follows the darkness", [...u.penumbraMuralFloor].map(v => +v.toFixed(3)).join() === "0.3,0.3,0.3", [...u.penumbraMuralFloor]);
+  delete canvas.colors.background;
+  Hooks.callAll("lightingRefresh");
+  check("illumination: else the darkness colour", [...u.penumbraMuralFloor].map(v => +v.toFixed(3)).join() === "0.188,0.188,0.188", [...u.penumbraMuralFloor]);
+  canvas.colors.background = { rgb: [0.447, 0.447, 0.447] };
   check("lamp: rig", st && M.rigFor(lamp).z === 15 * 20 && M.rigFor(lamp).floor === 0);
   // Read the mask where the shadow is and isn't.
   const at = (s, x, y) => {
