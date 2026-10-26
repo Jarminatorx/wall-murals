@@ -228,7 +228,30 @@ function layerShaders(source) {
   return out;
 }
 
-function applyUniforms(source, shaders = layerShaders(source)) {
+/** Which layer of a source a shader belongs to ("illumination", "coloration", "background"…). */
+function layerOf(source, shader) {
+  for (const [k, l] of Object.entries(source?.layers ?? {})) if (l?.shader === shader || l?.mesh?.shader === shader) return k;
+  return null;
+}
+
+/** A colour as [r, g, b] (0–1): a Color, an array, a Float32Array or a number. */
+function rgbOf(c) {
+  if (!c && c !== 0) return null;
+  if (Array.isArray(c?.rgb)) return c.rgb;
+  if (c instanceof Float32Array || Array.isArray(c)) return c.length >= 3 ? [c[0], c[1], c[2]] : null;
+  const n = Number(c);
+  return Number.isFinite(n) ? [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] : null;
+}
+
+/**
+ * The darkness the illumination layer is drawn over: the shader's own background colour (Foundry's
+ * colorBackground) when it has one, else the scene's darkness colour.
+ */
+function floorColour(u) {
+  return rgbOf(u?.colorBackground) ?? rgbOf(canvas?.colors?.ambientDarkness) ?? [0, 0, 0];
+}
+
+function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
   const st = source?.[KEY];
   const on = !!(st?.on && st.rt && !st.rt.destroyed);
   for (const sh of shaders) {
@@ -238,6 +261,13 @@ function applyUniforms(source, shaders = layerShaders(source)) {
     u.penumbraMuralMask = on ? st.rt : PIXI.Texture.WHITE;
     u.penumbraMuralRect = on ? st.uvRect : new Float32Array([0, 0, 1, 1]);
     u.penumbraMuralDarkness = on ? st.darkness ?? 1 : 1;
+    // The illumination layer (blended MAX over the darkness): the shadow scales the light towards the darkness.
+    const illum = (layerId ?? layerOf(source, sh)) === "illumination";
+    u.penumbraMuralFloorOn = illum ? 1 : 0;
+    if (illum) {
+      const f = floorColour(u);
+      if (u.penumbraMuralFloor instanceof Float32Array) u.penumbraMuralFloor.set(f); else u.penumbraMuralFloor = new Float32Array(f);
+    }
   }
 }
 
@@ -329,7 +359,7 @@ function ensureShader(source, layerId, mesh) {
       if (layer && "shader" in layer) layer.shader = ns;
     }
   }
-  applyUniforms(source, [mesh.shader]);
+  applyUniforms(source, [mesh.shader], typeof layerId === "string" ? layerId : null);
 }
 
 /** Wrap a method by dotted path (libWrapper when there, a plain wrapper otherwise). */
@@ -407,6 +437,8 @@ Hooks.once("init", () => {
   for (const h of ["createWall", "deleteWall"]) Hooks.on(h, doc => { if (muralFlags(doc)) { murals.dirty = true; queueAll(); } });
   Hooks.on("updateWall", (doc, changes) => { if (touchesMural(doc, changes) || murals.list.some(e => e.id === doc.id)) { murals.dirty = true; queueAll(); } });
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element));
+  // The scene's darkness changing (its colour is the illumination layer's floor): uniforms again, nothing redrawn.
+  Hooks.on("lightingRefresh", () => { for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src); });
   const mod = game.modules.get(MODULE_ID);
   if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, maskFor: s => s?.[KEY]?.rt ?? null };
 });

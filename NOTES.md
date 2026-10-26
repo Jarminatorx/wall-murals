@@ -1,10 +1,25 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.1.0 · **Target:** Foundry v14 only · **Status:** first prototype; all tests pass in Node and headless Chromium with PIXI 7.4; **not yet run in Foundry.**
+**Module id:** `penumbra-wall-murals` · **Version:** 0.1.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixes the crease they found.
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.1.1 (no crease where the hotspot meets the dim light)
+
+From the user's first look at 0.1.0 in Foundry: it works. The mural's shadow showed creases: one where the light's hotspot meets its dim part, and another further out.
+
+- **Cause:** Foundry's illumination layer draws each light as a brightness level, and the brightest wins (MAX) over the scene's darkness colour. The patch scaled the light's output towards black. So for a partly see-through part of the image (0 < T < 1), the scaled light dropped below the darkness partway out from the lamp. The shadow went flat there, with a crease where it crossed.
+- **Fix:** in the illumination layer, the shadow now scales the light towards the darkness colour: mix(darkness, light, T). The darkness is the shader's own `colorBackground` when it has one, else `canvas.colors.ambientDarkness`. It's followed on `lightingRefresh`.
+  - The shadow now keeps the light's own soft falloff.
+  - The coloration and background layers (added, or covering by their alpha) still scale towards nothing.
+  - New uniforms: `penumbraMuralFloorOn` (illumination only) and `penumbraMuralFloor`.
+- **Look change:** partly see-through parts of a mural cast a lighter shadow that follows the light's falloff. Fully opaque parts look the same as before (the darkness).
+- **Found on the way:** an image with no alpha channel (a plain RGB PNG) is opaque everywhere, so at Glass 0 it casts one flat shadow. That's expected; raise Glass for stained glass.
+- **Tests:**
+  - render: the illumination layer goes towards the floor (opaque at the floor, red glass, lit untouched), GLSL 1 and 3
+  - mock: Foundry's colour first, else the scene's darkness, illumination only
 
 ## 0.1.0 (first prototype)
 

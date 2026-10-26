@@ -162,6 +162,12 @@ void main() {
     const half = renderLight(v, inj, { penumbraMuralDarkness: 0.25 });
     check(`${nm}: darkness 0.25 lets 75% through`, Math.abs(half(20, 20)[0] - 191) <= 3, half(20, 20));
     check(`${nm}: injected once only`, R.injectMural(inj) === null);
+    // The illumination layer: scaled towards the darkness floor, not towards black.
+    const fl = renderLight(v, inj, { penumbraMuralFloorOn: 1, penumbraMuralFloor: new Float32Array([0.3, 0.3, 0.3]) });
+    const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) <= 3);
+    check(`${nm}: illumination: shadow at the darkness floor`, near(fl(20, 20), [77, 77, 77]), fl(20, 20));
+    check(`${nm}: illumination: red glass towards the floor`, near(fl(40, 20), [255, 77, 77]), fl(40, 20));
+    check(`${nm}: illumination: lit untouched`, near(fl(20, 40), [255, 255, 255]) && near(fl(4, 4), [255, 255, 255]));
   }
 
   if (havePenumbra) {

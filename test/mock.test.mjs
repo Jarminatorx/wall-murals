@@ -40,7 +40,7 @@ class FakeShader {
   static get defaultUniforms() { return { brightness: 1 }; }
   static create() { const s = new this(); s.uniforms = { ...this.defaultUniforms }; s.src = this._createFragmentShader(); return s; }
 }
-class FakeIllumination extends FakeShader {}
+class FakeIllumination extends FakeShader { static get defaultUniforms() { return { brightness: 1, colorBackground: new Float32Array([0.1, 0.2, 0.3]) }; } }
 window.__mode = "configure";
 class PointLightSource {
   constructor({ sourceId } = {}) { this.sourceId = sourceId; this.layers = { background: {}, coloration: {}, illumination: {} }; }
@@ -91,6 +91,7 @@ const result = await page.evaluate(async () => {
     effects: { lightSources: new Map() },
     walls: { placeables: walls },
     level: null,
+    colors: { ambientDarkness: { rgb: [0.25, 0.25, 0.4] } },
     scene: { grid: { distance: 5, units: "ft" } }
   };
   const M = await import("http://t/scripts/murals.js");
@@ -121,6 +122,12 @@ const result = await page.evaluate(async () => {
   const st = M._test.stateOf(lamp);
   check("lamp: patched at configure", "penumbraMuralOn" in u && lamp.layers.background.shader.constructor.name.startsWith("PenumbraMural"));
   check("lamp: mask on", u.penumbraMuralOn === 1 && u.penumbraMuralMask === st.rt && !!st.rt, JSON.stringify({ on: u.penumbraMuralOn, st: !!st?.rt }));
+  const fu = [...u.penumbraMuralFloor].map(v => +v.toFixed(3));
+  check("illumination: towards Foundry's background colour", u.penumbraMuralFloorOn === 1 && fu.join() === "0.1,0.2,0.3", fu);
+  check("other layers: towards nothing", lamp.layers.coloration.shader.uniforms.penumbraMuralFloorOn === 0 && lamp.layers.background.shader.uniforms.penumbraMuralFloorOn === 0);
+  delete u.colorBackground;
+  Hooks.callAll("lightingRefresh");
+  check("illumination: else the scene's darkness", [...u.penumbraMuralFloor].map(v => +v.toFixed(3)).join() === "0.25,0.25,0.4", [...u.penumbraMuralFloor]);
   check("lamp: rig", st && M.rigFor(lamp).z === 15 * 20 && M.rigFor(lamp).floor === 0);
   // Read the mask where the shadow is and isn't.
   const at = (s, x, y) => {

@@ -143,7 +143,8 @@ export class MuralPainter {
 
 /** The light-shader uniforms the patch adds (off until a mask is set). */
 export const MURAL_UNIFORMS = () => ({
-  penumbraMuralMask: globalThis.PIXI?.Texture?.WHITE ?? null, penumbraMuralRect: new Float32Array([0, 0, 1, 1]), penumbraMuralOn: 0, penumbraMuralDarkness: 1
+  penumbraMuralMask: globalThis.PIXI?.Texture?.WHITE ?? null, penumbraMuralRect: new Float32Array([0, 0, 1, 1]), penumbraMuralOn: 0, penumbraMuralDarkness: 1,
+  penumbraMuralFloorOn: 0, penumbraMuralFloor: new Float32Array([0, 0, 0])
 });
 
 /**
@@ -174,6 +175,8 @@ uniform sampler2D penumbraMuralMask;
 uniform vec4 penumbraMuralRect;     // the mask's rect in this light's vUvs
 uniform float penumbraMuralOn;
 uniform float penumbraMuralDarkness;   // how much of the shadow shows (Penumbra's shadow darkness; 1 without it)
+uniform float penumbraMuralFloorOn;    // 1: the illumination layer (blended MAX over the scene's darkness)
+uniform vec3 penumbraMuralFloor;       // the scene's darkness colour there
 vec3 penumbraMural(vec2 uv) {
   if (penumbraMuralOn < 0.5) return vec3(1.0);
   vec2 q = (uv - penumbraMuralRect.xy) / penumbraMuralRect.zw;
@@ -181,5 +184,11 @@ vec3 penumbraMural(vec2 uv) {
   return mix(vec3(1.0), ${tex}(penumbraMuralMask, q).rgb, penumbraMuralDarkness);
 }
 `;
-  return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n  { vec3 pnMural = penumbraMural(vUvs); ${out}.rgb *= pnMural; ${out}.a *= max(pnMural.r, max(pnMural.g, pnMural.b)); }\n${src.slice(close)}`;
+  // Illumination: each light draws a brightness level and the brightest wins over the scene's darkness, so the
+  // shadow scales the light towards that darkness (towards black, a partly see-through mural crossed it partway
+  // out from the lamp: creases at the hotspot's edge and where the dim light runs out). Other layers add, or
+  // cover by their alpha: towards nothing.
+  return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n  { vec3 pnMural = penumbraMural(vUvs);
+    if (penumbraMuralFloorOn > 0.5) ${out}.rgb = mix(penumbraMuralFloor * ${out}.a, ${out}.rgb, pnMural);
+    else { ${out}.rgb *= pnMural; ${out}.a *= max(pnMural.r, max(pnMural.g, pnMural.b)); } }\n${src.slice(close)}`;
 }
