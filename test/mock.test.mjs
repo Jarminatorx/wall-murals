@@ -315,6 +315,52 @@ const result = await page.evaluate(async () => {
   M.flush();
   check("sway: stopped, ticker off", !M._test.run.ticker && !M._test.currentMurals().find(e => e.id === "w1").sway);
 
+  // ---- Doors (0.5.0) ----
+  const door = { id: "d1", c: [300, 600, 500, 600], door: 1, ds: 0, light: 0, animation: { texture: image },
+    flags: { "penumbra-wall-murals": { mural: { image: "@door", glass: 0 } }, "wall-height": { bottom: 0, top: 8 } } };
+  walls.push({ document: door });
+  window.CONST.WALL_DOOR_STATES = { CLOSED: 0, OPEN: 1, LOCKED: 2 };
+  Hooks.callAll("createWall", door);
+  M.flush();
+  const doorMurals = () => M._test.currentMurals().filter(e => e.wall === "d1");
+  check("door: @door uses the door's own image", M.imageSrc(door) === image && doorMurals().length === 1);
+  check("door, closed (no Slow Doors): casts along the wall", JSON.stringify([doorMurals()[0].mural.ax, doorMurals()[0].mural.bx, doorMurals()[0].mural.u0, doorMurals()[0].mural.u1]) === "[300,500,0,1]");
+  door.ds = 1; Hooks.callAll("updateWall", door, { ds: 1 }); M.flush();
+  check("door, open (no Slow Doors): casts nothing", doorMurals().length === 0);
+  door.ds = 0; Hooks.callAll("updateWall", door, { ds: 0 }); M.flush();
+  // Slow Doors holding it: a double door swinging.
+  let answer = null;
+  mods["slow-doors"] = { active: true, api: { doorPieces: d => (d.id === "d1" ? answer : null) } };
+  answer = { state: "moving", open: 0.5, pieces: [
+    { segment: [300, 600, 330, 670], u: [0, 0.5] },
+    { segment: [500, 600, 470, 670], u: [0.5, 1], bottom: 1, top: 6 },
+    { segment: [400, 600, 400, 640], u: null }
+  ] };
+  Hooks.callAll("slowDoors.edgesChanged", door);
+  M.flush();
+  const ps = doorMurals();
+  check("Slow Doors: one mural per leaf, each its slice", ps.length === 2 && ps[0].mural.u0 === 0 && ps[0].mural.u1 === 0.5 && ps[1].mural.u0 === 0.5 && ps[1].mural.u1 === 1, JSON.stringify(ps.map(e => [e.mural.u0, e.mural.u1])));
+  check("Slow Doors: a piece with u null casts nothing", !ps.some(e => e.mural.ax === 400));
+  check("Slow Doors: a leaf's own bottom / top", ps[1].mural.bottom === 20 && ps[1].mural.top === 120 && ps[0].mural.top === 160, JSON.stringify(ps.map(e => [e.mural.bottom, e.mural.top])));
+  check("Slow Doors: the lamp's mask has the door", M._test.stateOf(lamp).walls.has("d1"));
+  check("edgesChanged: lights near the door redraw, far ones don't", M._test.nearDoor(lamp, door) && !M._test.nearDoor(far, door));
+  answer = { state: "open", open: 1, pieces: [] };
+  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  check("Slow Doors: fully open casts nothing", doorMurals().length === 0);
+  answer = null;
+  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  check("Slow Doors returning null: Foundry's door state (closed: the whole door)", doorMurals().length === 1 && doorMurals()[0].mural.u1 === 1);
+  delete mods["slow-doors"];
+  // The sheet on a door: the door-image button.
+  const dform = document.createElement("form");
+  dform.innerHTML = `<footer class="form-footer"></footer>`;
+  document.body.append(dform);
+  const dapp = { document: { ...door, flags: { "penumbra-wall-murals": { mural: { image: "" } } } } };
+  Hooks.callAll("renderWallConfig", dapp, dform);
+  dform.querySelector(".pwm-door-image")?.click();
+  check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "@door");
+  Hooks.callAll("closeWallConfig", dapp);
+
   // Tear down: masks freed.
   Hooks.callAll("canvasTearDown");
   check("tear down: masks freed", !M._test.stateOf(lamp).rt);

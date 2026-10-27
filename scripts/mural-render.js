@@ -52,10 +52,11 @@ uniform vec2 uScale;      // share of the wall one copy covers (negative: mirror
 uniform vec2 uOffset;
 uniform float uSway;       // the lean (mural-motion.js sway), a share of the wall at the top
 uniform float uMaxSteps;   // Quality's most steps through a thick mural
+uniform vec2 uURange;      // a door piece's slice of the image (0, 1 for a whole wall)
 uniform float uLevels;     // thickened copies stacked in uImage (mural-geometry.js dilate; 1 = just the image)
 /** mural-geometry.js imageUv, gradeTexel and texelTransmission. */
 vec3 texelT(float u, float z, float level) {
-  vec2 w = vec2(u, (uTop - z) / (uTop - uBottom));
+  vec2 w = vec2(mix(uURange.x, uURange.y, u), (uTop - z) / (uTop - uBottom));
   w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
   vec2 q = (w - uOffset) / max(abs(uScale), vec2(1e-3));
   if (uRepeat > 0.5) q = fract(q);
@@ -97,7 +98,7 @@ void main() {
   if (hi < lo) discard;
   // mural-geometry.js steps and transmissionAt: a solid, stepped by image texels crossed.
   float span = hi - lo;
-  float du = abs(span * dot(V.xy, uE)) / uLen * uTexSize.x / max(abs(uScale.x), 1e-3);
+  float du = abs(span * dot(V.xy, uE)) / uLen * abs(uURange.y - uURange.x) * uTexSize.x / max(abs(uScale.x), 1e-3);
   float dvt = abs(span * V.z) / (uTop - uBottom) * uTexSize.y / max(abs(uScale.y), 1e-3);
   float n = thin ? 1.0 : clamp(ceil(max(du, dvt) * ${STEPS_PER_TEXEL.toFixed(2)}) + 1.0, 2.0, min(${MAX_SAMPLES}.0, uMaxSteps));
   // The thickened copy each step reads, so it can't jump over a feature (mural-geometry.js levelFor).
@@ -158,7 +159,7 @@ export class MuralPainter {
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
         uHalf: m.half, uBottom: m.bottom, uTop: m.top, uGlass: m.glass,
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
-        uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uSway: m.sway ?? 0, uMaxSteps: maxSteps,
+        uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY])
       });

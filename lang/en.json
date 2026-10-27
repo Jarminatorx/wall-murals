@@ -44,7 +44,9 @@
       "Period": "Period",
       "PeriodHint": "Seconds per swing.",
       "Gust": "Gust",
-      "GustHint": "0: a steady swing. 1: gusty."
+      "GustHint": "0: a steady swing. 1: gusty.",
+      "UseDoorImage": "Use the door's own image (@door)",
+      "DoorImageHint": "On a door: @door uses the door's own image (Door Animation's texture), and the mural follows the door as it opens (Slow Doors) or casts nothing while it's open."
     },
     "Quality": {
       "Name": "Quality",

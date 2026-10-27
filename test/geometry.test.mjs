@@ -226,6 +226,27 @@ for (const alt of [45, 30, 60]) {
   check("grazing posts at 6 steps: none with them", thickLit === 0, `${thickLit}/${n}`);
 }
 
+// ---- Door pieces (0.5.0): each carries its slice of the image ---------------------------------
+{
+  // A closed double door: two leaves side by side carrying [0, 0.5] and [0.5, 1] cast exactly what one whole wall does.
+  const whole = wall({ thickness: 0 });
+  const left = G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100, u0: 0, u1: 0.5 });
+  const right = G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, u0: 0.5, u1: 1 });
+  const rig = G.directionalRig({ toLight: 250, altitude: 40, floor: 0 });
+  let worst = 0;
+  for (let k = 0; k < 80; k++) {
+    const px = -50 + k * 6, py = 20 + (k % 6) * 12;
+    const a = G.transmissionAt(whole, rig, px, py, smooth);
+    const l = G.transmissionAt(left, rig, px, py, smooth), r = G.transmissionAt(right, rig, px, py, smooth);
+    worst = Math.max(worst, ...a.map((v, c) => Math.abs(v - l[c] * r[c])));
+  }
+  check("pieces: two leaves = the whole door (one continuous image)", worst < 1e-9, worst);
+  // A leaf swung open 90° about end a still carries its slice (the image turns with it).
+  const swung = G.muralFrom({ ax: 0, ay: 0, bx: 0, by: 200, bottom: 0, top: 100, u0: 0, u1: 0.5 });
+  check("pieces: a swung leaf casts its own slice", G.transmissionAt(swung, G.directionalRig({ toLight: 180, altitude: 45, floor: 0 }), 50, 100, (u, v) => [0, 0, 0, u < 0.5 ? 1 : 0])[0] < 1e-3);
+  check("pieces: a slice half as wide crosses half the texels", near(G.texelsCrossed(left, G.lookFrom({}), 0.5, 100, 0, 64, 64) * 2, G.texelsCrossed(G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100 }), G.lookFrom({}), 0.5, 100, 0, 64, 64), 1e-9));
+}
+
 // ---- Mask layout ------------------------------------------------------------------------
 {
   const a = G.maskLayout([[10, 10, 300, 10, 300, 200]], [0, 0, 1000, 1000]);

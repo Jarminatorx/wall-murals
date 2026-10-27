@@ -1,10 +1,31 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.4.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with.
+**Module id:** `penumbra-wall-murals` · **Version:** 0.5.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.5.0 (murals on doors)
+
+Agreed with Slow Doors 1.42.3 (`wall-mural/HANDOFF.md`, "Slow Doors agreement"). Built against the agreed shape before Slow Doors' build lands; to be confirmed with it.
+
+- **Pieces:** a mural can be a piece carrying its slice of the image (`muralFrom({ …, u0, u1 })`; `pieceU`; shader `uURange`). A double door's two leaves carry [0, 0.5] and [0.5, 1]: one continuous image, each half turning with its leaf. Thick-wall steps count the slice's texels.
+- **A mural on a door wall follows the door** (`doorPieces` in murals.js):
+  - **Slow Doors holding it:** `game.modules.get("slow-doors").api.doorPieces(doc)` → `{ state, open, pieces: [{ segment, u, bottom?, top? }] }`.
+    - Each piece casts its slice.
+    - `u: null` (door types with no clean mapping yet) casts nothing, and `state: "open"` (`pieces: []`) casts nothing.
+    - A piece's own `bottom` / `top` (absolute elevations) are used when given: a rising or sinking leaf. We've asked Slow Doors for these.
+  - **Otherwise** (no Slow Doors, or it returns null): Foundry's door state. Open casts nothing; closed or locked casts along the wall. This also fixes 0.4's open doors still casting.
+  - **Redraw** on `slowDoors.edgesChanged(doorDoc)` (paced by Slow Doors), only for lights near that door or already casting it (`nearDoor`). Directional lights reach every door. Never while the door rests.
+- **@door:** `mural.image = "@door"` uses the door's own image (core's door animation texture, `doc.animation.texture`), so Slow Doors' samples (portcullis, lattice, shoji) cast as they are. A door button beside Image on door walls puts it in, and the card shows the door's image.
+- **The glass rule** is on Slow Doors' side: a door wall whose mural has an image, Glass > 0 and Opacity > 0 drops Slow Doors' own tint and `edge.lightFilter`; Frost stays.
+- **Entries:** a door's murals are `id: "<wall>#<piece>"` and `wall: "<wall>"`. A mask remembers which walls it holds (`st.walls`). Sway leans by a share of the whole door's width.
+- **Tests:**
+  - geometry 68: two leaves = the whole door; a swung leaf casts its slice; a half slice crosses half the texels
+  - render 54: a thick door piece carrying the middle half, on the GPU
+  - mock 70: @door; closed casts along the wall; open (core) casts nothing; Slow Doors' double door gives a slice per leaf; u null skipped; a leaf's own heights; the lamp's mask holds the door; nearDoor; Slow Doors open → nothing; null → core's state; the sheet's door button
+  - The look sheet gains a lattice gate (@door) closed, swinging 40° and open.
 
 ## 0.4.0 (Quality; sway as a Penumbra-style motion; thickened image copies; a broken stone wall)
 

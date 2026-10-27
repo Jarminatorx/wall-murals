@@ -82,7 +82,7 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     box.innerHTML = `
     <fieldset class="pwm-mural">
       <legend>${L("Legend")}</legend>
-      ${row(L("Image"), L("ImageHint"), imageControl(val(f.image)))}
+      ${row(L("Image"), Number(doc.door) > 0 ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), `${imageControl(val(f.image))}${Number(doc.door) > 0 ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}" style="flex:0 0 auto;width:28px"><i class="fa-solid fa-door-closed"></i></button>` : ""}`)}
       ${row(L("Opacity"), L("OpacityHint"), slider("opacity", val(f.opacity), 0, 2, 0.05))}
       ${row(`${L("Thickness")} <span class="units">(${units})</span>`, L("ThicknessHint"), `<input type="number" name="${field("thickness")}" value="${esc(val(f.thickness))}" min="0" step="0.5" placeholder="0">`)}
       ${row(`${L("Height")} <span class="units">(${units})</span>`, L("HeightHint"), `<input type="number" name="${field("height")}" value="${esc(val(f.height))}" min="0" step="1" placeholder="${esc(game.settings.get(MODULE_ID, "defaultHeight"))}">`)}
@@ -119,6 +119,14 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     if (footer) footer.before(...sections); else form.append(...sections);
 
     // The fallback browse button (no <file-picker> element).
+    // A door: one click puts "@door" in the Image field (the door's own image, whatever it's changed to later).
+    form.querySelector(".pwm-door-image")?.addEventListener("click", ev => {
+      ev.preventDefault();
+      const input = form.querySelector(`[name="${field("image")}"]`);
+      input.value = "@door";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     form.querySelector(".pwm-browse")?.addEventListener("click", ev => {
       ev.preventDefault();
       const input = form.querySelector(`[name="${field("image")}"]`);
@@ -141,7 +149,9 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     const drawCards = () => {
       const values = readValues(form);
       const size = sizeOf?.(doc, values) ?? { length: 0, height: 0, units: "" };
-      const pixels = pixelsFor(String(values.image ?? "").trim(), drawCards);
+      // "@door": the door's own image (core's door animation texture), as the shadows use it.
+      const img = String(values.image ?? "").trim();
+      const pixels = pixelsFor(img === "@door" ? String(doc.animation?.texture ?? "").trim() : img, drawCards);
       drawCard(card, { pixels, look: values, length: size.length, height: size.height, width: 220, maxHeight: 110 });
       const r = v => Math.round(v * 10) / 10;
       sizeLabel.textContent = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";

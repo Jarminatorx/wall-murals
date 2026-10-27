@@ -57,6 +57,14 @@ const dataUrl = await page.evaluate(async () => {
     for (let x = 4; x < w; x += 40) { g.beginPath(); g.moveTo(x, 12); g.lineTo(x + 6, 2); g.lineTo(x + 12, 12); g.lineTo(x + 12, h); g.lineTo(x, h); g.fill(); }
     g.fillRect(0, 24, w, 9); g.fillRect(0, 62, w, 9);
   });
+  // A lattice gate (diamond iron bars in a frame), for the door cases.
+  const lattice = canvasOf(256, 256, (g, w, h) => {
+    g.strokeStyle = "#2a2a2a"; g.lineWidth = 7;
+    g.strokeRect(4, 4, w - 8, h - 8);
+    g.lineWidth = 5;
+    for (let k = -h; k < w; k += 40) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + h, h); g.stroke(); g.beginPath(); g.moveTo(k + h, 0); g.lineTo(k, h); g.stroke(); }
+    g.lineWidth = 9; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
+  });
   const hedge = canvasOf(256, 64, (g, w, h) => {
     g.fillStyle = "#2c5e26"; g.beginPath(); g.moveTo(0, h);
     for (let x = 0; x <= w; x += 8) g.lineTo(x, 6 + rnd() * 10);
@@ -80,6 +88,14 @@ const dataUrl = await page.evaluate(async () => {
     { title: "Tree at Opacity 0.5, mirrored (Scale X −1)", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft, opacity: 0.5, scaleX: -1 }, lamp: { x: 500, y: 230, z: 40 * ft, r: 750 } },
     { title: "Railing 1 ft deep, lamp 22 ft up to the side", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 1 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000 } },
     { title: "Same railing, 3 ft deep", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 3 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000 } },
+    ...[[0, "closed"], [40, "swinging (40°)"], [90, "open"]].map(([deg, what]) => {
+      const a = deg * Math.PI / 180, L = 100;
+      const pieces = deg >= 90 ? [] : [
+        { ax: 400, ay: 520, bx: 400 + L * Math.cos(a), by: 520 + L * Math.sin(a), u0: 0, u1: 0.5 },
+        { ax: 600 - L * Math.cos(a), ay: 520 + L * Math.sin(a), bx: 600, by: 520, u0: 0.5, u1: 1 }
+      ];
+      return { title: `Lattice gate (@door), ${what}`, img: lattice, ms: pieces.map(p => ({ ...p, bottom: 0, top: 9 * ft })), lamp: { x: 500, y: 330, z: 12 * ft, r: 750 } };
+    }),
     { title: "Card preview: tiled glass, 30 × 10 ft", img: glass, card: { length: 30, height: 10, look: { repeat: true, scaleX: 0.25, scaleY: 0.5, offsetX: 0.1, saturation: 0.5 } } }
   ];
   const P = 300, S = 1000 / P;   // panel px, world px per panel px
@@ -98,11 +114,12 @@ const dataUrl = await page.evaluate(async () => {
       sg.fillStyle = "#eee"; sg.font = "14px sans-serif"; sg.fillText(cs.title, px + 8, py - 8);
       continue;
     }
-    const m = G.muralFrom(cs.m);
+    const ms = (cs.ms ?? [cs.m]).map(x => G.muralFrom(x)), m = ms[0];
     const rig = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
     const layout = { rect: [0, 0, 1000, 1000], tw: P, th: P, texel: S };
     const rt = PIXI.RenderTexture.create({ width: P, height: P });
-    painter.paint(rt, layout, rig, G.relevant(m, rig) ? [{ mural: m, texture: tex(cs.img), footprint: G.footprint(m, rig) }] : []);
+    const t = tex(cs.img);
+    painter.paint(rt, layout, rig, ms.filter(x => G.relevant(x, rig)).map(x => ({ mural: x, texture: t, footprint: G.footprint(x, rig) })));
     const T = renderer.extract.pixels(rt);
     rt.destroy(true);
     const img = sg.createImageData(P, P);
@@ -122,7 +139,11 @@ const dataUrl = await page.evaluate(async () => {
     // The wall (a white line, or its thickness), the lamp, the light's direction.
     sg.save(); sg.translate(px, py); sg.scale(1 / S, 1 / S);
     sg.strokeStyle = "rgba(255,255,255,0.9)"; sg.lineWidth = 4; sg.lineCap = "butt";
-    if (m.half > 0) {
+    if (cs.ms) {
+      // Door leaves (or, open, the doorway's line, dashed).
+      if (!ms.length) { sg.setLineDash([16, 12]); sg.beginPath(); sg.moveTo(400, 520); sg.lineTo(600, 520); sg.stroke(); sg.setLineDash([]); }
+      for (const x of ms) { sg.beginPath(); sg.moveTo(x.ax, x.ay); sg.lineTo(x.bx, x.by); sg.stroke(); }
+    } else if (m.half > 0) {
       // A thick mural: its outline.
       const ox = m.nx * m.half, oy = m.ny * m.half;
       sg.beginPath(); sg.moveTo(m.ax + ox, m.ay + oy); sg.lineTo(m.bx + ox, m.by + oy); sg.lineTo(m.bx - ox, m.by - oy); sg.lineTo(m.ax - ox, m.ay - oy); sg.closePath(); sg.stroke();

@@ -25,7 +25,7 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, maskFor }.
  */
 
-import { MODULE_ID, LEVELS, dilate, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -120,6 +120,15 @@ function cardSizeOf(doc, values) {
   return { length, height: Math.max(0, top - bottom), units: canvas?.scene?.grid?.units ?? "" };
 }
 
+/** Could this light reach this door (or does it already cast it)? Directional lights reach every door. */
+function nearDoor(src, doc) {
+  if (src?.[KEY]?.walls?.has(doc.id)) return true;
+  const d = src?.data;
+  if (!d || isDirectional(src)) return !!d;
+  const c = doc.c ?? [], r = sourceRadius(src), reach = Math.hypot(c[2] - c[0], c[3] - c[1]);
+  return segDist(d.x, d.y, c[0], c[1], c[2], c[3]) <= r + reach;
+}
+
 /** The sheet's live preview: these values for this wall until saved or closed (null: back to its flags). */
 export function setPreview(id, values) {
   if (!id) return;
@@ -178,7 +187,7 @@ function imageFor(src, max = quality().image) {
 
 /** A mural's lean now (sway), as a share of its wall, and its signature with it (masks redraw when it moves). */
 function lean(e, now = Date.now()) {
-  e.mural.sway = e.sway ? swayOffset(e.sway, now, e.phase) * pxPerUnit() / e.mural.len : 0;
+  e.mural.sway = e.sway ? swayOffset(e.sway, now, e.phase) * pxPerUnit() / (e.doorLen || e.mural.len) : 0;
   e.sig = e.sway ? `${e.base}:${e.mural.sway.toFixed(5)}` : e.base;
 }
 
@@ -191,21 +200,67 @@ function currentMurals() {
   for (const doc of walls) {
     const f = muralFlags(doc);
     if (!f || !Array.isArray(doc.c) || doc.c.length < 4) continue;
-    const { bottom, top } = wallHeights(doc, f);
-    const m = muralFrom({ ...lookFrom(f), ax: doc.c[0], ay: doc.c[1], bx: doc.c[2], by: doc.c[3], bottom: bottom * k, top: top * k, thickness: (num(f.thickness) ?? 0) * k, glass: num(f.glass) ?? 0 });
-    if (!m) continue;
-    const img = imageFor(f.image.trim());
+    const src = imageSrc(doc, f);
+    if (!src) continue;
+    const img = imageFor(src);
     // While a new size loads (Quality changed), the copy already loaded at another size stands in.
     const texture = img.texture ?? [...images.values()].find(x => x.src === img.src && x.texture)?.texture;
     if (!texture) continue;
+    const { bottom, top } = wallHeights(doc, f);
+    const doorLen = Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]);
     // Sway: the sheet's unsaved values first, else the wall's motion flag (mural-motion.js).
     const sway = previews.get(doc.id)?.motion?.sway ?? motionsOf(doc, MODULE_ID).sway ?? null;
-    const e = { id: doc.id, mural: m, texture, sway: swaying(sway) ? sway : null, phase: phaseOf(doc.id), base: `${doc.id}:${doc.c.join(",")}:${bottom},${top}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${f.image}` };
-    lean(e);
-    out.push(e);
+    // A door: its pieces as they stand (one mural each, carrying its slice of the image); else the whole wall.
+    const pieces = isDoor(doc) ? doorPieces(doc) : [{ segment: doc.c, u: [0, 1] }];
+    pieces.forEach((p, i) => {
+      const pb = num(p.bottom) ?? bottom, pt = num(p.top) ?? top;
+      const [ax, ay, bx, by] = p.segment;
+      const m = muralFrom({ ...lookFrom(f), ax, ay, bx, by, bottom: pb * k, top: pt * k, thickness: (num(f.thickness) ?? 0) * k, glass: num(f.glass) ?? 0, u0: p.u[0], u1: p.u[1] });
+      if (!m) return;
+      const e = {
+        id: pieces.length > 1 || isDoor(doc) ? `${doc.id}#${i}` : doc.id, wall: doc.id, mural: m, texture, doorLen,
+        sway: swaying(sway) ? sway : null, phase: phaseOf(doc.id),
+        base: `${doc.id}#${i}:${p.segment.map(v => Math.round(v * 10) / 10).join(",")}:${p.u.join(",")}:${pb},${pt}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${src}`
+      };
+      lean(e);
+      out.push(e);
+    });
   }
   murals.list = out;
   return out;
+}
+
+/*
+ * Doors (0.5.0, agreed with Slow Doors 1.42.3: wall-mural/HANDOFF.md). A mural on a door wall follows the door:
+ * - Slow Doors holding it: api.doorPieces(doc) → { state, open, pieces: [{ segment, u: [u0, u1] | null,
+ *   bottom?, top? }] }. Each piece casts its slice of the image (a double door's two leaves: one continuous
+ *   image); u null (a door type with no clean mapping yet) casts nothing; open (pieces: []) casts nothing.
+ *   bottom / top (absolute elevations), when given, are the piece's own (a rising or sinking leaf).
+ * - Otherwise (no Slow Doors, or it returns null): Foundry's own door state. Open casts nothing, closed and
+ *   locked cast along the wall.
+ * Redrawn on slowDoors.edgesChanged (Slow Doors paces it while the door moves), only for lights near it.
+ */
+const isDoor = doc => Number(doc?.door) > 0;
+function doorPieces(doc) {
+  let got = null;
+  try {
+    const sd = game.modules?.get?.("slow-doors");
+    if (sd?.active !== false && typeof sd?.api?.doorPieces === "function") got = sd.api.doorPieces(doc);
+  } catch (err) { console.warn(`${MODULE_ID} | slow-doors doorPieces failed for ${doc?.id}`, err); got = null; }
+  if (got && typeof got === "object") {
+    if (got.state === "open" || !Array.isArray(got.pieces)) return [];
+    return got.pieces.filter(p => Array.isArray(p?.segment) && p.segment.length >= 4 && Array.isArray(p.u) && p.u.length >= 2 && p.u.every(Number.isFinite));
+  }
+  const OPEN = CONST.WALL_DOOR_STATES?.OPEN ?? 1;
+  return Number(doc.ds) === OPEN ? [] : [{ segment: doc.c, u: [0, 1] }];
+}
+
+/** A mural's image: its own, or ("@door") the door's own image (core's door animation texture). */
+export const DOOR_IMAGE = "@door";
+export function imageSrc(doc, f = muralFlags(doc)) {
+  const img = String(f?.image ?? "").trim();
+  if (img === DOOR_IMAGE) return String(doc?.animation?.texture ?? "").trim() || null;
+  return img || null;
 }
 
 /* -------------------------------------------- */
@@ -280,6 +335,7 @@ function updateMask(source) {
   st.layout = layout;
   st.murals = items.length;
   st.swaying = list.some(e => e.sway);
+  st.walls = new Set(list.map(e => e.wall));
   st.on = true;
   st.darkness = darknessOf(source);
   applyUniforms(source);
@@ -557,7 +613,14 @@ Hooks.once("init", () => {
     murals.list = []; murals.dirty = true;
   });
   for (const h of ["createWall", "deleteWall"]) Hooks.on(h, doc => { if (muralFlags(doc)) { murals.dirty = true; queueAll(); } });
-  Hooks.on("updateWall", (doc, changes) => { if (touchesMural(doc, changes) || murals.list.some(e => e.id === doc.id)) { murals.dirty = true; queueAll(); } });
+  Hooks.on("updateWall", (doc, changes) => { if (touchesMural(doc, changes) || murals.list.some(e => e.wall === doc.id)) { murals.dirty = true; queueAll(); } });
+  // A door moving (Slow Doors): its pieces again, and only the lights near it (or casting it) redrawn.
+  Hooks.on("slowDoors.edgesChanged", door => {
+    const doc = door?.document ?? door ?? null;
+    if (!doc || !muralFlags(doc)) return;
+    murals.dirty = true;
+    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
+  });
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf }));
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
@@ -572,4 +635,4 @@ Hooks.once("init", () => {
 });
 
 /** For tests. */
-export const _test = { swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats };
+export const _test = { doorPieces, nearDoor, swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats };

@@ -157,6 +157,9 @@ const result = await page.evaluate(async havePenumbra => {
   const grazing = G.pointRig({ x: -200, y: 120, z: 220, floor: 0, radius: 1400 });
   compare("grazing a long thick wall, 6 steps, thickened copies", grazing, [longWall], stacked, [-600, -600, 2400, 2400], { maxSteps: 6 });
   compare("lamp, glass with every control set, thickened copies", lampHigh, [styled], stacked, bound, { maxSteps: 8 });
+  // A door piece: a thick leaf carrying the middle half of the image.
+  const leaf = G.muralFrom({ ax: 150, ay: 220, bx: 330, by: 300, bottom: 0, top: 140, thickness: 10, u0: 0.25, u1: 0.75 });
+  compare("lamp, a door piece (its slice of the image)", lampHigh, [leaf], npm, bound);
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 
   // ---- The light-shader patch ----

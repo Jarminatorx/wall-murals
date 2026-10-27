@@ -89,7 +89,7 @@ export const levelFor = (spacing, levels) => (levels > 1 ? Math.min(levels - 1, 
  * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px),
  * glass (0–1). Null if it has no length or no height.
  */
-export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, glass = 0, ...look }) {
+export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, glass = 0, u0 = 0, u1 = 1, ...look }) {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
   if (!(len > 1e-6) || !(top > bottom)) return null;
   const ex = dx / len, ey = dy / len;
@@ -97,6 +97,8 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, glass = 
     ax, ay, bx, by, len, ex, ey, nx: -ey, ny: ex,
     half: Math.max(0, Number(thickness) || 0) / 2,
     bottom, top, glass: Math.min(1, Math.max(0, Number(glass) || 0)),
+    // A piece of a door (0.5.0): the slice of the image it carries, from its end a (u0) to its end b (u1).
+    u0: Number.isFinite(u0) ? u0 : 0, u1: Number.isFinite(u1) ? u1 : 1,
     look: lookFrom(look)
   };
 }
@@ -220,7 +222,7 @@ export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256,
   for (let i = 0; i < n; i++) {
     const t = r.lo + span * (i + 0.5) / n;
     const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
-    const u = ((x - m.ax) * m.ex + (y - m.ay) * m.ey) / m.len, v = (m.top - z) / (m.top - m.bottom);
+    const u = pieceU(m, ((x - m.ax) * m.ex + (y - m.ay) * m.ey) / m.len), v = (m.top - z) / (m.top - m.bottom);
     const iuv = imageUv(look, u, v, m.sway ?? 0);
     const T = iuv ? texelTransmission(gradeTexel(sample(iuv[0], iuv[1], level), look), m.glass) : [1, 1, 1];
     for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], T[c]);
@@ -237,9 +239,12 @@ export function steps(m, look, span, ve, vz, texW, texH, maxSteps = MAX_SAMPLES)
   return Math.min(Math.min(MAX_SAMPLES, maxSteps), Math.max(2, Math.ceil(texelsCrossed(m, look, span, ve, vz, texW, texH) * STEPS_PER_TEXEL) + 1));
 }
 
+/** Where along the whole image (0–1) a point along this piece (0–1) falls: its slice [u0, u1]. */
+export const pieceU = (m, t) => (m.u0 ?? 0) + ((m.u1 ?? 1) - (m.u0 ?? 0)) * t;
+
 /** How many image texels a path through the mural crosses (the most of along the wall and up it). */
 export function texelsCrossed(m, look, span, ve, vz, texW, texH) {
-  const du = Math.abs(span * ve) / m.len * texW / Math.abs(look.scaleX);
+  const du = Math.abs(span * ve) / m.len * Math.abs((m.u1 ?? 1) - (m.u0 ?? 0)) * texW / Math.abs(look.scaleX);
   const dv = Math.abs(span * vz) / (m.top - m.bottom) * texH / Math.abs(look.scaleY);
   return Math.max(du, dv);
 }
