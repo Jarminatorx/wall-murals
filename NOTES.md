@@ -6,6 +6,15 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.5.1 (door leaves clipped to the wall, for Slow Doors 1.43.0)
+
+Slow Doors 1.43.0 gives Ascend and Descend pieces their own `bottom` / `top` (absolute, shifted by open × Door Height) and leaves the clipping to us: "Below the floor or above the wall top is yours to clip."
+
+- A piece keeps its own height for the image, so the picture stays fixed to the leaf as it rises or sinks.
+- It casts only within the wall's own height. `muralFrom` takes `clipBottom` / `clipTop` and stores `castBottom` / `castTop`. The shader gets `uCast`; `relevant`, `footprint` and `transmissionAt` use the cast range. v still maps over the leaf's full height.
+- A leaf wholly in the lintel (or wholly below the floor) casts nothing and is dropped.
+- Tests: geometry 74, render 56 (a risen leaf GPU vs CPU), mock 73 (an Ascend leaf past the wall top; one wholly in the lintel).
+
 ## 0.5.0 (murals on doors)
 
 Agreed with Slow Doors 1.42.3 (`wall-mural/HANDOFF.md`, "Slow Doors agreement"). Built against the agreed shape before Slow Doors' build lands; to be confirmed with it.

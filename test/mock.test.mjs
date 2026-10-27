@@ -342,7 +342,16 @@ const result = await page.evaluate(async () => {
   check("Slow Doors: one mural per leaf, each its slice", ps.length === 2 && ps[0].mural.u0 === 0 && ps[0].mural.u1 === 0.5 && ps[1].mural.u0 === 0.5 && ps[1].mural.u1 === 1, JSON.stringify(ps.map(e => [e.mural.u0, e.mural.u1])));
   check("Slow Doors: a piece with u null casts nothing", !ps.some(e => e.mural.ax === 400));
   check("Slow Doors: a leaf's own bottom / top", ps[1].mural.bottom === 20 && ps[1].mural.top === 120 && ps[0].mural.top === 160, JSON.stringify(ps.map(e => [e.mural.bottom, e.mural.top])));
+  check("Slow Doors: pieces cast within the wall's height", ps.every(e => e.mural.castBottom >= 0 && e.mural.castTop <= 160));
   check("Slow Doors: the lamp's mask has the door", M._test.stateOf(lamp).walls.has("d1"));
+  // Ascend (Slow Doors 1.43.0): the leaf shifted up by open × Door Height, past the wall's 8 ft top.
+  answer = { state: "moving", open: 0.4, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1], bottom: 3, top: 11 }] };
+  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  const up = doorMurals()[0]?.mural;
+  check("Ascend: the image stays on the leaf (3–11 ft), only 3–8 ft casts", up && up.bottom === 60 && up.top === 220 && up.castBottom === 60 && up.castTop === 160, up && JSON.stringify([up.bottom, up.top, up.castBottom, up.castTop]));
+  answer = { state: "moving", open: 1, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1], bottom: 8.5, top: 16.5 }] };
+  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  check("Ascend: a leaf wholly in the lintel casts nothing", doorMurals().length === 0);
   check("edgesChanged: lights near the door redraw, far ones don't", M._test.nearDoor(lamp, door) && !M._test.nearDoor(far, door));
   answer = { state: "open", open: 1, pieces: [] };
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();

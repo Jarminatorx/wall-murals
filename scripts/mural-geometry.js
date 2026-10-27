@@ -89,14 +89,17 @@ export const levelFor = (spacing, levels) => (levels > 1 ? Math.min(levels - 1, 
  * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px),
  * glass (0–1). Null if it has no length or no height.
  */
-export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, glass = 0, u0 = 0, u1 = 1, ...look }) {
+export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, glass = 0, u0 = 0, u1 = 1, clipBottom = -Infinity, clipTop = Infinity, ...look }) {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
-  if (!(len > 1e-6) || !(top > bottom)) return null;
+  // What casts: the image's own height, cut to [clipBottom, clipTop] (0.5.1: a door leaf rising into the lintel
+  // or sinking into the floor; its image stays fixed to the leaf).
+  const lo = Math.max(bottom, clipBottom), hi = Math.min(top, clipTop);
+  if (!(len > 1e-6) || !(top > bottom) || !(hi > lo)) return null;
   const ex = dx / len, ey = dy / len;
   return {
     ax, ay, bx, by, len, ex, ey, nx: -ey, ny: ex,
     half: Math.max(0, Number(thickness) || 0) / 2,
-    bottom, top, glass: Math.min(1, Math.max(0, Number(glass) || 0)),
+    bottom, top, castBottom: lo, castTop: hi, glass: Math.min(1, Math.max(0, Number(glass) || 0)),
     // A piece of a door (0.5.0): the slice of the image it carries, from its end a (u0) to its end b (u1).
     u0: Number.isFinite(u0) ? u0 : 0, u1: Number.isFinite(u1) ? u1 : 1,
     look: lookFrom(look)
@@ -159,9 +162,9 @@ export function directionalRig({ toLight, altitude, floor = 0 }) {
 
 /** Does this light's light cross this mural at all? */
 export function relevant(m, rig) {
-  if (!m || !(m.top > rig.floor)) return false;
+  if (!m || !(castTop(m) > rig.floor)) return false;
   if (rig.kind === "directional") return true;
-  if (!(m.bottom < rig.z)) return false;   // all of it above the lamp: light reaches the floor under it
+  if (!(castBottom(m) < rig.z)) return false;   // all of it above the lamp: light reaches the floor under it
   return segDist(rig.x, rig.y, m.ax, m.ay, m.bx, m.by) <= rig.radius + m.half;
 }
 
@@ -197,7 +200,7 @@ export function texelTransmission([r, g, b, a], glass) {
 export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps = MAX_SAMPLES, levels = 1 } = {}) {
   const { O, V } = rayFrom(m, rig, px, py);
   const r = { lo: 0, hi: 1 };
-  clipLinear(O[2], V[2], m.bottom, m.top, r);
+  clipLinear(O[2], V[2], castBottom(m), castTop(m), r);
   const rx = O[0] - m.ax, ry = O[1] - m.ay;
   const ve = V[0] * m.ex + V[1] * m.ey;
   clipLinear(rx * m.ex + ry * m.ey, ve, 0, m.len, r);
@@ -239,6 +242,10 @@ export function steps(m, look, span, ve, vz, texW, texH, maxSteps = MAX_SAMPLES)
   return Math.min(Math.min(MAX_SAMPLES, maxSteps), Math.max(2, Math.ceil(texelsCrossed(m, look, span, ve, vz, texW, texH) * STEPS_PER_TEXEL) + 1));
 }
 
+/** The heights that cast (the image's, cut to its clip); murals made before 0.5.1 cast their whole height. */
+export const castBottom = m => m.castBottom ?? m.bottom;
+export const castTop = m => m.castTop ?? m.top;
+
 /** Where along the whole image (0–1) a point along this piece (0–1) falls: its slice [u0, u1]. */
 export const pieceU = (m, t) => (m.u0 ?? 0) + ((m.u1 ?? 1) - (m.u0 ?? 0)) * t;
 
@@ -255,7 +262,7 @@ export function texelsCrossed(m, look, span, ve, vz, texW, texH) {
  * in reach" (a lamp inside the mural, or with it all round).
  */
 export function footprint(m, rig) {
-  const zs = [Math.max(m.bottom, rig.floor), m.top];
+  const zs = [Math.max(castBottom(m), rig.floor), castTop(m)];
   const offs = m.half > 0 ? [-m.half, m.half] : [0];
   const corners = [];
   for (const o of offs) for (const [x, y] of [[m.ax, m.ay], [m.bx, m.by]]) for (const z of zs) corners.push([x + o * m.nx, y + o * m.ny, z]);

@@ -215,7 +215,9 @@ function currentMurals() {
     pieces.forEach((p, i) => {
       const pb = num(p.bottom) ?? bottom, pt = num(p.top) ?? top;
       const [ax, ay, bx, by] = p.segment;
-      const m = muralFrom({ ...lookFrom(f), ax, ay, bx, by, bottom: pb * k, top: pt * k, thickness: (num(f.thickness) ?? 0) * k, glass: num(f.glass) ?? 0, u0: p.u[0], u1: p.u[1] });
+      // A door's piece casts only within its wall's height (a rising leaf goes into the lintel, a sinking one
+      // into the floor); its image stays fixed to the leaf.
+      const m = muralFrom({ ...lookFrom(f), ax, ay, bx, by, bottom: pb * k, top: pt * k, clipBottom: bottom * k, clipTop: top * k, thickness: (num(f.thickness) ?? 0) * k, glass: num(f.glass) ?? 0, u0: p.u[0], u1: p.u[1] });
       if (!m) return;
       const e = {
         id: pieces.length > 1 || isDoor(doc) ? `${doc.id}#${i}` : doc.id, wall: doc.id, mural: m, texture, doorLen,

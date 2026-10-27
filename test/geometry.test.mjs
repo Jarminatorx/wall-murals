@@ -247,6 +247,22 @@ for (const alt of [45, 30, 60]) {
   check("pieces: a slice half as wide crosses half the texels", near(G.texelsCrossed(left, G.lookFrom({}), 0.5, 100, 0, 64, 64) * 2, G.texelsCrossed(G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100 }), G.lookFrom({}), 0.5, 100, 0, 64, 64), 1e-9));
 }
 
+// ---- A leaf rising into the lintel (0.5.1): casts only within the wall, its image fixed to the leaf ----
+{
+  // Wall 0–100, the leaf risen to 40–140; its image's top half (v < 0.5, the leaf's 90–140) is opaque.
+  const leaf = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 40, top: 140, clipBottom: 0, clipTop: 100 });
+  const topHalf = (u, v) => [0, 0, 0, v < 0.5 ? 1 : 0];
+  const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });   // floor y = height crossed
+  const T = y => G.transmissionAt(leaf, rig, 200, y, topHalf)[0];
+  check("risen leaf: its opaque top casts below the lintel (z 90–100)", T(95) < 1e-3, T(95));
+  check("risen leaf: its clear lower part lets light through", T(70) > 0.999);
+  check("risen leaf: nothing above the wall's top casts", T(120) > 0.999 && T(135) > 0.999);
+  check("risen leaf: footprint stops at the wall's top", G.footprint(leaf, rig).filter((v, i) => i % 2).every(y => y <= 103));
+  const sunk = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: -60, top: 40, clipBottom: 0, clipTop: 100 });
+  check("sunk leaf: the part above the floor casts with its image", near(G.transmissionAt(sunk, rig, 200, 20, (u, v) => [0, 0, 0, v < 0.3 ? 1 : 0])[0], 0, 1e-3) && G.transmissionAt(sunk, rig, 200, 35, (u, v) => [0, 0, 0, v > 0.5 ? 1 : 0])[0] > 0.999);
+  check("a leaf wholly in the lintel: nothing", G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 110, top: 200, clipBottom: 0, clipTop: 100 }) === null);
+}
+
 // ---- Mask layout ------------------------------------------------------------------------
 {
   const a = G.maskLayout([[10, 10, 300, 10, 300, 200]], [0, 0, 1000, 1000]);

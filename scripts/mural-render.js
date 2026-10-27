@@ -52,6 +52,7 @@ uniform vec2 uScale;      // share of the wall one copy covers (negative: mirror
 uniform vec2 uOffset;
 uniform float uSway;       // the lean (mural-motion.js sway), a share of the wall at the top
 uniform float uMaxSteps;   // Quality's most steps through a thick mural
+uniform vec2 uCast;        // the heights that cast (the image's, cut: a door leaf in the lintel or the floor)
 uniform vec2 uURange;      // a door piece's slice of the image (0, 1 for a whole wall)
 uniform float uLevels;     // thickened copies stacked in uImage (mural-geometry.js dilate; 1 = just the image)
 /** mural-geometry.js imageUv, gradeTexel and texelTransmission. */
@@ -84,7 +85,7 @@ void main() {
   vec3 O = vec3(vWorld, uFloor);
   vec3 V = uKind < 0.5 ? uLight - O : uLight * ((uTop - uFloor + 1.0) / max(uLight.z, 1e-3));
   float lo = 0.0, hi = 1.0;
-  clipLinear(O.z, V.z, uBottom, uTop, lo, hi);
+  clipLinear(O.z, V.z, uCast.x, uCast.y, lo, hi);
   vec2 rel = O.xy - uA;
   clipLinear(dot(rel, uE), dot(V.xy, uE), 0.0, uLen, lo, hi);
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
@@ -157,7 +158,7 @@ export class MuralPainter {
         uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]),
         uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
-        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uGlass: m.glass,
+        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uGlass: m.glass,
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,

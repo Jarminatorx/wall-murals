@@ -160,6 +160,9 @@ const result = await page.evaluate(async havePenumbra => {
   // A door piece: a thick leaf carrying the middle half of the image.
   const leaf = G.muralFrom({ ax: 150, ay: 220, bx: 330, by: 300, bottom: 0, top: 140, thickness: 10, u0: 0.25, u1: 0.75 });
   compare("lamp, a door piece (its slice of the image)", lampHigh, [leaf], npm, bound);
+  // A leaf risen into the lintel: casts only up to the wall's top, its image fixed to the leaf.
+  const risen = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 50, top: 190, clipBottom: 0, clipTop: 140, thickness: 8 });
+  compare("lamp, a risen leaf clipped at the lintel", lampHigh, [risen], npm, bound);
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 
   // ---- The light-shader patch ----
