@@ -204,7 +204,7 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("createWall", bad);
   M.flush();
   await Promise.all([...M._test.images.values()].map(e => e.promise));
-  check("missing image: an error, skipped", M._test.images.get("http://t/missing.png")?.error && !M._test.currentMurals().some(e => e.id === "w2"));
+  check("missing image: an error, skipped", [...M._test.images.values()].find(e => e.src === "http://t/missing.png")?.error && !M._test.currentMurals().some(e => e.id === "w2"));
   // No top of its own: the world's Mural height.
   check("no top: world height", M.wallHeights(bad).top === 10 && M.wallHeights({ flags: { "penumbra-wall-murals": { mural: { image: "x", height: 4 } } } }).top === 4);
 
@@ -217,7 +217,8 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("renderWallConfig", sheetApp, form);
   const fs = form.querySelector("fieldset.pwm-mural");
   const groups = [...form.querySelectorAll("fieldset")].map(f => f.className);
-  check("sheet: three groups in order, before the footer", groups.join() === "pwm-mural,pwm-colour,pwm-placement" && form.querySelector("fieldset.pwm-placement").nextElementSibling?.classList.contains("form-footer"), groups.join());
+  check("sheet: four groups in order, before the footer", groups.join() === "pwm-mural,pwm-colour,pwm-placement,pwm-motion" && form.querySelector("fieldset.pwm-motion").nextElementSibling?.classList.contains("form-footer"), groups.join());
+  check("sheet: sway's fields in the motion flag", ["amount", "period", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
   const keys = ["image", "opacity", "thickness", "height", "glass", "brightness", "saturation", "contrast", "repeat", "scaleX", "scaleY", "offsetX", "offsetY"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
@@ -269,6 +270,50 @@ const result = await page.evaluate(async () => {
   M.flush();
   check("closed: the card window goes too", !document.querySelector(".pwm-card-window"));
   check("closed: the wall's own values again", M._test.currentMurals().find(e => e.id === "w1")?.mural.look.opacity === 1 && at(lamp, 560, 540)[0] < 10);
+
+  // ---- Quality ----
+  check("quality: Auto without a Performance Mode is Medium (3)", M.qualityLevel() === 3 && game.modules.get("penumbra-wall-murals").api.quality().from === "this module");
+  game.settings.set("penumbra-wall-murals", "quality", "1");
+  Hooks.callAll("clientSettingChanged", "core.performanceMode");
+  M.flush();
+  await new Promise(r => setTimeout(r, 60)); M.flush();
+  const q1 = M._test.stateOf(lamp);
+  check("quality 1: coarser masks (4 px texels at least)", q1.layout.texel >= 4, q1.layout.texel);
+  check("quality 1: a 256 px image copy", [...M._test.images.values()].some(e => e.src === image && e.max === 256));
+  // Penumbra running: its Quality decides.
+  game.settings.settings = new Map([["penumbra.general.quality", {}]]);
+  settings["general.quality"] = "5";
+  check("quality: Penumbra's setting decides when it runs", M.qualityLevel() === 5 && game.modules.get("penumbra-wall-murals").api.quality().from === "penumbra");
+  Hooks.callAll("penumbraQuality", 5);
+  M.flush(); await new Promise(r => setTimeout(r, 60)); M.flush();
+  check("quality 5: finest masks", M._test.stateOf(lamp).layout.texel <= 2, M._test.stateOf(lamp).layout.texel);
+  game.settings.settings = undefined; game.settings.set("penumbra-wall-murals", "quality", "auto");
+  Hooks.callAll("clientSettingChanged", "core.performanceMode"); M.flush();
+
+  // ---- Sway (as Penumbra's motions: the API writes the flag; each client leans it from its clock) ----
+  const api = game.modules.get("penumbra-wall-murals").api;
+  mural.update = async changes => {
+    for (const [k, v] of Object.entries(changes)) { const ks = k.split("."); let o = mural; for (const x of ks.slice(0, -1)) o = (o[x] ??= {}); o[ks.at(-1)] = v; }
+    Hooks.callAll("updateWall", mural, changes);
+  };
+  await api.motion.start(mural, "sway", { amount: 2, period: 1, gust: 0 });
+  check("sway: started (flag with epoch)", mural.flags["penumbra-wall-murals"].motion.sway.amount === 2 && mural.flags["penumbra-wall-murals"].motion.sway.epoch > 0);
+  M.flush();
+  check("sway: ticker on", !!M._test.run.ticker);
+  const e0 = M._test.currentMurals().find(e => e.id === "w1");
+  const draws0 = M._test.stats.draws;
+  let leans = new Set();
+  for (let i = 0; i < 4; i++) {
+    await new Promise(r => setTimeout(r, 140));
+    M._test.run.last = 0; M._test.swayTick(); M.flush();
+    leans.add(e0.mural.sway.toFixed(4));
+  }
+  check("sway: the lean moves (2 ft at most, a share of the 20 ft wall)", leans.size >= 3 && [...leans].every(v => Math.abs(Number(v)) <= 0.1 + 1e-6), [...leans].join(" "));
+  check("sway: the lamp's mask redrawn as it moves", M._test.stats.draws >= draws0 + 3, `${draws0} → ${M._test.stats.draws}`);
+  check("sway: lights out of reach untouched", !M._test.stateOf(far)?.swaying);
+  await api.motion.stop(mural, "sway");
+  M.flush();
+  check("sway: stopped, ticker off", !M._test.run.ticker && !M._test.currentMurals().find(e => e.id === "w1").sway);
 
   // Tear down: masks freed.
   Hooks.callAll("canvasTearDown");

@@ -25,20 +25,52 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, maskFor }.
  */
 
-import { MODULE_ID, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { MODULE_ID, LEVELS, dilate, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection } from "./wall-sheet.js";
+import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
 const CLASS_PATH = "foundry.canvas.sources.PointLightSource";
 const setting = k => game.settings.get(MODULE_ID, k);
 
-/** Texels: at least this many world px each, doubled until a mask fits MAX_SIDE. */
-const MIN_TEXEL = 2;
-const MAX_SIDE = 1024;
-/** Longest side of the image copy a mural samples (low resolution is fine). */
-const IMAGE_MAX = 512;
+/*
+ * Quality, as Penumbra does it: Auto follows Foundry's Performance Mode (Low → 2, Medium → 3, High → 4,
+ * Maximum → 5), or a fixed level 1–5. With Penumbra running, its own Quality setting decides (one setting for
+ * both); this module's is hidden then. Each level (written as a QUALITY_LEVELS entry would be in Penumbra's
+ * shared.js, to fold in as its `murals` key later):
+ * - minTexel / maxSide: a mask's coarsest grid (world px per texel at least, texels a side at most);
+ * - maxSteps: steps through a thick mural at most (thin murals take one);
+ * - image: the longest side of the image copy a mural reads;
+ * - motionMs: how often a swaying mural's shadows move (Penumbra's motion pace).
+ * Visual only (shared rule 1): lower quality is coarser and slower, never hiding or showing anything.
+ */
+export const QUALITY_LEVELS = {
+  1: { minTexel: 4, maxSide: 512, maxSteps: 6, image: 256, motionMs: 100 },
+  2: { minTexel: 3, maxSide: 768, maxSteps: 8, image: 256, motionMs: 66 },
+  3: { minTexel: 2, maxSide: 1024, maxSteps: 12, image: 512, motionMs: 50 },
+  4: { minTexel: 2, maxSide: 1536, maxSteps: 16, image: 512, motionMs: 33 },
+  5: { minTexel: 1, maxSide: 2048, maxSteps: 24, image: 1024, motionMs: 16 }
+};
+const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
+/** Does Penumbra's Quality setting decide (Penumbra running, its setting registered)? */
+const penumbraQuality = () => !!game.modules?.get?.("penumbra")?.active && !!game.settings?.settings?.has?.("penumbra.general.quality");
+
+/** This client's quality level, 1–5. */
+export function qualityLevel() {
+  let v = "auto";
+  try { v = penumbraQuality() ? game.settings.get("penumbra", "general.quality") : setting("quality"); } catch { /* not registered (tests) */ }
+  const n = Number(v);
+  if (n >= 1 && n <= 5) return Math.round(n);
+  let mode = null;
+  try { mode = game.settings.get("core", "performanceMode"); } catch { /* none */ }
+  return FROM_PERFORMANCE_MODE[mode] ?? 3;
+}
+export const quality = () => QUALITY_LEVELS[qualityLevel()];
+
+/** Mask drawing per frame (ms): past it, the remaining lights are drawn next frame (from their latest state). */
+const DRAW_BUDGET_MS = 4;
 
 /* -------------------------------------------- */
 /*  Settings                                    */
@@ -46,6 +78,13 @@ const IMAGE_MAX = 512;
 
 function registerSettings() {
   const redraw = () => { murals.dirty = true; queueAll(); };
+  // Hidden while Penumbra runs: its own Quality setting decides then.
+  game.settings.register(MODULE_ID, "quality", {
+    name: "PENUMBRA_MURALS.Quality.Name", hint: "PENUMBRA_MURALS.Quality.Hint",
+    scope: "client", config: !game.modules?.get?.("penumbra")?.active, type: String, default: "auto",
+    choices: { auto: "PENUMBRA_MURALS.Quality.Auto", 1: "PENUMBRA_MURALS.Quality.L1", 2: "PENUMBRA_MURALS.Quality.L2", 3: "PENUMBRA_MURALS.Quality.L3", 4: "PENUMBRA_MURALS.Quality.L4", 5: "PENUMBRA_MURALS.Quality.L5" },
+    onChange: redraw
+  });
   game.settings.register(MODULE_ID, "defaultHeight", {
     name: "PENUMBRA_MURALS.DefaultHeight.Name", hint: "PENUMBRA_MURALS.DefaultHeight.Hint",
     scope: "world", config: true, type: Number, default: 10, range: { min: 1, max: 100, step: 1 }, onChange: redraw
@@ -100,22 +139,32 @@ export function wallHeights(doc, f = muralFlags(doc)) {
 const murals = { list: [], dirty: true };
 const images = new Map();   // src -> { texture, promise, error }
 
-/** The image's small copy (≤ IMAGE_MAX px, no mipmaps), loaded once per path. */
-function imageFor(src) {
-  let e = images.get(src);
+/** The image's small copy (≤ Quality's image size, no mipmaps), loaded once per path and size. */
+function imageFor(src, max = quality().image) {
+  const id = `${src}|${max}`;
+  let e = images.get(id);
   if (e) return e;
-  e = { texture: null, error: null, promise: null };
-  images.set(src, e);
+  e = { src, max, texture: null, error: null, promise: null };
+  images.set(id, e);
   e.promise = new Promise(resolve => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
-        const s = Math.min(1, IMAGE_MAX / Math.max(img.width, img.height));
+        const s = Math.min(1, max / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s));
         const c = document.createElement("canvas");
-        c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s));
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        e.texture = PIXI.Texture.from(c, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP });
+        c.width = w; c.height = h;
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.drawImage(img, 0, 0, w, h);
+        // The image and its thickened copies (mural-geometry.js dilate), stacked: one texture, one read a step.
+        const levels = dilate(g.getImageData(0, 0, w, h).data, w, h, LEVELS);
+        const atlas = document.createElement("canvas");
+        atlas.width = w; atlas.height = h * levels.length;
+        const ag = atlas.getContext("2d");
+        levels.forEach((l, k) => ag.putImageData(new ImageData(l.data, w, h), 0, k * h));
+        e.texture = PIXI.Texture.from(atlas, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP });
+        e.texture.penumbraLevels = levels.length;
       } catch (err) { e.error = String(err); console.error(`${MODULE_ID} | image ${src}`, err); }
       murals.dirty = true;
       queueAll();
@@ -127,7 +176,13 @@ function imageFor(src) {
   return e;
 }
 
-/** The scene's murals: [{ id, mural (px), texture, sig }] (those whose image is loaded). */
+/** A mural's lean now (sway), as a share of its wall, and its signature with it (masks redraw when it moves). */
+function lean(e, now = Date.now()) {
+  e.mural.sway = e.sway ? swayOffset(e.sway, now, e.phase) * pxPerUnit() / e.mural.len : 0;
+  e.sig = e.sway ? `${e.base}:${e.mural.sway.toFixed(5)}` : e.base;
+}
+
+/** The scene's murals: [{ id, mural (px), texture, sway, sig }] (those whose image is loaded). */
 function currentMurals() {
   if (!murals.dirty) return murals.list;
   murals.dirty = false;
@@ -140,8 +195,14 @@ function currentMurals() {
     const m = muralFrom({ ...lookFrom(f), ax: doc.c[0], ay: doc.c[1], bx: doc.c[2], by: doc.c[3], bottom: bottom * k, top: top * k, thickness: (num(f.thickness) ?? 0) * k, glass: num(f.glass) ?? 0 });
     if (!m) continue;
     const img = imageFor(f.image.trim());
-    if (!img.texture) continue;
-    out.push({ id: doc.id, mural: m, texture: img.texture, sig: `${doc.id}:${doc.c.join(",")}:${bottom},${top}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${f.image}` });
+    // While a new size loads (Quality changed), the copy already loaded at another size stands in.
+    const texture = img.texture ?? [...images.values()].find(x => x.src === img.src && x.texture)?.texture;
+    if (!texture) continue;
+    // Sway: the sheet's unsaved values first, else the wall's motion flag (mural-motion.js).
+    const sway = previews.get(doc.id)?.motion?.sway ?? motionsOf(doc, MODULE_ID).sway ?? null;
+    const e = { id: doc.id, mural: m, texture, sway: swaying(sway) ? sway : null, phase: phaseOf(doc.id), base: `${doc.id}:${doc.c.join(",")}:${bottom},${top}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${f.image}` };
+    lean(e);
+    out.push(e);
   }
   murals.list = out;
   return out;
@@ -201,15 +262,16 @@ function updateMask(source) {
   let bound = [sx, sy, 2 * r, 2 * r];
   if (rig.kind === "directional") { const s = canvas.dimensions.sceneRect; bound = [s.x, s.y, s.width, s.height]; }
   const items = list.map(e => ({ mural: e.mural, texture: e.texture, footprint: footprint(e.mural, rig), sig: e.sig }));
-  const layout = maskLayout(items.map(i => i.footprint), bound, { minTexel: MIN_TEXEL, maxSide: MAX_SIDE });
+  const q = quality();
+  const layout = maskLayout(items.map(i => i.footprint), bound, { minTexel: q.minTexel, maxSide: q.maxSide });
   if (!layout) return setOff(source);
   const rk = rig.kind === "point" ? [rig.x, rig.y, rig.z, rig.floor, rig.radius] : [rig.dx, rig.dy, rig.dz, rig.floor];
-  const key = `${rk.map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|${items.map(i => i.sig).join(";")}`;
+  const key = `${qualityLevel()}|${rk.map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|${items.map(i => i.sig).join(";")}`;
   if (st.key !== key || !st.rt || st.rt.destroyed) {
     if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
     else if (st.rt.width !== layout.tw || st.rt.height !== layout.th) st.rt.resize(layout.tw, layout.th);
     painter ??= new MuralPainter(canvas.app.renderer);
-    painter.paint(st.rt, layout, rig, items);
+    painter.paint(st.rt, layout, rig, items, { maxSteps: q.maxSteps });
     st.key = key;
     stats.draws++;
   } else stats.kept++;
@@ -217,6 +279,7 @@ function updateMask(source) {
   st.uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
   st.layout = layout;
   st.murals = items.length;
+  st.swaying = list.some(e => e.sway);
   st.on = true;
   st.darkness = darknessOf(source);
   applyUniforms(source);
@@ -297,7 +360,7 @@ function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
 /* -------------------------------------------- */
 
 const pending = new Set();
-const stats = { draws: 0, kept: 0 };
+const stats = { draws: 0, kept: 0, deferred: 0, swayTicks: 0 };
 let tickerOn = false;
 
 function queue(source) {
@@ -308,6 +371,37 @@ function queue(source) {
 
 function queueAll() {
   for (const src of canvas?.effects?.lightSources?.values?.() ?? []) queue(src);
+  updateSway();
+}
+
+/* -------------------------------------------- */
+/*  Sway: running (as Penumbra's motion.js)     */
+/* -------------------------------------------- */
+
+const run = { ticker: null, last: 0 };
+
+/** At Quality's motion pace: lean each swaying mural, and redraw only the lights that reach one. */
+function swayTick() {
+  const now = performance.now();
+  if (now - run.last < (quality().motionMs ?? 33)) return;
+  run.last = now;
+  const moving = currentMurals().filter(e => e.sway);
+  if (!moving.length) { stopSway(); return; }
+  const t = Date.now();
+  for (const e of moving) lean(e, t);
+  stats.swayTicks++;
+  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.swaying) queue(src);
+}
+function stopSway() {
+  if (run.ticker) globalThis.canvas?.app?.ticker?.remove?.(run.ticker);
+  run.ticker = null;
+}
+/** The sway ticker runs only while some mural sways. */
+export function updateSway() {
+  if (!canvas?.dimensions) return;
+  if (currentMurals().some(e => e.sway)) {
+    if (!run.ticker && canvas?.app?.ticker) { run.ticker = swayTick; canvas.app.ticker.add(run.ticker); }
+  } else stopSway();
 }
 
 /** Draw the masks of lights that changed (render textures are drawn outside Foundry's own render). */
@@ -319,7 +413,11 @@ export function flush() {
   pending.clear();
   const prev = renderer.renderTexture?.current ?? null;
   try {
-    for (const src of list) {
+    // Never trail: past the frame's budget the rest wait for the next frame (each keeps only its latest state).
+    const t0 = performance.now();
+    for (let i = 0; i < list.length; i++) {
+      if (i > 0 && performance.now() - t0 > DRAW_BUDGET_MS) { for (const s of list.slice(i)) pending.add(s); stats.deferred += list.length - i; break; }
+      const src = list[i];
       if (src.destroyed) continue;
       try { updateMask(src); } catch (err) { console.error(`${MODULE_ID} | mask failed for ${src.sourceId}`, err); setOff(src); }
     }
@@ -436,6 +534,8 @@ function diagnose(source) {
     murals: currentMurals().map(e => ({ wall: e.id, length: Math.round(e.mural.len), bottom: Math.round(e.mural.bottom), top: Math.round(e.mural.top), thickness: e.mural.half * 2, glass: e.mural.glass })),
     images: [...images].map(([src, e]) => ({ src, loaded: !!e.texture, error: e.error })),
     light: source ? { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null, darkness: st?.darkness ?? null } : null,
+    quality: { level: qualityLevel(), from: penumbraQuality() ? "penumbra" : "this module", ...quality() },
+    swaying: currentMurals().filter(e => e.sway).map(e => e.id),
     stats: { ...stats }, failures: { ...failures }
   };
   console.log(`${MODULE_ID} | diagnose ${JSON.stringify(out)}`);
@@ -448,6 +548,7 @@ Hooks.once("init", () => {
   // The scene's images start loading as soon as it's drawn (each light is drawn again once they're in).
   Hooks.on("canvasReady", () => { murals.dirty = true; currentMurals(); queueAll(); });
   Hooks.on("canvasTearDown", () => {
+    stopSway();
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) release(src);
     pending.clear();
     canvas?.app?.ticker?.remove(flush, null);
@@ -458,13 +559,17 @@ Hooks.once("init", () => {
   for (const h of ["createWall", "deleteWall"]) Hooks.on(h, doc => { if (muralFlags(doc)) { murals.dirty = true; queueAll(); } });
   Hooks.on("updateWall", (doc, changes) => { if (touchesMural(doc, changes) || murals.list.some(e => e.id === doc.id)) { murals.dirty = true; queueAll(); } });
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf }));
+  // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
+  const requality = () => { murals.dirty = true; queueAll(); };
+  Hooks.on("penumbraQuality", requality);
+  Hooks.on("clientSettingChanged", key => { if (key === "core.performanceMode" || key === "penumbra.general.quality") requality(); });
   // Closed (saved or not): the wall's own flags again (a save has already written them).
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));
   // The scene's darkness changing (its colour is the illumination layer's floor): uniforms again, nothing redrawn.
   Hooks.on("lightingRefresh", () => { for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src); });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, maskFor: s => s?.[KEY]?.rt ?? null };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, maskFor: s => s?.[KEY]?.rt ?? null, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */
-export const _test = { currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats };
+export const _test = { swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats };

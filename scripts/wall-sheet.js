@@ -43,9 +43,19 @@ function pair(kx, ky, f, step) {
   return `${box(kx)}${box(ky)}`;
 }
 
+/** Sway's fields (mural-motion.js), saved in the wall's motion flag. */
+const SWAY = ["amount", "period", "gust"];
+const swayField = k => `flags.${MODULE_ID}.motion.sway.${k}`;
+
 /** The sections' current values (for the live preview), typed as the module reads them. */
 function readValues(form) {
   const out = {};
+  const sway = {};
+  for (const k of SWAY) {
+    const el = form.querySelector(`[name="${swayField(k)}"]`);
+    if (el) sway[k] = el.value === "" || el.value === null || el.value === undefined ? null : Number(el.value);
+  }
+  if (Object.keys(sway).length) out.motion = { sway };
   for (const k of KEYS) {
     const el = form.querySelector(`[name="${field(k)}"]`);
     if (!el) continue;
@@ -65,6 +75,7 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     if (!root || root.querySelector("fieldset.pwm-mural")) return;
     const form = root.tagName === "FORM" ? root : root.querySelector("form") ?? root;
     const f = doc.flags?.[MODULE_ID]?.mural ?? {};
+    const sw = doc.flags?.[MODULE_ID]?.motion?.sway ?? {};
     const units = esc(canvas?.scene?.grid?.units || "ft");
     const box = document.createElement("div");
     box.className = "pwm-sections";
@@ -96,6 +107,12 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
           <span class="pwm-card-size hint" style="font-size:var(--font-size-11, 11px);white-space:nowrap"></span>
         </div>
       </div>
+    </fieldset>
+    <fieldset class="pwm-motion">
+      <legend>${L("MotionLegend")}</legend>
+      ${row(`${L("Sway")} <span class="units">(${units})</span>`, L("SwayHint"), `<input type="number" name="${swayField("amount")}" value="${esc(val(sw.amount))}" min="0" step="0.1" placeholder="0">`)}
+      ${row(`${L("Period")} <span class="units">(s)</span>`, L("PeriodHint"), `<input type="number" name="${swayField("period")}" value="${esc(val(sw.period))}" min="0.2" step="0.1" placeholder="4">`)}
+      ${row(L("Gust"), L("GustHint"), `<input type="number" name="${swayField("gust")}" value="${esc(val(sw.gust))}" min="0" max="1" step="0.05" placeholder="0.5">`)}
     </fieldset>`;
     const footer = form.querySelector(":scope > footer, .form-footer");
     const sections = [...box.children];
@@ -147,7 +164,7 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     let frame = 0;
     const onEdit = ev => {
       sync();
-      if (!ev?.target?.closest?.(".pwm-mural, .pwm-colour, .pwm-placement")) return;
+      if (!ev?.target?.closest?.(".pwm-mural, .pwm-colour, .pwm-placement, .pwm-motion")) return;
       if (frame) return;
       frame = requestAnimationFrame(() => { frame = 0; preview?.(doc.id, readValues(form)); drawCards(); });
     };

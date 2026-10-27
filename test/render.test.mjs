@@ -52,8 +52,8 @@ const result = await page.evaluate(async havePenumbra => {
   }
   // Bilinear with clamp to edge, as the GPU samples (LINEAR, CLAMP). A premultiplied texture is filtered
   // premultiplied (then the shader divides by alpha); a straight one straight.
-  const texel = (i, j) => { const o = (Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))) * 4; return [0, 1, 2, 3].map(c => data[o + c] / 255); };
-  const sampler = premult => (u, v) => {
+  const texelOf = src => (i, j) => { const o = (Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))) * 4; return [0, 1, 2, 3].map(c => src[o + c] / 255); };
+  const samplerOf = (src, premult) => { const texel = texelOf(src); return (u, v) => {
     const x = u * W - 0.5, y = v * H - 0.5, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
     const acc = [0, 0, 0, 0];
     for (const [di, dj, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) {
@@ -63,31 +63,40 @@ const result = await page.evaluate(async havePenumbra => {
     }
     if (premult) for (let c = 0; c < 3; c++) acc[c] = acc[3] > 1e-4 ? acc[c] / acc[3] : 0;
     return acc;
-  };
+  }; };
+  const sampler = premult => samplerOf(data, premult);
   const samplers = new Map();
   const npm = PIXI.Texture.fromBuffer(data, W, H, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
   const cnv = document.createElement("canvas"); cnv.width = W; cnv.height = H;
   const cctx = cnv.getContext("2d"); const id = cctx.createImageData(W, H); id.data.set(data); cctx.putImageData(id, 0, 0);
   const pma = PIXI.Texture.from(cnv, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF });
   samplers.set(npm, sampler(false)); samplers.set(pma, sampler(true));
+  // The image and its thickened copies stacked, as murals.js loads it (a canvas: premultiplied on upload).
+  const lv = G.dilate(data, W, H);
+  const acv = document.createElement("canvas"); acv.width = W; acv.height = H * lv.length;
+  lv.forEach((l, k) => acv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(l.data), W, H), 0, k * H));
+  const stacked = PIXI.Texture.from(acv, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF });
+  stacked.penumbraLevels = lv.length;
+  const levelSamplers = lv.map(l => samplerOf(l.data, true));
+  samplers.set(stacked, (u, v, level = 0) => levelSamplers[level](u, v));
 
   const painter = new R.MuralPainter(renderer);
   const read = rt => renderer.extract.pixels(rt);
 
   /** Paint a mask for these murals and compare with the CPU, texel by texel. */
-  const compare = (name, rig, murals, texture, bound) => {
-    const sample = samplers.get(texture);
+  const compare = (name, rig, murals, texture, bound, { maxSteps = 24 } = {}) => {
+    const sample = samplers.get(texture), levels = texture.penumbraLevels ?? 1;
     const items = murals.filter(m => G.relevant(m, rig)).map(m => ({ mural: m, texture, footprint: G.footprint(m, rig) }));
     const layout = G.maskLayout(items.map(i => i.footprint), bound, { minTexel: 4, maxSide: 256 });
     const rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
-    painter.paint(rt, layout, rig, items);
+    painter.paint(rt, layout, rig, items, { maxSteps });
     const px = read(rt);
     let bad = 0, flips = 0, sum = 0, n = 0, shaded = 0;
     const cpuAt = (x, y, k = 1) => {
       let want = [1, 1, 1];
       for (const it of items) {
         if (it.footprint && !G.insideConvex(it.footprint, x, y)) continue;
-        const T = G.transmissionAt(it.mural, rig, x, y, sample, { texW: W * k, texH: H * k });
+        const T = G.transmissionAt(it.mural, rig, x, y, sample, { texW: W * k, texH: H * k, maxSteps, levels });
         want = want.map((v, c) => v * T[c]);
       }
       return want;
@@ -139,6 +148,15 @@ const result = await page.evaluate(async havePenumbra => {
   compare("directional, thick, one copy offset", slant, [once], npm, bound);
   // The user's case: a 1 ft deep mural (20 px at 20 px a foot), 15 ft tall, a spotlight-like lamp 22 ft up off to the side.
   const deep = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 300, thickness: 20 });
+  // Swaying (leaned 6% of the wall at the top) and a Quality step cap, GPU against CPU.
+  const leaning = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, thickness: 12 });
+  leaning.sway = 0.06;
+  compare("lamp, a leaning (swaying) thick mural", lampHigh, [leaning], npm, bound);
+  // Thickened copies (0.4.0): a long thick wall seen nearly end on, at Quality 1's 6 steps.
+  const longWall = G.muralFrom({ ax: 100, ay: 200, bx: 700, by: 200, bottom: 0, top: 120, thickness: 30 });
+  const grazing = G.pointRig({ x: -200, y: 120, z: 220, floor: 0, radius: 1400 });
+  compare("grazing a long thick wall, 6 steps, thickened copies", grazing, [longWall], stacked, [-600, -600, 2400, 2400], { maxSteps: 6 });
+  compare("lamp, glass with every control set, thickened copies", lampHigh, [styled], stacked, bound, { maxSteps: 8 });
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 
   // ---- The light-shader patch ----

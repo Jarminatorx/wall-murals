@@ -35,6 +35,55 @@ export const MAX_SAMPLES = 24;
 /** Steps per image texel crossed inside a thick mural (a little over 1, so thin features are never stepped over). */
 export const STEPS_PER_TEXEL = 1.5;
 
+/**
+ * Thickened copies of the image (0.4.0), so a step through a thick mural never jumps over a solid feature
+ * when Quality (or a long grazing path) allows fewer steps than texels crossed: level k widens every
+ * texel's alpha to the most over a window 2^k texels across and up (its colour: the window's, weighted by
+ * alpha). A step that covers s texels reads level ceil(log2 s). Built once per image (dilate), stacked in one
+ * texture (level 0 on top).
+ */
+export const LEVELS = 5;
+
+/** The thickened copies of straight RGBA pixels `data` (w × h): [{ data, w, h }] for levels 0 … levels − 1. */
+export function dilate(data, w, h, levels = LEVELS) {
+  const out = [{ data: Uint8ClampedArray.from(data), w, h }];
+  for (let k = 1; k < levels; k++) {
+    const s = 2 ** k, lo = Math.floor(s / 2), hi = s - lo - 1;
+    // Rows, then columns: the window's most alpha, and its colour weighted by alpha.
+    const pass = (src, horizontal) => {
+      const dst = new Float32Array(w * h * 5);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let a = 0, wsum = 0, r = 0, g = 0, b = 0;
+        for (let d = -lo; d <= hi; d++) {
+          const xx = horizontal ? Math.min(w - 1, Math.max(0, x + d)) : x, yy = horizontal ? y : Math.min(h - 1, Math.max(0, y + d));
+          const o = (yy * w + xx) * 5;
+          a = Math.max(a, src[o + 3]); wsum += src[o + 4]; r += src[o]; g += src[o + 1]; b += src[o + 2];
+        }
+        const o = (y * w + x) * 5;
+        dst[o] = r; dst[o + 1] = g; dst[o + 2] = b; dst[o + 3] = a; dst[o + 4] = wsum;
+      }
+      return dst;
+    };
+    const start = new Float32Array(w * h * 5);
+    for (let i = 0; i < w * h; i++) {
+      const al = data[i * 4 + 3] / 255;
+      start[i * 5] = data[i * 4] * al; start[i * 5 + 1] = data[i * 4 + 1] * al; start[i * 5 + 2] = data[i * 4 + 2] * al; start[i * 5 + 3] = al; start[i * 5 + 4] = al;
+    }
+    const both = pass(pass(start, true), false);
+    const lvl = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      const ws = both[i * 5 + 4];
+      for (let c = 0; c < 3; c++) lvl[i * 4 + c] = ws > 1e-6 ? both[i * 5 + c] / ws : 0;
+      lvl[i * 4 + 3] = Math.round(both[i * 5 + 3] * 255);
+    }
+    out.push({ data: lvl, w, h });
+  }
+  return out;
+}
+
+/** Which thickened copy a step that covers `spacing` texels reads (0 … levels − 1). */
+export const levelFor = (spacing, levels) => (levels > 1 ? Math.min(levels - 1, Math.max(0, Math.ceil(Math.log2(Math.max(1, spacing)) - 1e-9))) : 0);
+
 
 /**
  * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px),
@@ -71,8 +120,10 @@ export function lookFrom(o = {}) {
   };
 }
 
-/** Where on the image a point of the wall (u along a → b, v down from the top, 0–1) falls: [u, v], or null (none). */
-export function imageUv(look, u, v) {
+/** Where on the image a point of the wall (u along a → b, v down from the top, 0–1) falls: [u, v], or null (none). `sway`: mural-motion.js's lean, as a share of the wall. */
+export function imageUv(look, u, v, sway = 0) {
+  // Sway: the image leans along the wall, its foot still, its top by `sway` (a share of the wall), curving up.
+  if (sway) u -= sway * (1 - v) * (1 - v);
   const axis = (w, s, o) => {
     let q = (w - o) / Math.abs(s);
     if (look.repeat) q -= Math.floor(q);
@@ -141,7 +192,7 @@ export function texelTransmission([r, g, b, a], glass) {
  * look places and grades it (imageUv, gradeTexel).
  * The shader in mural-render.js does the same sums.
  */
-export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256 } = {}) {
+export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps = MAX_SAMPLES, levels = 1 } = {}) {
   const { O, V } = rayFrom(m, rig, px, py);
   const r = { lo: 0, hi: 1 };
   clipLinear(O[2], V[2], m.bottom, m.top, r);
@@ -158,7 +209,9 @@ export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256 
   } else clipLinear(d0, dv, -m.half, m.half, r);
   if (r.hi < r.lo) return [1, 1, 1];
   const look = m.look ?? LOOK_DEFAULTS;
-  const span = r.hi - r.lo, n = thin ? 1 : steps(m, look, span, ve, V[2], texW, texH);
+  const span = r.hi - r.lo, n = thin ? 1 : steps(m, look, span, ve, V[2], texW, texH, maxSteps);
+  // The thickened copy that keeps each step from jumping over a feature (`sample(u, v, level)`).
+  const level = thin ? 0 : levelFor(texelsCrossed(m, look, span, ve, V[2], texW, texH) / n, levels);
   // A solid: the image pushed straight through the thickness. The light through it is the least that gets
   // past any step (a solid feature anywhere on the way stops it: crisp, one continuous shadow), darkened
   // further only for a path longer than the thickness (end on): (min T)^(max(1, path in plan ÷ thickness)).
@@ -168,8 +221,8 @@ export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256 
     const t = r.lo + span * (i + 0.5) / n;
     const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
     const u = ((x - m.ax) * m.ex + (y - m.ay) * m.ey) / m.len, v = (m.top - z) / (m.top - m.bottom);
-    const iuv = imageUv(look, u, v);
-    const T = iuv ? texelTransmission(gradeTexel(sample(iuv[0], iuv[1]), look), m.glass) : [1, 1, 1];
+    const iuv = imageUv(look, u, v, m.sway ?? 0);
+    const T = iuv ? texelTransmission(gradeTexel(sample(iuv[0], iuv[1], level), look), m.glass) : [1, 1, 1];
     for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], T[c]);
   }
   return least.map(v => Math.max(0, v) ** k);
@@ -177,13 +230,18 @@ export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256 
 
 /**
  * How many steps a ray takes through a thick mural: one and a half per image texel its path crosses inside
- * (along the wall and up it, through Scale), at least 2, at most MAX_SAMPLES. A steep or long path, or an
+ * (along the wall and up it, through Scale), at least 2, at most maxSteps (Quality; never past MAX_SAMPLES). A steep or long path, or an
  * image stretched small, gets more.
  */
-export function steps(m, look, span, ve, vz, texW, texH) {
+export function steps(m, look, span, ve, vz, texW, texH, maxSteps = MAX_SAMPLES) {
+  return Math.min(Math.min(MAX_SAMPLES, maxSteps), Math.max(2, Math.ceil(texelsCrossed(m, look, span, ve, vz, texW, texH) * STEPS_PER_TEXEL) + 1));
+}
+
+/** How many image texels a path through the mural crosses (the most of along the wall and up it). */
+export function texelsCrossed(m, look, span, ve, vz, texW, texH) {
   const du = Math.abs(span * ve) / m.len * texW / Math.abs(look.scaleX);
   const dv = Math.abs(span * vz) / (m.top - m.bottom) * texH / Math.abs(look.scaleY);
-  return Math.min(MAX_SAMPLES, Math.max(2, Math.ceil(Math.max(du, dv) * STEPS_PER_TEXEL) + 1));
+  return Math.max(du, dv);
 }
 
 /**

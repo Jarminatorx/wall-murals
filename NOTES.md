@@ -1,10 +1,52 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.3.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview.
+**Module id:** `penumbra-wall-murals` · **Version:** 0.4.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with.
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.4.0 (Quality; sway as a Penumbra-style motion; thickened image copies; a broken stone wall)
+
+From the user: no heavy performance hit, so Quality settings now. Sway, written exactly as Penumbra would write it, to fold in later. A long solo wall to test, such as a broken stone wall. Parked by the user: levels (better in Penumbra), tiles, presets, and one image across several walls (one wall per image for now). Tinting lights and Volumetrics through murals is Penumbra's side.
+
+- **Quality** (client setting, as Penumbra's):
+  - Auto follows Foundry's Performance Mode (Low → 2 … Maximum → 5), or a fixed level 1–5.
+  - **With Penumbra running, its own `general.quality` decides**, and this module's setting is hidden. The module follows `penumbraQuality` and `clientSettingChanged` (core.performanceMode, penumbra.general.quality).
+  - `QUALITY_LEVELS` (murals.js) is written as a Penumbra `QUALITY_LEVELS` entry would be, to fold in as a `murals` key:
+
+| Level | Mask texel ≥ (px) | Mask side ≤ | Thick steps ≤ | Image copy | Sway every |
+|---|---|---|---|---|---|
+| 1 | 4 | 512 | 6 | 256 | 100 ms |
+| 2 | 3 | 768 | 8 | 256 | 66 ms |
+| 3 | 2 | 1024 | 12 | 512 | 50 ms |
+| 4 | 2 | 1536 | 16 | 512 | 33 ms |
+| 5 | 1 | 2048 | 24 | 1024 | 16 ms |
+
+  - While a new image size loads, the copy already loaded stands in, so there's no blink.
+  - **A drawing budget** of 4 ms of mask drawing per frame; the rest wait for the next frame, from their latest state (`stats.deferred`).
+  - Visual only (shared rule 1).
+- **Thickened image copies** (`dilate`, `LEVELS` 5, `levelFor`): with few steps, a ray grazing a long thick wall jumped over stones. The stone wall at 6 steps showed comb streaks; 24 steps were clean.
+  - Each image is now stacked with copies whose alpha is widened over 2, 4, 8 and 16 texels (colour alpha-weighted), built once on the CPU at load.
+  - A step that covers s texels reads level ceil(log2 s), so no step can jump over a feature.
+  - Still one texture read per step. Shadows may be a touch fuller at low Quality: the safe side.
+  - At 6 steps the stone wall now looks almost as it does at 24.
+- **Sway** (`scripts/mural-motion.js`, laid out like Penumbra's motion.js):
+  - It's a motion flag on the wall: `flags[id].motion.sway = { amount (scene units the top leans), period (s), gust 0–1, epoch }`.
+  - `motionsOf`, `MOTION_TYPES` and `MOTION_DEFAULTS` are as Penumbra's. `swayOffset(m, now, phase)` is pure: sums of sines, never past ±amount. `phaseOf(id)` keeps neighbours out of step.
+  - `api.motion` = start / stop / toggle / types / defaults / of, the same calls as Penumbra's.
+  - The image leans along its wall, its foot still, its top most: u −= sway × (1 − v)².
+  - A ticker at Quality's motion pace runs only while something sways, and redraws only the lights that reach a swaying mural. Nothing is saved while it moves.
+  - A **Mural Motion** group on the sheet (Sway, Period, Gust) writes the flag, with live preview.
+  - Into Penumbra later: `MOTION_TYPES` gains "sway"; `swayOffset` sits beside `breatheScales`.
+- **A long broken stone wall** to test with: `assets/broken-stone-wall.webp` (2048 × 256, alpha), made by `tools/make-stone-wall.py` (seeded, so it can be remade or varied).
+  - Courses of stones; a ragged top, stone by stone; two breaches (knee and waist height) and a slumped stretch; stones that lose half their support fall.
+  - For a solo wall about 64 ft long, Wall Height 8 ft, Thickness 1.5–2 ft.
+  - `test/stone-wall.mjs` renders it under a low directional light, a lamp 12 ft up and a torch at 5 ft (`STEPS=6 THICKEN=0` to compare).
+- **Tests:**
+  - geometry 65: sway bounds and motion, still at 0, a sine at gust 0, phase, motionsOf as Penumbra's, foot still and top leaning, the step cap; dilate (spans, colour); levelFor; grazing posts at 6 steps streak without the copies and not with them
+  - render 52: a leaning thick mural, grazing a long thick wall at 6 steps with the stacked copies, every control at 8 steps
+  - mock 59: Quality (Auto = 3; level 1 gives coarser masks and a 256 px copy; Penumbra's setting decides when it runs; level 5); sway (API start writes the flag and epoch, the ticker runs, the lean moves within its amount, the lamp's mask redraws, out-of-reach lights don't, stop turns the ticker off); the fourth group and its fields
 
 ## 0.3.0 (thickness as a solid, stepped by image texels; card preview)
 
@@ -146,7 +188,7 @@ From the user's first look at 0.1.0 in Foundry: it works. The mural's shadow sho
 - **Wall sheet** (`scripts/wall-sheet.js`): plain Foundry markup (fieldset and form-groups, `<file-picker>` and `<range-picker>` when available), placed before the footer.
 - **API:** `game.modules.get("penumbra-wall-murals").api = { refresh(), diagnose(light?), maskFor(source) }`. `diagnose()` prints one JSON line: the murals, images (loaded or the error), and the light's rig, mask size, texel and darkness.
 
-**Settings (world):** Mural height (10), Height of lights on the floor (5).
+**Settings:** Mural height (10, world), Height of lights on the floor (5, world), Quality (client; hidden when Penumbra runs).
 
 **Known limits (first version):**
 - **With Penumbra, in a scene whose darkness is below 1:** Penumbra's shadow overlay (which deepens shadows over the ambient light) doesn't include mural shadows, so they can look lighter than wall shadows. Fix: a small hook in Penumbra so murals draw into its own masks (a Penumbra release).

@@ -37,7 +37,24 @@
       "Offset": "Offset",
       "OffsetHint": "Moves the image along (X) and down (Y) the wall, as a share of the wall.",
       "PopOut": "Pop out a bigger card",
-      "CardTitle": "Mural card"
+      "CardTitle": "Mural card",
+      "MotionLegend": "Mural Motion",
+      "Sway": "Sway",
+      "SwayHint": "How far the mural's top leans along the wall as it sways (its foot stays put). 0 or blank: still. Runs on every client's clock: nothing is saved while it moves.",
+      "Period": "Period",
+      "PeriodHint": "Seconds per swing.",
+      "Gust": "Gust",
+      "GustHint": "0: a steady swing. 1: gusty."
+    },
+    "Quality": {
+      "Name": "Quality",
+      "Hint": "How fine mural shadows are drawn on this client: mask resolution, steps through thick murals, image size and how smoothly swaying murals move. Auto follows Foundry's Performance Mode. With Penumbra, its own Quality setting is used.",
+      "Auto": "Auto (Performance Mode)",
+      "L1": "1: Lowest",
+      "L2": "2: Low",
+      "L3": "3: Medium",
+      "L4": "4: High",
+      "L5": "5: Highest"
     }
   }
 }

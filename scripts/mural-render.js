@@ -50,15 +50,21 @@ uniform vec3 uGrade;      // brightness, saturation, contrast
 uniform float uRepeat;
 uniform vec2 uScale;      // share of the wall one copy covers (negative: mirrored)
 uniform vec2 uOffset;
+uniform float uSway;       // the lean (mural-motion.js sway), a share of the wall at the top
+uniform float uMaxSteps;   // Quality's most steps through a thick mural
+uniform float uLevels;     // thickened copies stacked in uImage (mural-geometry.js dilate; 1 = just the image)
 /** mural-geometry.js imageUv, gradeTexel and texelTransmission. */
-vec3 texelT(float u, float z) {
+vec3 texelT(float u, float z, float level) {
   vec2 w = vec2(u, (uTop - z) / (uTop - uBottom));
+  w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
   vec2 q = (w - uOffset) / max(abs(uScale), vec2(1e-3));
   if (uRepeat > 0.5) q = fract(q);
   else if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec3(1.0);
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
-  vec4 c = texture2D(uImage, q);
+  // Level "level" of the stacked copies (never bleeding into the next: clamped half a texel inside).
+  q.y = clamp(q.y, 0.5 / uTexSize.y, 1.0 - 0.5 / uTexSize.y);
+  vec4 c = texture2D(uImage, vec2(q.x, (level + q.y) / uLevels));
   vec3 rgb = uPremult > 0.5 ? (c.a > 1e-4 ? c.rgb / c.a : vec3(0.0)) : c.rgb;
   rgb *= uGrade.x;
   float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -93,14 +99,16 @@ void main() {
   float span = hi - lo;
   float du = abs(span * dot(V.xy, uE)) / uLen * uTexSize.x / max(abs(uScale.x), 1e-3);
   float dvt = abs(span * V.z) / (uTop - uBottom) * uTexSize.y / max(abs(uScale.y), 1e-3);
-  float n = thin ? 1.0 : clamp(ceil(max(du, dvt) * ${STEPS_PER_TEXEL.toFixed(2)}) + 1.0, 2.0, ${MAX_SAMPLES}.0);
+  float n = thin ? 1.0 : clamp(ceil(max(du, dvt) * ${STEPS_PER_TEXEL.toFixed(2)}) + 1.0, 2.0, min(${MAX_SAMPLES}.0, uMaxSteps));
+  // The thickened copy each step reads, so it can't jump over a feature (mural-geometry.js levelFor).
+  float level = thin ? 0.0 : clamp(ceil(log2(max(1.0, max(du, dvt) / n)) - 1e-6), 0.0, uLevels - 1.0);
   // The least any step lets through, darkened for a path longer than the thickness.
   float k = thin ? 1.0 : max(1.0, span * length(V.xy) / (2.0 * uHalf));
   vec3 least = vec3(1.0);
   for (int i = 0; i < ${MAX_SAMPLES}; i++) {
     if (float(i) >= n) break;
     vec3 X = O + (lo + span * (float(i) + 0.5) / n) * V;
-    least = min(least, texelT(dot(X.xy - uA, uE) / uLen, X.z));
+    least = min(least, texelT(dot(X.xy - uA, uE) / uLen, X.z, level));
   }
   gl_FragColor = vec4(pow(max(least, vec3(0.0)), vec3(k)), 1.0);
 }`;
@@ -128,7 +136,7 @@ export class MuralPainter {
    * (mural-geometry pointRig / directionalRig), from `items`: [{ mural,
    * texture (PIXI.Texture), footprint (flat polygon, or null = the whole rect) }].
    */
-  paint(rt, layout, rig, items) {
+  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES } = {}) {
     const r = this.renderer;
     const base = rt.baseTexture;
     if (base.clear?.setValue) base.clear.setValue([1, 1, 1, 1]); else base.clearColor = [1, 1, 1, 1];
@@ -150,7 +158,7 @@ export class MuralPainter {
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
         uHalf: m.half, uBottom: m.bottom, uTop: m.top, uGlass: m.glass,
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
-        uTexSize: new Float32Array([texture.width || 256, texture.height || 256]),
+        uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY])
       });
