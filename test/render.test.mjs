@@ -162,6 +162,9 @@ const result = await page.evaluate(async havePenumbra => {
   compare("lamp, a door piece (its slice of the image)", lampHigh, [leaf], npm, bound);
   // A leaf risen into the lintel: casts only up to the wall's top, its image fixed to the leaf.
   const risen = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 50, top: 190, clipBottom: 0, clipTop: 140, thickness: 8 });
+  // 0.6.0: a window in the middle (Scale about the middle), Fill around it, Opacity and Glass on their own.
+  const window_ = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, thickness: 8, scaleX: 0.55, scaleY: 0.5, offsetX: 0.08, opacity: 0.45, glass: 0.8, fillColor: "#3080ff", fillOpacity: 0.35 });
+  compare("lamp, a window with Fill, Opacity and Glass apart", lampHigh, [window_], npm, bound);
   compare("lamp, a risen leaf clipped at the lintel", lampHigh, [risen], npm, bound);
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 

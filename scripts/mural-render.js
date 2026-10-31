@@ -41,11 +41,12 @@ uniform float uLen;
 uniform float uHalf;      // half the thickness (px)
 uniform float uBottom;
 uniform float uTop;
-uniform float uGlass;
+uniform float uGlass;      // how much the colour tints (0.6.0: on its own)
+uniform vec4 uFill;        // the rest of the wall (no repeat): colour, opacity
 uniform float uPremult;   // 1: the image's texels are premultiplied
 uniform sampler2D uImage;
 uniform vec2 uTexSize;     // the image's size in texels (how many steps a thick mural needs)
-uniform float uOpacity;
+uniform float uOpacity;    // what the alpha stops
 uniform vec3 uGrade;      // brightness, saturation, contrast
 uniform float uRepeat;
 uniform vec2 uScale;      // share of the wall one copy covers (negative: mirrored)
@@ -55,13 +56,13 @@ uniform float uMaxSteps;   // Quality's most steps through a thick mural
 uniform vec2 uCast;        // the heights that cast (the image's, cut: a door leaf in the lintel or the floor)
 uniform vec2 uURange;      // a door piece's slice of the image (0, 1 for a whole wall)
 uniform float uLevels;     // thickened copies stacked in uImage (mural-geometry.js dilate; 1 = just the image)
-/** mural-geometry.js imageUv, gradeTexel and texelTransmission. */
+/** mural-geometry.js imageUv, gradeTexel, texelTransmission and fillTransmission. */
 vec3 texelT(float u, float z, float level) {
   vec2 w = vec2(mix(uURange.x, uURange.y, u), (uTop - z) / (uTop - uBottom));
   w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
-  vec2 q = (w - uOffset) / max(abs(uScale), vec2(1e-3));
+  vec2 q = (w - 0.5 - uOffset) / max(abs(uScale), vec2(1e-3)) + 0.5;
   if (uRepeat > 0.5) q = fract(q);
-  else if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec3(1.0);
+  else if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return uFill.rgb * (1.0 - uFill.a);
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
   // Level "level" of the stacked copies (never bleeding into the next: clamped half a texel inside).
@@ -72,8 +73,8 @@ vec3 texelT(float u, float z, float level) {
   float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   rgb = l + (rgb - l) * (1.0 + uGrade.y);
   rgb = clamp((rgb - 0.5) * (1.0 + uGrade.z) + 0.5, 0.0, 1.0);
-  float a = clamp(c.a * uOpacity, 0.0, 1.0);
-  return clamp(vec3(1.0 - a) + uGlass * a * rgb, 0.0, 1.0);
+  float pass = 1.0 - min(1.0, c.a * uOpacity), tint = min(1.0, uGlass * c.a);
+  return clamp(pass * (vec3(1.0 - tint) + tint * rgb), 0.0, 1.0);
 }
 void clipLinear(float f0, float fv, float a, float b, inout float lo, inout float hi) {
   if (abs(fv) < 1e-9) { if (f0 < a || f0 > b) { lo = 1.0; hi = 0.0; } return; }
@@ -158,7 +159,8 @@ export class MuralPainter {
         uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]),
         uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
-        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uGlass: m.glass,
+        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uGlass: look.glass ?? m.glass ?? 0,
+        uFill: new Float32Array([look.fillR ?? 1, look.fillG ?? 1, look.fillB ?? 1, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,

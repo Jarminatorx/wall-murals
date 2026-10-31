@@ -22,10 +22,10 @@
  *
  * Settings (world): Mural height (walls with no top), Height of lights on the
  * floor (a light at floor level is treated as this high).
- * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, maskFor }.
+ * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, maskFor, motion, quality }.
  */
 
-import { MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -211,13 +211,16 @@ function currentMurals() {
     // Sway: the sheet's unsaved values first, else the wall's motion flag (mural-motion.js).
     const sway = previews.get(doc.id)?.motion?.sway ?? motionsOf(doc, MODULE_ID).sway ?? null;
     // A door: its pieces as they stand (one mural each, carrying its slice of the image); else the whole wall.
-    const pieces = isDoor(doc) ? doorPieces(doc) : [{ segment: doc.c, u: [0, 1] }];
+    const pieces = isDoor(doc) ? doorPieces(doc, { bottom, top }) : [{ segment: doc.c, u: [0, 1] }];
+    // Fit / Cover (0.6.0): the image's shape against the whole wall's (a door: the whole door, its leaves sharing it).
+    const imgH = (texture.height || 1) / (texture.penumbraLevels ?? 1);
+    const look = placeLook(lookFrom(f), doorLen / Math.max(1e-6, (top - bottom) * k), (texture.width || 1) / imgH);
     pieces.forEach((p, i) => {
       const pb = num(p.bottom) ?? bottom, pt = num(p.top) ?? top;
       const [ax, ay, bx, by] = p.segment;
       // A door's piece casts only within its wall's height (a rising leaf goes into the lintel, a sinking one
       // into the floor); its image stays fixed to the leaf.
-      const m = muralFrom({ ...lookFrom(f), ax, ay, bx, by, bottom: pb * k, top: pt * k, clipBottom: bottom * k, clipTop: top * k, thickness: (num(f.thickness) ?? 0) * k, glass: num(f.glass) ?? 0, u0: p.u[0], u1: p.u[1] });
+      const m = muralFrom({ ...look, ax, ay, bx, by, bottom: pb * k, top: pt * k, clipBottom: bottom * k, clipTop: top * k, thickness: (num(f.thickness) ?? 0) * k, u0: p.u[0], u1: p.u[1] });
       if (!m) return;
       const e = {
         id: pieces.length > 1 || isDoor(doc) ? `${doc.id}#${i}` : doc.id, wall: doc.id, mural: m, texture, doorLen,
@@ -233,29 +236,31 @@ function currentMurals() {
 }
 
 /*
- * Doors (0.5.0, agreed with Slow Doors 1.42.3: wall-mural/HANDOFF.md). A mural on a door wall follows the door:
- * - Slow Doors holding it: api.doorPieces(doc) → { state, open, pieces: [{ segment, u: [u0, u1] | null,
- *   bottom?, top? }] }. Each piece casts its slice of the image (a double door's two leaves: one continuous
- *   image); u null (a door type with no clean mapping yet) casts nothing; open (pieces: []) casts nothing.
- *   bottom / top (absolute elevations), when given, are the piece's own (a rising or sinking leaf).
- * - Otherwise (no Slow Doors, or it returns null): Foundry's own door state. Open casts nothing, closed and
- *   locked cast along the wall.
- * Redrawn on slowDoors.edgesChanged (Slow Doors paces it while the door moves), only for lights near it.
+ * Doors (agreed with Slow Doors; 1.44.1's answer, wall-mural/HANDOFF.md). A mural on a door wall casts from the
+ * door's leaves where they stand, open or shut (an open glass door doesn't vanish: it stands swung):
+ * - Slow Doors active: api.doorPieces(doc) → { state, open, live, pieces: [{ segment, u, bottom?, top? }] } for every
+ *   door wall (null only for "not a door"). live: as laid down now (moving); else the door at rest. Each piece
+ *   casts its slice of the image (a double door's two leaves: one continuous image); a piece with an empty u
+ *   (slid into the wall) or u null casts nothing. bottom / top, when given, are the piece's own (a raised or sunk
+ *   leaf), clipped to the wall's height. Destroyed: no pieces.
+ * - Otherwise (no Slow Doors, or an older one returning null): core's door at rest (coreDoorLeaves, Slow Doors' own
+ *   leaf layout), jumping on click as core's walls do; an open Ascend / Descend raised or sunk by its height.
+ * Redrawn on slowDoors.edgesChanged (only lights near it) and on updateWall.
  */
 const isDoor = doc => Number(doc?.door) > 0;
-function doorPieces(doc) {
+const OPEN_STATE = () => CONST.WALL_DOOR_STATES?.OPEN ?? 1;
+function doorPieces(doc, heights) {
   let got = null;
   try {
     const sd = game.modules?.get?.("slow-doors");
     if (sd?.active !== false && typeof sd?.api?.doorPieces === "function") got = sd.api.doorPieces(doc);
   } catch (err) { console.warn(`${MODULE_ID} | slow-doors doorPieces failed for ${doc?.id}`, err); got = null; }
   if (got && typeof got === "object") {
-    // Slow Doors knows where each leaf is, open or not: cast whatever it gives (an open leaf still stands, swung).
     if (!Array.isArray(got.pieces)) return [];
-    return got.pieces.filter(p => Array.isArray(p?.segment) && p.segment.length >= 4 && Array.isArray(p.u) && p.u.length >= 2 && p.u.every(Number.isFinite));
+    return got.pieces.filter(p => Array.isArray(p?.segment) && p.segment.length >= 4 && carriesImage(p));
   }
-  const OPEN = CONST.WALL_DOOR_STATES?.OPEN ?? 1;
-  return Number(doc.ds) === OPEN ? [] : [{ segment: doc.c, u: [0, 1] }];
+  const raised = heights ? coreDoorHeights(doc, heights.bottom, heights.top, OPEN_STATE()) : null;
+  return coreDoorLeaves(doc, OPEN_STATE()).filter(carriesImage).map(p => (raised ? { ...p, ...raised } : p));
 }
 
 /** A mural's image: its own, or ("@door") the door's own image (core's door animation texture). */
@@ -585,6 +590,20 @@ function patch() {
 
 const touchesMural = (doc, changes) => !!muralFlags(doc) || foundry.utils?.hasProperty?.(changes ?? {}, `flags.${MODULE_ID}`);
 
+/**
+ * Does this wall's mural colour the light through it (0.6.0)? For Slow Doors' glass takeover: an image, and
+ * Glass above 0 or (Repeat off) a Fill that isn't clear. Replaces "glass > 0 and opacity > 0", which 0.6.0's
+ * independent Opacity broke (stained glass is now Opacity 0, Glass 1).
+ */
+export function tintsLight(wall) {
+  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall;
+  const f = muralFlags(doc);
+  if (!f || !imageSrc(doc, f)) return false;
+  const L = lookFrom(f);
+  if (L.glass > 0) return true;
+  return !L.repeat && (L.fillOpacity > 0 || L.fillR < 1 || L.fillG < 1 || L.fillB < 1);
+}
+
 function diagnose(source) {
   source ??= canvas.lighting?.controlled?.[0]?.lightSource ?? [...(canvas.effects?.lightSources?.values?.() ?? [])].find(s => s?.[KEY]?.on);
   if (source && !source.data && "lightSource" in source) source = source.lightSource;
@@ -634,7 +653,7 @@ Hooks.once("init", () => {
   // The scene's darkness changing (its colour is the illumination layer's floor): uniforms again, nothing redrawn.
   Hooks.on("lightingRefresh", () => { for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src); });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, maskFor: s => s?.[KEY]?.rt ?? null, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, maskFor: s => s?.[KEY]?.rt ?? null, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */

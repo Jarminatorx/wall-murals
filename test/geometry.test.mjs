@@ -117,10 +117,25 @@ for (const alt of [45, 30, 60]) {
 {
   const red = () => [1, 0, 0, 1];
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
-  const T = glass => G.transmissionAt(wall({ glass }), rig, 200, 50, red);
-  check("glass 1: red passes red", near(T(1)[0], 1) && near(T(1)[1], 0) && near(T(1)[2], 0), T(1));
-  check("glass 0: a solid shadow", T(0).every(v => near(v, 0)), T(0));
-  check("glass 0.5: half the red", near(T(0.5)[0], 0.5) && near(T(0.5)[1], 0), T(0.5));
+  // 0.6.0: Opacity (what the alpha stops) and Glass (how much the colour tints) on their own.
+  const T = (glass, opacity = 0) => G.transmissionAt(wall({ glass, opacity }), rig, 200, 50, red);
+  check("glass 1, opacity 0: red passes red", near(T(1)[0], 1) && near(T(1)[1], 0) && near(T(1)[2], 0), T(1));
+  check("glass 0, opacity 1: a solid shadow", T(0, 1).every(v => near(v, 0)), T(0, 1));
+  check("glass 0.5: red and half the rest", near(T(0.5)[0], 1) && near(T(0.5)[1], 0.5), T(0.5));
+  check("glass 1, opacity 0.5: red at half strength", near(T(1, 0.5)[0], 0.5) && near(T(1, 0.5)[1], 0), T(1, 0.5));
+  check("glass 0, opacity 0: nothing there", T(0, 0).every(v => near(v, 1)));
+  // The image's alpha still rules both: a clear texel neither stops nor tints.
+  check("a clear texel: neither stops nor tints", G.transmissionAt(wall({ glass: 1, opacity: 1 }), rig, 200, 50, () => [1, 0, 0, 0]).every(v => near(v, 1)));
+  // Murals saved before 0.6.0 (no blend): the old light at Glass 0 and 1.
+  const old = (o, g) => G.blendFrom({ opacity: o, glass: g });
+  check("before 0.6.0: Glass 0 reads as it was", near(old(0.7, 0).opacity, 0.7) && near(old(0.7, 0).glass, 0));
+  check("before 0.6.0: Glass 1 reads as stained glass", near(old(1, 1).opacity, 0) && near(old(1, 1).glass, 1));
+  check("0.6.0's own (blend 2) read as they are", near(G.blendFrom({ opacity: 1, glass: 1, blend: 2 }).opacity, 1) && near(G.blendFrom({ opacity: 1, glass: 1, blend: 2 }).glass, 1));
+  const was = ([r, g, b, a], o, gl) => [r, g, b].map(c => Math.min(1, 1 - o * a + gl * o * a * c));
+  for (const [o, gl] of [[1, 0], [1, 1], [0.5, 1], [0.6, 0]]) {
+    const now = G.texelTransmission([0.8, 0.3, 0.1, 0.9], old(o, gl)), then = was([0.8, 0.3, 0.1, 0.9], o, gl);
+    check(`before 0.6.0: opacity ${o} glass ${gl} casts the same light`, now.every((v, i) => near(v, then[i], 1e-6)), [now, then]);
+  }
   const half = G.transmissionAt(wall(), rig, 200, 50, () => [0.2, 0.9, 0.3, 0.5]);
   check("alpha 0.5, glass 0: half the light", half.every(v => near(v, 0.5)), half);
   const clear = G.transmissionAt(wall({ glass: 1 }), rig, 200, 50, () => [0, 0, 0, 0]);
@@ -160,8 +175,18 @@ for (const alt of [45, 30, 60]) {
   const L = o => G.lookFrom(o);
   const uv = (o, u, v) => G.imageUv(L(o), u, v);
   check("uv: defaults are the wall", JSON.stringify(uv({}, 0.3, 0.7)) === "[0.3,0.7]");
-  check("uv: half scale, no repeat: clear past it", JSON.stringify(uv({ scaleX: 0.5 }, 0.25, 0.5)) === "[0.5,0.5]" && uv({ scaleX: 0.5 }, 0.75, 0.5) === null);
-  check("uv: repeat tiles", near(uv({ scaleX: 0.5, repeat: true }, 0.75, 0.5)[0], 0.5));
+  // 0.6.0: Scale about the wall's middle.
+  check("uv: half scale sits in the middle, clear past it", JSON.stringify(uv({ scaleX: 0.5 }, 0.5, 0.5)) === "[0.5,0.5]" && near(uv({ scaleX: 0.5 }, 0.3, 0.5)[0], 0.1) && uv({ scaleX: 0.5 }, 0.2, 0.5) === null && uv({ scaleX: 0.5 }, 0.8, 0.5) === null);
+  check("uv: half scale both ways: a window in the middle", uv({ scaleX: 0.5, scaleY: 0.5 }, 0.5, 0.5) !== null && uv({ scaleX: 0.5, scaleY: 0.5 }, 0.5, 0.1) === null);
+  check("uv: offset moves the middle", JSON.stringify(uv({ scaleX: 0.5, offsetX: 0.25 }, 0.75, 0.5)) === "[0.5,0.5]");
+  check("uv: repeat tiles", near(uv({ scaleX: 0.5, repeat: true }, 0.625, 0.5)[0], 0.75) && near(uv({ scaleX: 0.5, repeat: true }, 0.1, 0.5)[0], 0.7));
+  // Fit / Cover keep the image's shape (a 20 × 10 wall, a square image).
+  const P = (fit, ia = 1) => G.placeLook(L({ fit }), 2, ia);
+  check("fit: a square image on a 2:1 wall fills its height, half its length", near(P("fit").scaleX, 0.5) && near(P("fit").scaleY, 1));
+  check("cover: fills its length, half the height shows", near(P("cover").scaleX, 1) && near(P("cover").scaleY, 2));
+  check("fit: a 4:1 image on a 2:1 wall fills its length", near(P("fit", 4).scaleX, 1) && near(P("fit", 4).scaleY, 0.5));
+  check("stretch: as it is", near(P("stretch").scaleX, 1) && near(P("stretch").scaleY, 1));
+  check("fit keeps Scale: 0.5 halves it", near(G.placeLook(L({ fit: "fit", scaleX: 0.5, scaleY: 0.5 }), 2, 1).scaleX, 0.25));
   check("uv: offset moves it", near(uv({ offsetX: 0.25 }, 0.5, 0.5)[0], 0.25) && uv({ offsetX: 0.25 }, 0.1, 0.5) === null);
   check("uv: negative scale mirrors", near(uv({ scaleX: -1 }, 0.2, 0.5)[0], 0.8) && near(uv({ scaleY: -1 }, 0.5, 0.1)[1], 0.9));
   check("uv: offset with repeat wraps", near(uv({ offsetX: 0.25, repeat: true }, 0.1, 0.5)[0], 0.85));
@@ -171,10 +196,20 @@ for (const alt of [45, 30, 60]) {
   check("grade: saturation −1 is grey", near(grey[0], grey[1]) && near(grey[1], grey[2]) && near(grey[0], 0.2126));
   check("grade: brightness", near(g({ brightness: 0.5 }, [0.8, 0.4, 0.2, 1])[0], 0.4) && near(g({ brightness: 2 }, [0.8, 0.4, 0.2, 1])[0], 1));
   check("grade: contrast", near(g({ contrast: 1 }, [0.75, 0.5, 0.25, 1])[0], 1) && near(g({ contrast: -1 }, [0.75, 0.5, 0.25, 1])[0], 0.5));
-  check("grade: opacity", near(g({ opacity: 0.5 }, [0, 0, 0, 1])[3], 0.5) && near(g({ opacity: 2 }, [0, 0, 0, 0.3])[3], 0.6));
+  check("grade: the alpha as it is (Opacity applies when it casts)", near(g({ opacity: 0.5 }, [0, 0, 0, 0.4])[3], 0.4));
+  check("opacity 2 thickens a see-through texel", near(G.texelTransmission([0, 0, 0, 0.3], { opacity: 2 })[0], 0.4));
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
   check("opacity 0.5 on an opaque image: half the light", near(G.transmissionAt(wall({ opacity: 0.5 }), rig, 200, 50, solid)[0], 0.5));
-  check("scale 0.5, no repeat: the far half casts nothing", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 100, 50, solid)[0] < 1e-3 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 300, 50, solid)[0] > 0.999);
+  check("scale 0.5, no repeat: the middle casts, the ends don't", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 200, 50, solid)[0] < 1e-3 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 50, 50, solid)[0] > 0.999 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 350, 50, solid)[0] > 0.999);
+  // Fill: the rest of the wall, like Slow Doors' glass (colour × (1 − opacity)).
+  const filled = o => G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff8000", ...o }), rig, 350, 50, solid);
+  check("fill: clear glass of its colour at opacity 0", near(filled({})[0], 1) && near(filled({})[1], 128 / 255, 1e-3) && near(filled({})[2], 0), filled({}));
+  check("fill: opacity 0.5 dims it", near(filled({ fillOpacity: 0.5 })[0], 0.5), filled({ fillOpacity: 0.5 }));
+  check("fill: opacity 1 is solid", filled({ fillOpacity: 1 }).every(v => near(v, 0)));
+  check("fill: white at 0 is nothing there", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 350, 50, solid).every(v => near(v, 1)));
+  check("fill: not with Repeat (the image covers the wall)", G.transmissionAt(wall({ scaleX: 0.5, repeat: true, fillColor: "#000000", fillOpacity: 1 }), rig, 350, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
+  check("fill: the image itself unchanged", G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillOpacity: 0.3 }), rig, 200, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
+  check("a look read twice keeps its fill", near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillR, 0) && near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillG, 1));
   check("scale 0.5, repeat: both halves", G.transmissionAt(wall({ scaleX: 0.5, repeat: true }), rig, 300, 50, solid)[0] < 1e-3);
   check("defaults: no change from before", G.transmissionAt(wall({}), rig, 200, 50, smooth).every((v, c) => near(v, G.transmissionAt(G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100 }), rig, 200, 50, smooth)[c], 1e-9)));
 }

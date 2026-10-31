@@ -1,14 +1,15 @@
 /**
  * Penumbra – Wall Murals: the card preview (the mural as it stands on its wall, not projected).
  *
- * Drawn on a 2D canvas with the same sums the shadows use (mural-geometry.js imageUv and gradeTexel), so
- * what's shown is what casts: Repeat, Scale (mirrored when negative), Offset, Opacity, Brightness,
- * Saturation and Contrast, over a checkerboard (see-through parts show through). Its shape is the wall's:
- * its length across, its height up (the image is stretched to it, as on the wall).
+ * Drawn on a 2D canvas with the same sums the shadows use (mural-geometry.js placeLook, imageUv, gradeTexel,
+ * texelTransmission, fillTransmission), so what's shown is what casts: the wall lit from behind, a light
+ * checkerboard seen through it. Dark where it stops light, coloured where it tints it, the checkerboard where
+ * it's clear. Fit, Repeat, Scale (about the middle; mirrored when negative), Offset, Opacity, Glass, the grading
+ * and Fill all show. Its shape is the wall's: its length across, its height up.
  * Low resolution on purpose (cheap enough to redraw on every slider step).
  */
 
-import { imageUv, gradeTexel, lookFrom } from "./mural-geometry.js";
+import { imageUv, gradeTexel, lookFrom, placeLook, texelTransmission, fillTransmission } from "./mural-geometry.js";
 
 /** Longest side of the image copy the preview reads. */
 const READ_MAX = 192;
@@ -59,23 +60,27 @@ export function cardSize(length, height, width, maxHeight) {
  * height, width, maxHeight }. No pixels: the checkerboard only (loading, or no image).
  */
 export function drawCard(canvas, { pixels, look, length, height, width = 240, maxHeight = 120 }) {
-  const L = lookFrom(look ?? {});
   const { w, h } = cardSize(length, height, width, maxHeight);
+  // Fit / Cover against the card's own shape (the wall's, as drawn).
+  const L = placeLook(lookFrom(look ?? {}), w / h, pixels ? pixels.w / pixels.h : 0);
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
   const g = canvas.getContext("2d");
   const out = g.createImageData(w, h), d = out.data;
+  const outside = L.repeat ? [1, 1, 1] : fillTransmission(L);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const o = (j * w + i) * 4;
-    const check = ((i >> 3) + (j >> 3)) % 2 ? 0.42 : 0.3;
-    let c = [check, check, check];
-    const uv = pixels ? imageUv(L, (i + 0.5) / w, (j + 0.5) / h) : null;
-    if (uv) {
-      const x = Math.min(pixels.w - 1, Math.max(0, Math.floor(uv[0] * pixels.w))), y = Math.min(pixels.h - 1, Math.max(0, Math.floor(uv[1] * pixels.h)));
-      const p = (y * pixels.w + x) * 4, t = gradeTexel([pixels.data[p] / 255, pixels.data[p + 1] / 255, pixels.data[p + 2] / 255, pixels.data[p + 3] / 255], L);
-      c = c.map((b, k) => t[k] * t[3] + b * (1 - t[3]));
+    const check = ((i >> 3) + (j >> 3)) % 2 ? 0.9 : 0.72;
+    let T = [1, 1, 1];
+    if (pixels) {
+      const uv = imageUv(L, (i + 0.5) / w, (j + 0.5) / h);
+      if (uv) {
+        const x = Math.min(pixels.w - 1, Math.max(0, Math.floor(uv[0] * pixels.w))), y = Math.min(pixels.h - 1, Math.max(0, Math.floor(uv[1] * pixels.h)));
+        const p = (y * pixels.w + x) * 4;
+        T = texelTransmission(gradeTexel([pixels.data[p] / 255, pixels.data[p + 1] / 255, pixels.data[p + 2] / 255, pixels.data[p + 3] / 255], L), L);
+      } else T = outside;
     }
-    d[o] = c[0] * 255; d[o + 1] = c[1] * 255; d[o + 2] = c[2] * 255; d[o + 3] = 255;
+    d[o] = check * T[0] * 255; d[o + 1] = check * T[1] * 255; d[o + 2] = check * T[2] * 255; d[o + 3] = 255;
   }
   g.putImageData(out, 0, 0);
   return { w, h };

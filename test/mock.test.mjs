@@ -220,7 +220,7 @@ const result = await page.evaluate(async () => {
   check("sheet: four groups in order, before the footer", groups.join() === "pwm-mural,pwm-colour,pwm-placement,pwm-motion" && form.querySelector("fieldset.pwm-motion").nextElementSibling?.classList.contains("form-footer"), groups.join());
   check("sheet: sway's fields in the motion flag", ["amount", "period", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
-  const keys = ["image", "opacity", "thickness", "height", "glass", "brightness", "saturation", "contrast", "repeat", "scaleX", "scaleY", "offsetX", "offsetY"];
+  const keys = ["image", "blend", "opacity", "thickness", "height", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "fillColor", "fillOpacity"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
   const note = fs.querySelector(".pwm-light-note");
@@ -228,6 +228,17 @@ const result = await page.evaluate(async () => {
   form.querySelector('[name="light"]').value = "0"; form.dispatchEvent(new Event("change"));
   check("sheet: no note at Light None", note.hidden);
   Hooks.callAll("renderWallConfig", sheetApp, form);
+  check("sheet: saves as 0.6.0's Opacity / Colour (blend 2)", form.querySelector('[name="flags.penumbra-wall-murals.mural.blend"]')?.value === "2");
+  check("sheet: Opacity and Colour side by side in Mural Colour", !!form.querySelector('fieldset.pwm-colour [name="flags.penumbra-wall-murals.mural.opacity"]') && !!form.querySelector('fieldset.pwm-colour [name="flags.penumbra-wall-murals.mural.glass"]'));
+  check("sheet: Fit, Fill in Placement", ["fit", "fillColor", "fillOpacity"].every(k => form.querySelector(`fieldset.pwm-placement [name="flags.penumbra-wall-murals.mural.${k}"]`)));
+  {
+    // An older mural (no blend) shows its Opacity / Colour as 0.6.0 reads them: stained glass is Opacity 0, Colour 1.
+    const f2 = document.createElement("form");
+    f2.innerHTML = `<footer class="form-footer"></footer>`;
+    Hooks.callAll("renderWallConfig", { document: { id: "old", c: [0, 0, 100, 0], flags: { "penumbra-wall-murals": { mural: { image: "", opacity: 1, glass: 1 } } } } }, f2);
+    const v = k => f2.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`)?.value;
+    check("sheet: an older stained glass mural shows as Opacity 0, Colour 1", Number(v("opacity")) === 0 && Number(v("glass")) === 1, `${v("opacity")} ${v("glass")}`);
+  }
   check("sheet: added once", form.querySelectorAll("fieldset.pwm-mural").length === 1 && refit === 1);
 
   // The card: the wall's shape (20 ft × 10 ft), the image on it once loaded (its left quarter is clear).
@@ -236,9 +247,10 @@ const result = await page.evaluate(async () => {
   check("card: its size", form.querySelector(".pwm-card-size").textContent === "20 × 10 ft", form.querySelector(".pwm-card-size").textContent);
   await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
   const cpx = (cv, x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
-  const isChecker = p => p[0] === p[1] && p[1] === p[2] && (p[0] === 77 || p[0] === 107 || p[0] === 76 || p[0] === 106);
+  // 0.6.0: the card is the wall lit from behind, a light checkerboard (0.9 / 0.72) seen through it.
+  const isChecker = p => p[0] === p[1] && p[1] === p[2] && [229, 230, 183, 184].includes(p[0]);
   check("card: clear quarter shows the checkerboard", isChecker(cpx(card, 20, 50)), cpx(card, 20, 50));
-  check("card: the image (#402010) on the rest", (() => { const p = cpx(card, 150, 50); return Math.abs(p[0] - 64) < 4 && Math.abs(p[1] - 32) < 4 && Math.abs(p[2] - 16) < 4; })(), cpx(card, 150, 50));
+  check("card: the opaque image (Colour 0) stops the light on the rest", cpx(card, 150, 50).every(v => v < 4), cpx(card, 150, 50));
   form.querySelector(".pwm-popout").click();
   const win = document.querySelector(".pwm-card-window");
   check("card: popped out, bigger", !!win && win.querySelector("canvas").width === 560 && win.querySelector("canvas").height === 280, win && `${win.querySelector("canvas").width}x${win.querySelector("canvas").height}`);
@@ -257,6 +269,9 @@ const result = await page.evaluate(async () => {
   op.value = "0.5"; op.dispatchEvent(new Event("input", { bubbles: true }));
   const sc = form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleX"]');
   sc.value = "-0.5"; sc.dispatchEvent(new Event("input", { bubbles: true }));
+  // (0.6.0: Scale is about the middle; this Offset puts the tiles where they were before.)
+  const ox = form.querySelector('[name="flags.penumbra-wall-murals.mural.offsetX"]');
+  ox.value = "-0.25"; ox.dispatchEvent(new Event("input", { bubbles: true }));
   form.querySelector('[name="flags.penumbra-wall-murals.mural.repeat"]').checked = true;
   form.querySelector('[name="flags.penumbra-wall-murals.mural.repeat"]').dispatchEvent(new Event("change", { bubbles: true }));
   await frame(); await frame();
@@ -325,9 +340,26 @@ const result = await page.evaluate(async () => {
   const doorMurals = () => M._test.currentMurals().filter(e => e.wall === "d1");
   check("door: @door uses the door's own image", M.imageSrc(door) === image && doorMurals().length === 1);
   check("door, closed (no Slow Doors): casts along the wall", JSON.stringify([doorMurals()[0].mural.ax, doorMurals()[0].mural.bx, doorMurals()[0].mural.u0, doorMurals()[0].mural.u1]) === "[300,500,0,1]");
+  // Open, no Slow Doors (0.6.0): core's leaf where it stands open (Slow Doors 1.44.1's coreDoorLeaves).
+  const seg = e => [e.mural.ax, e.mural.ay, e.mural.bx, e.mural.by].map(v => Math.round(v));
   door.ds = 1; Hooks.callAll("updateWall", door, { ds: 1 }); M.flush();
-  check("door, open (no Slow Doors): casts nothing", doorMurals().length === 0);
+  check("door, open swing (no Slow Doors): the leaf swung 90° about its hinge", doorMurals().length === 1 && seg(doorMurals()[0]).join() === "300,600,300,800", doorMurals().map(seg).join(" | "));
+  door.animation = { texture: image, type: "swing", double: true };
+  Hooks.callAll("updateWall", door, { animation: door.animation }); M.flush();
+  check("door, open double swing: two leaves, each its half", doorMurals().length === 2 && doorMurals()[0].mural.u1 === 0.5 && seg(doorMurals()[0]).join() === "300,600,300,700" && seg(doorMurals()[1]).join() === "500,700,500,600", doorMurals().map(seg).join(" | "));
+  door.animation = { texture: image, type: "slide" };
+  Hooks.callAll("updateWall", door, { animation: door.animation }); M.flush();
+  check("door, open slide: slid into the wall, nothing", doorMurals().length === 0);
+  door.animation = { texture: image, type: "ascend" };
+  Hooks.callAll("updateWall", door, { animation: door.animation }); M.flush();
+  check("door, open ascend: raised by its height into the lintel, nothing", doorMurals().length === 0);
   door.ds = 0; Hooks.callAll("updateWall", door, { ds: 0 }); M.flush();
+  check("door, shut ascend: along the wall", doorMurals().length === 1 && seg(doorMurals()[0]).join() === "300,600,500,600");
+  door.animation = { texture: image, type: "slide" };
+  door.ds = 1; Hooks.callAll("updateWall", door, { ds: 1 }); M.flush();
+  door.animation = { texture: image };
+  door.ds = 0; Hooks.callAll("updateWall", door, { ds: 0 }); M.flush();
+  check("door, shut again: the whole door", doorMurals().length === 1 && doorMurals()[0].mural.u0 === 0 && doorMurals()[0].mural.u1 === 1);
   // Slow Doors holding it: a double door swinging.
   let answer = null;
   mods["slow-doors"] = { active: true, api: { doorPieces: d => (d.id === "d1" ? answer : null) } };
@@ -358,13 +390,22 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
   const swung = doorMurals();
   check("Slow Doors: a fully open leaf still casts, from where it swung to", swung.length === 1 && swung[0].mural.bx === 300 && swung[0].mural.by === 800, JSON.stringify(swung.map(e => [e.mural.ax, e.mural.ay, e.mural.bx, e.mural.by])));
+  answer = { state: "open", open: 1, live: false, pieces: [{ segment: [500, 600, 500, 600.01], u: [1, 1] }] };
+  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  check("Slow Doors: a leaf slid into the wall (empty u) casts nothing", doorMurals().length === 0);
   answer = { state: "open", open: 1, pieces: [] };
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
-  check("Slow Doors: no pieces given, nothing cast", doorMurals().length === 0);
+  check("Slow Doors: destroyed (no pieces), nothing cast", doorMurals().length === 0);
   answer = null;
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
   check("Slow Doors returning null: Foundry's door state (closed: the whole door)", doorMurals().length === 1 && doorMurals()[0].mural.u1 === 1);
   delete mods["slow-doors"];
+  // Slow Doors' glass takeover (0.6.0): does the mural colour the light? (replaces "glass > 0 and opacity > 0")
+  const tints = mural => M.tintsLight({ id: "t", animation: { texture: image }, flags: { "penumbra-wall-murals": { mural: { image: "@door", blend: 2, ...mural } } } });
+  check("tintsLight: stained glass at Opacity 0", tints({ opacity: 0, glass: 1 }) === true);
+  check("tintsLight: a plain shadow doesn't", tints({ opacity: 1, glass: 0 }) === false);
+  check("tintsLight: a tinted Fill does", tints({ glass: 0, fillColor: "#ff0000" }) === true && tints({ glass: 0, fillColor: "#ff0000", repeat: true }) === false);
+  check("tintsLight: no image, no", M.tintsLight({ id: "t", flags: { "penumbra-wall-murals": { mural: { image: "", glass: 1 } } } }) === false);
   // The sheet on a door: the door-image button.
   const dform = document.createElement("form");
   dform.innerHTML = `<footer class="form-footer"></footer>`;

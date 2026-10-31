@@ -79,24 +79,29 @@ const dataUrl = await page.evaluate(async () => {
   const cases = [
     { title: "Tree card (25 ft), lamp 20 ft up", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft }, lamp: { x: 500, y: 230, z: 20 * ft, r: 750 } },
     { title: "Same tree, lamp 40 ft up", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft }, lamp: { x: 500, y: 230, z: 40 * ft, r: 750 } },
-    { title: "Stained glass (Glass 1), lamp behind", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, glass: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Stained glass (Opacity 0, Colour 1), lamp behind", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 0, glass: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
     { title: "Fence, directional 35°, slanting", img: fence, m: { ax: 150, ay: 380, bx: 850, by: 380, bottom: 0, top: 6 * ft }, dir: { toLight: 235, altitude: 35 } },
     { title: "Hedge end on, no thickness", img: hedge, m: { ax: 500, ay: 250, bx: 500, by: 650, bottom: 0, top: 6 * ft }, dir: { toLight: 265, altitude: 30 } },
     { title: "Hedge end on, 3 ft thick", img: hedge, m: { ax: 500, ay: 250, bx: 500, by: 650, bottom: 0, top: 6 * ft, thickness: 3 * ft }, dir: { toLight: 265, altitude: 30 } },
-    { title: "Glass tiled: Repeat, Scale 0.25 × 0.5", img: glass, m: { ax: 200, ay: 420, bx: 800, by: 420, bottom: 2 * ft, top: 12 * ft, glass: 1, repeat: true, scaleX: 0.25, scaleY: 0.5 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
-    { title: "Glass graded: Sat 1, Contrast 0.6, Bright 1.3", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, glass: 1, saturation: 1, contrast: 0.6, brightness: 1.3 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Glass tiled: Repeat, Scale 0.25 × 0.5", img: glass, m: { ax: 200, ay: 420, bx: 800, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 0, glass: 1, repeat: true, scaleX: 0.25, scaleY: 0.5 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Glass graded: Sat 1, Contrast 0.6, Bright 1.3", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 0, glass: 1, saturation: 1, contrast: 0.6, brightness: 1.3 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
     { title: "Tree at Opacity 0.5, mirrored (Scale X −1)", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft, opacity: 0.5, scaleX: -1 }, lamp: { x: 500, y: 230, z: 40 * ft, r: 750 } },
     { title: "Railing 1 ft deep, lamp 22 ft up to the side", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 1 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000 } },
     { title: "Same railing, 3 ft deep", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 3 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000 } },
     ...[[0, "closed"], [40, "swinging (40°)"], [90, "open"]].map(([deg, what]) => {
       const a = deg * Math.PI / 180, L = 100;
-      const pieces = deg >= 90 ? [] : [
+      const pieces = [   // open: the leaves still stand, swung (0.6.0)
         { ax: 400, ay: 520, bx: 400 + L * Math.cos(a), by: 520 + L * Math.sin(a), u0: 0, u1: 0.5 },
         { ax: 600 - L * Math.cos(a), ay: 520 + L * Math.sin(a), bx: 600, by: 520, u0: 0.5, u1: 1 }
       ];
       return { title: `Lattice gate (@door), ${what}`, img: lattice, ms: pieces.map(p => ({ ...p, bottom: 0, top: 9 * ft })), lamp: { x: 500, y: 330, z: 12 * ft, r: 750 } };
     }),
-    { title: "Card preview: tiled glass, 30 × 10 ft", img: glass, card: { length: 30, height: 10, look: { repeat: true, scaleX: 0.25, scaleY: 0.5, offsetX: 0.1, saturation: 0.5 } } }
+    { title: "Smoked glass: Opacity 0.6, Colour 1", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 0.6, glass: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Window: Scale 0.5, Fill blue glass at 0.3", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 0, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Window in a solid wall: Fill opacity 1", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 0, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#808080", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Card: 20 × 10 ft wall, Fit, Scale 0.5, Fill", img: glass, card: { length: 20, height: 10, look: { blend: 2, opacity: 0, glass: 1, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
+    { title: "Card: same wall, Stretch (no Fit)", img: glass, card: { length: 20, height: 10, look: { blend: 2, opacity: 0, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
+    { title: "Card preview: tiled glass, 30 × 10 ft", img: glass, card: { length: 30, height: 10, look: { blend: 2, opacity: 0, glass: 1, repeat: true, scaleX: 0.25, scaleY: 0.5, offsetX: 0.1, saturation: 0.5 } } }
   ];
   const P = 300, S = 1000 / P;   // panel px, world px per panel px
   const sheet = document.createElement("canvas");

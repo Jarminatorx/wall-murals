@@ -6,6 +6,33 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.6.0 (Opacity and Colour apart; Fill; Fit; open doors still cast)
+
+**Opacity and Colour on their own.** Before, Opacity scaled the alpha and Glass mixed in the colour of what Opacity left, so the two moved together. Now each texel lets through `(1 − Opacity × a) × mix(1, rgb, Colour × a)`:
+- Opacity: how much light the alpha stops (grey).
+- Colour (the `glass` flag, renamed in the sheet): how much the RGB tints what gets past.
+- Opacity 1 Colour 0: a solid shadow. Opacity 0 Colour 1: stained glass. Opacity 0.6 Colour 1: smoked stained glass.
+- The image's alpha still rules both: a clear texel neither stops nor tints.
+- Older murals (no `blend` flag) read as Opacity o·(1 − g), Colour o·g: the same light at Glass 0 and 1, close in between. The sheet shows them that way and saves `blend: 2`.
+- Both sliders sit together in Mural Colour.
+
+**Fill** (Repeat off): Fill colour and Fill Opacity for the wall outside the image, like Slow Doors' glass (`edge.lightFilter`): light × colour × (1 − opacity). Opacity 1: a solid wall around a window. White at 0 (the default): nothing there. Greyed out with Repeat on.
+
+**Fit** (Stretch / Fit / Cover): Fit keeps the image's shape inside the wall; Cover fills the wall, cutting two sides. `placeLook` turns it into Scale from the wall's shape and the image's.
+
+**Scale about the middle.** Scale shrinks the image toward the wall's centre; Offset moves it from there. A 20 × 10 wall, Fit, Scale 0.5: a window in the middle. Murals with Scale 1 are unchanged. Others shift: Offset −(1 − |Scale|) / 2 puts them back.
+
+**The card** shows the wall lit from behind: a light checkerboard seen through it, dark where it stops light, coloured where it tints. Opacity, Colour, Fill and Fit all show.
+
+**Doors (Slow Doors 1.44.1's answer).** An open door doesn't vanish: its leaves stand swung.
+- Slow Doors active: `doorPieces` for every door wall, open ones included (`{ state, open, live, pieces }`). A piece with an empty u (slid into the wall) is skipped. No pieces (destroyed): nothing.
+- Without Slow Doors (or an older one returning null): `coreDoorLeaves`, Slow Doors' own leaf layout, given for this (equal to Slow Doors' in 180 combinations). Rest positions only: the shadow jumps on click, as core's walls do. An open Ascend / Descend is raised or sunk by the wall's height (× strength), then clipped.
+- Still to check in Foundry: that the shadow sits under core's open leaf.
+
+**API:** `tintsLight(wall)`: does the mural colour the light (an image, and Colour > 0, or a Fill that isn't clear with Repeat off)? For Slow Doors' glass takeover, in place of "glass > 0 and opacity > 0", which stained glass at Opacity 0 no longer passes.
+
+Tests: geometry 99, render 58 (a window with Fill, Opacity and Colour apart, GPU vs CPU), mock 88 (core open leaves: swing, double swing, slide, ascend; Slow Doors' slid leaf; tintsLight; the sheet's new fields and older murals).
+
 ## 0.5.1 (door leaves clipped to the wall, for Slow Doors 1.43.0)
 
 Slow Doors 1.43.0 gives Ascend and Descend pieces their own `bottom` / `top` (absolute, shifted by open × Door Height) and leaves the clipping to us: "Below the floor or above the wall top is yours to clip."

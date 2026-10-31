@@ -13,9 +13,10 @@
  * as the GPU's fragment shader in mural-render.js): the ray from the floor
  * point to the light, clipped to the mural's box (along the wall, its height,
  * its thickness), sampled n times along the part inside:
- * - each sample gives T = (1 − a) + Glass × a × rgb (Glass 0: a solid object,
- *   the image's alpha is its shadow; Glass 1: stained glass, coloured light
- *   passes through coloured panes);
+ * - each sample gives T = (1 − Opacity × a) × mix(1, rgb, Glass × a) (0.6.0:
+ *   Opacity is what the alpha stops, Glass how much the colour tints what's
+ *   left: Opacity 1 Glass 0 a solid object; Opacity 0 Glass 1 stained glass);
+ *   outside the image (Repeat off), Fill: Fill's colour × (1 − its Opacity);
  * - no thickness: one sample where the ray crosses the wall;
  * - with thickness (0.3.0): a solid, the image pushed straight through it.
  *   The ray is stepped from where it goes in to where it comes out, 1.5 steps
@@ -86,51 +87,101 @@ export const levelFor = (spacing, levels) => (levels > 1 ? Math.min(levels - 1, 
 
 
 /**
- * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px),
- * glass (0–1). Null if it has no length or no height.
+ * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px), and its look (lookFrom: Opacity and
+ * Glass read as 0.6.0's independent pair unless `blend` says otherwise). Null if it has no length or no height.
  */
-export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, glass = 0, u0 = 0, u1 = 1, clipBottom = -Infinity, clipTop = Infinity, ...look }) {
+export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, u1 = 1, clipBottom = -Infinity, clipTop = Infinity, ...look }) {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
   // What casts: the image's own height, cut to [clipBottom, clipTop] (0.5.1: a door leaf rising into the lintel
   // or sinking into the floor; its image stays fixed to the leaf).
   const lo = Math.max(bottom, clipBottom), hi = Math.min(top, clipTop);
   if (!(len > 1e-6) || !(top > bottom) || !(hi > lo)) return null;
   const ex = dx / len, ey = dy / len;
+  const L = lookFrom({ blend: 2, ...look });
   return {
     ax, ay, bx, by, len, ex, ey, nx: -ey, ny: ex,
     half: Math.max(0, Number(thickness) || 0) / 2,
-    bottom, top, castBottom: lo, castTop: hi, glass: Math.min(1, Math.max(0, Number(glass) || 0)),
+    bottom, top, castBottom: lo, castTop: hi,
     // A piece of a door (0.5.0): the slice of the image it carries, from its end a (u0) to its end b (u1).
     u0: Number.isFinite(u0) ? u0 : 0, u1: Number.isFinite(u1) ? u1 : 1,
-    look: lookFrom(look)
+    look: L, glass: L.glass
   };
 }
 
 /**
  * How the image is used (0.2.0), defaults = the image as it is, once across the whole wall:
- * - opacity (0–2): × the image's alpha (how dark its shadow is; past 1 thickens see-through parts);
- * - brightness (0–2, ×), saturation (−1 grey … 1 boosted), contrast (−1 … 1): the colour that passes
- *   through (shows with Glass above 0);
- * - repeat, scaleX / scaleY (the share of the wall one copy covers; negative mirrors), offsetX / offsetY
- *   (a share of the wall): where the image sits on the wall. Outside it (no repeat): clear.
+ * - opacity (0–2): × the image's alpha, how much light it stops (past 1 thickens see-through parts);
+ * - glass (0–1): × the image's alpha, how much its colour tints the light that gets past (0.6.0: on its own,
+ *   not tied to opacity; blendFrom reads older murals);
+ * - brightness (0–2, ×), saturation (−1 grey … 1 boosted), contrast (−1 … 1): the colour (shows with Glass);
+ * - fit (stretch / fit / cover; placeLook), repeat, scaleX / scaleY (the share of the wall one copy covers,
+ *   about the wall's middle; negative mirrors), offsetX / offsetY (a share of the wall): where the image sits;
+ * - fillColor, fillOpacity: the rest of the wall (no repeat), like Slow Doors' glass (fillTransmission).
  */
-export const LOOK_DEFAULTS = Object.freeze({ opacity: 1, brightness: 1, saturation: 0, contrast: 0, repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0 });
+export const LOOK_DEFAULTS = Object.freeze({
+  opacity: 1, glass: 0, brightness: 1, saturation: 0, contrast: 0, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
+  fillColor: "#ffffff", fillOpacity: 0
+});
+/** How the image meets its wall: stretched to it, fitted inside it keeping its shape, or covering it keeping its shape. */
+export const FITS = Object.freeze(["stretch", "fit", "cover"]);
+
+/** "#rrggbb" (or "#rgb") → [r, g, b] 0–1; anything else → white. */
+export function rgbOf(hex) {
+  let h = String(hex ?? "").trim().replace(/^#/, "");
+  if (/^[0-9a-f]{3}$/i.test(h)) h = h.replace(/./g, c => c + c);
+  if (!/^[0-9a-f]{6}$/i.test(h)) return [1, 1, 1];
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+}
+
+/**
+ * Opacity and Colour (Glass) as they cast. Since 0.6.0 (`blend: 2`) they're independent: Opacity × the image's alpha
+ * is how much light it stops, Glass × the alpha how much its colour tints what gets through. Murals saved before
+ * (no `blend`) had one model, (1 − o·a) + g·o·a·rgb; they're read as Opacity o·(1 − g), Glass o·g, which is the same
+ * light at Glass 0 and 1 and close in between.
+ */
+export function blendFrom(o = {}) {
+  const n = (v, d) => { const x = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(x) ? x : d; };
+  let opacity = n(o.opacity, 1), glass = n(o.glass, 0);
+  if (Number(o.blend) !== 2) { const op = opacity, g = Math.min(1, Math.max(0, glass)); opacity = op * (1 - g); glass = op * g; }
+  return { opacity: Math.min(2, Math.max(0, opacity)), glass: Math.min(1, Math.max(0, glass)) };
+}
 
 export function lookFrom(o = {}) {
   const n = (v, d, lo, hi) => { const x = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
   const scale = v => { const x = n(v, 1, -100, 100); return Math.abs(x) < 1e-3 ? (x < 0 ? -1e-3 : 1e-3) : x; };
+  // A look already read (fillR / fillG / fillB) reads back as it is.
+  const fill = [o.fillR, o.fillG, o.fillB].every(Number.isFinite) ? [o.fillR, o.fillG, o.fillB].map(c => Math.min(1, Math.max(0, c))) : rgbOf(o.fillColor);
   return {
-    opacity: n(o.opacity, 1, 0, 2), brightness: n(o.brightness, 1, 0, 2), saturation: n(o.saturation, 0, -1, 1), contrast: n(o.contrast, 0, -1, 1),
-    repeat: o.repeat === true || o.repeat === "true", scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100)
+    ...blendFrom(o), brightness: n(o.brightness, 1, 0, 2), saturation: n(o.saturation, 0, -1, 1), contrast: n(o.contrast, 0, -1, 1),
+    fit: FITS.includes(o.fit) ? o.fit : "stretch",
+    repeat: o.repeat === true || o.repeat === "true", scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
+    fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1)
   };
 }
 
-/** Where on the image a point of the wall (u along a → b, v down from the top, 0–1) falls: [u, v], or null (none). `sway`: mural-motion.js's lean, as a share of the wall. */
+/**
+ * The look on a wall of this shape: Fit turned into Scale. `wallAspect` = length ÷ height, `imageAspect` = width ÷ height.
+ * Fit: the whole image inside the wall, its shape kept (bars of fill on two sides). Cover: the wall filled, its shape
+ * kept (two sides cut off). Stretch (and unknown shapes): as it is.
+ */
+export function placeLook(look, wallAspect, imageAspect) {
+  if (look.fit === "stretch" || !(wallAspect > 0) || !(imageAspect > 0)) return look;
+  const r = imageAspect / wallAspect;   // > 1: the image is wider than the wall, for its height
+  const out = { ...look };
+  if ((look.fit === "fit") === (r > 1)) out.scaleY = look.scaleY / r; else out.scaleX = look.scaleX * r;
+  return out;
+}
+
+/**
+ * Where on the image a point of the wall (u along a → b, v down from the top, 0–1) falls: [u, v], or null (none).
+ * Scale shrinks the image about the wall's middle (0.5: a window in the middle); Offset moves it, as a share of the
+ * wall. `sway`: mural-motion.js's lean, as a share of the wall.
+ */
 export function imageUv(look, u, v, sway = 0) {
   // Sway: the image leans along the wall, its foot still, its top by `sway` (a share of the wall), curving up.
   if (sway) u -= sway * (1 - v) * (1 - v);
   const axis = (w, s, o) => {
-    let q = (w - o) / Math.abs(s);
+    let q = (w - 0.5 - o) / Math.abs(s) + 0.5;
     if (look.repeat) q -= Math.floor(q);
     else if (q < 0 || q > 1) return null;
     return s < 0 ? 1 - q : q;
@@ -139,14 +190,23 @@ export function imageUv(look, u, v, sway = 0) {
   return iu === null || iv === null ? null : [iu, iv];
 }
 
-/** An image texel [r, g, b, a] (not premultiplied) after Opacity, Brightness, Saturation and Contrast. */
+/** An image texel [r, g, b, a] (not premultiplied) after Brightness, Saturation and Contrast (the alpha as it is). */
 export function gradeTexel([r, g, b, a], look) {
   const k = look.brightness;
   let c = [r * k, g * k, b * k];
   const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   c = c.map(x => l + (x - l) * (1 + look.saturation));
   c = c.map(x => Math.min(1, Math.max(0, (x - 0.5) * (1 + look.contrast) + 0.5)));
-  return [...c, Math.min(1, Math.max(0, a * look.opacity))];
+  return [...c, a];
+}
+
+/**
+ * The light past the wall outside the image (Repeat off): Fill, like Slow Doors' glass (edge.lightFilter): the light
+ * × Fill's colour, dimmed by its Opacity (1: solid, 0: clear glass of that colour; white at 0: nothing there).
+ */
+export function fillTransmission(look) {
+  const t = 1 - (look.fillOpacity ?? 0);
+  return [(look.fillR ?? 1) * t, (look.fillG ?? 1) * t, (look.fillB ?? 1) * t];
 }
 
 /** A lamp at (x, y, z) over a floor at `floor`, reaching `radius` px. z must be above the floor. */
@@ -186,9 +246,10 @@ function clipLinear(f0, fv, a, b, r) {
 }
 
 /** One sample's transmission from an image texel [r, g, b, a] (not premultiplied). */
-export function texelTransmission([r, g, b, a], glass) {
-  const k = glass * a;
-  return [Math.min(1, 1 - a + k * r), Math.min(1, 1 - a + k * g), Math.min(1, 1 - a + k * b)];
+export function texelTransmission([r, g, b, a], { opacity = 1, glass = 0 } = {}) {
+  // Opacity: what the alpha stops (grey). Glass: how far the light that's left takes the texel's colour.
+  const pass = 1 - Math.min(1, a * opacity), tint = Math.min(1, glass * a);
+  return [r, g, b].map(c => Math.min(1, Math.max(0, pass * (1 - tint + tint * c))));
 }
 
 /**
@@ -227,7 +288,7 @@ export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256,
     const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
     const u = pieceU(m, ((x - m.ax) * m.ex + (y - m.ay) * m.ey) / m.len), v = (m.top - z) / (m.top - m.bottom);
     const iuv = imageUv(look, u, v, m.sway ?? 0);
-    const T = iuv ? texelTransmission(gradeTexel(sample(iuv[0], iuv[1], level), look), m.glass) : [1, 1, 1];
+    const T = iuv ? texelTransmission(gradeTexel(sample(iuv[0], iuv[1], level), look), look) : look.repeat ? [1, 1, 1] : fillTransmission(look);
     for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], T[c]);
   }
   return least.map(v => Math.max(0, v) ** k);
@@ -370,3 +431,60 @@ export function segDist(px, py, ax, ay, bx, by) {
   const t = L2 > 0 ? Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0;
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
+
+/**
+ * A core door's leaves at rest, closed or open: [{ segment: [ax, ay, bx, by], u: [u0, u1] }] (0.6.0). Slow Doors'
+ * own leaf layout (its edges follow it, and it matches core's door pictures), given by Slow Doors 1.44.1 for doors
+ * without it; equal to Slow Doors' own in 180 combinations of type, double, direction, strength and state.
+ * u: the slice of the door image the leaf carries; empty when slid into the wall (skip it). Ascend / Descend:
+ * one leaf along the wall; open, its bottom / top shift by the door's height (coreDoorHeights).
+ * `wall`: { c, ds, animation }; `OPEN`: CONST.WALL_DOOR_STATES.OPEN.
+ */
+export function coreDoorLeaves(wall, OPEN = 1) {
+  const [x1, y1, x2, y2] = wall.c;
+  const a = wall.animation ?? {};
+  const type = a.type === "ascend" || a.type === "descend" ? "slide" : (a.type || "swing");
+  const s = a.strength ?? 1, dir = Number(a.direction ?? 1), rev = dir === 2 || dir === -1;
+  const t = Number(wall.ds) === OPEN ? 1 : 0;
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  const turn = (px, py, cx, cy, ang) => [cx + (px - cx) * Math.cos(ang) - (py - cy) * Math.sin(ang), cy + (px - cx) * Math.sin(ang) + (py - cy) * Math.cos(ang)];
+  const ang = (Math.PI / 2) * s * t;
+  // Ascend / Descend: the leaf stays along the wall; it moves up or down (coreDoorHeights).
+  if (a.type === "ascend" || a.type === "descend") return [{ segment: [x1, y1, x2, y2], u: [0, 1] }];
+  if (!a.double) {
+    if (type === "swing") return [{ segment: [x1, y1, ...turn(x2, y2, x1, y1, rev ? -ang : ang)], u: [0, 1] }];
+    if (type === "swivel") return [{ segment: [...turn(x1, y1, mx, my, ang * dir), ...turn(x2, y2, mx, my, ang * dir)], u: [0, 1] }];
+    if (type === "slide") {
+      const f = t * s, shown = Math.min(Math.max(f, 0), 1);
+      return rev ? [{ segment: [x1 + f * (x2 - x1), y1 + f * (y2 - y1), x2, y2], u: [0, 1 - shown] }]
+                 : [{ segment: [x1, y1, x2 + f * (x1 - x2), y2 + f * (y1 - y2)], u: [shown, 1] }];
+    }
+    return [{ segment: [x1, y1, x2, y2], u: [0, 1] }];
+  }
+  if (type === "swing") {
+    const A = rev ? -ang : ang, B = rev ? ang : -ang;
+    return [{ segment: [x1, y1, ...turn(mx, my, x1, y1, A)], u: [0, 0.5] }, { segment: [...turn(mx, my, x2, y2, B), x2, y2], u: [0.5, 1] }];
+  }
+  if (type === "swivel") {
+    const g = ang * dir, ax = (x1 + mx) / 2, ay = (y1 + my) / 2, bx = (mx + x2) / 2, by = (my + y2) / 2;
+    return [{ segment: [...turn(x1, y1, ax, ay, g), ...turn(mx, my, ax, ay, g)], u: [0, 0.5] },
+            { segment: [...turn(mx, my, bx, by, -g), ...turn(x2, y2, bx, by, -g)], u: [0.5, 1] }];
+  }
+  if (type === "slide") {
+    const f = t * s, shown = Math.min(Math.max(f, 0), 1) * 0.5;
+    return [{ segment: [x1, y1, mx + f * (x1 - mx), my + f * (y1 - my)], u: [shown, 0.5] },
+            { segment: [mx + f * (x2 - mx), my + f * (y2 - my), x2, y2], u: [0.5, 1 - shown] }];
+  }
+  return [{ segment: [x1, y1, x2, y2], u: [0, 1] }];
+}
+
+/** An open core Ascend / Descend door's leaf heights: raised or sunk by the door's height ({ bottom, top }, or null). */
+export function coreDoorHeights(wall, bottom, top, OPEN = 1) {
+  const type = wall.animation?.type;
+  if (Number(wall.ds) !== OPEN || (type !== "ascend" && type !== "descend")) return null;
+  const h = (top - bottom) * (wall.animation?.strength ?? 1);
+  return type === "ascend" ? { bottom: bottom + h, top: top + h } : { bottom: bottom - h, top: top - h };
+}
+
+/** Does this piece carry any of the image (a leaf slid into the wall carries none)? */
+export const carriesImage = p => Array.isArray(p?.u) && p.u.length >= 2 && p.u.every(Number.isFinite) && Math.abs(p.u[1] - p.u[0]) > 1e-4;
