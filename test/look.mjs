@@ -72,7 +72,19 @@ const dataUrl = await page.evaluate(async () => {
     g.globalCompositeOperation = "destination-out";
     for (let i = 0; i < 30; i++) { g.beginPath(); g.arc(rnd() * w, 20 + rnd() * 40, 2 + rnd() * 4, 0, 6.283); g.fill(); }
   });
-  const tex = c => PIXI.Texture.from(c, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF });
+  // The image, and its blurred copies as murals.js builds them (soft edges from a bulb, 0.7.0).
+  const texCache = new Map();
+  const tex = c => {
+    if (texCache.has(c)) return texCache.get(c);
+    const t = PIXI.Texture.from(c, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF });
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    const pyr = G.blurPyramid(d, c.width, c.height), lay = G.pyramidLayout(pyr);
+    const bc = document.createElement("canvas"); bc.width = lay.W; bc.height = lay.H;
+    pyr.forEach((l, k) => bc.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(l.data), l.w, l.h), lay.rects[k][0], lay.rects[k][1]));
+    t.penumbraBlur = { texture: PIXI.Texture.from(bc, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF }), ...lay };
+    texCache.set(c, t);
+    return t;
+  };
 
   // ---- Cases (1000 × 1000 world px, 100 px = 5 ft: 20 px a foot) ----
   const ft = 20;
@@ -101,6 +113,15 @@ const dataUrl = await page.evaluate(async () => {
     { title: "Window in a solid wall: Fill opacity 1", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 0, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#808080", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
     { title: "Card: 20 × 10 ft wall, Fit, Scale 0.5, Fill", img: glass, card: { length: 20, height: 10, look: { blend: 2, opacity: 0, glass: 1, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
     { title: "Card: same wall, Stretch (no Fit)", img: glass, card: { length: 20, height: 10, look: { blend: 2, opacity: 0, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
+    // 0.7.0: soft edges from Penumbra's bulb (Bulb size is a diameter in grid squares; 100 px a square here).
+    { title: "Lattice gate closed, Bulb 1", img: lattice, ms: [{ ax: 400, ay: 520, bx: 600, by: 520, bottom: 0, top: 9 * ft }], lamp: { x: 500, y: 330, z: 12 * ft, r: 750, bulb: 50 } },
+    { title: "Lattice gate closed, Bulb 2", img: lattice, ms: [{ ax: 400, ay: 520, bx: 600, by: 520, bottom: 0, top: 9 * ft }], lamp: { x: 500, y: 330, z: 12 * ft, r: 750, bulb: 100 } },
+    { title: "Lattice gate closed, Bulb 4 (soft)", img: lattice, ms: [{ ax: 400, ay: 520, bx: 600, by: 520, bottom: 0, top: 9 * ft }], lamp: { x: 500, y: 330, z: 12 * ft, r: 750, bulb: 200 } },
+    { title: "Smoked glass, Bulb 4 (soft)", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 0.6, glass: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750, bulb: 200 } },
+    { title: "Tree, lamp 20 ft up, Bulb 2", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft }, lamp: { x: 500, y: 230, z: 20 * ft, r: 750, bulb: 100 } },
+    { title: "Fence, directional 35°, size 1.5°", img: fence, m: { ax: 150, ay: 380, bx: 850, by: 380, bottom: 0, top: 6 * ft }, dir: { toLight: 235, altitude: 35, size: 1.5 } },
+    { title: "Window with Fill, Bulb 3", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 0, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#808080", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750, bulb: 150 } },
+    { title: "Railing 3 ft deep, Bulb 2", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 3 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000, bulb: 100 } },
     { title: "Card preview: tiled glass, 30 × 10 ft", img: glass, card: { length: 30, height: 10, look: { blend: 2, opacity: 0, glass: 1, repeat: true, scaleX: 0.25, scaleY: 0.5, offsetX: 0.1, saturation: 0.5 } } }
   ];
   const P = 300, S = 1000 / P;   // panel px, world px per panel px
@@ -120,11 +141,12 @@ const dataUrl = await page.evaluate(async () => {
       continue;
     }
     const ms = (cs.ms ?? [cs.m]).map(x => G.muralFrom(x)), m = ms[0];
-    const rig = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
+    const rig0 = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
+    const rig = cs.lamp?.bulb ? { ...rig0, bulb: cs.lamp.bulb } : cs.dir?.size ? { ...rig0, bulb: Math.tan(cs.dir.size * Math.PI / 180) } : rig0;
     const layout = { rect: [0, 0, 1000, 1000], tw: P, th: P, texel: S };
     const rt = PIXI.RenderTexture.create({ width: P, height: P });
     const t = tex(cs.img);
-    painter.paint(rt, layout, rig, ms.filter(x => G.relevant(x, rig)).map(x => ({ mural: x, texture: t, footprint: G.footprint(x, rig) })));
+    painter.paint(rt, layout, rig, ms.filter(x => G.relevant(x, rig)).map(x => ({ mural: x, texture: t, footprint: G.footprint(x, rig) })), { lightSamples: 16 });
     const T = renderer.extract.pixels(rt);
     rt.destroy(true);
     const img = sg.createImageData(P, P);
@@ -153,7 +175,11 @@ const dataUrl = await page.evaluate(async () => {
       const ox = m.nx * m.half, oy = m.ny * m.half;
       sg.beginPath(); sg.moveTo(m.ax + ox, m.ay + oy); sg.lineTo(m.bx + ox, m.by + oy); sg.lineTo(m.bx - ox, m.by - oy); sg.lineTo(m.ax - ox, m.ay - oy); sg.closePath(); sg.stroke();
     } else { sg.beginPath(); sg.moveTo(cs.m.ax, cs.m.ay); sg.lineTo(cs.m.bx, cs.m.by); sg.stroke(); }
-    if (cs.lamp) { sg.fillStyle = "#ffd84a"; sg.beginPath(); sg.arc(cs.lamp.x, cs.lamp.y, 14, 0, 6.283); sg.fill(); }
+    if (cs.lamp) {
+      sg.fillStyle = "#ffd84a"; sg.beginPath(); sg.arc(cs.lamp.x, cs.lamp.y, 14, 0, 6.283); sg.fill();
+      // The bulb (as Penumbra draws it: a dotted ring).
+      if (cs.lamp.bulb) { sg.strokeStyle = "rgba(255,216,74,0.8)"; sg.lineWidth = 3; sg.setLineDash([10, 10]); sg.beginPath(); sg.arc(cs.lamp.x, cs.lamp.y, cs.lamp.bulb, 0, 6.283); sg.stroke(); sg.setLineDash([]); }
+    }
     else {
       const t = cs.dir.toLight * Math.PI / 180, cx = 880, cy = 120, L = 70;
       sg.strokeStyle = "#ffd84a"; sg.lineWidth = 8; sg.beginPath(); sg.moveTo(cx + Math.cos(t) * L, cy + Math.sin(t) * L); sg.lineTo(cx - Math.cos(t) * L, cy - Math.sin(t) * L); sg.stroke();

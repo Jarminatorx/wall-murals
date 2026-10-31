@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS } from "./mural-geometry.js";
+import { MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, bulbSamples, muralRig } from "./mural-geometry.js";
 
 const DRAW_VERT = `
 precision highp float;
@@ -56,25 +56,58 @@ uniform float uMaxSteps;   // Quality's most steps through a thick mural
 uniform vec2 uCast;        // the heights that cast (the image's, cut: a door leaf in the lintel or the floor)
 uniform vec2 uURange;      // a door piece's slice of the image (0, 1 for a whole wall)
 uniform float uLevels;     // thickened copies stacked in uImage (mural-geometry.js dilate; 1 = just the image)
-/** mural-geometry.js imageUv, gradeTexel, texelTransmission and fillTransmission. */
-vec3 texelT(float u, float z, float level) {
-  vec2 w = vec2(mix(uURange.x, uURange.y, u), (uTop - z) / (uTop - uBottom));
+uniform float uBulb;       // the bulb (0.7.0): radius px (lamp) or tan of its angular radius (directional); 0 hard
+uniform float uLightN;     // bulb points (mural-geometry.js bulbSamples)
+uniform sampler2D uBlur;   // blurred copies (blurPyramid, laid out by pyramidLayout)
+uniform vec4 uBlurRect[${BLUR_LEVELS}];
+uniform vec2 uBlurSize;
+uniform float uBlurLevels; // 0: none
+uniform float uBlurPremult;
+/** Blurred copy k at image uv q, premultiplied. */
+vec4 blurCopy(vec2 q, float k) {
+  vec4 r = uBlurRect[0];
+  for (int i = 1; i < ${BLUR_LEVELS}; i++) if (float(i) == k) r = uBlurRect[i];
+  vec2 px = r.xy + clamp(q * r.zw, vec2(0.5), r.zw - 0.5);
+  vec4 c = texture2D(uBlur, px / uBlurSize);
+  return uBlurPremult > 0.5 ? c : vec4(c.rgb * c.a, c.a);
+}
+/** mural-geometry.js ramp: a box filter's share of an edge "inside" px inside it, "width" wide (0: hard). */
+float ramp(float inside, float width) { return width > 0.0 ? clamp(0.5 + inside / width, 0.0, 1.0) : (inside >= 0.0 ? 1.0 : 0.0); }
+/** mural-geometry.js wallTexel (with gradeTexel, texelTransmission, fillTransmission): the light through the wall at w. */
+vec3 wallT(vec2 w, float level, float lod, vec2 gapW) {
   w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
   vec2 q = (w - 0.5 - uOffset) / max(abs(uScale), vec2(1e-3)) + 0.5;
+  float cov = 1.0;
+  vec3 fill = uRepeat > 0.5 ? vec3(1.0) : uFill.rgb * (1.0 - uFill.a);
   if (uRepeat > 0.5) q = fract(q);
-  else if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return uFill.rgb * (1.0 - uFill.a);
+  else {
+    vec2 inside = min(q, 1.0 - q) * abs(uScale);
+    cov = ramp(inside.x, gapW.x) * ramp(inside.y, gapW.y);
+    q = clamp(q, 0.0, 1.0);
+  }
+  if (!(cov > 0.0)) return fill;
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
-  // Level "level" of the stacked copies (never bleeding into the next: clamped half a texel inside).
-  q.y = clamp(q.y, 0.5 / uTexSize.y, 1.0 - 0.5 / uTexSize.y);
-  vec4 c = texture2D(uImage, vec2(q.x, (level + q.y) / uLevels));
-  vec3 rgb = uPremult > 0.5 ? (c.a > 1e-4 ? c.rgb / c.a : vec3(0.0)) : c.rgb;
+  vec3 rgb; float a;
+  if (uBlurLevels > 0.5 && lod > 0.0 && lod >= level) {
+    float l = clamp(lod, 0.0, uBlurLevels - 1.0), k0 = floor(l), k1 = min(uBlurLevels - 1.0, k0 + 1.0);
+    vec4 c = mix(blurCopy(q, k0), blurCopy(q, k1), l - k0);
+    a = c.a;
+    rgb = a > 1e-4 ? c.rgb / a : vec3(0.0);
+  } else {
+    // Level "level" of the stacked copies (never bleeding into the next: clamped half a texel inside).
+    q.y = clamp(q.y, 0.5 / uTexSize.y, 1.0 - 0.5 / uTexSize.y);
+    vec4 c = texture2D(uImage, vec2(q.x, (level + q.y) / uLevels));
+    rgb = uPremult > 0.5 ? (c.a > 1e-4 ? c.rgb / c.a : vec3(0.0)) : c.rgb;
+    a = c.a;
+  }
   rgb *= uGrade.x;
   float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   rgb = l + (rgb - l) * (1.0 + uGrade.y);
   rgb = clamp((rgb - 0.5) * (1.0 + uGrade.z) + 0.5, 0.0, 1.0);
-  float pass = 1.0 - min(1.0, c.a * uOpacity), tint = min(1.0, uGlass * c.a);
-  return clamp(pass * (vec3(1.0 - tint) + tint * rgb), 0.0, 1.0);
+  float pass = 1.0 - min(1.0, a * uOpacity), tint = min(1.0, uGlass * a);
+  vec3 img = clamp(pass * (vec3(1.0 - tint) + tint * rgb), 0.0, 1.0);
+  return cov >= 1.0 ? img : fill + (img - fill) * cov;
 }
 void clipLinear(float f0, float fv, float a, float b, inout float lo, inout float hi) {
   if (abs(fv) < 1e-9) { if (f0 < a || f0 > b) { lo = 1.0; hi = 0.0; } return; }
@@ -82,39 +115,91 @@ void clipLinear(float f0, float fv, float a, float b, inout float lo, inout floa
   lo = max(lo, min(t1, t2));
   hi = min(hi, max(t1, t2));
 }
-void main() {
-  vec3 O = vec3(vWorld, uFloor);
-  vec3 V = uKind < 0.5 ? uLight - O : uLight * ((uTop - uFloor + 1.0) / max(uLight.z, 1e-3));
-  float lo = 0.0, hi = 1.0;
-  clipLinear(O.z, V.z, uCast.x, uCast.y, lo, hi);
+/** mural-geometry.js throughRay: the light let through along one ray (one bulb point of n). */
+vec3 throughRay(vec3 O, vec3 V, float n) {
   vec2 rel = O.xy - uA;
-  clipLinear(dot(rel, uE), dot(V.xy, uE), 0.0, uLen, lo, hi);
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
+  // mural-geometry.js bulbGap: the space between neighbouring bulb points' crossings (0: hard).
+  float gap = 0.0;
+  if (n > 1.0 && uBulb > 0.0) gap = 2.0 * (abs(dv) > 1e-9 ? clamp(-d0 / dv, 0.0, 1.0) : 0.5) * (uKind < 0.5 ? uBulb : length(V) * uBulb) / sqrt(n);
+  float g2 = 0.5 * gap;
+  float lo = 0.0, hi = 1.0;
+  clipLinear(O.z, V.z, uCast.x - g2, uCast.y + g2, lo, hi);
+  clipLinear(dot(rel, uE), dot(V.xy, uE), -g2, uLen + g2, lo, hi);
   bool thin = uHalf < 1e-3;
   if (thin) {
-    if (abs(dv) < 1e-9) discard;
+    if (abs(dv) < 1e-9) return vec3(1.0);
     float tc = -d0 / dv;
-    if (tc < lo || tc > hi) discard;
+    if (tc < lo || tc > hi) return vec3(1.0);
     lo = tc; hi = tc;
   } else clipLinear(d0, dv, -uHalf, uHalf, lo, hi);
-  if (hi < lo) discard;
-  // mural-geometry.js steps and transmissionAt: a solid, stepped by image texels crossed.
+  if (hi < lo) return vec3(1.0);
+  // mural-geometry.js steps (per bulb point: stepsPerSample) and levelFor.
   float span = hi - lo;
   float du = abs(span * dot(V.xy, uE)) / uLen * abs(uURange.y - uURange.x) * uTexSize.x / max(abs(uScale.x), 1e-3);
   float dvt = abs(span * V.z) / (uTop - uBottom) * uTexSize.y / max(abs(uScale.y), 1e-3);
-  float n = thin ? 1.0 : clamp(ceil(max(du, dvt) * ${STEPS_PER_TEXEL.toFixed(2)}) + 1.0, 2.0, min(${MAX_SAMPLES}.0, uMaxSteps));
-  // The thickened copy each step reads, so it can't jump over a feature (mural-geometry.js levelFor).
-  float level = thin ? 0.0 : clamp(ceil(log2(max(1.0, max(du, dvt) / n)) - 1e-6), 0.0, uLevels - 1.0);
+  float cap = n > 1.0 ? min(uMaxSteps, max(3.0, floor(4.0 * uMaxSteps / n))) : uMaxSteps;
+  float ns = thin ? 1.0 : clamp(ceil(max(du, dvt) * ${STEPS_PER_TEXEL.toFixed(2)}) + 1.0, 2.0, min(${MAX_SAMPLES}.0, cap));
+  float level = thin ? 0.0 : clamp(ceil(log2(max(1.0, max(du, dvt) / ns)) - 1e-6), 0.0, uLevels - 1.0);
+  // mural-geometry.js gapLod: the blurred copy that fills the gap.
+  float lod = 0.0;
+  vec2 gapW = vec2(gap * abs(uURange.y - uURange.x) / uLen, gap / (uTop - uBottom));
+  if (gap > 0.0) {
+    float su = gapW.x * uTexSize.x / max(abs(uScale.x), 1e-3), sv = gapW.y * uTexSize.y / max(abs(uScale.y), 1e-3);
+    lod = log2(max(1.0, max(su, sv)));
+  }
   // The least any step lets through, darkened for a path longer than the thickness.
   float k = thin ? 1.0 : max(1.0, span * length(V.xy) / (2.0 * uHalf));
   vec3 least = vec3(1.0);
   for (int i = 0; i < ${MAX_SAMPLES}; i++) {
-    if (float(i) >= n) break;
-    vec3 X = O + (lo + span * (float(i) + 0.5) / n) * V;
-    least = min(least, texelT(dot(X.xy - uA, uE) / uLen, X.z, level));
+    if (float(i) >= ns) break;
+    vec3 X = O + (lo + span * (float(i) + 0.5) / ns) * V;
+    float al = dot(X.xy - uA, uE);
+    float cov = ramp(min(al, uLen - al), gap) * ramp(min(X.z - uCast.x, uCast.y - X.z), gap);
+    if (!(cov > 0.0)) continue;
+    vec2 w = vec2(mix(uURange.x, uURange.y, clamp(al / uLen, 0.0, 1.0)), (uTop - clamp(X.z, uCast.x, uCast.y)) / (uTop - uBottom));
+    least = min(least, vec3(1.0) - cov * (vec3(1.0) - wallT(w, level, lod, gapW)));
   }
-  gl_FragColor = vec4(pow(max(least, vec3(0.0)), vec3(k)), 1.0);
+  return pow(max(least, vec3(0.0)), vec3(k));
+}
+void main() {
+  vec3 O = vec3(vWorld, uFloor);
+  float n = uBulb > 0.0 ? uLightN : 1.0;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${MAX_LIGHT_SAMPLES}; i++) {
+    if (float(i) >= n) break;
+    // mural-geometry.js bulbOffset and rigSample: the i-th point of the bulb.
+    vec2 o = vec2(0.0);
+    if (n > 1.0) { float r = sqrt((float(i) + 0.5) / n), a = float(i) * 2.399963229728653; o = r * vec2(cos(a), sin(a)); }
+    vec3 V;
+    if (uKind < 0.5) V = uLight + vec3(uBulb * o, 0.0) - O;
+    else {
+      vec3 d = uLight;
+      if (n > 1.0) {
+        vec3 e1 = abs(d.z) < 0.99 ? normalize(vec3(-d.y, d.x, 0.0)) : vec3(1.0, 0.0, 0.0);
+        vec3 e2 = cross(d, e1);
+        d = normalize(d + uBulb * (o.x * e1 + o.y * e2));
+        d.z = max(d.z, 1e-3);
+      }
+      V = d * ((uTop - uFloor + 1.0) / max(d.z, 1e-3));
+    }
+    sum += throughRay(O, V, n);
+  }
+  gl_FragColor = vec4(sum / n, 1.0);
 }`;
+
+/** The bulb's uniforms (0.7.0): its size, how many points, and the image's blurred copies (texture.penumbraBlur). */
+function bulbUniforms(rig, texture, lightSamples) {
+  const blur = texture.penumbraBlur, rects = new Float32Array(BLUR_LEVELS * 4);
+  if (blur) blur.rects.forEach((r, k) => { if (k < BLUR_LEVELS) rects.set(r, k * 4); });
+  const base = blur?.texture?.baseTexture;
+  return {
+    uBulb: rig.bulb > 0 ? rig.bulb : 0, uLightN: bulbSamples(rig, lightSamples),
+    uBlur: blur?.texture ?? texture, uBlurRect: rects, uBlurSize: new Float32Array([blur?.W ?? 1, blur?.H ?? 1]),
+    uBlurLevels: blur ? Math.min(BLUR_LEVELS, blur.rects.length) : 0,
+    uBlurPremult: base && base.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1
+  };
+}
 
 /** A blend mode that multiplies the mask by what's drawn (dst × src), registered once per renderer. */
 function multiplyBlend(renderer) {
@@ -139,7 +224,7 @@ export class MuralPainter {
    * (mural-geometry pointRig / directionalRig), from `items`: [{ mural,
    * texture (PIXI.Texture), footprint (flat polygon, or null = the whole rect) }].
    */
-  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES } = {}) {
+  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1 } = {}) {
     const r = this.renderer;
     const base = rt.baseTexture;
     if (base.clear?.setValue) base.clear.setValue([1, 1, 1, 1]); else base.clearColor = [1, 1, 1, 1];
@@ -164,7 +249,8 @@ export class MuralPainter {
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
-        uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY])
+        uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
+        ...bulbUniforms(muralRig(m, rig), texture, lightSamples)
       });
       const state = PIXI.State.for2d();
       state.blendMode = blend;

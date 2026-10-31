@@ -85,6 +85,98 @@ export function dilate(data, w, h, levels = LEVELS) {
 /** Which thickened copy a step that covers `spacing` texels reads (0 … levels − 1). */
 export const levelFor = (spacing, levels) => (levels > 1 ? Math.min(levels - 1, Math.max(0, Math.ceil(Math.log2(Math.max(1, spacing)) - 1e-9))) : 0);
 
+/*
+ * Soft edges from the light's size (0.7.0), as Penumbra's Soft Shadows sees a light: a bulb, a flat disc of
+ * radius `rig.bulb` px at the light's height (a directional light: a disc of directions, `rig.bulb` = tan of its
+ * angular radius). A floor point gets the light let through averaged over `n` points spread evenly over that disc
+ * (bulbOffset: a sunflower spiral). Between neighbouring points' rays, the image is read blurred by about the gap
+ * they leave on the wall (blurPyramid), so the average is smooth, not n copies.
+ */
+export const MAX_LIGHT_SAMPLES = 16;
+export const BLUR_LEVELS = 6;
+const GOLDEN_ANGLE = 2.399963229728653;
+
+/** The i-th of n points spread evenly over the unit disc (centre for n = 1). */
+export function bulbOffset(i, n) {
+  if (!(n > 1)) return [0, 0];
+  const r = Math.sqrt((i + 0.5) / n), a = i * GOLDEN_ANGLE;
+  return [r * Math.cos(a), r * Math.sin(a)];
+}
+
+/** The light as seen from one point of its bulb (`o` on the unit disc). */
+export function rigSample(rig, o) {
+  const b = rig.bulb ?? 0;
+  if (!(b > 0)) return rig;
+  if (rig.kind === "point") return { ...rig, x: rig.x + b * o[0], y: rig.y + b * o[1] };
+  const d = [rig.dx, rig.dy, rig.dz];
+  let e1 = Math.abs(d[2]) < 0.99 ? [-d[1], d[0], 0] : [1, 0, 0];
+  const l1 = Math.hypot(...e1); e1 = e1.map(c => c / l1);
+  const e2 = [d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]];
+  const v = [0, 1, 2].map(c => d[c] + b * (o[0] * e1[c] + o[1] * e2[c]));
+  const l = Math.hypot(...v);
+  return { ...rig, dx: v[0] / l, dy: v[1] / l, dz: Math.max(1e-3, v[2] / l) };
+}
+
+/**
+ * The light's bulb for this mural: a lamp's no wider than just under its distance from the mural (as Penumbra's
+ * Soft Shadows caps it for a wall: the bulb never reaches through it).
+ */
+export function muralRig(m, rig) {
+  if (!(rig?.bulb > 0) || rig.kind !== "point") return rig;
+  const cap = 0.999 * Math.max(0, segDist(rig.x, rig.y, m.ax, m.ay, m.bx, m.by) - m.half);
+  return rig.bulb <= cap ? rig : { ...rig, bulb: cap };
+}
+
+/** How many bulb points a light uses: 1 with no bulb, else the Quality's count (at most MAX_LIGHT_SAMPLES). */
+export const bulbSamples = (rig, n) => (rig?.bulb > 0 ? Math.max(1, Math.min(MAX_LIGHT_SAMPLES, Math.round(n) || 1)) : 1);
+
+/** A thick mural's steps per bulb point: fewer when there are many points (the blur hides the gaps). */
+export const stepsPerSample = (maxSteps, n) => (n > 1 ? Math.min(maxSteps, Math.max(3, Math.floor(4 * maxSteps / n))) : maxSteps);
+
+/**
+ * The image's blurred copies: level k is the image averaged over 2^k × 2^k texels (its premultiplied colour), at
+ * 1 / 2^k the size. [{ data (straight RGBA), w, h }], level 0 the image itself.
+ */
+export function blurPyramid(data, w, h, levels = BLUR_LEVELS) {
+  let pm = new Float32Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const a = data[i * 4 + 3] / 255; pm[i * 4] = data[i * 4] / 255 * a; pm[i * 4 + 1] = data[i * 4 + 1] / 255 * a; pm[i * 4 + 2] = data[i * 4 + 2] / 255 * a; pm[i * 4 + 3] = a; }
+  const straight = (src, sw, sh) => {
+    const out = new Uint8ClampedArray(sw * sh * 4);
+    for (let i = 0; i < sw * sh; i++) {
+      const a = src[i * 4 + 3];
+      for (let c = 0; c < 3; c++) out[i * 4 + c] = a > 1e-4 ? Math.round(src[i * 4 + c] / a * 255) : 0;
+      out[i * 4 + 3] = Math.round(a * 255);
+    }
+    return out;
+  };
+  const out = [{ data: Uint8ClampedArray.from(data), w, h }];
+  let cw = w, ch = h;
+  for (let k = 1; k < levels; k++) {
+    const nw = Math.max(1, Math.ceil(cw / 2)), nh = Math.max(1, Math.ceil(ch / 2));
+    const next = new Float32Array(nw * nh * 4);
+    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+      const acc = [0, 0, 0, 0];
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const o = (Math.min(ch - 1, 2 * y + dy) * cw + Math.min(cw - 1, 2 * x + dx)) * 4;
+        for (let c = 0; c < 4; c++) acc[c] += pm[o + c] / 4;
+      }
+      next.set(acc, (y * nw + x) * 4);
+    }
+    pm = next; cw = nw; ch = nh;
+    out.push({ data: straight(pm, cw, ch), w: cw, h: ch });
+  }
+  return out;
+}
+
+/** Where each blurred copy sits in one atlas: level 0 on the left, the rest stacked on its right. { W, H, rects: [[x, y, w, h]] }. */
+export function pyramidLayout(levels) {
+  const rects = [[0, 0, levels[0].w, levels[0].h]];
+  let y = 0;
+  for (let k = 1; k < levels.length; k++) { rects.push([levels[0].w, y, levels[k].w, levels[k].h]); y += levels[k].h; }
+  const W = levels[0].w + (levels[1]?.w ?? 0), H = Math.max(levels[0].h, y);
+  return { W, H, rects };
+}
+
 
 /**
  * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px), and its look (lookFrom: Opacity and
@@ -221,7 +313,24 @@ export function directionalRig({ toLight, altitude, floor = 0 }) {
 }
 
 /** Does this light's light cross this mural at all? */
+/** Does this light's light cross this mural at all (from any point of its bulb)? */
 export function relevant(m, rig) {
+  rig = muralRig(m, rig);
+  if (!(rig?.bulb > 0)) return relevantOne(m, rig);
+  return bulbRim(rig).some(r => relevantOne(m, r));
+}
+
+/**
+ * The bulb's centre and 8 points round its edge (where its shadows reach furthest), half as far again: each bulb
+ * point's softened edges reach half a gap further (throughRay), at most as far as a bulb 1.5 × as big (4 points).
+ */
+function bulbRim(rig) {
+  const out = [rig];
+  for (let i = 0; i < 8; i++) out.push(rigSample(rig, [1.5 * Math.cos(i * Math.PI / 4), 1.5 * Math.sin(i * Math.PI / 4)]));
+  return out;
+}
+
+function relevantOne(m, rig) {
   if (!m || !(castTop(m) > rig.floor)) return false;
   if (rig.kind === "directional") return true;
   if (!(castBottom(m) < rig.z)) return false;   // all of it above the lamp: light reaches the floor under it
@@ -258,14 +367,45 @@ export function texelTransmission([r, g, b, a], { opacity = 1, glass = 0 } = {})
  * look places and grades it (imageUv, gradeTexel).
  * The shader in mural-render.js does the same sums.
  */
-export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps = MAX_SAMPLES, levels = 1 } = {}) {
+export function transmissionAt(m, rig, px, py, sample, opts = {}) {
+  rig = muralRig(m, rig);
+  const n = bulbSamples(rig, opts.lightSamples ?? 1);
+  if (n === 1) return throughRay(m, rig, px, py, sample, opts, 1);
+  const sum = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const T = throughRay(m, rigSample(rig, bulbOffset(i, n)), px, py, sample, opts, n);
+    for (let c = 0; c < 3; c++) sum[c] += T[c] / n;
+  }
+  return sum;
+}
+
+/** Straight RGBA from blurred copy `lod` (fractional: between two copies, mixed premultiplied). */
+function blurred(blur, u, v, lod, levels) {
+  const l = Math.min(levels - 1, Math.max(0, lod)), k0 = Math.floor(l), k1 = Math.min(levels - 1, k0 + 1), f = l - k0;
+  const a = blur(u, v, k0), b = f > 0 ? blur(u, v, k1) : a;
+  const A = a[3] * (1 - f) + b[3] * f;
+  const rgb = [0, 1, 2].map(c => (A > 1e-4 ? (a[c] * a[3] * (1 - f) + b[c] * b[3] * f) / A : 0));
+  return [...rgb, A];
+}
+
+/** A box filter's share of an edge `inside` px inside it, `width` wide (0 wide: a hard edge). */
+const ramp = (inside, width) => (width > 0 ? Math.min(1, Math.max(0, 0.5 + inside / width)) : inside >= 0 ? 1 : 0);
+
+/**
+ * The light let through along one ray (one bulb point, of `n`). With a bulb, every edge this ray sees (the wall's
+ * ends, top and bottom, and the image's edge against Fill) is softened over `gap`, the space between neighbouring
+ * bulb points' crossings, and the image is read blurred by as much: n rays then blend into one smooth penumbra.
+ */
+function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps = MAX_SAMPLES, levels = 1, blur = null, blurLevels = BLUR_LEVELS } = {}, n = 1) {
   const { O, V } = rayFrom(m, rig, px, py);
-  const r = { lo: 0, hi: 1 };
-  clipLinear(O[2], V[2], castBottom(m), castTop(m), r);
   const rx = O[0] - m.ax, ry = O[1] - m.ay;
-  const ve = V[0] * m.ex + V[1] * m.ey;
-  clipLinear(rx * m.ex + ry * m.ey, ve, 0, m.len, r);
   const d0 = rx * m.nx + ry * m.ny, dv = V[0] * m.nx + V[1] * m.ny;
+  const gap = bulbGap(rig, n, Math.abs(dv) > 1e-9 ? Math.min(1, Math.max(0, -d0 / dv)) : 0.5, Math.hypot(...V)), g2 = gap / 2;
+  const cb = castBottom(m), ct = castTop(m);
+  const r = { lo: 0, hi: 1 };
+  clipLinear(O[2], V[2], cb - g2, ct + g2, r);
+  const ve = V[0] * m.ex + V[1] * m.ey;
+  clipLinear(rx * m.ex + ry * m.ey, ve, -g2, m.len + g2, r);
   const thin = m.half < 1e-3;
   if (thin) {
     if (Math.abs(dv) < 1e-9) return [1, 1, 1];
@@ -275,23 +415,75 @@ export function transmissionAt(m, rig, px, py, sample, { texW = 256, texH = 256,
   } else clipLinear(d0, dv, -m.half, m.half, r);
   if (r.hi < r.lo) return [1, 1, 1];
   const look = m.look ?? LOOK_DEFAULTS;
-  const span = r.hi - r.lo, n = thin ? 1 : steps(m, look, span, ve, V[2], texW, texH, maxSteps);
+  const span = r.hi - r.lo, ns = thin ? 1 : steps(m, look, span, ve, V[2], texW, texH, stepsPerSample(maxSteps, n));
   // The thickened copy that keeps each step from jumping over a feature (`sample(u, v, level)`).
-  const level = thin ? 0 : levelFor(texelsCrossed(m, look, span, ve, V[2], texW, texH) / n, levels);
+  const level = thin ? 0 : levelFor(texelsCrossed(m, look, span, ve, V[2], texW, texH) / ns, levels);
+  const lod = gapLod(m, look, gap, texW, texH);
+  const read = (u, v) => (blur && lod > 0 && lod >= level ? blurred(blur, u, v, lod, blurLevels) : sample(u, v, level));
+  const gapU = gap * Math.abs((m.u1 ?? 1) - (m.u0 ?? 0)) / m.len, gapV = gap / (m.top - m.bottom);
   // A solid: the image pushed straight through the thickness. The light through it is the least that gets
   // past any step (a solid feature anywhere on the way stops it: crisp, one continuous shadow), darkened
   // further only for a path longer than the thickness (end on): (min T)^(max(1, path in plan ÷ thickness)).
   const k = thin ? 1 : Math.max(1, span * Math.hypot(V[0], V[1]) / (2 * m.half));
   const least = [1, 1, 1];
-  for (let i = 0; i < n; i++) {
-    const t = r.lo + span * (i + 0.5) / n;
+  for (let i = 0; i < ns; i++) {
+    const t = r.lo + span * (i + 0.5) / ns;
     const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
-    const u = pieceU(m, ((x - m.ax) * m.ex + (y - m.ay) * m.ey) / m.len), v = (m.top - z) / (m.top - m.bottom);
-    const iuv = imageUv(look, u, v, m.sway ?? 0);
-    const T = iuv ? texelTransmission(gradeTexel(sample(iuv[0], iuv[1], level), look), look) : look.repeat ? [1, 1, 1] : fillTransmission(look);
-    for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], T[c]);
+    const al = (x - m.ax) * m.ex + (y - m.ay) * m.ey;
+    // How much of the wall's box this ray's share of the bulb sees here (1 well inside; a hard edge with no bulb).
+    const cov = ramp(Math.min(al, m.len - al), gap) * ramp(Math.min(z - cb, ct - z), gap);
+    if (!(cov > 0)) continue;
+    const u = pieceU(m, Math.min(1, Math.max(0, al / m.len))), v = (m.top - Math.min(ct, Math.max(cb, z))) / (m.top - m.bottom);
+    const T0 = wallTexel(look, u, v, m.sway ?? 0, gapU, gapV, read);
+    for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], 1 - cov * (1 - T0[c]));
   }
   return least.map(v => Math.max(0, v) ** k);
+}
+
+/**
+ * The light through the wall at (u, v) (a share of it): the image (placed, graded) and, Repeat off, Fill round
+ * it. With a bulb the image's edge against Fill is softened over gapU / gapV (shares of the wall).
+ */
+export function wallTexel(look, u, v, sway, gapU, gapV, read) {
+  if (sway) u -= sway * (1 - v) * (1 - v);
+  const q = [u, v].map((w, i) => {
+    const s = i ? look.scaleY : look.scaleX, o = i ? look.offsetY : look.offsetX;
+    return (w - 0.5 - o) / Math.abs(s) + 0.5;
+  });
+  let cov = 1;
+  if (look.repeat) for (let i = 0; i < 2; i++) q[i] -= Math.floor(q[i]);
+  else {
+    // The image's share here: how far inside its rect, in shares of the wall, over the gap.
+    for (let i = 0; i < 2; i++) {
+      const s = Math.abs(i ? look.scaleY : look.scaleX), inside = Math.min(q[i], 1 - q[i]) * s;
+      cov *= ramp(inside, i ? gapV : gapU);
+      q[i] = Math.min(1, Math.max(0, q[i]));
+    }
+  }
+  if (look.scaleX < 0) q[0] = 1 - q[0];
+  if (look.scaleY < 0) q[1] = 1 - q[1];
+  const fill = look.repeat ? [1, 1, 1] : fillTransmission(look);
+  if (!(cov > 0)) return fill;
+  const img = texelTransmission(gradeTexel(read(q[0], q[1]), look), look);
+  return cov >= 1 ? img : img.map((c, i) => fill[i] + (c - fill[i]) * cov);
+}
+
+/**
+ * The gap between neighbouring bulb points' rays where they cross the wall (world px; 0 with no bulb or one
+ * point): a bulb point moved by d moves the crossing by t·d (a lamp; t the share of the way to it) or t·|V|·tan
+ * (a directional light); n points spread over the disc leave about 2 × that ÷ √n between them.
+ */
+export function bulbGap(rig, n, t, vLen) {
+  if (!(n > 1) || !(rig.bulb > 0)) return 0;
+  return 2 * t * (rig.kind === "point" ? rig.bulb : vLen * rig.bulb) / Math.sqrt(n);
+}
+
+/** Which blurred copy fills that gap (0 = the image): the gap in image texels, as a power of 2. */
+export function gapLod(m, look, gap, texW, texH) {
+  if (!(gap > 0)) return 0;
+  const su = gap / m.len * Math.abs((m.u1 ?? 1) - (m.u0 ?? 0)) * texW / Math.abs(look.scaleX);
+  const sv = gap / (m.top - m.bottom) * texH / Math.abs(look.scaleY);
+  return Math.log2(Math.max(1, su, sv));
 }
 
 /**
@@ -323,6 +515,19 @@ export function texelsCrossed(m, look, span, ve, vz, texW, texH) {
  * in reach" (a lamp inside the mural, or with it all round).
  */
 export function footprint(m, rig) {
+  rig = muralRig(m, rig);
+  if (!(rig?.bulb > 0)) return footprintOne(m, rig);
+  // A bulb: every point of it casts; the hull of the centre's and the edge's footprints holds them all.
+  const pts = [];
+  for (const r of bulbRim(rig)) {
+    const f = footprintOne(m, r);
+    if (!f) return null;
+    for (let i = 0; i < f.length; i += 2) pts.push([f[i], f[i + 1]]);
+  }
+  return grow(hull(pts), 2);
+}
+
+function footprintOne(m, rig) {
   const zs = [Math.max(castBottom(m), rig.floor), castTop(m)];
   const offs = m.half > 0 ? [-m.half, m.half] : [0];
   const corners = [];

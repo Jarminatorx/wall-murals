@@ -180,6 +180,22 @@ const result = await page.evaluate(async () => {
   check("directional: mask on, Penumbra darkness", du.penumbraMuralOn === 1 && Math.abs(du.penumbraMuralDarkness - 0.6) < 1e-6, du.penumbraMuralDarkness);
   // 10 ft at 45°: a 10 ft (200 px) shadow to the south.
   check("directional: shadow 10 ft long", at(dir, 560, 650)[0] < 10 && at(dir, 560, 720)[0] > 245, `${at(dir, 560, 650)} ${at(dir, 560, 720)}`);
+  // 0.7.0: Penumbra's bulb softens the mural's shadow as it does the walls' (its size: grid units, or degrees).
+  const hardAt = at(dir, 560, 700)[0];
+  let sizes = { dir: 4, lamp: 1 }, on = true;
+  game.modules.get("penumbra").api = { softShadows: { config: s => ({ on, size: sizes[s.sourceId] ?? 0, darkness: s.sourceId === "dir" ? 0.6 : 1 }) } };
+  check("bulb: a directional light's angle (tan of 4°)", Math.abs(M.rigFor(dir).bulb - Math.tan(4 * Math.PI / 180)) < 1e-9);
+  check("bulb: a lamp's grid units × grid size, capped at 0.95 × its radius", M.rigFor(lamp).bulb === 100 && (sizes.lamp = 50, Math.abs(M.rigFor(lamp).bulb - 0.95 * 800) < 1e-6), M.rigFor(lamp).bulb);
+  sizes.lamp = 1;
+  game.modules.get("penumbra-wall-murals").api.refresh();
+  const softAt = at(dir, 560, 700)[0];
+  check("bulb: the shadow's edge goes soft (its middle half lit), its heart and the light beyond as before", softAt > 60 && softAt < 200 && at(dir, 560, 640)[0] < 10 && at(dir, 560, 740)[0] > 245, `hard ${hardAt} soft ${softAt} ${at(dir, 560, 640)} ${at(dir, 560, 740)}`);
+  check("bulb: the image has its blurred copies", !!M._test.currentMurals().find(e => e.id === "w1")?.texture.penumbraBlur?.texture);
+  on = false;
+  check("bulb: none with Penumbra's soft shadows off for the light", !(M.rigFor(dir).bulb > 0) && !(M.rigFor(lamp).bulb > 0));
+  game.modules.get("penumbra").api = { softShadows: { config: s => ({ on: true, darkness: s.sourceId === "dir" ? 0.6 : 1 }) } };
+  game.modules.get("penumbra-wall-murals").api.refresh();
+  check("bulb gone: hard again", at(dir, 560, 700)[0] === hardAt, `${at(dir, 560, 700)[0]} ${hardAt}`);
 
   // Shaders swapped at draw (classes not from _configureShaders).
   window.__mode = "layers";

@@ -25,7 +25,7 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, maskFor, motion, quality }.
  */
 
-import { placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -43,15 +43,16 @@ const setting = k => game.settings.get(MODULE_ID, k);
  * - minTexel / maxSide: a mask's coarsest grid (world px per texel at least, texels a side at most);
  * - maxSteps: steps through a thick mural at most (thin murals take one);
  * - image: the longest side of the image copy a mural reads;
- * - motionMs: how often a swaying mural's shadows move (Penumbra's motion pace).
+ * - motionMs: how often a swaying mural's shadows move (Penumbra's motion pace);
+ * - lightSamples: points of a light's bulb each shadow is averaged over (0.7.0; soft edges, with Penumbra).
  * Visual only (shared rule 1): lower quality is coarser and slower, never hiding or showing anything.
  */
 export const QUALITY_LEVELS = {
-  1: { minTexel: 4, maxSide: 512, maxSteps: 6, image: 256, motionMs: 100 },
-  2: { minTexel: 3, maxSide: 768, maxSteps: 8, image: 256, motionMs: 66 },
-  3: { minTexel: 2, maxSide: 1024, maxSteps: 12, image: 512, motionMs: 50 },
-  4: { minTexel: 2, maxSide: 1536, maxSteps: 16, image: 512, motionMs: 33 },
-  5: { minTexel: 1, maxSide: 2048, maxSteps: 24, image: 1024, motionMs: 16 }
+  1: { minTexel: 4, maxSide: 512, maxSteps: 6, image: 256, motionMs: 100, lightSamples: 4 },
+  2: { minTexel: 3, maxSide: 768, maxSteps: 8, image: 256, motionMs: 66, lightSamples: 6 },
+  3: { minTexel: 2, maxSide: 1024, maxSteps: 12, image: 512, motionMs: 50, lightSamples: 8 },
+  4: { minTexel: 2, maxSide: 1536, maxSteps: 16, image: 512, motionMs: 33, lightSamples: 12 },
+  5: { minTexel: 1, maxSide: 2048, maxSteps: 24, image: 1024, motionMs: 16, lightSamples: 16 }
 };
 const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
 /** Does Penumbra's Quality setting decide (Penumbra running, its setting registered)? */
@@ -174,6 +175,12 @@ function imageFor(src, max = quality().image) {
         levels.forEach((l, k) => ag.putImageData(new ImageData(l.data, w, h), 0, k * h));
         e.texture = PIXI.Texture.from(atlas, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP });
         e.texture.penumbraLevels = levels.length;
+        // Its blurred copies (0.7.0, soft edges from a light's bulb): one atlas, level 0 left, the rest on its right.
+        const pyr = blurPyramid(g.getImageData(0, 0, w, h).data, w, h), lay = pyramidLayout(pyr);
+        const bc = document.createElement("canvas");
+        bc.width = lay.W; bc.height = lay.H;
+        pyr.forEach((l, k) => bc.getContext("2d").putImageData(new ImageData(l.data, l.w, l.h), lay.rects[k][0], lay.rects[k][1]));
+        e.texture.penumbraBlur = { texture: PIXI.Texture.from(bc, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP }), ...lay };
       } catch (err) { e.error = String(err); console.error(`${MODULE_ID} | image ${src}`, err); }
       murals.dirty = true;
       queueAll();
@@ -286,7 +293,7 @@ export function rigFor(source) {
   if (source.isGlobal || /global/i.test(source.constructor?.name ?? "")) return null;
   const k = pxPerUnit(), base = levelBottom(source.level ?? canvas.level);
   const dir = source.object?._penumbraDir;
-  if (dir && isDirectional(source)) return directionalRig({ toLight: Number(dir.toLight) || 0, altitude: Number(dir.altitude) || 45, floor: base * k });
+  if (dir && isDirectional(source)) return withBulb(source, directionalRig({ toLight: Number(dir.toLight) || 0, altitude: Number(dir.altitude) || 45, floor: base * k }));
   const r = sourceRadius(source);
   if (!(r > 0)) return null;
   const doc = source.object?.document;
@@ -301,7 +308,23 @@ export function rigFor(source) {
     if (target) floor = Number(target.elevation) || 0;
   }
   if (!(z > floor + 1e-6)) z = floor + (Number(setting("floorLampHeight")) || 5);
-  return pointRig({ x: d.x, y: d.y, z: z * k, floor: floor * k, radius: r });
+  return withBulb(source, pointRig({ x: d.x, y: d.y, z: z * k, floor: floor * k, radius: r }));
+}
+
+/**
+ * The light's bulb as Penumbra's Soft Shadows has it (0.7.0), so a mural's shadow softens exactly as the walls'
+ * do: its size (a radius in grid units; for a directional light an angle in degrees, its angular radius), capped
+ * at 0.95 × the light's radius as Penumbra caps it. None without Penumbra, or with its soft shadows off for this
+ * light: hard, as before.
+ */
+function withBulb(source, rig) {
+  try {
+    const cfg = game.modules.get("penumbra")?.api?.softShadows?.config?.(source);
+    const size = Number(cfg?.size);
+    if (!cfg?.on || !(size > 0)) return rig;
+    if (rig.kind === "directional") return { ...rig, bulb: Math.tan(Math.min(30, size) * Math.PI / 180) };
+    return { ...rig, bulb: Math.min(size * canvas.dimensions.size, 0.95 * rig.radius) };
+  } catch { return rig; }
 }
 
 /** Penumbra's shadow darkness for this light (its mural shadows match its wall shadows); 1 without it. */
@@ -328,13 +351,13 @@ function updateMask(source) {
   const q = quality();
   const layout = maskLayout(items.map(i => i.footprint), bound, { minTexel: q.minTexel, maxSide: q.maxSide });
   if (!layout) return setOff(source);
-  const rk = rig.kind === "point" ? [rig.x, rig.y, rig.z, rig.floor, rig.radius] : [rig.dx, rig.dy, rig.dz, rig.floor];
-  const key = `${qualityLevel()}|${rk.map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|${items.map(i => i.sig).join(";")}`;
+  const rk = [...(rig.kind === "point" ? [rig.x, rig.y, rig.z, rig.floor, rig.radius] : [rig.dx, rig.dy, rig.dz, rig.floor]), rig.bulb ?? 0];
+  const key = `${qualityLevel()}|${rk.map(v => v.toFixed(4)).join(",")}|${layout.rect.join(",")}|${items.map(i => i.sig).join(";")}`;
   if (st.key !== key || !st.rt || st.rt.destroyed) {
     if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
     else if (st.rt.width !== layout.tw || st.rt.height !== layout.th) st.rt.resize(layout.tw, layout.th);
     painter ??= new MuralPainter(canvas.app.renderer);
-    painter.paint(st.rt, layout, rig, items, { maxSteps: q.maxSteps });
+    painter.paint(st.rt, layout, rig, items, { maxSteps: q.maxSteps, lightSamples: q.lightSamples });
     st.key = key;
     stats.draws++;
   } else stats.kept++;

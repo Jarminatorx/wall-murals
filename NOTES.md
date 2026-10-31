@@ -6,6 +6,16 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.7.0 (soft edges from Penumbra's bulb)
+
+The user: "match Penumbra soft shadows/blur amount". A mural's shadow now softens as Penumbra's Soft Shadows softens a wall's:
+- **The same bulb.** `api.softShadows.config(source).size`, as Penumbra reads it (a radius in grid units; directional: an angular radius in degrees), capped at 0.95 × the light's radius and, per mural, just under the lamp's distance from it, as Penumbra caps it for a wall. Soft shadows off for the light, or no Penumbra: hard, as before.
+- **The same model.** The bulb is a flat disc at the light's height. Each floor point averages the light let through over n points spread over it (a sunflower spiral; a directional light: n directions in its cone). So the penumbra widens with distance from the wall (sharp at its foot), and an image's own shapes, its glass colours and Fill all soften together.
+- **Smooth, not n copies.** Each bulb point's ray sees every edge softened over the gap to its neighbours' rays. That covers the wall's ends, top and bottom, and the image's edge against Fill. It reads the image blurred by as much, from a pyramid of blurred copies (`blurPyramid`, one atlas per image, `texture.penumbraBlur`).
+- **Checked against Penumbra.** Its `segmentOcclusion` for the same wall (a solid mural of the same height) and bulb: mean difference 0.003, worst 0.06 at 16 points. Also for a bulb bigger than the lamp's distance from the wall (capped as Penumbra caps it).
+- **Cost.** n follows Quality (lightSamples 4 / 6 / 8 / 12 / 16). A thick mural takes fewer steps per point (stepsPerSample: 4 × maxSteps ÷ n, at least 3), since the blur covers the gaps. With no bulb nothing changes: one ray, the exact old sums.
+- Tests: geometry 113 (Penumbra parity, contact hardening, a fine average, directional, footprints), render 68 (GPU vs CPU with a bulb: thin, glass, thick, directional, a window with Fill), mock 94 (the bulb from Penumbra's config, off, its edge going soft).
+
 ## 0.6.0 (Opacity and Colour apart; Fill; Fit; open doors still cast)
 
 **Opacity and Colour on their own.** Before, Opacity scaled the alpha and Glass mixed in the colour of what Opacity left, so the two moved together. Now each texel lets through `(1 − Opacity × a) × mix(1, rgb, Colour × a)`:
@@ -249,7 +259,7 @@ From the user's first look at 0.1.0 in Foundry: it works. The mural's shadow sho
 
 **Known limits (first version):**
 - **With Penumbra, in a scene whose darkness is below 1:** Penumbra's shadow overlay (which deepens shadows over the ambient light) doesn't include mural shadows, so they can look lighter than wall shadows. Fix: a small hook in Penumbra so murals draw into its own masks (a Penumbra release).
-- **Hard edges:** a mural's shadow isn't softened by the light's bulb size yet. That would come with the same Penumbra hook, or a blur by the light's size and the distance from the wall.
+- **Soft edges need Penumbra** (0.7.0): without it lights have no bulb, so mural shadows stay hard.
 - **Not touched yet:** Bounce's light field, gobos and volumetrics ignore murals.
 - **The floor is flat:** the level's bottom, so no shadows on raised ground.
 - **Video images:** the first frame only.

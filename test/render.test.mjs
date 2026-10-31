@@ -79,24 +79,45 @@ const result = await page.evaluate(async havePenumbra => {
   stacked.penumbraLevels = lv.length;
   const levelSamplers = lv.map(l => samplerOf(l.data, true));
   samplers.set(stacked, (u, v, level = 0) => levelSamplers[level](u, v));
+  // Its blurred copies (0.7.0), one atlas as murals.js builds it, and a CPU reader doing what blurCopy does.
+  const pyr = G.blurPyramid(data, W, H), lay = G.pyramidLayout(pyr);
+  const bcv = document.createElement("canvas"); bcv.width = lay.W; bcv.height = lay.H;
+  pyr.forEach((l, k) => bcv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(l.data), l.w, l.h), lay.rects[k][0], lay.rects[k][1]));
+  stacked.penumbraBlur = { texture: PIXI.Texture.from(bcv, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF }), ...lay };
+  const atlas = new Uint8ClampedArray(lay.W * lay.H * 4);
+  pyr.forEach((l, k) => { const [rx, ry] = lay.rects[k]; for (let j = 0; j < l.h; j++) atlas.set(l.data.subarray(j * l.w * 4, (j + 1) * l.w * 4), ((ry + j) * lay.W + rx) * 4); });
+  const atlasTexel = (i, j) => { const o = (Math.min(lay.H - 1, Math.max(0, j)) * lay.W + Math.min(lay.W - 1, Math.max(0, i))) * 4; return [0, 1, 2, 3].map(c => atlas[o + c] / 255); };
+  const blurOf = (u, v, k) => {
+    const r = lay.rects[k];
+    const x = r[0] + Math.min(r[2] - 0.5, Math.max(0.5, u * r[2])) - 0.5, y = r[1] + Math.min(r[3] - 0.5, Math.max(0.5, v * r[3])) - 0.5;
+    const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, acc = [0, 0, 0, 0];
+    for (const [di, dj, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) {
+      const t = atlasTexel(i + di, j + dj);
+      for (let c = 0; c < 3; c++) acc[c] += w * t[c] * t[3];
+      acc[3] += w * t[3];
+    }
+    for (let c = 0; c < 3; c++) acc[c] = acc[3] > 1e-4 ? acc[c] / acc[3] : 0;
+    return acc;
+  };
+  const blurs = new Map([[stacked, blurOf]]);
 
   const painter = new R.MuralPainter(renderer);
   const read = rt => renderer.extract.pixels(rt);
 
   /** Paint a mask for these murals and compare with the CPU, texel by texel. */
-  const compare = (name, rig, murals, texture, bound, { maxSteps = 24 } = {}) => {
+  const compare = (name, rig, murals, texture, bound, { maxSteps = 24, lightSamples = 1 } = {}) => {
     const sample = samplers.get(texture), levels = texture.penumbraLevels ?? 1;
     const items = murals.filter(m => G.relevant(m, rig)).map(m => ({ mural: m, texture, footprint: G.footprint(m, rig) }));
     const layout = G.maskLayout(items.map(i => i.footprint), bound, { minTexel: 4, maxSide: 256 });
     const rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
-    painter.paint(rt, layout, rig, items, { maxSteps });
+    painter.paint(rt, layout, rig, items, { maxSteps, lightSamples });
     const px = read(rt);
     let bad = 0, flips = 0, sum = 0, n = 0, shaded = 0;
     const cpuAt = (x, y, k = 1) => {
       let want = [1, 1, 1];
       for (const it of items) {
         if (it.footprint && !G.insideConvex(it.footprint, x, y)) continue;
-        const T = G.transmissionAt(it.mural, rig, x, y, sample, { texW: W * k, texH: H * k, maxSteps, levels });
+        const T = G.transmissionAt(it.mural, rig, x, y, sample, { texW: W * k, texH: H * k, maxSteps, levels, lightSamples, blur: blurs.get(texture) ?? null });
         want = want.map((v, c) => v * T[c]);
       }
       return want;
@@ -165,6 +186,13 @@ const result = await page.evaluate(async havePenumbra => {
   // 0.6.0: a window in the middle (Scale about the middle), Fill around it, Opacity and Glass on their own.
   const window_ = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, thickness: 8, scaleX: 0.55, scaleY: 0.5, offsetX: 0.08, opacity: 0.45, glass: 0.8, fillColor: "#3080ff", fillOpacity: 0.35 });
   compare("lamp, a window with Fill, Opacity and Glass apart", lampHigh, [window_], npm, bound);
+  // 0.7.0: a bulb, as Penumbra's Soft Shadows has it: averaged over its points, the image blurred between them.
+  const soft = { ...lampHigh, bulb: 45 };
+  compare("lamp with a 45 px bulb, thin, 16 points", soft, [thin], stacked, bound, { lightSamples: 16 });
+  compare("lamp with a bulb, stained glass, 8 points", { ...lampLow, bulb: 30 }, [glass], stacked, bound, { lightSamples: 8 });
+  compare("lamp with a bulb, thick, 12 points (steps per point fewer)", soft, [thick], stacked, bound, { lightSamples: 12, maxSteps: 16 });
+  compare("directional with an angular bulb (4°), 16 points", { ...slant, bulb: Math.tan(4 * Math.PI / 180) }, [thin, second], stacked, bound, { lightSamples: 16 });
+  compare("lamp with a bulb, a window with Fill", soft, [window_], stacked, bound, { lightSamples: 16 });
   compare("lamp, a risen leaf clipped at the lintel", lampHigh, [risen], npm, bound);
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 
