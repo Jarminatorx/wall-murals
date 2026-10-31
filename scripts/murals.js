@@ -250,7 +250,8 @@ function doorPieces(doc) {
     if (sd?.active !== false && typeof sd?.api?.doorPieces === "function") got = sd.api.doorPieces(doc);
   } catch (err) { console.warn(`${MODULE_ID} | slow-doors doorPieces failed for ${doc?.id}`, err); got = null; }
   if (got && typeof got === "object") {
-    if (got.state === "open" || !Array.isArray(got.pieces)) return [];
+    // Slow Doors knows where each leaf is, open or not: cast whatever it gives (an open leaf still stands, swung).
+    if (!Array.isArray(got.pieces)) return [];
     return got.pieces.filter(p => Array.isArray(p?.segment) && p.segment.length >= 4 && Array.isArray(p.u) && p.u.length >= 2 && p.u.every(Number.isFinite));
   }
   const OPEN = CONST.WALL_DOOR_STATES?.OPEN ?? 1;

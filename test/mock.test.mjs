@@ -353,9 +353,14 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
   check("Ascend: a leaf wholly in the lintel casts nothing", doorMurals().length === 0);
   check("edgesChanged: lights near the door redraw, far ones don't", M._test.nearDoor(lamp, door) && !M._test.nearDoor(far, door));
+  // Fully open: the leaf still stands, swung to its open place, and casts from there.
+  answer = { state: "open", open: 1, pieces: [{ segment: [300, 600, 300, 800], u: [0, 1] }] };
+  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  const swung = doorMurals();
+  check("Slow Doors: a fully open leaf still casts, from where it swung to", swung.length === 1 && swung[0].mural.bx === 300 && swung[0].mural.by === 800, JSON.stringify(swung.map(e => [e.mural.ax, e.mural.ay, e.mural.bx, e.mural.by])));
   answer = { state: "open", open: 1, pieces: [] };
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
-  check("Slow Doors: fully open casts nothing", doorMurals().length === 0);
+  check("Slow Doors: no pieces given, nothing cast", doorMurals().length === 0);
   answer = null;
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
   check("Slow Doors returning null: Foundry's door state (closed: the whole door)", doorMurals().length === 1 && doorMurals()[0].mural.u1 === 1);
