@@ -6,6 +6,15 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.7.1 (a test scene)
+
+A scene laid out like the tests, to look at in Foundry:
+- `assets/test/*.webp`: the test images (tree, stained glass, fence, lattice, hedge), drawn as in test/look.mjs at twice the size (`node tools/make-test-assets.mjs`).
+- `test/scenes/mural-test.json`: the layout (`node test/scenes/make-mural-test.mjs`). Twelve 12 × 12 square booths, each a lamp north of a mural, plus a row with the 64 ft broken stone wall and two lamps, and a hidden directional light (1.5°):
+  1 tree card (swaying), 2 stained glass, 3 smoked glass, 4 window in a solid wall (Fit, Scale 0.5, Fill), 5 window in blue glass, 6 tiled glass, 7 fence, 8 hedge end on 3 ft thick, 9 railing 1 ft deep, 10 lattice gate (a double swinging door, @door), 11–12 lattice at Bulb 2 and 4.
+- `test/scenes/mural-test-macro.js`: paste into a Script macro and run as GM. It builds the scene from the JSON: walls (visual only, Wall Height heights), lamps with Penumbra's Bulb size, a label per booth, and the directional light when Penumbra runs.
+- `test/scenes/preview-mural-test.mjs` (in run-all): draws the scene from above (test/out/mural-test.png) from the real files, and fails if a path is missing or a lamp casts nothing.
+
 ## 0.7.0 (soft edges from Penumbra's bulb)
 
 The user: "match Penumbra soft shadows/blur amount". A mural's shadow now softens as Penumbra's Soft Shadows softens a wall's:

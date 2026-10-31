@@ -13,5 +13,6 @@ run test/render.test.mjs
 run test/mock.test.mjs
 run test/look.mjs
 run test/stone-wall.mjs
+run test/scenes/preview-mural-test.mjs
 [ $fail = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
 exit $fail

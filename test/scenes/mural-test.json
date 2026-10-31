@@ -1,0 +1,488 @@
+{
+  "name": "Penumbra – Wall Murals test",
+  "about": "One booth per test case (test/look.mjs): a lamp north of a mural, its shadow falling south. Grid 100 px = 5 ft. Bulbs are Penumbra's (soft shadows); without Penumbra the shadows are hard.",
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft"
+  },
+  "squares": [
+    48,
+    48
+  ],
+  "darkness": 0.7,
+  "background": "#7a7268",
+  "stations": [
+    {
+      "title": "1 · Tree card, swaying",
+      "about": "A 25 ft tree card, lamp 40 ft up, Bulb 1. Sway on (Mural Motion).",
+      "label": [
+        0.4,
+        0.3
+      ],
+      "wall": {
+        "c": [
+          4,
+          4,
+          8,
+          4
+        ],
+        "bottom": 0,
+        "top": 25,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/tree.webp",
+          "motion": {
+            "sway": {
+              "amount": 0.5,
+              "period": 4,
+              "gust": 0.5
+            }
+          },
+          "height": 25
+        }
+      },
+      "lamp": {
+        "x": 6,
+        "y": 2,
+        "elevation": 40,
+        "dim": 30,
+        "bright": 10,
+        "bulb": 1
+      }
+    },
+    {
+      "title": "2 · Stained glass",
+      "about": "Opacity 0, Colour 1: coloured light, dark lead. 2–12 ft up, lamp 14 ft, Bulb 0.5.",
+      "label": [
+        12.4,
+        0.3
+      ],
+      "wall": {
+        "c": [
+          17,
+          4,
+          19,
+          4
+        ],
+        "bottom": 2,
+        "top": 12,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
+          "opacity": 0,
+          "glass": 1,
+          "height": 12
+        }
+      },
+      "lamp": {
+        "x": 18,
+        "y": 2.8,
+        "elevation": 14,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 0.5
+      }
+    },
+    {
+      "title": "3 · Smoked glass",
+      "about": "Opacity 0.6, Colour 1. Lamp 14 ft, Bulb 1.",
+      "label": [
+        24.4,
+        0.3
+      ],
+      "wall": {
+        "c": [
+          29,
+          4,
+          31,
+          4
+        ],
+        "bottom": 2,
+        "top": 12,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
+          "opacity": 0.6,
+          "glass": 1,
+          "height": 12
+        }
+      },
+      "lamp": {
+        "x": 30,
+        "y": 2.8,
+        "elevation": 14,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 1
+      }
+    },
+    {
+      "title": "4 · Window in a solid wall",
+      "about": "20 × 10 ft wall, Fit, Scale 0.5: a window in the middle; Fill grey at Opacity 1 round it. Bulb 1.",
+      "label": [
+        36.4,
+        0.3
+      ],
+      "wall": {
+        "c": [
+          40,
+          4,
+          44,
+          4
+        ],
+        "bottom": 0,
+        "top": 10,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
+          "opacity": 0,
+          "glass": 1,
+          "fit": "fit",
+          "scaleX": 0.5,
+          "scaleY": 0.5,
+          "fillColor": "#808080",
+          "fillOpacity": 1,
+          "height": 10
+        }
+      },
+      "lamp": {
+        "x": 42,
+        "y": 2.8,
+        "elevation": 14,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 1
+      }
+    },
+    {
+      "title": "5 · Window in blue glass",
+      "about": "As 4, Fill #7090d0 at Opacity 0.3: tinted glass round the window.",
+      "label": [
+        0.4,
+        12.3
+      ],
+      "wall": {
+        "c": [
+          4,
+          16,
+          8,
+          16
+        ],
+        "bottom": 0,
+        "top": 10,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
+          "opacity": 0,
+          "glass": 1,
+          "fit": "fit",
+          "scaleX": 0.5,
+          "scaleY": 0.5,
+          "fillColor": "#7090d0",
+          "fillOpacity": 0.3,
+          "height": 10
+        }
+      },
+      "lamp": {
+        "x": 6,
+        "y": 14.8,
+        "elevation": 14,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 1
+      }
+    },
+    {
+      "title": "6 · Tiled glass",
+      "about": "Repeat, Scale 0.25 × 0.5 on a 30 ft wall. Lamp 14 ft, no bulb (hard).",
+      "label": [
+        12.4,
+        12.3
+      ],
+      "wall": {
+        "c": [
+          15,
+          16,
+          21,
+          16
+        ],
+        "bottom": 2,
+        "top": 12,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
+          "opacity": 0,
+          "glass": 1,
+          "repeat": true,
+          "scaleX": 0.25,
+          "scaleY": 0.5,
+          "height": 12
+        }
+      },
+      "lamp": {
+        "x": 18,
+        "y": 14.8,
+        "elevation": 14,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 0
+      }
+    },
+    {
+      "title": "7 · Fence",
+      "about": "A 35 ft fence, 6 ft tall, lamp 15 ft up to one side. Bulb 1.",
+      "label": [
+        24.4,
+        12.3
+      ],
+      "wall": {
+        "c": [
+          26.5,
+          16,
+          33.5,
+          16
+        ],
+        "bottom": 0,
+        "top": 6,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/fence.webp",
+          "height": 6
+        }
+      },
+      "lamp": {
+        "x": 27,
+        "y": 14,
+        "elevation": 15,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 1
+      }
+    },
+    {
+      "title": "8 · Hedge end on, 3 ft thick",
+      "about": "The lamp looks along the hedge: Thickness keeps its shadow solid.",
+      "label": [
+        36.4,
+        12.3
+      ],
+      "wall": {
+        "c": [
+          42,
+          15.5,
+          42,
+          21.5
+        ],
+        "bottom": 0,
+        "top": 6,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/hedge.webp",
+          "thickness": 3,
+          "height": 6
+        }
+      },
+      "lamp": {
+        "x": 42,
+        "y": 13.5,
+        "elevation": 10,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 0.5
+      }
+    },
+    {
+      "title": "9 · Railing 1 ft deep",
+      "about": "Thickness 1, lamp 22 ft up to the side. Bulb 1.",
+      "label": [
+        0.4,
+        24.3
+      ],
+      "wall": {
+        "c": [
+          4,
+          28,
+          9.5,
+          28
+        ],
+        "bottom": 0,
+        "top": 8,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/fence.webp",
+          "thickness": 1,
+          "height": 8
+        }
+      },
+      "lamp": {
+        "x": 2,
+        "y": 26,
+        "elevation": 22,
+        "dim": 30,
+        "bright": 10,
+        "bulb": 1
+      }
+    },
+    {
+      "title": "10 · Lattice gate (door, @door), Bulb 1",
+      "about": "A double swinging door; its image is the door's own (@door). Open and close it: the shadow follows the leaves.",
+      "label": [
+        12.4,
+        24.3
+      ],
+      "wall": {
+        "c": [
+          17,
+          28,
+          19,
+          28
+        ],
+        "bottom": 0,
+        "top": 9,
+        "door": {
+          "type": "swing",
+          "double": true,
+          "texture": "modules/penumbra-wall-murals/assets/test/lattice.webp"
+        },
+        "mural": {
+          "blend": 2,
+          "image": "@door",
+          "height": 9
+        }
+      },
+      "lamp": {
+        "x": 18,
+        "y": 26.1,
+        "elevation": 12,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 1
+      }
+    },
+    {
+      "title": "11 · Lattice, Bulb 2",
+      "about": "The gate's image on a plain wall, Bulb 2.",
+      "label": [
+        24.4,
+        24.3
+      ],
+      "wall": {
+        "c": [
+          29,
+          28,
+          31,
+          28
+        ],
+        "bottom": 0,
+        "top": 9,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/lattice.webp",
+          "height": 9
+        }
+      },
+      "lamp": {
+        "x": 30,
+        "y": 26.1,
+        "elevation": 12,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 2
+      }
+    },
+    {
+      "title": "12 · Lattice, Bulb 4",
+      "about": "Bulb 4: so wide, this close, the lattice mostly washes out (as Penumbra's walls would).",
+      "label": [
+        36.4,
+        24.3
+      ],
+      "wall": {
+        "c": [
+          41,
+          28,
+          43,
+          28
+        ],
+        "bottom": 0,
+        "top": 9,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/lattice.webp",
+          "height": 9
+        }
+      },
+      "lamp": {
+        "x": 42,
+        "y": 26.1,
+        "elevation": 12,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 4
+      }
+    }
+  ],
+  "stone": {
+    "title": "13 · Broken stone wall, 64 ft",
+    "about": "A long solo wall, Thickness 1.5. Two lamps; try the directional light too (hidden: show it).",
+    "label": [
+      0.4,
+      36.3
+    ],
+    "wall": {
+      "c": [
+        8,
+        41,
+        20.8,
+        41
+      ],
+      "bottom": 0,
+      "top": 8,
+      "door": null,
+      "mural": {
+        "blend": 2,
+        "image": "modules/penumbra-wall-murals/assets/broken-stone-wall.webp",
+        "thickness": 1.5,
+        "height": 8
+      }
+    },
+    "lamps": [
+      {
+        "x": 11,
+        "y": 39,
+        "elevation": 12,
+        "dim": 35,
+        "bright": 10,
+        "bulb": 1
+      },
+      {
+        "x": 18,
+        "y": 38.5,
+        "elevation": 20,
+        "dim": 40,
+        "bright": 10,
+        "bulb": 2
+      }
+    ]
+  },
+  "directional": {
+    "x": 36,
+    "y": 34,
+    "rotation": 15,
+    "altitude": 35,
+    "size": 1.5,
+    "hidden": true
+  }
+}
