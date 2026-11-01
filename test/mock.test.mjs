@@ -432,28 +432,30 @@ const result = await page.evaluate(async () => {
   check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "@door");
   Hooks.callAll("closeWallConfig", dapp);
 
+  // Each flush draws within a 4 ms budget: flush until every light is drawn.
+  const flushAll = () => { for (let i = 0; i < 12; i++) M.flush(); };
   // ---- 0.8.0: turning to face the light, height from the image, the cost guard, copy / paste ----
   {
     const card = wallDoc("f1", [1100, 700, 1300, 700], { "penumbra-wall-murals": { mural: { image, blend: 2 } }, "wall-height": { bottom: 0, top: 10 } });
     walls.push({ document: card });
     Hooks.callAll("createWall", card);
     const side = make("side", { x: 1700, y: 700, dim: 900, elevation: 15 }, { document: { documentName: "AmbientLight", elevation: 15 } });
-    M.flush();
+    flushAll();
     check("face off: a lamp edge on to the card, no shadow behind it", at(side, 1000, 700)[0] > 245, at(side, 1000, 700));
     card.flags["penumbra-wall-murals"].mural.face = true;
-    Hooks.callAll("updateWall", card, { flags: card.flags }); M.flush();
+    Hooks.callAll("updateWall", card, { flags: card.flags }); flushAll();
     check("face on: turned to the lamp, its shadow behind it", at(side, 1000, 700)[0] < 30, at(side, 1000, 700));
     const e = () => M._test.currentMurals().find(x => x.id === "f1");
     check("face: the wall itself stays as it is (each light turns its own copy)", e().face === true && e().mural.ay === 700 && e().mural.by === 700);
     // Height from the image: the mock image is 2 : 1, the card 200 px (10 ft) long: 5 ft tall, whatever its Wall Height.
     card.flags["penumbra-wall-murals"].mural.heightFromImage = true;
-    Hooks.callAll("updateWall", card, { flags: card.flags }); M.flush();
+    Hooks.callAll("updateWall", card, { flags: card.flags }); flushAll();
     check("height from image: 10 ft long, a 2 : 1 image, 5 ft tall", Math.abs(e().mural.top - 100) < 1e-6 && e().mural.bottom === 0, e().mural.top);
     // The cost guard: the lamp moves → drawn cheaply now; still for a moment → drawn again at full Quality.
     const st = M._test.stateOf(side), cheap0 = M._test.stats.cheap;
-    side.data.x = 1690; game.modules.get("penumbra-wall-murals").api.refresh();
+    side.data.x = 1690; game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
     check("cost guard: a moving light's mask is drawn cheaply", st.cheap === true && M._test.stats.cheap === cheap0 + 1);
-    await new Promise(r => setTimeout(r, 320)); M.flush();
+    await new Promise(r => setTimeout(r, 320)); flushAll();
     check("cost guard: once still, drawn again at full Quality", st.cheap === false, `cheap ${st.cheap}`);
     // Copy / paste: from the API onto other walls, and through two sheets.
     const api = game.modules.get("penumbra-wall-murals").api;
@@ -475,6 +477,33 @@ const result = await page.evaluate(async () => {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     check("sheet paste: shown at once (live preview)", M._test.previews.get("w9")?.shadowTint === 0.3 && M._test.previews.get("w9")?.face === true, JSON.stringify(M._test.previews.get("w9")));
     Hooks.callAll("closeWallConfig", appA); Hooks.callAll("closeWallConfig", appB);
+  }
+
+  // ---- 0.8.1: levels, by core's own rule ----
+  {
+    const onLevel = M._test.onLevel, L1 = { id: "L1" }, L2 = { id: "L2" };
+    check("levels: no levels listed, every level", onLevel({ levels: [] }, L1) && onLevel({}, L2));
+    check("levels: listed levels only (array or Set)", onLevel({ levels: ["L1"] }, L1) && !onLevel({ levels: new Set(["L1"]) }, L2));
+    check("levels: core's own test first", onLevel({ levels: ["L1"], includedInLevel: l => l.id === "L2" }, L2) && !onLevel({ includedInLevel: () => false }, L1));
+    check("levels: no level known, every mural", onLevel({ levels: ["L1"] }, null));
+    // The lamp on level 1, the main mural on level 2 only: no shadow; back on every level: the shadow.
+    // No shadow: the mask off (no murals for this light) or clear there.
+    const shade = () => (M._test.stateOf(lamp).on ? at(lamp, 500, 560)[0] : 255);
+    const before = shade();
+    lamp.level = L1; mural.levels = ["L2"];
+    Hooks.callAll("updateWall", mural, { levels: mural.levels }); flushAll();
+    check("levels: a mural on another level casts nothing for this light", shade() > 245 && before < 60, `${before} → ${shade()}`);
+    mural.levels = ["L1"];
+    Hooks.callAll("updateWall", mural, { levels: mural.levels }); flushAll();
+    check("levels: on the light's level, it casts", shade() < 60, shade());
+    // A light on every level follows the level viewed.
+    delete lamp.level; mural.levels = ["L2"]; canvas.level = L1;
+    Hooks.callAll("updateWall", mural, { levels: mural.levels }); Hooks.callAll("lightingRefresh"); flushAll();
+    const onL1 = shade();
+    canvas.level = L2; Hooks.callAll("lightingRefresh"); flushAll();
+    check("levels: a light on every level sees the viewed level's murals", onL1 > 245 && shade() < 60, `${onL1} ${shade()}`);
+    delete canvas.level; mural.levels = [];
+    Hooks.callAll("updateWall", mural, { levels: [] }); Hooks.callAll("lightingRefresh"); flushAll();
   }
 
   // Tear down: masks freed.

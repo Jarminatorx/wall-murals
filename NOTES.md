@@ -6,6 +6,16 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.8.1 (levels: core's rule)
+
+The user: level work belongs to Penumbra and core's own light level assignment. Murals add one link only. A mural casts for a light only if core puts its wall on that light's level, the same rule core uses for the walls a light sees (`onLevel`: `includedInLevel` first, else the wall's levels list; none listed = every level).
+- The light's level is its own (`source.level`), else the level viewed. So a light on every level (a directional light) sees the viewed level's murals.
+- Changing the viewed level redraws.
+- No levels in the scene: every mural, as before.
+- Not here (Penumbra's and core's): which floor a shadow lands on, light from one level onto another.
+- To check in Foundry (v14's level code can't run here): a scene with two levels, a mural on each.
+- Tests: mock 111 (core's test, levels lists, a light on one level, a light on every level following the view). The new mock tests flush until every light is drawn (the 4 ms budget had made two of them flaky).
+
 ## 0.8.0 (cost guard, height from image, shadow tint, turn to face, copy / paste)
 
 The user picked these from the ideas list (2026-10-31).

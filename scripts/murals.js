@@ -146,7 +146,7 @@ export function wallHeights(doc, f = muralFlags(doc)) {
   return { bottom, top };
 }
 
-const murals = { list: [], dirty: true };
+const murals = { list: [], dirty: true, level: null };
 const images = new Map();   // src -> { texture, promise, error }
 
 /** The image's small copy (≤ Quality's image size, no mipmaps), loaded once per path and size. */
@@ -233,7 +233,7 @@ function currentMurals() {
       const m = muralFrom({ ...look, ax, ay, bx, by, bottom: pb * k, top: pt * k, clipBottom: bottom * k, clipTop: top * k, thickness: (num(f.thickness) ?? 0) * k, u0: p.u[0], u1: p.u[1] });
       if (!m) return;
       const e = {
-        id: pieces.length > 1 || isDoor(doc) ? `${doc.id}#${i}` : doc.id, wall: doc.id, mural: m, texture, doorLen,
+        id: pieces.length > 1 || isDoor(doc) ? `${doc.id}#${i}` : doc.id, wall: doc.id, doc, mural: m, texture, doorLen,
         sway: swaying(sway) ? sway : null, phase: phaseOf(doc.id),
         // Turn to face each light (0.8.0; not doors: a door's leaves stand where the door puts them).
         face: f.face === true && !isDoor(doc),
@@ -352,6 +352,32 @@ let painter = null;
  */
 const SETTLE_MS = 250, MOVING_SAMPLES = 4;
 
+/*
+ * Levels (0.8.1): a mural casts for a light only if core puts its wall on that light's level, the same rule core
+ * uses for the walls a light sees. No level logic of its own: which floor, light from a balcony and the rest are
+ * Penumbra's and core's (the user, 2026-10-31). The light's level: its own (source.level), else the level viewed.
+ * No levels in the scene: every mural.
+ */
+function lightLevel(source) {
+  return source?.level ?? canvas?.level ?? null;
+}
+
+/** Is this wall on this level, by core's own test (CanvasDocument#includedInLevel; no levels listed = every level)? */
+export function onLevel(doc, level) {
+  if (!level || !doc) return true;
+  try {
+    if (typeof doc.includedInLevel === "function") {
+      const r = doc.includedInLevel(level);
+      if (typeof r === "boolean") return r;
+    }
+    const ids = doc.levels;
+    const list = ids instanceof Set ? [...ids] : Array.isArray(ids) ? ids : ids && typeof ids[Symbol.iterator] === "function" ? [...ids] : [];
+    if (!list.length) return true;
+    const id = level.id ?? level._id ?? level;
+    return list.some(x => (x?.id ?? x) === id);
+  } catch { return true; }
+}
+
 /** This light's view of a mural: turned to face it when the mural asks (0.8.0). */
 const muralFor = (e, rig) => (e.face ? faceLight(e.mural, rig) : e.mural);
 
@@ -359,7 +385,8 @@ const muralFor = (e, rig) => (e.face ? faceLight(e.mural, rig) : e.mural);
 function updateMask(source) {
   const st = (source[KEY] ??= {});
   const rig = rigFor(source);
-  const list = rig ? currentMurals().map(e => ({ e, m: muralFor(e, rig) })).filter(x => relevant(x.m, rig)) : [];
+  const level = lightLevel(source);
+  const list = rig ? currentMurals().filter(e => onLevel(e.doc, level)).map(e => ({ e, m: muralFor(e, rig) })).filter(x => relevant(x.m, rig)) : [];
   if (!list.length) return setOff(source);
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
   let bound = [sx, sy, 2 * r, 2 * r];
@@ -739,10 +766,15 @@ Hooks.once("init", () => {
   // Closed (saved or not): the wall's own flags again (a save has already written them).
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));
   // The scene's darkness changing (its colour is the illumination layer's floor): uniforms again, nothing redrawn.
-  Hooks.on("lightingRefresh", () => { for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src); });
+  Hooks.on("lightingRefresh", () => {
+    // The level viewed changed: lights on every level now see that level's murals.
+    const lv = canvas?.level?.id ?? null;
+    if (lv !== murals.level) { murals.level = lv; queueAll(); }
+    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
+  });
   const mod = game.modules.get(MODULE_ID);
   if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, copy: copyWall, paste: pasteWalls, maskFor: s => s?.[KEY]?.rt ?? null, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */
-export const _test = { doorPieces, nearDoor, swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews };
+export const _test = { doorPieces, nearDoor, swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel };
