@@ -23,8 +23,17 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["image", "blend", "opacity", "thickness", "height", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "fillColor", "fillOpacity"];
+const KEYS = ["image", "blend", "opacity", "thickness", "height", "heightFromImage", "face", "glass", "shadowTint", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "fillColor", "fillOpacity"];
 const TEXT = new Set(["image", "fit", "fillColor"]);
+const BOOL = new Set(["repeat", "heightFromImage", "face"]);
+
+/**
+ * The mural clipboard (0.8.0; this client, until reload): a whole mural (its flags and its sway), copied from a
+ * sheet or a wall, pasted into a sheet (shown at once, saved with the sheet) or onto walls (api.paste).
+ */
+let clipboard = null;
+export const copied = () => (clipboard ? structuredClone(clipboard) : null);
+export function copyMural(data) { clipboard = data ? structuredClone(data) : null; return !!clipboard; }
 
 function row(label, hint, control) {
   return `<div class="form-group"><label>${label}</label><div class="form-fields">${control}</div>${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
@@ -70,7 +79,7 @@ function readValues(form) {
   for (const k of KEYS) {
     const el = form.querySelector(`[name="${field(k)}"]`);
     if (!el) continue;
-    if (k === "repeat") out[k] = !!el.checked;
+    if (BOOL.has(k)) out[k] = !!el.checked;
     else if (TEXT.has(k)) out[k] = String(el.value ?? "");
     else out[k] = el.value === "" || el.value === null || el.value === undefined ? null : Number(el.value);
   }
@@ -100,12 +109,19 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       <input type="hidden" name="${field("blend")}" value="2">
       ${row(`${L("Thickness")} <span class="units">(${units})</span>`, L("ThicknessHint"), `<input type="number" name="${field("thickness")}" value="${esc(val(f.thickness))}" min="0" step="0.5" placeholder="0">`)}
       ${row(`${L("Height")} <span class="units">(${units})</span>`, L("HeightHint"), `<input type="number" name="${field("height")}" value="${esc(val(f.height))}" min="0" step="1" placeholder="${esc(game.settings.get(MODULE_ID, "defaultHeight"))}">`)}
+      ${row(L("HeightFromImage"), L("HeightFromImageHint"), `<input type="checkbox" name="${field("heightFromImage")}" ${f.heightFromImage === true ? "checked" : ""}>`)}
+      ${row(L("Face"), L("FaceHint"), `<input type="checkbox" name="${field("face")}" ${f.face === true ? "checked" : ""}>`)}
+      <div class="form-group pwm-clip"><label>${L("Clipboard")}</label><div class="form-fields">
+        <button type="button" class="pwm-copy"><i class="fa-solid fa-copy"></i> ${L("Copy")}</button>
+        <button type="button" class="pwm-paste"><i class="fa-solid fa-paste"></i> ${L("Paste")}</button>
+      </div><p class="hint">${L("ClipboardHint")}</p></div>
       <p class="notes pwm-light-note" hidden><i class="fa-solid fa-circle-info"></i> ${L("LightNote")}</p>
     </fieldset>
     <fieldset class="pwm-colour">
       <legend>${L("ColourLegend")}</legend>
       ${row(L("Opacity"), L("OpacityHint"), slider("opacity", val(f.opacity), 0, 2, 0.05))}
       ${row(L("Glass"), L("GlassHint"), slider("glass", val(f.glass), 0, 1, 0.05))}
+      ${row(L("ShadowTint"), L("ShadowTintHint"), slider("shadowTint", val(f.shadowTint), 0, 1, 0.05))}
       ${row(L("Brightness"), L("BrightnessHint"), slider("brightness", val(f.brightness), 0, 2, 0.05))}
       ${row(L("Saturation"), L("SaturationHint"), slider("saturation", val(f.saturation), -1, 1, 0.05))}
       ${row(L("Contrast"), L("ContrastHint"), slider("contrast", val(f.contrast), -1, 1, 0.05))}
@@ -154,6 +170,25 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       new FP({ type: "image", current: input.value, callback: p => { input.value = p; input.dispatchEvent(new Event("change", { bubbles: true })); } }).render(true);
     });
 
+    // Copy / paste (0.8.0): the whole mural, as the sheet shows it now (unsaved changes too).
+    const doors = Number(doc.door) > 0;
+    form.querySelector(".pwm-copy")?.addEventListener("click", ev => {
+      ev.preventDefault();
+      const { motion, ...mural } = readValues(form);
+      copyMural({ mural, motion });
+      globalThis.ui?.notifications?.info?.(L("Copied"));
+    });
+    form.querySelector(".pwm-paste")?.addEventListener("click", ev => {
+      ev.preventDefault();
+      const data = copied();
+      if (!data) return globalThis.ui?.notifications?.warn?.(L("NothingCopied"));
+      // "@door" means this wall's own door image: on a plain wall there's none, so it's left as it is.
+      const mural = { ...data.mural };
+      if (mural.image === "@door" && !doors) delete mural.image;
+      fillForm(form, mural, data.motion?.sway ?? {});
+      globalThis.ui?.notifications?.info?.(L("Pasted"));
+    });
+
     // The note: an image is set and the wall still blocks light.
     const NONE = (CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {}).NONE ?? 0;
     const note = form.querySelector(".pwm-light-note");
@@ -177,6 +212,8 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       // "@door": the door's own image (core's door animation texture), as the shadows use it.
       const img = String(values.image ?? "").trim();
       const pixels = pixelsFor(img === "@door" ? String(doc.animation?.texture ?? "").trim() : img, drawCards);
+      // Height from the image (0.8.0): the card as tall as the image is for the wall's length.
+      if (values.heightFromImage && pixels && !doors && size.length > 0) size.height = size.length * pixels.h / pixels.w;
       drawCard(card, { pixels, look: values, length: size.length, height: size.height, width: 220, maxHeight: 110 });
       const r = v => Math.round(v * 10) / 10;
       sizeLabel.textContent = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";
@@ -213,6 +250,20 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
   }
 }
 
+/** Put a mural's values into the sheet's fields (blank where it has none) and show them at once. */
+function fillForm(form, mural, sway) {
+  const set = (name, v) => {
+    const el = form.querySelector(`[name="${name}"]`);
+    if (!el) return;
+    if (el.type === "checkbox") el.checked = v === true;
+    else el.value = v === null || v === undefined ? "" : String(v);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  for (const k of KEYS) if (k !== "blend") set(field(k), mural[k]);
+  for (const k of SWAY) set(swayField(k), sway?.[k]);
+}
+
 /**
  * A small floating window for the bigger card (plain DOM: no Foundry window API needed): a title bar to drag
  * it by and a close button. Returns its element (removed to close it).
@@ -242,4 +293,4 @@ function popOut(title) {
   return el;
 }
 
-export const _test = { readValues, KEYS };
+export const _test = { readValues, KEYS, fillForm };

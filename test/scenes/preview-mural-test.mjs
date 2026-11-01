@@ -61,11 +61,13 @@ const res = await page.evaluate(async L => {
     const src = w.mural.image === "@door" ? w.door.texture : w.mural.image;
     const { t, aspect } = await textureOf(src);
     const [ax, ay, bx, by] = w.c.map(v => v * g), len = Math.hypot(bx - ax, by - ay);
-    const look = G.placeLook(G.lookFrom(w.mural), len / ((w.top - w.bottom) * pxPerFt), aspect);
+    // Height from the image (0.8.0), as murals.js: as tall as the image is for the wall's length.
+    const top = w.mural.heightFromImage && !w.door ? w.bottom + len / pxPerFt / aspect : w.top;
+    const look = G.placeLook(G.lookFrom(w.mural), len / ((top - w.bottom) * pxPerFt), aspect);
     const pieces = w.door ? G.coreDoorLeaves({ c: [ax, ay, bx, by], ds: 0, animation: w.door }, 1) : [{ segment: [ax, ay, bx, by], u: [0, 1] }];
     for (const p of pieces) {
-      const m = G.muralFrom({ ...look, ax: p.segment[0], ay: p.segment[1], bx: p.segment[2], by: p.segment[3], bottom: w.bottom * pxPerFt, top: w.top * pxPerFt, thickness: (w.mural.thickness ?? 0) * pxPerFt, u0: p.u[0], u1: p.u[1] });
-      if (m) murals.push({ m, t });
+      const m = G.muralFrom({ ...look, ax: p.segment[0], ay: p.segment[1], bx: p.segment[2], by: p.segment[3], bottom: w.bottom * pxPerFt, top: top * pxPerFt, thickness: (w.mural.thickness ?? 0) * pxPerFt, u0: p.u[0], u1: p.u[1] });
+      if (m) murals.push({ m, t, face: !!w.mural.face && !w.door });
     }
   }
   // The floor, lit by every lamp through its murals (a quarter scale).
@@ -77,7 +79,8 @@ const res = await page.evaluate(async L => {
     const r = l.dim * pxPerFt;
     let rig = G.pointRig({ x: l.x * g, y: l.y * g, z: l.elevation * pxPerFt, floor: 0, radius: r });
     if (l.bulb) rig = { ...rig, bulb: Math.min(l.bulb / 2 * g, 0.95 * r) };   // as murals.js reads Penumbra's Bulb size
-    const items = murals.filter(x => G.relevant(x.m, rig)).map(x => ({ mural: x.m, texture: x.t, footprint: G.footprint(x.m, rig) }));
+    // Turned to face this lamp (0.8.0), as murals.js does per light.
+    const items = murals.map(x => ({ m: x.face ? G.faceLight(x.m, rig) : x.m, t: x.t })).filter(x => G.relevant(x.m, rig)).map(x => ({ mural: x.m, texture: x.t, footprint: G.footprint(x.m, rig) }));
     const rect = [rig.x - r, rig.y - r, 2 * r, 2 * r], tw = Math.ceil(2 * r / Q), th = tw;
     const rt = PIXI.RenderTexture.create({ width: tw, height: th });
     painter.paint(rt, { rect, tw, th, texel: 2 * r / tw }, rig, items, { lightSamples: 12, maxSteps: 16 });

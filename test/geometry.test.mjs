@@ -360,6 +360,32 @@ for (const alt of [45, 30, 60]) {
   check("steps per bulb point: fewer with many points", G.stepsPerSample(24, 16) === 6 && G.stepsPerSample(24, 1) === 24 && G.stepsPerSample(6, 16) === 3);
 }
 
+// ---- 0.8.0: shadow tint, turning to face the light, height from the image ----
+{
+  const green = [0.2, 0.8, 0.3, 1];
+  check("shadow tint 0: an opaque texel stops all", G.texelTransmission(green, { opacity: 1 }).every(v => v === 0));
+  const t = G.texelTransmission(green, { opacity: 1, shadowTint: 0.25 });
+  check("shadow tint: a share of the stopped light comes through in its colour", near(t[0], 0.05) && near(t[1], 0.2) && near(t[2], 0.075), t);
+  check("shadow tint: nothing where the image is clear", G.texelTransmission([0.2, 0.8, 0.3, 0], { opacity: 1, shadowTint: 1 }).every(v => near(v, 1)));
+  check("shadow tint: half alpha, half of it", near(G.texelTransmission([0, 1, 0, 0.5], { opacity: 1, shadowTint: 0.5 })[1], 0.75) && near(G.texelTransmission([0, 1, 0, 0.5], { opacity: 1, shadowTint: 0.5 })[0], 0.5));
+  check("shadow tint read from flags (0–1)", G.lookFrom({ shadowTint: 3 }).shadowTint === 1 && G.lookFrom({}).shadowTint === 0);
+
+  // An east–west card 200 px long; a lamp due east, level with it: edge on, it casts nothing; turned, a full shadow.
+  const card = G.muralFrom({ ax: 100, ay: 0, bx: 300, by: 0, bottom: 0, top: 150 });
+  const east = G.pointRig({ x: 700, y: 0, z: 200, floor: 0, radius: 2000 });
+  const faced = G.faceLight(card, east);
+  check("face: turned square to the light, about its middle, the same length", near(faced.ex, 0) && near(Math.abs(faced.ey), 1) && near((faced.ax + faced.bx) / 2, 200) && near(Math.hypot(faced.bx - faced.ax, faced.by - faced.ay), 200));
+  const solidAll = () => [0, 0, 0, 1];
+  check("face: edge on it casts nothing; turned, a full shadow", G.transmissionAt(card, east, 100, 60, solidAll)[0] > 0.999 && G.transmissionAt(faced, east, 100, 60, solidAll)[0] < 1e-6);
+  // Read left to right as the light sees it: a lamp due north looks south; its left is east, so u = 0 is east.
+  const north = G.pointRig({ x: 200, y: -500, z: 200, floor: 0, radius: 2000 });
+  const fn = G.faceLight(card, north);
+  check("face: the image reads left to right from the light (lamp north: u 0 at the east end)", fn.ax > fn.bx && near(fn.ay, 0), [fn.ax, fn.bx]);
+  check("face: a directional light turns it too", near(Math.abs(G.faceLight(card, G.directionalRig({ toLight: 0, altitude: 40 })).ey), 1));
+  check("face: a light right above its middle leaves it", G.faceLight(card, G.pointRig({ x: 200, y: 0, z: 400, floor: 0, radius: 900 })) === card);
+  check("height from image: 20 ft wall, a 3 : 4 image: 26.7 ft", near(G.heightFromImage(20, 3, 4), 80 / 3) && G.heightFromImage(0, 3, 4) === null);
+}
+
 // ---- Mask layout ------------------------------------------------------------------------
 {
   const a = G.maskLayout([[10, 10, 300, 10, 300, 200]], [0, 0, 1000, 1000]);

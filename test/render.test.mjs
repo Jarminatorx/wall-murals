@@ -193,6 +193,10 @@ const result = await page.evaluate(async havePenumbra => {
   compare("lamp with a bulb, thick, 12 points (steps per point fewer)", soft, [thick], stacked, bound, { lightSamples: 12, maxSteps: 16 });
   compare("directional with an angular bulb (4°), 16 points", { ...slant, bulb: Math.tan(4 * Math.PI / 180) }, [thin, second], stacked, bound, { lightSamples: 16 });
   compare("lamp with a bulb, a window with Fill", soft, [window_], stacked, bound, { lightSamples: 16 });
+  // 0.8.0: shadow tint (an opaque image's shade takes some of its colour) and a card turned to face the lamp.
+  const tinted = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, shadowTint: 0.4 });
+  compare("lamp, shadow tint 0.4", lampHigh, [tinted], stacked, bound);
+  compare("lamp with a bulb, a card turned to face it", { ...lampLow, bulb: 25 }, [G.faceLight(G.muralFrom({ ax: 250, ay: 150, bx: 250, by: 350, bottom: 0, top: 80 }), lampLow)], stacked, bound, { lightSamples: 8 });
   compare("lamp, a risen leaf clipped at the lintel", lampHigh, [risen], npm, bound);
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 

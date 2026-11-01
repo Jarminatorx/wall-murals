@@ -22,12 +22,12 @@
  *
  * Settings (world): Mural height (walls with no top), Height of lights on the
  * floor (a light at floor level is treated as this high).
- * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, maskFor, motion, quality }.
+ * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, copy, paste, maskFor, motion, quality }.
  */
 
-import { blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
-import { addWallSection } from "./wall-sheet.js";
+import { addWallSection, copyMural, copied } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 
 const KEY = Symbol(MODULE_ID);
@@ -213,14 +213,17 @@ function currentMurals() {
     // While a new size loads (Quality changed), the copy already loaded at another size stands in.
     const texture = img.texture ?? [...images.values()].find(x => x.src === img.src && x.texture)?.texture;
     if (!texture) continue;
-    const { bottom, top } = wallHeights(doc, f);
     const doorLen = Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]);
+    const imgH = (texture.height || 1) / (texture.penumbraLevels ?? 1);
+    let { bottom, top } = wallHeights(doc, f);
+    // Height from the image (0.8.0): as tall as the image is for the wall's length (not on doors: a door is its wall).
+    const fromImage = f.heightFromImage === true && !isDoor(doc) ? heightFromImage(doorLen / k, texture.width || 1, imgH) : null;
+    if (fromImage) top = bottom + fromImage;
     // Sway: the sheet's unsaved values first, else the wall's motion flag (mural-motion.js).
     const sway = previews.get(doc.id)?.motion?.sway ?? motionsOf(doc, MODULE_ID).sway ?? null;
     // A door: its pieces as they stand (one mural each, carrying its slice of the image); else the whole wall.
     const pieces = isDoor(doc) ? doorPieces(doc, { bottom, top }) : [{ segment: doc.c, u: [0, 1] }];
     // Fit / Cover (0.6.0): the image's shape against the whole wall's (a door: the whole door, its leaves sharing it).
-    const imgH = (texture.height || 1) / (texture.penumbraLevels ?? 1);
     const look = placeLook(lookFrom(f), doorLen / Math.max(1e-6, (top - bottom) * k), (texture.width || 1) / imgH);
     pieces.forEach((p, i) => {
       const pb = num(p.bottom) ?? bottom, pt = num(p.top) ?? top;
@@ -232,7 +235,9 @@ function currentMurals() {
       const e = {
         id: pieces.length > 1 || isDoor(doc) ? `${doc.id}#${i}` : doc.id, wall: doc.id, mural: m, texture, doorLen,
         sway: swaying(sway) ? sway : null, phase: phaseOf(doc.id),
-        base: `${doc.id}#${i}:${p.segment.map(v => Math.round(v * 10) / 10).join(",")}:${p.u.join(",")}:${pb},${pt}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${src}`
+        // Turn to face each light (0.8.0; not doors: a door's leaves stand where the door puts them).
+        face: f.face === true && !isDoor(doc),
+        base: `${doc.id}#${i}:${p.segment.map(v => Math.round(v * 10) / 10).join(",")}:${p.u.join(",")}:${pb},${pt}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${src}:${f.face === true ? "face" : ""}`
       };
       lean(e);
       out.push(e);
@@ -339,37 +344,66 @@ function darknessOf(source) {
 let painter = null;
 
 /** Work out (and draw if it changed) this light's mask. */
+/*
+ * The cost guard (0.8.0): while a light's shadows keep changing (the light moving, a door swinging, a mural
+ * swaying or being edited), its mask is drawn cheaply: at most MOVING_SAMPLES bulb points and half the steps
+ * through thick murals. SETTLE_MS after the last change it's drawn once more at full Quality. Coarser while it
+ * moves, never different in what it shows (shared rule 1).
+ */
+const SETTLE_MS = 250, MOVING_SAMPLES = 4;
+
+/** This light's view of a mural: turned to face it when the mural asks (0.8.0). */
+const muralFor = (e, rig) => (e.face ? faceLight(e.mural, rig) : e.mural);
+
+/** Work out (and draw if it changed) this light's mask. */
 function updateMask(source) {
   const st = (source[KEY] ??= {});
   const rig = rigFor(source);
-  const list = rig ? currentMurals().filter(e => relevant(e.mural, rig)) : [];
+  const list = rig ? currentMurals().map(e => ({ e, m: muralFor(e, rig) })).filter(x => relevant(x.m, rig)) : [];
   if (!list.length) return setOff(source);
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
   let bound = [sx, sy, 2 * r, 2 * r];
   if (rig.kind === "directional") { const s = canvas.dimensions.sceneRect; bound = [s.x, s.y, s.width, s.height]; }
-  const items = list.map(e => ({ mural: e.mural, texture: e.texture, footprint: footprint(e.mural, rig), sig: e.sig }));
+  const items = list.map(({ e, m }) => ({ mural: m, texture: e.texture, footprint: footprint(m, rig), sig: e.sig }));
   const q = quality();
   const layout = maskLayout(items.map(i => i.footprint), bound, { minTexel: q.minTexel, maxSide: q.maxSide });
   if (!layout) return setOff(source);
   const rk = [...(rig.kind === "point" ? [rig.x, rig.y, rig.z, rig.floor, rig.radius] : [rig.dx, rig.dy, rig.dz, rig.floor]), rig.bulb ?? 0];
-  const key = `${qualityLevel()}|${rk.map(v => v.toFixed(4)).join(",")}|${layout.rect.join(",")}|${items.map(i => i.sig).join(";")}`;
+  const base = `${qualityLevel()}|${rk.map(v => v.toFixed(4)).join(",")}|${layout.rect.join(",")}|${items.map(i => i.sig).join(";")}`;
+  // The cost guard: changed since last time (not the first draw) → cheap for now, full once it settles.
+  const now = performance.now();
+  if (st.base !== undefined && st.base !== base) st.changedAt = now;
+  st.base = base;
+  const moving = now - (st.changedAt ?? -Infinity) < SETTLE_MS;
+  const lightSamples = moving ? Math.min(MOVING_SAMPLES, q.lightSamples) : q.lightSamples;
+  const maxSteps = moving ? Math.max(4, Math.ceil(q.maxSteps / 2)) : q.maxSteps;
+  if (moving) settleLater(source, st);
+  const key = `${base}|${rig.bulb > 0 ? lightSamples : 1}|${maxSteps}`;
   if (st.key !== key || !st.rt || st.rt.destroyed) {
     if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
     else if (st.rt.width !== layout.tw || st.rt.height !== layout.th) st.rt.resize(layout.tw, layout.th);
     painter ??= new MuralPainter(canvas.app.renderer);
-    painter.paint(st.rt, layout, rig, items, { maxSteps: q.maxSteps, lightSamples: q.lightSamples });
+    painter.paint(st.rt, layout, rig, items, { maxSteps, lightSamples });
     st.key = key;
+    st.cheap = moving;
     stats.draws++;
+    if (moving) stats.cheap++;
   } else stats.kept++;
   const [rx, ry, rw, rh] = layout.rect;
   st.uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
   st.layout = layout;
   st.murals = items.length;
-  st.swaying = list.some(e => e.sway);
-  st.walls = new Set(list.map(e => e.wall));
+  st.swaying = list.some(x => x.e.sway);
+  st.walls = new Set(list.map(x => x.e.wall));
   st.on = true;
   st.darkness = darknessOf(source);
   applyUniforms(source);
+}
+
+/** Draw this light once more at full Quality when its shadows have stopped changing. */
+function settleLater(source, st) {
+  clearTimeout(st.settle);
+  st.settle = setTimeout(() => { st.settle = null; if (!source.destroyed) queue(source); }, SETTLE_MS + 10);
 }
 
 function setOff(source) {
@@ -384,6 +418,7 @@ function release(source) {
   if (!st) return;
   st.rt?.destroy(true);
   st.rt = null; st.on = false; st.key = null;
+  clearTimeout(st.settle); st.settle = null;
   pending.delete(source);
 }
 
@@ -447,7 +482,7 @@ function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
 /* -------------------------------------------- */
 
 const pending = new Set();
-const stats = { draws: 0, kept: 0, deferred: 0, swayTicks: 0 };
+const stats = { draws: 0, kept: 0, cheap: 0, deferred: 0, swayTicks: 0 };
 let tickerOn = false;
 
 function queue(source) {
@@ -623,9 +658,39 @@ export function tintsLight(wall) {
   const f = muralFlags(doc);
   if (!f || !imageSrc(doc, f)) return false;
   const L = lookFrom(f);
-  if (L.glass > 0) return true;
+  if (L.glass > 0 || L.shadowTint > 0) return true;
   return !L.repeat && (L.fillOpacity > 0 || L.fillR < 1 || L.fillG < 1 || L.fillB < 1);
 }
+
+/**
+ * Copy a wall's mural (0.8.0): its flags and its sway, into this client's mural clipboard (the sheet's Copy).
+ * `wall`: a WallDocument, a Wall, or an id; default the one wall controlled.
+ */
+function copyWall(wall) {
+  const doc = wallDoc(wall ?? canvas.walls?.controlled?.[0]);
+  const mural = doc?.flags?.[MODULE_ID]?.[FLAG];
+  if (!mural) { globalThis.ui?.notifications?.warn?.("Wall Murals: no mural on that wall."); return false; }
+  return copyMural({ mural: { blend: 2, ...mural }, motion: doc.flags[MODULE_ID].motion ?? null });
+}
+
+/**
+ * Paste the copied mural onto walls (0.8.0): default the controlled walls. Each gets the whole mural (its image,
+ * look and sway); "@door" goes only onto doors. Returns how many were changed.
+ */
+async function pasteWalls(walls) {
+  const data = copied();
+  if (!data) { globalThis.ui?.notifications?.warn?.("Wall Murals: no mural copied yet."); return 0; }
+  const docs = (walls ?? canvas.walls?.controlled ?? []).map(wallDoc).filter(Boolean);
+  const updates = docs.map(doc => {
+    const mural = { ...data.mural };
+    if (mural.image === "@door" && !isDoor(doc)) delete mural.image;
+    return { _id: doc.id, [`flags.${MODULE_ID}.${FLAG}`]: mural, [`flags.${MODULE_ID}.motion`]: data.motion ?? null };
+  });
+  if (updates.length) await canvas.scene.updateEmbeddedDocuments("Wall", updates);
+  return updates.length;
+}
+
+const wallDoc = w => (typeof w === "string" ? canvas?.scene?.walls?.get?.(w) : w?.document ?? w) ?? null;
 
 function diagnose(source) {
   source ??= canvas.lighting?.controlled?.[0]?.lightSource ?? [...(canvas.effects?.lightSources?.values?.() ?? [])].find(s => s?.[KEY]?.on);
@@ -676,8 +741,8 @@ Hooks.once("init", () => {
   // The scene's darkness changing (its colour is the illumination layer's floor): uniforms again, nothing redrawn.
   Hooks.on("lightingRefresh", () => { for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src); });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, maskFor: s => s?.[KEY]?.rt ?? null, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, copy: copyWall, paste: pasteWalls, maskFor: s => s?.[KEY]?.rt ?? null, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */
-export const _test = { doorPieces, nearDoor, swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats };
+export const _test = { doorPieces, nearDoor, swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews };

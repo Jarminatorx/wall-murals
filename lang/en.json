@@ -55,7 +55,20 @@
       "Fill": "Fill",
       "FillHint": "The wall outside the image (Repeat off), like Slow Doors' glass: the light takes this colour. White at Opacity 0: nothing there.",
       "FillOpacity": "Fill Opacity",
-      "FillOpacityHint": "How much light the fill stops. 1: solid wall. Below 1: glass of Fill's colour."
+      "FillOpacityHint": "How much light the fill stops. 1: solid wall. Below 1: glass of Fill's colour.",
+      "HeightFromImage": "Height from image",
+      "HeightFromImageHint": "As tall as the image is for the wall's length, so it isn't stretched (a 20 ft wall and a 3 : 4 image: 26.7 ft). Overrides Wall Height and Height. Not on doors.",
+      "Face": "Turn to face each light",
+      "FaceHint": "Each light sees the mural turned about its middle to face it, so a lone card (a tree) never shows its thin edge. Not on doors.",
+      "ShadowTint": "Shadow tint",
+      "ShadowTintHint": "Of the light the image stops, this share comes through in its colour: a green hedge's shade is a little green. 0.1–0.3 is subtle.",
+      "Clipboard": "Clipboard",
+      "ClipboardHint": "Copy this mural (as the sheet shows it, unsaved changes too); paste it into another wall's sheet, then save. Several walls at once: a macro with game.modules.get(\"penumbra-wall-murals\").api.paste().",
+      "Copy": "Copy",
+      "Paste": "Paste",
+      "Copied": "Mural copied.",
+      "Pasted": "Mural pasted: save the sheet to keep it.",
+      "NothingCopied": "No mural copied yet."
     },
     "Quality": {
       "Name": "Quality",

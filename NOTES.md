@@ -6,6 +6,17 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.8.0 (cost guard, height from image, shadow tint, turn to face, copy / paste)
+
+The user picked these from the ideas list (2026-10-31).
+- **Cost guard.** While a light's shadows keep changing (the light moving, a door swinging, a mural swaying, a sheet being edited), its mask is drawn cheaply: at most 4 bulb points and half the steps through thick murals. 250 ms after the last change it's drawn once more at full Quality. `stats.cheap` counts the cheap draws. Coarser while it moves; it never shows or hides anything else.
+- **Height from image** (Mural, checkbox): the mural is as tall as the image is for the wall's length, so it isn't stretched (`heightFromImage`). It overrides Wall Height and Height. Not on doors. The card follows it.
+- **Shadow tint** (Mural Colour, 0–1): of the light the alpha stops, this share comes through in the image's colour. A green hedge's shade is a little green. Each texel: pass × mix(1, rgb, Colour·a) + stop × Shadow tint × rgb. It counts for `tintsLight`.
+- **Turn to face each light** (Mural, checkbox): each light sees the mural turned about its middle, square to it in plan (`faceLight`), reading left to right as the light sees it. A lone card never shows its thin edge. The wall itself doesn't move. Not on doors.
+- **Copy / paste** (Mural: Copy and Paste buttons): the whole mural as the sheet shows it (unsaved changes too), with its sway, into this client's clipboard. Paste fills another wall's sheet (previewed at once; saved with the sheet). `api.copy(wall)` and `api.paste(walls)` (default: the controlled walls) do several walls at once from a macro. "@door" pastes onto doors only.
+- Test scene: booths 14 (a tree card turning to face a lamp at its side, Height from image) and 15 (a hedge with Shadow tint 0.3).
+- Tests: geometry 124, render 72 (shadow tint, a turned card with a bulb), mock 104 (face on and off, height from image, the cost guard cheap then full, copy / paste through the API and two sheets).
+
 ## 0.7.1 (a test scene)
 
 A scene laid out like the tests, to look at in Foundry:

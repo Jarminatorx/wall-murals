@@ -432,6 +432,51 @@ const result = await page.evaluate(async () => {
   check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "@door");
   Hooks.callAll("closeWallConfig", dapp);
 
+  // ---- 0.8.0: turning to face the light, height from the image, the cost guard, copy / paste ----
+  {
+    const card = wallDoc("f1", [1100, 700, 1300, 700], { "penumbra-wall-murals": { mural: { image, blend: 2 } }, "wall-height": { bottom: 0, top: 10 } });
+    walls.push({ document: card });
+    Hooks.callAll("createWall", card);
+    const side = make("side", { x: 1700, y: 700, dim: 900, elevation: 15 }, { document: { documentName: "AmbientLight", elevation: 15 } });
+    M.flush();
+    check("face off: a lamp edge on to the card, no shadow behind it", at(side, 1000, 700)[0] > 245, at(side, 1000, 700));
+    card.flags["penumbra-wall-murals"].mural.face = true;
+    Hooks.callAll("updateWall", card, { flags: card.flags }); M.flush();
+    check("face on: turned to the lamp, its shadow behind it", at(side, 1000, 700)[0] < 30, at(side, 1000, 700));
+    const e = () => M._test.currentMurals().find(x => x.id === "f1");
+    check("face: the wall itself stays as it is (each light turns its own copy)", e().face === true && e().mural.ay === 700 && e().mural.by === 700);
+    // Height from the image: the mock image is 2 : 1, the card 200 px (10 ft) long: 5 ft tall, whatever its Wall Height.
+    card.flags["penumbra-wall-murals"].mural.heightFromImage = true;
+    Hooks.callAll("updateWall", card, { flags: card.flags }); M.flush();
+    check("height from image: 10 ft long, a 2 : 1 image, 5 ft tall", Math.abs(e().mural.top - 100) < 1e-6 && e().mural.bottom === 0, e().mural.top);
+    // The cost guard: the lamp moves → drawn cheaply now; still for a moment → drawn again at full Quality.
+    const st = M._test.stateOf(side), cheap0 = M._test.stats.cheap;
+    side.data.x = 1690; game.modules.get("penumbra-wall-murals").api.refresh();
+    check("cost guard: a moving light's mask is drawn cheaply", st.cheap === true && M._test.stats.cheap === cheap0 + 1);
+    await new Promise(r => setTimeout(r, 320)); M.flush();
+    check("cost guard: once still, drawn again at full Quality", st.cheap === false, `cheap ${st.cheap}`);
+    // Copy / paste: from the API onto other walls, and through two sheets.
+    const api = game.modules.get("penumbra-wall-murals").api;
+    let got = null;
+    canvas.scene.updateEmbeddedDocuments = async (type, ups) => { got = { type, ups }; return ups; };
+    check("copy: a wall's mural", api.copy(card) === true);
+    const n = await api.paste([mural]);
+    check("paste: onto walls, the whole mural", n === 1 && got?.type === "Wall" && got.ups[0]._id === "w1" && got.ups[0]["flags.penumbra-wall-murals.mural"].face === true && got.ups[0]["flags.penumbra-wall-murals.mural"].heightFromImage === true, JSON.stringify(got));
+    const fa = document.createElement("form"), fb = document.createElement("form");
+    for (const f of [fa, fb]) { f.innerHTML = `<footer class="form-footer"></footer>`; document.body.append(f); }
+    const appA = { document: { ...card, flags: { "penumbra-wall-murals": { mural: { image, blend: 2, shadowTint: 0.3, face: true, fit: "fit" } } } } };
+    const appB = { document: { id: "w9", c: [0, 0, 100, 0], flags: {} } };
+    Hooks.callAll("renderWallConfig", appA, fa);
+    Hooks.callAll("renderWallConfig", appB, fb);
+    fa.querySelector(".pwm-copy").click();
+    fb.querySelector(".pwm-paste").click();
+    const fv = k => fb.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
+    check("sheet paste: the copied values in the other sheet's fields", fv("image").value === image && Number(fv("shadowTint").value) === 0.3 && fv("face").checked && fv("fit").value === "fit", `${fv("shadowTint").value} ${fv("face").checked} ${fv("fit").value}`);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    check("sheet paste: shown at once (live preview)", M._test.previews.get("w9")?.shadowTint === 0.3 && M._test.previews.get("w9")?.face === true, JSON.stringify(M._test.previews.get("w9")));
+    Hooks.callAll("closeWallConfig", appA); Hooks.callAll("closeWallConfig", appB);
+  }
+
   // Tear down: masks freed.
   Hooks.callAll("canvasTearDown");
   check("tear down: masks freed", !M._test.stateOf(lamp).rt);

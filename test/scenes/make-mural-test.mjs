@@ -45,7 +45,12 @@ const stations = [
   station(2, 2, { title: "11 · Lattice, Bulb 2", about: "The gate's image on a plain wall, Bulb 2.",
     a: [5, 4], b: [7, 4], top: 9, mural: { image: img("lattice") }, lamp: { x: 6, y: 2.1, z: 12, bulb: 2 } }),
   station(3, 2, { title: "12 · Lattice, Bulb 4", about: "Bulb 4: so wide, this close, the lattice mostly washes out (as Penumbra's walls would).",
-    a: [5, 4], b: [7, 4], top: 9, mural: { image: img("lattice") }, lamp: { x: 6, y: 2.1, z: 12, bulb: 4 } })
+    a: [5, 4], b: [7, 4], top: 9, mural: { image: img("lattice") }, lamp: { x: 6, y: 2.1, z: 12, bulb: 4 } }),
+  // 0.8.0
+  station(2, 3, { title: "14 · Tree card turning to face the lamp", about: "Turn to face each light, Height from image: the lamp is off to its side (edge on, a plain card casts nothing). Move the lamp round it.",
+    a: [4, 5], b: [8, 5], top: 10, mural: { image: img("tree"), face: true, heightFromImage: true }, lamp: { x: 10.5, y: 5, z: 50, dim: 35, bulb: 1 } }),
+  station(3, 3, { title: "15 · Hedge with shadow tint", about: "Shadow tint 0.3: its shade is a little green. Bulb 1.",
+    a: [3, 4], b: [9, 4], top: 6, mural: { image: img("hedge"), shadowTint: 0.3 }, lamp: { x: 6, y: 2, z: 12, bulb: 1 } })
 ];
 
 // Row 3: the long broken stone wall (64 ft, 8 ft tall, 1.5 ft thick), two lamps.

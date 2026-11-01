@@ -47,6 +47,7 @@ uniform float uPremult;   // 1: the image's texels are premultiplied
 uniform sampler2D uImage;
 uniform vec2 uTexSize;     // the image's size in texels (how many steps a thick mural needs)
 uniform float uOpacity;    // what the alpha stops
+uniform float uShadowTint; // of that, the share that comes through in the image's colour (0.8.0)
 uniform vec3 uGrade;      // brightness, saturation, contrast
 uniform float uRepeat;
 uniform vec2 uScale;      // share of the wall one copy covers (negative: mirrored)
@@ -105,8 +106,8 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW) {
   float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   rgb = l + (rgb - l) * (1.0 + uGrade.y);
   rgb = clamp((rgb - 0.5) * (1.0 + uGrade.z) + 0.5, 0.0, 1.0);
-  float pass = 1.0 - min(1.0, a * uOpacity), tint = min(1.0, uGlass * a);
-  vec3 img = clamp(pass * (vec3(1.0 - tint) + tint * rgb), 0.0, 1.0);
+  float stop = min(1.0, a * uOpacity), pass = 1.0 - stop, tint = min(1.0, uGlass * a);
+  vec3 img = clamp(pass * (vec3(1.0 - tint) + tint * rgb) + stop * uShadowTint * rgb, 0.0, 1.0);
   return cov >= 1.0 ? img : fill + (img - fill) * cov;
 }
 void clipLinear(float f0, float fv, float a, float b, inout float lo, inout float hi) {
@@ -248,7 +249,7 @@ export class MuralPainter {
         uFill: new Float32Array([look.fillR ?? 1, look.fillG ?? 1, look.fillB ?? 1, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
-        uOpacity: look.opacity, uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
+        uOpacity: look.opacity, uShadowTint: look.shadowTint ?? 0, uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)
       });

@@ -211,7 +211,7 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  * - fillColor, fillOpacity: the rest of the wall (no repeat), like Slow Doors' glass (fillTransmission).
  */
 export const LOOK_DEFAULTS = Object.freeze({
-  opacity: 1, glass: 0, brightness: 1, saturation: 0, contrast: 0, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
+  opacity: 1, glass: 0, shadowTint: 0, brightness: 1, saturation: 0, contrast: 0, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
   fillColor: "#ffffff", fillOpacity: 0
 });
 /** How the image meets its wall: stretched to it, fitted inside it keeping its shape, or covering it keeping its shape. */
@@ -244,7 +244,7 @@ export function lookFrom(o = {}) {
   // A look already read (fillR / fillG / fillB) reads back as it is.
   const fill = [o.fillR, o.fillG, o.fillB].every(Number.isFinite) ? [o.fillR, o.fillG, o.fillB].map(c => Math.min(1, Math.max(0, c))) : rgbOf(o.fillColor);
   return {
-    ...blendFrom(o), brightness: n(o.brightness, 1, 0, 2), saturation: n(o.saturation, 0, -1, 1), contrast: n(o.contrast, 0, -1, 1),
+    ...blendFrom(o), shadowTint: n(o.shadowTint, 0, 0, 1), brightness: n(o.brightness, 1, 0, 2), saturation: n(o.saturation, 0, -1, 1), contrast: n(o.contrast, 0, -1, 1),
     fit: FITS.includes(o.fit) ? o.fit : "stretch",
     repeat: o.repeat === true || o.repeat === "true", scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1)
@@ -301,6 +301,25 @@ export function fillTransmission(look) {
   return [(look.fillR ?? 1) * t, (look.fillG ?? 1) * t, (look.fillB ?? 1) * t];
 }
 
+/**
+ * Turn to face the light (0.8.0): the mural turned about its middle, square to the light in plan, so a lone card
+ * (a tree) never shows its edge. Its image reads left to right as the light sees it. A light straight above (or on
+ * the middle): as it stands. The light's own view only: each light gets its own turned copy.
+ */
+export function faceLight(m, rig) {
+  const cx = (m.ax + m.bx) / 2, cy = (m.ay + m.by) / 2;
+  let dx, dy;
+  if (rig.kind === "point") { dx = rig.x - cx; dy = rig.y - cy; } else { dx = rig.dx; dy = rig.dy; }
+  const d = Math.hypot(dx, dy);
+  if (!(d > 1e-6)) return m;
+  // Towards the light d; the viewer's right as it looks back at the mural (screen y runs south): (d.y, −d.x).
+  const ex = dy / d, ey = -dx / d, h = m.len / 2;
+  return { ...m, ax: cx - ex * h, ay: cy - ey * h, bx: cx + ex * h, by: cy + ey * h, ex, ey, nx: -ey, ny: ex };
+}
+
+/** Height from the image (0.8.0): how tall a mural `length` long stands with its image unstretched (w × h). */
+export const heightFromImage = (length, w, h) => (length > 0 && w > 0 && h > 0 ? length * h / w : null);
+
 /** A lamp at (x, y, z) over a floor at `floor`, reaching `radius` px. z must be above the floor. */
 export function pointRig({ x, y, z, floor = 0, radius }) {
   return { kind: "point", x, y, z: Math.max(z, floor + 1), floor, radius };
@@ -355,10 +374,12 @@ function clipLinear(f0, fv, a, b, r) {
 }
 
 /** One sample's transmission from an image texel [r, g, b, a] (not premultiplied). */
-export function texelTransmission([r, g, b, a], { opacity = 1, glass = 0 } = {}) {
+export function texelTransmission([r, g, b, a], { opacity = 1, glass = 0, shadowTint = 0 } = {}) {
   // Opacity: what the alpha stops (grey). Glass: how far the light that's left takes the texel's colour.
-  const pass = 1 - Math.min(1, a * opacity), tint = Math.min(1, glass * a);
-  return [r, g, b].map(c => Math.min(1, Math.max(0, pass * (1 - tint + tint * c))));
+  // Shadow tint (0.8.0): of the light the alpha stops, this share comes through anyway in the texel's colour
+  // (light scattered through leaves or cloth: a green hedge's shade is a little green).
+  const stop = Math.min(1, a * opacity), pass = 1 - stop, tint = Math.min(1, glass * a), shade = stop * shadowTint;
+  return [r, g, b].map(c => Math.min(1, Math.max(0, pass * (1 - tint + tint * c) + shade * c)));
 }
 
 /**

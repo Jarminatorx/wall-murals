@@ -432,6 +432,73 @@
         "bright": 10,
         "bulb": 4
       }
+    },
+    {
+      "title": "14 · Tree card turning to face the lamp",
+      "about": "Turn to face each light, Height from image: the lamp is off to its side (edge on, a plain card casts nothing). Move the lamp round it.",
+      "label": [
+        24.4,
+        36.3
+      ],
+      "wall": {
+        "c": [
+          28,
+          41,
+          32,
+          41
+        ],
+        "bottom": 0,
+        "top": 10,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/tree.webp",
+          "face": true,
+          "heightFromImage": true,
+          "height": 10
+        }
+      },
+      "lamp": {
+        "x": 34.5,
+        "y": 41,
+        "elevation": 50,
+        "dim": 35,
+        "bright": 10,
+        "bulb": 1
+      }
+    },
+    {
+      "title": "15 · Hedge with shadow tint",
+      "about": "Shadow tint 0.3: its shade is a little green. Bulb 1.",
+      "label": [
+        36.4,
+        36.3
+      ],
+      "wall": {
+        "c": [
+          39,
+          40,
+          45,
+          40
+        ],
+        "bottom": 0,
+        "top": 6,
+        "door": null,
+        "mural": {
+          "blend": 2,
+          "image": "modules/penumbra-wall-murals/assets/test/hedge.webp",
+          "shadowTint": 0.3,
+          "height": 6
+        }
+      },
+      "lamp": {
+        "x": 42,
+        "y": 38,
+        "elevation": 12,
+        "dim": 25,
+        "bright": 10,
+        "bulb": 1
+      }
     }
   ],
   "stone": {
