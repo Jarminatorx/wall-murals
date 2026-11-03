@@ -22,10 +22,10 @@
  *
  * Settings (world): Mural height (walls with no top), Height of lights on the
  * floor (a light at floor level is treated as this high).
- * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, maskFor, motion, quality }.
+ * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, motion, quality }.
  */
 
-import { faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -114,11 +114,23 @@ export const muralFlags = doc => {
 };
 
 /** A wall's length and the mural's height (scene units) for the sheet's card, with the sheet's values. */
-function cardSizeOf(doc, values) {
+function cardSizeOf(doc, values = {}) {
   const c = doc?.c ?? [], k = pxPerUnit();
   const length = c.length >= 4 ? Math.hypot(c[2] - c[0], c[3] - c[1]) / k : 0;
-  const { bottom, top } = wallHeights(doc, { ...(doc?.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...(values ?? {}) });
-  return { length, height: Math.max(0, top - bottom), units: canvas?.scene?.grid?.units ?? "" };
+  // The wall's heights as the sheet has them now (its Wall Height fields before saving), else as saved.
+  const wh = doc?.flags?.["wall-height"] ?? {}, lv = doc?.flags?.levels ?? {};
+  const bottom = num(values.wallBottom) ?? num(wh.bottom) ?? num(lv.rangeBottom) ?? levelBottom();
+  const ownTop = num(values.wallTop) ?? num(wh.top) ?? num(lv.rangeTop);
+  const finiteTop = ownTop !== null && Number.isFinite(ownTop);
+  const top = finiteTop ? ownTop : bottom + (Number(setting("defaultHeight")) || 10);
+  const out = { length, height: Math.max(0, top - bottom), units: canvas?.scene?.grid?.units ?? "", endless: finiteTop ? null : "wall", band: null };
+  // A door: its doorway (Door Bottom / Top), as shares of the wall from its top; an endless one is said so too.
+  if (values.door !== false && isDoor(doc)) {
+    const d = doorOf(doc, { bottom, top });
+    if (d.rawDoorway && d.rawDoorway.top !== undefined && d.rawDoorway.top !== null && !Number.isFinite(Number(d.rawDoorway.top))) out.endless = "door";
+    if (d.doorway && top > bottom) out.band = { from: (top - d.doorway.top) / (top - bottom), to: (top - d.doorway.bottom) / (top - bottom) };
+  }
+  return out;
 }
 
 /** Could this light reach this door (or does it already cast it)? Directional lights reach every door. */
@@ -169,7 +181,9 @@ function imageFor(src, max = quality().image) {
         const g = c.getContext("2d", { willReadFrequently: true });
         g.drawImage(img, 0, 0, w, h);
         // The image and its thickened copies (mural-geometry.js dilate), stacked: one texture, one read a step.
-        const levels = dilate(g.getImageData(0, 0, w, h).data, w, h, LEVELS);
+        const straight = g.getImageData(0, 0, w, h).data;
+        e.pixels = { data: straight, w, h };   // for glassOf (0.10.0)
+        const levels = dilate(straight, w, h, LEVELS);
         const atlas = document.createElement("canvas");
         atlas.width = w; atlas.height = h * levels.length;
         const ag = atlas.getContext("2d");
@@ -295,7 +309,7 @@ function doorOf(doc, heights) {
   } catch (err) { console.warn(`${MODULE_ID} | slow-doors doorPieces failed for ${doc?.id}`, err); got = null; }
   if (got && typeof got === "object") {
     const pieces = Array.isArray(got.pieces) ? got.pieces.filter(p => Array.isArray(p?.segment) && p.segment.length >= 4 && carriesImage(p)) : [];
-    return { pieces, doorway: bandOf(got.doorway ?? got.band, heights) };
+    return { pieces, doorway: bandOf(got.doorway ?? got.band, heights), rawDoorway: got.doorway ?? got.band ?? null };
   }
   const raised = heights ? coreDoorHeights(doc, heights.bottom, heights.top, OPEN_STATE()) : null;
   return { pieces: coreDoorLeaves(doc, OPEN_STATE()).filter(carriesImage).map(p => (raised ? { ...p, ...raised } : p)), doorway: null };
@@ -725,8 +739,35 @@ export function tintsLight(wall) {
   const f = muralFlags(doc);
   if (!f || !imageSrc(doc, f)) return false;
   const L = lookFrom(f);
-  if (L.glass > 0 || L.shadowTint > 0) return true;
-  return !L.repeat && (L.fillOpacity > 0 || L.fillR < 1 || L.fillG < 1 || L.fillB < 1);
+  // 0.10.0: coloured light passes where the image is there (Opacity) and passes light in colour (Colour), or through a
+  // Fill between clear and solid.
+  if (L.glass > 0 && L.opacity > 0) return true;
+  return !L.repeat && L.fillOpacity > 0 && L.fillOpacity < 1 && (L.fillR < 1 || L.fillG < 1 || L.fillB < 1);
+}
+
+/**
+ * What the mural does to the light through it, as one glass (0.10.0; for Slow Doors' door glass: the mural drives
+ * its tint): `{ color: "#rrggbb", strength: 0–1, transmission: 0–1, mean: [r, g, b] }`, or null (no mural, or its
+ * image still loading). `mean`: the light let through, averaged over the image (its look: Opacity, Colour, the
+ * grading). `color`: that light at full brightness (its brightest channel 1). `strength`: how coloured it is (0 grey,
+ * 1 one colour only). `transmission`: how much gets through (its brightest channel). Redrawn with the wall: read it
+ * again on updateWall.
+ */
+export function glassOf(wall) {
+  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
+  const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
+  if (!src) return null;
+  const e = imageFor(src), px = e.pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
+  if (!px) return null;
+  const look = lookFrom(f), N = 48, mean = [0, 0, 0];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = Math.min(px.w - 1, Math.floor((i + 0.5) / N * px.w)), y = Math.min(px.h - 1, Math.floor((j + 0.5) / N * px.h)), o = (y * px.w + x) * 4;
+    const T = texelTransmission(gradeTexel([px.data[o] / 255, px.data[o + 1] / 255, px.data[o + 2] / 255, px.data[o + 3] / 255], look), look);
+    for (let c = 0; c < 3; c++) mean[c] += T[c] / (N * N);
+  }
+  const hi = Math.max(...mean), lo = Math.min(...mean);
+  const hex = hi > 1e-6 ? `#${mean.map(v => Math.round(v / hi * 255).toString(16).padStart(2, "0")).join("")}` : "#000000";
+  return { color: hex, strength: hi > 1e-6 ? 1 - lo / hi : 0, transmission: hi, mean };
 }
 
 function diagnose(source) {
@@ -783,7 +824,7 @@ Hooks.once("init", () => {
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
   });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, maskFor: s => s?.[KEY]?.rt ?? null, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */

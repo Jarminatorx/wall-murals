@@ -238,7 +238,7 @@ const result = await page.evaluate(async () => {
   check("sheet: four groups in order, before the footer", groups.join() === "pwm-mural,pwm-colour,pwm-placement,pwm-motion" && form.querySelector("fieldset.pwm-motion").nextElementSibling?.classList.contains("form-footer"), groups.join());
   check("sheet: sway's fields in the motion flag", ["amount", "period", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
-  const keys = ["image", "blend", "opacity", "thickness", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "fillColor", "fillOpacity"];
+  const keys = ["image", "blend", "opacity", "thickness", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
   const note = fs.querySelector(".pwm-light-note");
@@ -246,7 +246,7 @@ const result = await page.evaluate(async () => {
   form.querySelector('[name="light"]').value = "0"; form.dispatchEvent(new Event("change"));
   check("sheet: no note at Light None", note.hidden);
   Hooks.callAll("renderWallConfig", sheetApp, form);
-  check("sheet: saves as 0.6.0's Opacity / Colour (blend 2)", form.querySelector('[name="flags.penumbra-wall-murals.mural.blend"]')?.value === "2");
+  check("sheet: saves as 0.10.0's look (blend 3)", form.querySelector('[name="flags.penumbra-wall-murals.mural.blend"]')?.value === "3");
   check("sheet: Opacity and Colour side by side in Mural Colour", !!form.querySelector('fieldset.pwm-colour [name="flags.penumbra-wall-murals.mural.opacity"]') && !!form.querySelector('fieldset.pwm-colour [name="flags.penumbra-wall-murals.mural.glass"]'));
   check("sheet: Fit, Fill in Placement", ["fit", "fillColor", "fillOpacity"].every(k => form.querySelector(`fieldset.pwm-placement [name="flags.penumbra-wall-murals.mural.${k}"]`)));
   {
@@ -255,13 +255,13 @@ const result = await page.evaluate(async () => {
     f2.innerHTML = `<footer class="form-footer"></footer>`;
     Hooks.callAll("renderWallConfig", { document: { id: "old", c: [0, 0, 100, 0], flags: { "penumbra-wall-murals": { mural: { image: "", opacity: 1, glass: 1 } } } } }, f2);
     const v = k => f2.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`)?.value;
-    check("sheet: an older stained glass mural shows as Opacity 0, Colour 1", Number(v("opacity")) === 0 && Number(v("glass")) === 1, `${v("opacity")} ${v("glass")}`);
+    check("sheet: an older stained glass mural (before 0.6.0) shows as Opacity 1, Colour 1", Number(v("opacity")) === 1 && Number(v("glass")) === 1, `${v("opacity")} ${v("glass")}`);
   }
   check("sheet: added once", form.querySelectorAll("fieldset.pwm-mural").length === 1 && refit === 1);
 
   // The card: the wall's shape (20 ft × 10 ft), the image on it once loaded (its left quarter is clear).
   const card = form.querySelector(".pwm-card-canvas");
-  check("card: the wall's shape", card.width === 220 && card.height === 110, `${card.width}x${card.height}`);
+  check("card: the wall's shape in its dotted frame (0.10.0)", card.width === 240 && card.height === 126, `${card.width}x${card.height}`);
   check("card: its size", form.querySelector(".pwm-card-size").textContent === "20 × 10 ft", form.querySelector(".pwm-card-size").textContent);
   await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
   const cpx = (cv, x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
@@ -271,7 +271,7 @@ const result = await page.evaluate(async () => {
   check("card: the opaque image (Colour 0) stops the light on the rest", cpx(card, 150, 50).every(v => v < 4), cpx(card, 150, 50));
   form.querySelector(".pwm-popout").click();
   const win = document.querySelector(".pwm-card-window");
-  check("card: popped out, bigger", !!win && win.querySelector("canvas").width === 560 && win.querySelector("canvas").height === 280, win && `${win.querySelector("canvas").width}x${win.querySelector("canvas").height}`);
+  check("card: popped out, bigger", !!win && win.querySelector("canvas").width === 560 && win.querySelector("canvas").height === 290, win && `${win.querySelector("canvas").width}x${win.querySelector("canvas").height}`);
   const sx = form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleX"]');
   sx.value = "-1"; sx.dispatchEvent(new Event("input", { bubbles: true }));
   await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
@@ -436,10 +436,11 @@ const result = await page.evaluate(async () => {
   check("Slow Doors returning null: Foundry's door state (closed: the whole door)", doorMurals().length === 1 && doorMurals()[0].mural.u1 === 1);
   delete mods["slow-doors"];
   // Slow Doors' glass takeover (0.6.0): does the mural colour the light? (replaces "glass > 0 and opacity > 0")
-  const tints = mural => M.tintsLight({ id: "t", animation: { texture: image }, flags: { "penumbra-wall-murals": { mural: { image: "@door", blend: 2, ...mural } } } });
-  check("tintsLight: stained glass at Opacity 0", tints({ opacity: 0, glass: 1 }) === true);
+  const tints = mural => M.tintsLight({ id: "t", animation: { texture: image }, flags: { "penumbra-wall-murals": { mural: { image: "@door", blend: 3, ...mural } } } });
+  check("tintsLight: stained glass (Opacity 1, Colour 1)", tints({ opacity: 1, glass: 1 }) === true);
+  check("tintsLight: Opacity 0 is no wall, whatever the Colour", tints({ opacity: 0, glass: 1 }) === false);
   check("tintsLight: a plain shadow doesn't", tints({ opacity: 1, glass: 0 }) === false);
-  check("tintsLight: a tinted Fill does", tints({ glass: 0, fillColor: "#ff0000" }) === true && tints({ glass: 0, fillColor: "#ff0000", repeat: true }) === false);
+  check("tintsLight: a Fill between clear and solid, coloured, does", tints({ glass: 0, fillColor: "#ff0000", fillOpacity: 0.5 }) === true && tints({ glass: 0, fillColor: "#ff0000", fillOpacity: 0 }) === false && tints({ glass: 0, fillColor: "#ff0000", fillOpacity: 1 }) === false && tints({ glass: 0, fillColor: "#ff0000", fillOpacity: 0.5, repeat: true }) === false);
   check("tintsLight: no image, no", M.tintsLight({ id: "t", flags: { "penumbra-wall-murals": { mural: { image: "", glass: 1 } } } }) === false);
   // The sheet on a door: the door-image button.
   const dform = document.createElement("form");
@@ -449,6 +450,8 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("renderWallConfig", dapp, dform);
   dform.querySelector(".pwm-door-image")?.click();
   check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "@door");
+  check("sheet on a door: Turn to face each light locked", dform.querySelector(".pwm-face")?.disabled === true);
+  check("sheet on a door: Fill Opacity shows 1 (solid by default; the plain field's placeholder here)", (el => Number(el?.value || el?.placeholder) === 1)(dform.querySelector('[name="flags.penumbra-wall-murals.mural.fillOpacity"]')));
   Hooks.callAll("closeWallConfig", dapp);
 
   // Each flush draws within a 4 ms budget: flush until every light is drawn.
@@ -482,6 +485,36 @@ const result = await page.evaluate(async () => {
     await new Promise(r => setTimeout(r, 160)); flushAll();
     check("cost guard: the last change drawn a moment later, at full Quality", M._test.stats.draws === draws0 + 2, `${M._test.stats.draws - draws0}`);
     M._test.pacing.on = false;
+  }
+
+  // ---- 0.10.0: the card follows the wall's heights at once; a warning for a wall with no top; glassOf ----
+  {
+    const fw = document.createElement("form");
+    fw.innerHTML = `<input type="number" name="flags.wall-height.top" value="10"><footer class="form-footer"></footer>`;
+    document.body.append(fw);
+    const wapp = { document: { id: "hw", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-height": { top: 10 } } } };
+    Hooks.callAll("renderWallConfig", wapp, fw);
+    await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
+    const cv = fw.querySelector(".pwm-card-canvas"), h10 = cv.height;
+    const topField = fw.querySelector('[name="flags.wall-height.top"]');
+    topField.value = "20"; topField.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    check("card: a Wall Height change shows at once (taller)", cv.height > h10 && fw.querySelector(".pwm-card-size").textContent.startsWith("20 × 20"), `${h10} → ${cv.height} ${fw.querySelector(".pwm-card-size").textContent}`);
+    check("card: no warning while the wall has a top", fw.querySelector(".pwm-height-warning").hidden === true);
+    topField.value = ""; topField.dispatchEvent(new Event("input", { bubbles: true }));
+    wapp.document.flags["wall-height"] = {};
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    check("card: a wall with no top is warned about", fw.querySelector(".pwm-height-warning").hidden === false && /no top|WallEndless/.test(fw.querySelector(".pwm-height-warning").textContent), fw.querySelector(".pwm-height-warning").textContent);
+    Hooks.callAll("closeWallConfig", wapp);
+    const near = (a, b, t = 1e-3) => Math.abs(a - b) <= t;
+    // glassOf: the light through the mural as one glass. The mock image: its left quarter clear, the rest #402010.
+    const gdoc = c => ({ id: "g", flags: { "penumbra-wall-murals": { mural: { image, blend: 3, ...c } } } });
+    const shade = M.glassOf(gdoc({ opacity: 1, glass: 0 }));
+    check("glassOf: a plain shadow: grey, a quarter through", shade && near(shade.transmission, 0.25, 0.03) && shade.strength < 0.02 && shade.color === "#ffffff", JSON.stringify(shade));
+    const amber = M.glassOf(gdoc({ opacity: 1, glass: 1 }));
+    check("glassOf: stained glass: its colour, warm", amber && amber.mean[0] > amber.mean[2] && amber.strength > 0.3 && amber.color.startsWith("#ff"), JSON.stringify(amber));
+    check("glassOf: Opacity 0: clear, no tint", (g => g && g.strength < 1e-6 && near(g.transmission, 1))(M.glassOf(gdoc({ opacity: 0, glass: 1 }))));
+    check("glassOf: no mural, null", M.glassOf({ id: "n", flags: {} }) === null);
   }
 
   // ---- 0.8.1: levels, by core's own rule ----

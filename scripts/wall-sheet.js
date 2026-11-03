@@ -15,7 +15,7 @@
  * A note shows while the wall still blocks light: Foundry then lights nothing behind it.
  */
 
-import { MODULE_ID, LOOK_DEFAULTS, FITS, blendFrom } from "./mural-geometry.js";
+import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, lookFrom } from "./mural-geometry.js";
 import { drawCard, pixelsFor } from "./card-preview.js";
 
 const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
@@ -23,7 +23,7 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["image", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "shadowTint", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "fillColor", "fillOpacity"];
+const KEYS = ["image", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity"];
 const TEXT = new Set(["image", "fit", "fillColor"]);
 const BOOL = new Set(["repeat", "heightFromImage", "face"]);
 
@@ -88,9 +88,13 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     if (!root || root.querySelector("fieldset.pwm-mural")) return;
     const form = root.tagName === "FORM" ? root : root.querySelector("form") ?? root;
     const saved = doc.flags?.[MODULE_ID]?.mural ?? {};
-    // A mural from before 0.6.0: its Opacity and Glass shown as they now read (saving keeps the same light).
-    const f = Number(saved.blend) === 2 || (saved.opacity == null && saved.glass == null) ? saved
-      : { ...saved, ...Object.fromEntries(Object.entries(blendFrom(saved)).map(([k, v]) => [k, Math.round(v * 1000) / 1000])) };
+    // An older mural: Opacity, Colour, Saturation and Contrast shown as 0.10.0 reads them (saving keeps the same light).
+    const f = Number(saved.blend) >= LOOK_VERSION ? saved : (() => {
+      const L = lookFrom(saved), r = v => Math.round(v * 1000) / 1000, out = { ...saved };
+      for (const k of ["opacity", "glass", "saturation", "contrast"]) if (saved[k] != null && saved[k] !== "") out[k] = r(L[k]);
+      return out;
+    })();
+    const isDoorWall = () => Number(form.querySelector('select[name="door"]')?.value ?? doc.door) > 0;
     const sw = doc.flags?.[MODULE_ID]?.motion?.sway ?? {};
     const units = esc(canvas?.scene?.grid?.units || "ft");
     const box = document.createElement("div");
@@ -99,36 +103,41 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     <fieldset class="pwm-mural">
       <legend>${L("Legend")}</legend>
       ${row(L("Image"), Number(doc.door) > 0 ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), `${imageControl(val(f.image))}${Number(doc.door) > 0 ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}" style="flex:0 0 auto;width:28px"><i class="fa-solid fa-door-closed"></i></button>` : ""}`)}
-      <input type="hidden" name="${field("blend")}" value="2">
+      <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${row(`${L("Thickness")} <span class="units">(${units})</span>`, L("ThicknessHint"), `<input type="number" name="${field("thickness")}" value="${esc(val(f.thickness))}" min="0" step="0.5" placeholder="0">`)}
       ${row(L("HeightFromImage"), L("HeightFromImageHint"), `<input type="checkbox" name="${field("heightFromImage")}" ${f.heightFromImage === true ? "checked" : ""}>`)}
-      ${row(L("Face"), L("FaceHint"), `<input type="checkbox" name="${field("face")}" ${f.face === true ? "checked" : ""}>`)}
+      ${row(L("Face"), L("FaceHint"), `<input type="checkbox" class="pwm-face" name="${field("face")}" ${f.face === true ? "checked" : ""}>`)}
       <p class="notes pwm-light-note" hidden><i class="fa-solid fa-circle-info"></i> ${L("LightNote")}</p>
     </fieldset>
     <fieldset class="pwm-colour">
       <legend>${L("ColourLegend")}</legend>
-      ${row(L("Opacity"), L("OpacityHint"), slider("opacity", val(f.opacity), 0, 2, 0.05))}
+      ${row(L("Opacity"), L("OpacityHint"), slider("opacity", val(f.opacity), 0, 1, 0.05))}
       ${row(L("Glass"), L("GlassHint"), slider("glass", val(f.glass), 0, 1, 0.05))}
-      ${row(L("ShadowTint"), L("ShadowTintHint"), slider("shadowTint", val(f.shadowTint), 0, 1, 0.05))}
       ${row(L("Brightness"), L("BrightnessHint"), slider("brightness", val(f.brightness), 0, 2, 0.05))}
-      ${row(L("Saturation"), L("SaturationHint"), slider("saturation", val(f.saturation), -1, 1, 0.05))}
-      ${row(L("Contrast"), L("ContrastHint"), slider("contrast", val(f.contrast), -1, 1, 0.05))}
+      ${row(L("Saturation"), L("SaturationHint"), slider("saturation", val(f.saturation), 0, 2, 0.05))}
+      ${row(L("Contrast"), L("ContrastHint"), slider("contrast", val(f.contrast), 0, 2, 0.05))}
     </fieldset>
     <fieldset class="pwm-placement">
       <legend>${L("PlacementLegend")}</legend>
-      ${row(L("Fit"), L("FitHint"), `<select name="${field("fit")}">${FITS.map(k => `<option value="${k}" ${(f.fit ?? "stretch") === k ? "selected" : ""}>${esc(L(`Fit_${k}`))}</option>`).join("")}</select>`)}
-      ${row(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${field("repeat")}" ${f.repeat === true ? "checked" : ""}>`)}
-      ${row(L("Scale"), L("ScaleHint"), pair("scaleX", "scaleY", f, 0.05))}
-      ${row(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY", f, 0.05))}
-      <div class="pwm-fill">
-        ${row(L("Fill"), L("FillHint"), colourControl(val(f.fillColor) || LOOK_DEFAULTS.fillColor))}
-        ${row(L("FillOpacity"), L("FillOpacityHint"), slider("fillOpacity", val(f.fillOpacity), 0, 1, 0.05, Number(doc.door) > 0 ? 1 : 0))}
-      </div>
-      <div class="pwm-card" style="display:flex;align-items:flex-start;gap:6px;margin:4px 0 2px">
-        <canvas class="pwm-card-canvas" style="border:1px solid var(--color-border-dark, #111);image-rendering:pixelated;max-width:100%"></canvas>
-        <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
-          <button type="button" class="pwm-popout" data-tooltip="${esc(L("PopOut"))}" style="flex:0 0 auto;width:28px;height:24px;padding:0;line-height:1"><i class="fa-solid fa-up-right-from-square"></i></button>
-          <span class="pwm-card-size hint" style="font-size:var(--font-size-11, 11px);white-space:nowrap"></span>
+      <div class="pwm-place" style="display:grid;grid-template-columns:minmax(150px, 2fr) 3fr;gap:10px;align-items:start">
+        <div class="pwm-card" style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0">
+          <canvas class="pwm-card-canvas" style="image-rendering:pixelated;max-width:100%;background:#000"></canvas>
+          <div style="display:flex;align-items:center;gap:6px;align-self:stretch">
+            <button type="button" class="pwm-popout" data-tooltip="${esc(L("PopOut"))}" style="flex:0 0 auto;width:28px;height:24px;padding:0;line-height:1"><i class="fa-solid fa-up-right-from-square"></i></button>
+            <span class="pwm-card-size hint" style="font-size:var(--font-size-11, 11px);white-space:nowrap"></span>
+          </div>
+          <p class="notes pwm-height-warning" hidden style="margin:0;font-size:var(--font-size-11, 11px);color:var(--color-level-warning, #ee9b3a)"></p>
+        </div>
+        <div class="pwm-place-controls" style="min-width:0">
+          ${row(L("Fit"), L("FitHint"), `<select name="${field("fit")}">${FITS.map(k => `<option value="${k}" ${(f.fit ?? "stretch") === k ? "selected" : ""}>${esc(L(`Fit_${k}`))}</option>`).join("")}</select>`)}
+          ${row(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${field("repeat")}" ${f.repeat === true ? "checked" : ""}>`)}
+          ${row(L("Scale"), L("ScaleHint"), pair("scaleX", "scaleY", f, 0.05))}
+          ${row(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY", f, 0.05))}
+          ${row(`${L("Rotation")} <span class="units">(°)</span>`, L("RotationHint"), slider("rotation", val(f.rotation), -180, 180, 1))}
+          <div class="pwm-fill">
+            ${row(L("Fill"), L("FillHint"), colourControl(val(f.fillColor) || LOOK_DEFAULTS.fillColor))}
+            ${row(L("FillOpacity"), L("FillOpacityHint"), slider("fillOpacity", val(f.fillOpacity), 0, 1, 0.05, Number(doc.door) > 0 ? 1 : 0))}
+          </div>
         </div>
       </div>
     </fieldset>
@@ -158,7 +167,18 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       new FP({ type: "image", current: input.value, callback: p => { input.value = p; input.dispatchEvent(new Event("change", { bubbles: true })); } }).render(true);
     });
 
-    const doors = Number(doc.door) > 0;
+
+    // Turn to face each light: not on doors (a door's leaves stand where the door puts them), following the door type.
+    const face = form.querySelector(".pwm-face");
+    const lockFace = () => {
+      if (!face) return;
+      const locked = isDoorWall();
+      face.disabled = locked;
+      face.closest(".form-group")?.style.setProperty("opacity", locked ? "0.5" : "");
+      face.closest(".form-group")?.setAttribute("data-tooltip", locked ? L("FaceDoorLocked") : "");
+    };
+    lockFace();
+    form.querySelector('select[name="door"]')?.addEventListener("change", lockFace);
 
     // The note: an image is set and the wall still blocks light.
     const NONE = (CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {}).NONE ?? 0;
@@ -179,16 +199,24 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     let pop = null;
     const drawCards = () => {
       const values = readValues(form);
-      const size = sizeOf?.(doc, values) ?? { length: 0, height: 0, units: "" };
+      // The wall's heights as the sheet has them now (Wall Height's fields, before saving).
+      const formNum = name => { const el = form.querySelector(`[name="${name}"]`); return el && el.value !== "" ? Number(el.value) : undefined; };
+      const size = sizeOf?.(doc, { ...values, wallBottom: formNum("flags.wall-height.bottom"), wallTop: formNum("flags.wall-height.top"), door: isDoorWall() }) ?? { length: 0, height: 0, units: "" };
+      // No top (an endless wall or doorway): the world's Mural height stands in. Say so.
+      const warn = form.querySelector(".pwm-height-warning");
+      const msg = size.endless === "door" ? L("DoorEndless") : size.endless === "wall" ? game.i18n.format("PENUMBRA_MURALS.Sheet.WallEndless", { height: size.height }) : "";
+      if (warn && warn.textContent !== msg) { warn.textContent = msg; warn.hidden = !msg; }
       // "@door": the door's own image (core's door animation texture), as the shadows use it.
       const img = String(values.image ?? "").trim();
       const pixels = pixelsFor(img === "@door" ? String(doc.animation?.texture ?? "").trim() : img, drawCards);
       // Height from the image (0.8.0): the card as tall as the image is for the wall's length.
-      if (values.heightFromImage && pixels && !doors && size.length > 0) size.height = size.length * pixels.h / pixels.w;
-      drawCard(card, { pixels, look: values, length: size.length, height: size.height, width: 220, maxHeight: 110 });
+      if (values.heightFromImage && pixels && !isDoorWall() && size.length > 0) size.height = size.length * pixels.h / pixels.w;
+      const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};
+      const look = { ...values, ...fillDefault };
+      drawCard(card, { pixels, look, length: size.length, height: size.height, band: size.band, width: 240, maxHeight: 300, frame: 6 });
       const r = v => Math.round(v * 10) / 10;
       sizeLabel.textContent = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";
-      if (pop?.isConnected) drawCard(pop.querySelector("canvas"), { pixels, look: values, length: size.length, height: size.height, width: 560, maxHeight: 420 });
+      if (pop?.isConnected) drawCard(pop.querySelector("canvas"), { pixels, look, length: size.length, height: size.height, band: size.band, width: 560, maxHeight: 520, frame: 10 });
     };
     form.querySelector(".pwm-popout")?.addEventListener("click", ev => {
       ev.preventDefault();
@@ -196,18 +224,22 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       pop = popOut(`${L("CardTitle")}${doc.id ? ` (${doc.id})` : ""}`);
       drawCards();
     });
+    // The wall itself changed (its heights saved, Slow Doors' door fields, which save at once): the card again.
+    const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) requestAnimationFrame(drawCards); });
     // The card window goes with the sheet.
     const hookId = Hooks.on("closeWallConfig", closing => {
       if (closing !== app) return;
       pop?.remove(); pop = null;
       Hooks.off("closeWallConfig", hookId);
+      Hooks.off("updateWall", wallHook);
     });
 
     // Live: every change to the mural's fields shows at once (at most once a frame), on the canvas and the card.
     let frame = 0;
     const onEdit = ev => {
       sync();
-      if (!ev?.target?.closest?.(".pwm-mural, .pwm-colour, .pwm-placement, .pwm-motion")) return;
+      // Any field of the sheet (the wall's heights, its door type…): the card follows at once.
+      if (!ev?.target?.closest?.(".pwm-mural, .pwm-colour, .pwm-placement, .pwm-motion")) { requestAnimationFrame(drawCards); return; }
       if (frame) return;
       frame = requestAnimationFrame(() => { frame = 0; preview?.(doc.id, readValues(form)); drawCards(); });
     };

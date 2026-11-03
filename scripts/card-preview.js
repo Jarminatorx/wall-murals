@@ -5,7 +5,8 @@
  * texelTransmission, fillTransmission), so what's shown is what casts: the wall lit from behind, a light
  * checkerboard seen through it. Dark where it stops light, coloured where it tints it, the checkerboard where
  * it's clear. Fit, Repeat, Scale (about the middle; mirrored when negative), Offset, Opacity, Glass, the grading
- * and Fill all show. Its shape is the wall's: its length across, its height up.
+ * and Fill all show. Its shape is the wall's: its length across, its height up, inside a dotted outline (0.10.0); on a
+ * door, its doorway outlined too, the wall round it as Fill.
  * Low resolution on purpose (cheap enough to redraw on every slider step).
  */
 
@@ -59,21 +60,29 @@ export function cardSize(length, height, width, maxHeight) {
  * Draw the card into `canvas`: { pixels ({ data, w, h }, straight RGBA), look (flags or a look), length,
  * height, width, maxHeight }. No pixels: the checkerboard only (loading, or no image).
  */
-export function drawCard(canvas, { pixels, look, length, height, width = 240, maxHeight = 120 }) {
-  const { w, h } = cardSize(length, height, width, maxHeight);
-  // Fit / Cover against the card's own shape (the wall's, as drawn).
-  const L = placeLook(lookFrom(look ?? {}), w / h, pixels ? pixels.w / pixels.h : 0);
-  if (canvas.width !== w) canvas.width = w;
-  if (canvas.height !== h) canvas.height = h;
+export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0 }) {
+  const F = Math.max(0, Math.round(frame));
+  const { w, h } = cardSize(length, height, width - 2 * F, maxHeight - 2 * F);
+  // A door's doorway (0.9.0; shares of the wall from its top): the image on it, the wall round it as Fill.
+  const b0 = band ? Math.max(0, Math.min(1, band.from)) : 0, b1 = band ? Math.max(b0, Math.min(1, band.to)) : 1;
+  const bh = Math.max(1e-6, b1 - b0);
+  // Fit / Cover (and Rotation's shape) against what the image is on: the wall, or its doorway.
+  const L = placeLook(lookFrom(look ?? {}), w / (h * bh), pixels ? pixels.w / pixels.h : 0);
+  const W = w + 2 * F, H = h + 2 * F;
+  if (canvas.width !== W) canvas.width = W;
+  if (canvas.height !== H) canvas.height = H;
   const g = canvas.getContext("2d");
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
   const out = g.createImageData(w, h), d = out.data;
-  const outside = L.repeat ? [1, 1, 1] : fillTransmission(L);
+  const outside = L.repeat ? [1, 1, 1] : fillTransmission(L), solid = fillTransmission({ ...L, repeat: false });
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const o = (j * w + i) * 4;
     const check = ((i >> 3) + (j >> 3)) % 2 ? 0.9 : 0.72;
     let T = [1, 1, 1];
-    if (pixels) {
-      const uv = imageUv(L, (i + 0.5) / w, (j + 0.5) / h);
+    const vw = (j + 0.5) / h;
+    if (band && (vw < b0 || vw > b1)) T = solid;
+    else if (pixels) {
+      const uv = imageUv(L, (i + 0.5) / w, (vw - b0) / bh);
       if (uv) {
         const x = Math.min(pixels.w - 1, Math.max(0, Math.floor(uv[0] * pixels.w))), y = Math.min(pixels.h - 1, Math.max(0, Math.floor(uv[1] * pixels.h)));
         const p = (y * pixels.w + x) * 4;
@@ -82,8 +91,16 @@ export function drawCard(canvas, { pixels, look, length, height, width = 240, ma
     }
     d[o] = check * T[0] * 255; d[o + 1] = check * T[1] * 255; d[o + 2] = check * T[2] * 255; d[o + 3] = 255;
   }
-  g.putImageData(out, 0, 0);
-  return { w, h };
+  g.putImageData(out, F, F);
+  // The wall's outline, dotted (and the doorway's, on a door).
+  if (F > 0) {
+    g.save();
+    g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = 1; g.setLineDash([4, 3]);
+    g.strokeRect(F - 2.5, F - 2.5, w + 5, h + 5);
+    if (band) { g.strokeStyle = "rgba(255,216,74,0.9)"; g.strokeRect(F + 0.5, F + Math.round(b0 * h) + 0.5, w - 1, Math.round(bh * h) - 1); }
+    g.restore();
+  }
+  return { w: W, h: H };
 }
 
 /** For tests. */

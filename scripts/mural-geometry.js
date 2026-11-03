@@ -189,7 +189,7 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
   const lo = Math.max(bottom, clipBottom), hi = Math.min(top, clipTop);
   if (!(len > 1e-6) || !(top > bottom) || !(hi > lo)) return null;
   const ex = dx / len, ey = dy / len;
-  const L = lookFrom({ blend: 2, ...look });
+  const L = lookFrom({ blend: LOOK_VERSION, ...look });
   return {
     ax, ay, bx, by, len, ex, ey, nx: -ey, ny: ex,
     half: Math.max(0, Number(thickness) || 0) / 2,
@@ -213,9 +213,11 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  * - fillColor, fillOpacity: the rest of the wall (no repeat), like Slow Doors' glass (fillTransmission).
  */
 export const LOOK_DEFAULTS = Object.freeze({
-  opacity: 1, glass: 0, shadowTint: 0, brightness: 1, saturation: 0, contrast: 0, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
-  fillColor: "#ffffff", fillOpacity: 0
+  opacity: 1, glass: 0, brightness: 1, saturation: 1, contrast: 1, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
+  rotation: 0, fillColor: "#ffffff", fillOpacity: 0
 });
+/** The look's version this module writes (the sheet saves it as `blend`): 3 since 0.10.0. */
+export const LOOK_VERSION = 3;
 /** How the image meets its wall: stretched to it, fitted inside it keeping its shape, or covering it keeping its shape. */
 export const FITS = Object.freeze(["stretch", "fit", "cover"]);
 
@@ -228,16 +230,24 @@ export function rgbOf(hex) {
 }
 
 /**
- * Opacity and Colour (Glass) as they cast. Since 0.6.0 (`blend: 2`) they're independent: Opacity × the image's alpha
- * is how much light it stops, Glass × the alpha how much its colour tints what gets through. Murals saved before
- * (no `blend`) had one model, (1 − o·a) + g·o·a·rgb; they're read as Opacity o·(1 − g), Glass o·g, which is the same
- * light at Glass 0 and 1 and close in between.
+ * Opacity and Colour (flag `glass`) as they cast (0.10.0, `blend: 3`). Opacity (0–1) × the image's alpha is how
+ * much of the image is there at all: 0 is no wall. Colour (0–1) is what that part does with the light: 0 stops it
+ * (a shadow), 1 lets it through in the image's colour (stained glass). Each texel: 1 − Opacity·a·(1 − Colour·rgb).
+ * Read from older murals:
+ * - 0.6.0–0.9.x (`blend: 2`, Opacity and Colour each on their own, (1 − o·a)·mix(1, rgb, g·a)): the same light
+ *   for an opaque texel: Opacity 1 − (1 − o)(1 − g), Colour (1 − o)·g ÷ that.
+ * - Before 0.6.0 (no `blend`, (1 − o·a) + g·o·a·rgb): the same model, as it is.
  */
 export function blendFrom(o = {}) {
   const n = (v, d) => { const x = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(x) ? x : d; };
+  const c01 = x => Math.min(1, Math.max(0, x));
   let opacity = n(o.opacity, 1), glass = n(o.glass, 0);
-  if (Number(o.blend) !== 2) { const op = opacity, g = Math.min(1, Math.max(0, glass)); opacity = op * (1 - g); glass = op * g; }
-  return { opacity: Math.min(2, Math.max(0, opacity)), glass: Math.min(1, Math.max(0, glass)) };
+  if (Number(o.blend) === 2) {
+    const op = c01(opacity), g = c01(glass);
+    opacity = 1 - (1 - op) * (1 - g);
+    glass = opacity > 1e-6 ? (1 - op) * g / opacity : 0;
+  }
+  return { opacity: c01(opacity), glass: c01(glass) };
 }
 
 export function lookFrom(o = {}) {
@@ -245,11 +255,16 @@ export function lookFrom(o = {}) {
   const scale = v => { const x = n(v, 1, -100, 100); return Math.abs(x) < 1e-3 ? (x < 0 ? -1e-3 : 1e-3) : x; };
   // A look already read (fillR / fillG / fillB) reads back as it is.
   const fill = [o.fillR, o.fillG, o.fillB].every(Number.isFinite) ? [o.fillR, o.fillG, o.fillB].map(c => Math.min(1, Math.max(0, c))) : rgbOf(o.fillColor);
+  // Saturation and Contrast: 0–2, 1 as the image is (0.10.0; before, −1…1 with 0 as it is).
+  const old = !(Number(o.blend) >= LOOK_VERSION) && !o.read;
+  const grade = v => (old ? n(v, 0, -1, 1) + 1 : n(v, 1, 0, 2));
   return {
-    ...blendFrom(o), shadowTint: n(o.shadowTint, 0, 0, 1), brightness: n(o.brightness, 1, 0, 2), saturation: n(o.saturation, 0, -1, 1), contrast: n(o.contrast, 0, -1, 1),
+    ...blendFrom(o), brightness: n(o.brightness, 1, 0, 2), saturation: grade(o.saturation), contrast: grade(o.contrast),
     fit: FITS.includes(o.fit) ? o.fit : "stretch",
     repeat: o.repeat === true || o.repeat === "true", scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
-    fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1)
+    rotation: n(o.rotation, 0, -360, 360), aspect: n(o.aspect, 1, 1e-3, 1e3),
+    fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
+    blend: LOOK_VERSION, read: true
   };
 }
 
@@ -259,6 +274,8 @@ export function lookFrom(o = {}) {
  * kept (two sides cut off). Stretch (and unknown shapes): as it is.
  */
 export function placeLook(look, wallAspect, imageAspect) {
+  // The wall's shape, for Rotation (0.10.0): turning the image keeps its shape on a wall that isn't square.
+  if (wallAspect > 0) look = { ...look, aspect: wallAspect };
   if (look.fit === "stretch" || !(wallAspect > 0) || !(imageAspect > 0)) return look;
   const r = imageAspect / wallAspect;   // > 1: the image is wider than the wall, for its height
   const out = { ...look };
@@ -272,16 +289,32 @@ export function placeLook(look, wallAspect, imageAspect) {
  * wall. `sway`: mural-motion.js's lean, as a share of the wall.
  */
 export function imageUv(look, u, v, sway = 0) {
+  const q = imageQ(look, u, v, sway);
+  const axis = (x, s) => {
+    if (look.repeat) x -= Math.floor(x);
+    else if (x < 0 || x > 1) return null;
+    return s < 0 ? 1 - x : x;
+  };
+  const iu = axis(q[0], look.scaleX), iv = axis(q[1], look.scaleY);
+  return iu === null || iv === null ? null : [iu, iv];
+}
+
+/**
+ * Where on the image (unwrapped, unmirrored: 0–1 inside it) a point of the wall falls: Sway, then Offset and
+ * Rotation (0.10.0: about the image's middle, in degrees, clockwise as the wall is seen; turned in the wall's own
+ * units, so the image keeps its shape), then Scale about the middle.
+ */
+export function imageQ(look, u, v, sway = 0) {
   // Sway: the image leans along the wall, its foot still, its top by `sway` (a share of the wall), curving up.
   if (sway) u -= sway * (1 - v) * (1 - v);
-  const axis = (w, s, o) => {
-    let q = (w - 0.5 - o) / Math.abs(s) + 0.5;
-    if (look.repeat) q -= Math.floor(q);
-    else if (q < 0 || q > 1) return null;
-    return s < 0 ? 1 - q : q;
-  };
-  const iu = axis(u, look.scaleX, look.offsetX), iv = axis(v, look.scaleY, look.offsetY);
-  return iu === null || iv === null ? null : [iu, iv];
+  let dx = u - 0.5 - look.offsetX, dy = v - 0.5 - look.offsetY;
+  const rot = look.rotation ?? 0;
+  if (rot) {
+    const A = look.aspect ?? 1, t = rot * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+    const x = dx * A, y = dy;
+    dx = (c * x + s * y) / A; dy = -s * x + c * y;
+  }
+  return [dx / Math.abs(look.scaleX) + 0.5, dy / Math.abs(look.scaleY) + 0.5];
 }
 
 /** An image texel [r, g, b, a] (not premultiplied) after Brightness, Saturation and Contrast (the alpha as it is). */
@@ -289,8 +322,9 @@ export function gradeTexel([r, g, b, a], look) {
   const k = look.brightness;
   let c = [r * k, g * k, b * k];
   const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  c = c.map(x => l + (x - l) * (1 + look.saturation));
-  c = c.map(x => Math.min(1, Math.max(0, (x - 0.5) * (1 + look.contrast) + 0.5)));
+  // Saturation and Contrast: 0–2, 1 as it is, 2 doubled (0.10.0).
+  c = c.map(x => l + (x - l) * look.saturation);
+  c = c.map(x => Math.min(1, Math.max(0, (x - 0.5) * look.contrast + 0.5)));
   return [...c, a];
 }
 
@@ -299,8 +333,10 @@ export function gradeTexel([r, g, b, a], look) {
  * × Fill's colour, dimmed by its Opacity (1: solid, 0: clear glass of that colour; white at 0: nothing there).
  */
 export function fillTransmission(look) {
-  const t = 1 - (look.fillOpacity ?? 0);
-  return [(look.fillR ?? 1) * t, (look.fillG ?? 1) * t, (look.fillB ?? 1) * t];
+  // 0.10.0: Opacity 0 is nothing there (whatever the colour), 1 solid; between, the light dims and takes the colour
+  // as the opacity rises: (1 − o) × mix(1, colour, o).
+  const o = look.fillOpacity ?? 0, t = 1 - o;
+  return [look.fillR ?? 1, look.fillG ?? 1, look.fillB ?? 1].map(c => t * (1 - o + o * c));
 }
 
 /**
@@ -376,12 +412,11 @@ function clipLinear(f0, fv, a, b, r) {
 }
 
 /** One sample's transmission from an image texel [r, g, b, a] (not premultiplied). */
-export function texelTransmission([r, g, b, a], { opacity = 1, glass = 0, shadowTint = 0 } = {}) {
-  // Opacity: what the alpha stops (grey). Glass: how far the light that's left takes the texel's colour.
-  // Shadow tint (0.8.0): of the light the alpha stops, this share comes through anyway in the texel's colour
-  // (light scattered through leaves or cloth: a green hedge's shade is a little green).
-  const stop = Math.min(1, a * opacity), pass = 1 - stop, tint = Math.min(1, glass * a), shade = stop * shadowTint;
-  return [r, g, b].map(c => Math.min(1, Math.max(0, pass * (1 - tint + tint * c) + shade * c)));
+export function texelTransmission([r, g, b, a], { opacity = 1, glass = 0 } = {}) {
+  // 0.10.0: Opacity × alpha is how much of the image is there; Colour what it does with the light (0 stops it,
+  // 1 passes it in its colour). Opacity 0: nothing, whatever the Colour.
+  const there = Math.min(1, a * opacity);
+  return [r, g, b].map(c => Math.min(1, Math.max(0, 1 - there * (1 - glass * c))));
 }
 
 /**
@@ -486,11 +521,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
 export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, out = null } = {}) {
   const fill = look.repeat && !solid ? [1, 1, 1] : fillTransmission(look);
   if (solid) { if (out) out.fill = 1; return fill; }
-  if (sway) u -= sway * (1 - v) * (1 - v);
-  const q = [u, v].map((w, i) => {
-    const s = i ? look.scaleY : look.scaleX, o = i ? look.offsetY : look.offsetX;
-    return (w - 0.5 - o) / Math.abs(s) + 0.5;
-  });
+  const q = imageQ(look, u, v, sway);
   let cov = 1;
   if (look.repeat) for (let i = 0; i < 2; i++) q[i] -= Math.floor(q[i]);
   else {

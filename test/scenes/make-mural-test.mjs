@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const A = "modules/penumbra-wall-murals/assets/";
 const img = k => `${A}test/${k}.webp`;
-const STAINED = { opacity: 0, glass: 1 };
+const STAINED = { opacity: 1, glass: 1 };
 const booth = (col, row) => [col * 12, row * 12];
 
 /** One booth: a mural wall (a → b, squares within the booth), its heights and look, and its lamp. */
@@ -16,7 +16,7 @@ function station(col, row, { title, about, a, b, bottom = 0, top, mural, lamp, d
   const [ox, oy] = booth(col, row);
   return {
     title, about, label: [ox + 0.4, oy + 0.3],
-    wall: { c: [ox + a[0], oy + a[1], ox + b[0], oy + b[1]], bottom, top, door, mural: { blend: 2, ...mural } },
+    wall: { c: [ox + a[0], oy + a[1], ox + b[0], oy + b[1]], bottom, top, door, mural: { blend: 3, ...mural } },
     lamp: { x: ox + lamp.x, y: oy + lamp.y, elevation: lamp.z, dim: lamp.dim ?? 25, bright: lamp.bright ?? 10, bulb: lamp.bulb ?? 0 }
   };
 }
@@ -24,10 +24,10 @@ function station(col, row, { title, about, a, b, bottom = 0, top, mural, lamp, d
 const stations = [
   station(0, 0, { title: "1 · Tree card, swaying", about: "A 25 ft tree card, lamp 40 ft up, Bulb 1. Sway on (Mural Motion).",
     a: [4, 4], b: [8, 4], top: 25, mural: { image: img("tree"), motion: { sway: { amount: 0.5, period: 4, gust: 0.5 } } }, lamp: { x: 6, y: 2, z: 40, dim: 30, bulb: 1 } }),
-  station(1, 0, { title: "2 · Stained glass", about: "Opacity 0, Colour 1: coloured light, dark lead. 2–12 ft up, lamp 14 ft, Bulb 0.5.",
+  station(1, 0, { title: "2 · Stained glass", about: "Opacity 1, Colour 1: coloured light, dark lead. 2–12 ft up, lamp 14 ft, Bulb 0.5.",
     a: [5, 4], b: [7, 4], bottom: 2, top: 12, mural: { image: img("stained-glass"), ...STAINED }, lamp: { x: 6, y: 2.8, z: 14, bulb: 0.5 } }),
-  station(2, 0, { title: "3 · Smoked glass", about: "Opacity 0.6, Colour 1. Lamp 14 ft, Bulb 1.",
-    a: [5, 4], b: [7, 4], bottom: 2, top: 12, mural: { image: img("stained-glass"), opacity: 0.6, glass: 1 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
+  station(2, 0, { title: "3 · Smoked glass", about: "Colour 0.4: dim, coloured light. Lamp 14 ft, Bulb 1.",
+    a: [5, 4], b: [7, 4], bottom: 2, top: 12, mural: { image: img("stained-glass"), opacity: 1, glass: 0.4 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
   station(3, 0, { title: "4 · Window in a solid wall", about: "20 × 10 ft wall, Fit, Scale 0.5: a window in the middle; Fill grey at Opacity 1 round it. Bulb 1.",
     a: [4, 4], b: [8, 4], top: 10, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#808080", fillOpacity: 1 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
   station(0, 1, { title: "5 · Window in blue glass", about: "As 4, Fill #7090d0 at Opacity 0.3: tinted glass round the window.",
@@ -49,8 +49,8 @@ const stations = [
   // 0.8.0
   station(2, 3, { title: "14 · Tree card turning to face the lamp", about: "Turn to face each light, Height from image: the lamp is off to its side (edge on, a plain card casts nothing). Move the lamp round it.",
     a: [4, 5], b: [8, 5], top: 10, mural: { image: img("tree"), face: true, heightFromImage: true }, lamp: { x: 10.5, y: 5, z: 50, dim: 35, bulb: 1 } }),
-  station(3, 3, { title: "15 · Hedge with shadow tint", about: "Shadow tint 0.3: its shade is a little green. Bulb 1.",
-    a: [3, 4], b: [9, 4], top: 6, mural: { image: img("hedge"), shadowTint: 0.3 }, lamp: { x: 6, y: 2, z: 12, bulb: 1 } })
+  station(3, 3, { title: "15 · Window turned 30°", about: "Rotation 30, Fit, Scale 0.5, red Fill at 0.5 round it. Bulb 1.",
+    a: [4, 4], b: [8, 4], top: 10, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, rotation: 30, fillColor: "#ff4040", fillOpacity: 0.5 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } })
 ];
 
 // Row 3: the long broken stone wall (64 ft, 8 ft tall, 1.5 ft thick), two lamps.
@@ -58,7 +58,7 @@ const [sx, sy] = booth(0, 3);
 const stone = {
   title: "13 · Broken stone wall, 64 ft", about: "A long solo wall, Thickness 1.5. Two lamps; try the directional light too (hidden: show it).",
   label: [sx + 0.4, sy + 0.3],
-  wall: { c: [sx + 8, sy + 5, sx + 8 + 12.8, sy + 5], bottom: 0, top: 8, door: null, mural: { blend: 2, image: `${A}broken-stone-wall.webp`, thickness: 1.5 } },
+  wall: { c: [sx + 8, sy + 5, sx + 8 + 12.8, sy + 5], bottom: 0, top: 8, door: null, mural: { blend: 3, image: `${A}broken-stone-wall.webp`, thickness: 1.5 } },
   lamps: [{ x: sx + 11, y: sy + 3, elevation: 12, dim: 35, bright: 10, bulb: 1 }, { x: sx + 18, y: sy + 2.5, elevation: 20, dim: 40, bright: 10, bulb: 2 }]
 };
 

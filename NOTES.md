@@ -6,6 +6,23 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.10.0 (the user's notes on 0.9.0)
+
+- **Opacity 0–1: how much of the image is there.** 0 is no wall at all, whatever the Colour. Colour is what that part does with the light: 0 stops it, 1 passes it in the image's colour. Each texel: 1 − Opacity·a·(1 − Colour·rgb). Stained glass is Opacity 1, Colour 1; a plain shadow is Opacity 1, Colour 0; smoked glass is Colour 0.4.
+- **Older murals cast as they did.** 0.6.0–0.9.x murals (`blend: 2`) convert exactly for opaque texels (Opacity 1 − (1 − o)(1 − g), Colour (1 − o)·g ÷ that), and pre-0.6.0 murals were already this model. The sheet shows the converted values and saves `blend: 3`.
+- **Saturation and Contrast 0–2,** 1 as the image is, 2 doubled (no negatives). Older −1…1 values read +1. Brightness was already 0–2 with 1 as it is.
+- **Shadow tint removed.**
+- **Fill:** Opacity 0 is nothing there (whatever the colour), 1 is solid. Between, the light dims and takes the colour as the opacity rises: (1 − o)·mix(1, colour, o).
+- **Rotation** (Placement, −180…180°, clockwise): the image turns about its middle in the wall's own units, so it keeps its shape on a wall that isn't square (`imageQ`; `look.aspect` from placeLook).
+- **Mural Placement in two columns:** a bigger card on the left with the wall's outline dotted (a door: its doorway outlined, the wall round it as Fill), the controls on the right.
+  - A warning when the wall has no top (the world's Mural height stands in) or the door's doorway has no top.
+  - The card follows any field of the sheet at once (Wall Height's top and bottom before saving, the door type) and any save of the wall (Slow Doors' door fields save at once).
+- **Turn to face each light is locked on doors,** following the door type.
+- **`api.glassOf(wall)`** (the user picked "the mural drives Slow Doors' door glass"): `{ color, strength, transmission, mean }`, the light through the mural averaged over its image, with its look. For Slow Doors to tint its door glass by; read again on updateWall.
+- `tintsLight` follows the new model: Colour > 0 with Opacity > 0, or a coloured Fill between clear and solid.
+- Test scene: booth 3 smoked glass is Colour 0.4; booth 15 is a window turned 30° in a red Fill.
+- Tests: geometry 130 (the model, conversions, grading, Fill, rotation), render 74 (rotation with grading and a tinted Fill, GPU vs CPU), mock 122 (the sheet's values and lock, the card following Wall Height, the warning, glassOf, tintsLight).
+
 ## 0.9.0 (from the user's look at 0.8.x)
 
 - **No pop as a door settles, or when editing.** 0.8.0's cost guard drew cheaply while things changed and at full Quality once still, and that switch showed as a pop: at a door's settle and start, and on every mural a light shared with the one being edited. Now every draw is at full Quality. While a light's shadows keep changing, it's redrawn at most once per Quality's motion pace (motionMs 16–100 ms), with a trailing draw for the last change. Meanwhile the last mask stays fixed in the world (`stats.paced`).
