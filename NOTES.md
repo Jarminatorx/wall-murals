@@ -6,6 +6,14 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.10.1 (the user's notes on 0.10.0)
+
+- **The card follows the wall's heights again.** 0.10.0 read Wall Height's fields from the sheet, and a field the compact layout keeps as a stand-in held the old value (the card stayed at 9 ft with the wall saved at 30 ft). Now a sheet field counts only once it has changed since the sheet opened; until then the saved heights win. Fields are found by name anywhere in the window (`wall-height` … `top` / `bottom`). A save redraws the card (updateWall). The rotation that seemed to pivot off-centre was most likely this mismatch: the canvas used the 30 ft wall, the card 9 ft.
+- **Mural Placement, roomier:** its own two-column grid. Labels sit close to their boxes; rows have space between them; hints are (?) tooltips. The card is bigger, with a bar under it: pop-out, Reset (Fit, Tile, Scale, Offset, Rotation back), the size. "Rotation" without (°), Fill's opacity is "Opacity".
+- **The card as a handle:** drag the image to move it (Offset), scroll to scale it (both ways, mirroring kept), Shift + scroll to turn it (5° a notch).
+- **Scale's link:** X and Y kept the same size while it's on (on by default when they're equal).
+- Tests: mock 127 (the saved height over an unchanged field, drag, scroll, Shift + scroll, Reset).
+
 ## 0.10.0 (the user's notes on 0.9.0)
 
 - **Opacity 0–1: how much of the image is there.** 0 is no wall at all, whatever the Colour. Colour is what that part does with the light: 0 stops it, 1 passes it in the image's colour. Each texel: 1 − Opacity·a·(1 − Colour·rgb). Stained glass is Opacity 1, Colour 1; a plain shadow is Opacity 1, Colour 0; smoked glass is Colour 0.4.

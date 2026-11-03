@@ -32,6 +32,46 @@ function row(label, hint, control) {
   return `<div class="form-group"><label>${label}</label><div class="form-fields">${control}</div>${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
 }
 
+/**
+ * A Placement row (0.10.1): the label (its hint as a tooltip with a (?)) and the controls, in the section's own
+ * two-column grid, so labels sit close to their boxes and rows breathe.
+ */
+function prow(label, hint, control) {
+  return `<div class="pwm-prow"><label${hint ? ` data-tooltip="${esc(hint)}"` : ""}>${label}${hint ? ` <i class="fa-regular fa-circle-question pwm-help"></i>` : ""}</label><div class="pwm-pfields">${control}</div></div>`;
+}
+
+const CSS = `
+.pwm-placement .pwm-place { display: grid; grid-template-columns: minmax(150px, 5fr) 7fr; gap: 12px; align-items: start; padding: 4px 0 6px; }
+.pwm-placement .pwm-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pwm-placement .pwm-card-canvas { display: block; max-width: 100%; align-self: center; image-rendering: pixelated; border-radius: 4px; cursor: grab; touch-action: none; }
+.pwm-placement .pwm-card-canvas:active { cursor: grabbing; }
+.pwm-placement .pwm-card-bar { display: flex; align-items: center; gap: 6px; }
+.pwm-placement .pwm-card-bar button { flex: 0 0 auto; width: 28px; height: 26px; padding: 0; line-height: 1; margin: 0; }
+.pwm-placement .pwm-card-size { margin-left: auto; font-size: var(--font-size-12, 12px); opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pwm-placement .pwm-card-tip { margin: 0; font-size: var(--font-size-11, 11px); opacity: 0.55; line-height: 1.3; }
+.pwm-placement .pwm-height-warning { margin: 0; font-size: var(--font-size-11, 11px); line-height: 1.3; color: var(--color-level-warning, #ee9b3a); }
+.pwm-placement .pwm-pgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: 9px; align-items: center; min-width: 0; }
+.pwm-placement .pwm-prow, .pwm-placement .pwm-psub { display: contents; }
+.pwm-placement .pwm-prow > label { white-space: nowrap; cursor: help; font-weight: 600; }
+.pwm-placement .pwm-help { font-size: 0.8em; opacity: 0.55; margin-left: 2px; }
+.pwm-placement .pwm-pfields { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pwm-placement .pwm-pfields > select, .pwm-placement .pwm-pfields > color-picker, .pwm-placement .pwm-pfields > range-picker { flex: 1 1 auto; min-width: 0; }
+.pwm-placement .pwm-pfields input[type="number"] { flex: 1 1 0; min-width: 0; width: 100%; text-align: center; }
+.pwm-placement .pwm-axis { flex: 0 0 auto; opacity: 0.7; font-size: 0.9em; }
+.pwm-placement .pwm-link { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; margin: 0; line-height: 1; opacity: 0.45; }
+.pwm-placement .pwm-link[aria-pressed="true"] { opacity: 1; }
+.pwm-placement .pwm-fill.pwm-off > .pwm-prow > * { opacity: 0.45; }
+@container (max-width: 380px) { .pwm-placement .pwm-place { grid-template-columns: 1fr; } }
+`;
+
+function injectCSS() {
+  if (document.getElementById("pwm-sheet-css")) return;
+  const style = document.createElement("style");
+  style.id = "pwm-sheet-css";
+  style.textContent = CSS;
+  document.head.append(style);
+}
+
 function imageControl(value) {
   if (globalThis.customElements?.get?.("file-picker")) return `<file-picker name="${field("image")}" type="image" value="${esc(value)}"></file-picker>`;
   return `<input type="text" name="${field("image")}" value="${esc(value)}"><button type="button" class="pwm-browse" data-tooltip="${esc(L("Browse"))}"><i class="fa-solid fa-file-import fa-fw"></i></button>`;
@@ -97,6 +137,7 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     const isDoorWall = () => Number(form.querySelector('select[name="door"]')?.value ?? doc.door) > 0;
     const sw = doc.flags?.[MODULE_ID]?.motion?.sway ?? {};
     const units = esc(canvas?.scene?.grid?.units || "ft");
+    injectCSS();
     const box = document.createElement("div");
     box.className = "pwm-sections";
     box.innerHTML = `
@@ -119,24 +160,26 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     </fieldset>
     <fieldset class="pwm-placement">
       <legend>${L("PlacementLegend")}</legend>
-      <div class="pwm-place" style="display:grid;grid-template-columns:minmax(150px, 2fr) 3fr;gap:10px;align-items:start">
-        <div class="pwm-card" style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0">
-          <canvas class="pwm-card-canvas" style="image-rendering:pixelated;max-width:100%;background:#000"></canvas>
-          <div style="display:flex;align-items:center;gap:6px;align-self:stretch">
-            <button type="button" class="pwm-popout" data-tooltip="${esc(L("PopOut"))}" style="flex:0 0 auto;width:28px;height:24px;padding:0;line-height:1"><i class="fa-solid fa-up-right-from-square"></i></button>
-            <span class="pwm-card-size hint" style="font-size:var(--font-size-11, 11px);white-space:nowrap"></span>
+      <div class="pwm-place">
+        <div class="pwm-card">
+          <canvas class="pwm-card-canvas"></canvas>
+          <div class="pwm-card-bar">
+            <button type="button" class="pwm-popout" data-tooltip="${esc(L("PopOut"))}"><i class="fa-solid fa-up-right-from-square"></i></button>
+            <button type="button" class="pwm-reset" data-tooltip="${esc(L("ResetPlacement"))}"><i class="fa-solid fa-arrow-rotate-left"></i></button>
+            <span class="pwm-card-size"></span>
           </div>
-          <p class="notes pwm-height-warning" hidden style="margin:0;font-size:var(--font-size-11, 11px);color:var(--color-level-warning, #ee9b3a)"></p>
+          <p class="pwm-card-tip">${L("CardTip")}</p>
+          <p class="pwm-height-warning" hidden></p>
         </div>
-        <div class="pwm-place-controls" style="min-width:0">
-          ${row(L("Fit"), L("FitHint"), `<select name="${field("fit")}">${FITS.map(k => `<option value="${k}" ${(f.fit ?? "stretch") === k ? "selected" : ""}>${esc(L(`Fit_${k}`))}</option>`).join("")}</select>`)}
-          ${row(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${field("repeat")}" ${f.repeat === true ? "checked" : ""}>`)}
-          ${row(L("Scale"), L("ScaleHint"), pair("scaleX", "scaleY", f, 0.05))}
-          ${row(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY", f, 0.05))}
-          ${row(`${L("Rotation")} <span class="units">(°)</span>`, L("RotationHint"), slider("rotation", val(f.rotation), -180, 180, 1))}
-          <div class="pwm-fill">
-            ${row(L("Fill"), L("FillHint"), colourControl(val(f.fillColor) || LOOK_DEFAULTS.fillColor))}
-            ${row(L("FillOpacity"), L("FillOpacityHint"), slider("fillOpacity", val(f.fillOpacity), 0, 1, 0.05, Number(doc.door) > 0 ? 1 : 0))}
+        <div class="pwm-pgrid">
+          ${prow(L("Fit"), L("FitHint"), `<select name="${field("fit")}">${FITS.map(k => `<option value="${k}" ${(f.fit ?? "stretch") === k ? "selected" : ""}>${esc(L(`Fit_${k}`))}</option>`).join("")}</select>`)}
+          ${prow(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${field("repeat")}" ${f.repeat === true ? "checked" : ""}>`)}
+          ${prow(L("Scale"), L("ScaleHint"), `${pair("scaleX", "scaleY", f, 0.05)}<button type="button" class="pwm-link" data-tooltip="${esc(L("LinkScale"))}" aria-pressed="${(f.scaleX ?? 1) === (f.scaleY ?? 1)}"><i class="fa-solid fa-link"></i></button>`)}
+          ${prow(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY", f, 0.05))}
+          ${prow(L("Rotation"), L("RotationHint"), slider("rotation", val(f.rotation), -180, 180, 1))}
+          <div class="pwm-fill pwm-psub">
+            ${prow(L("Fill"), L("FillHint"), colourControl(val(f.fillColor) || LOOK_DEFAULTS.fillColor))}
+            ${prow(L("FillOpacity"), L("FillOpacityHint"), slider("fillOpacity", val(f.fillOpacity), 0, 1, 0.05, Number(doc.door) > 0 ? 1 : 0))}
           </div>
         </div>
       </div>
@@ -187,7 +230,7 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     const sync = () => {
       // Fill is the wall outside the image: none with Repeat (the image covers the wall).
       const tiled = !!repeatBox?.checked;
-      fillBox.style.opacity = tiled ? "0.5" : "";
+      fillBox.classList.toggle("pwm-off", tiled);
       fillBox.querySelectorAll("input, color-picker, range-picker").forEach(el => { el.disabled = tiled; });
       const img = form.querySelector(`[name="${field("image")}"]`);
       const light = form.querySelector('[name="light"]');
@@ -196,12 +239,29 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     };
     // The card: the mural as it stands on its wall (in the Placement group, and a bigger one popped out).
     const card = form.querySelector(".pwm-card-canvas"), sizeLabel = form.querySelector(".pwm-card-size");
-    let pop = null;
+    let pop = null, lastDraw = null;
+    // The wall's heights as the sheet has them (0.10.1): Wall Height's top / bottom fields, found by name anywhere in
+    // the window, used only once edited (a field that hasn't changed since the sheet opened may be a stand-in a
+    // compact layout keeps; the saved heights are the truth until then). "" or a word: no top (endless).
+    const heightFields = () => {
+      const all = [...(app.element ?? root).querySelectorAll?.("[name]") ?? []].filter(el => /wall.?height/i.test(el.name));
+      return { top: all.find(el => /top$/i.test(el.name)), bottom: all.find(el => /bottom$/i.test(el.name)) };
+    };
+    const opened = (() => { const h = heightFields(); return { top: h.top?.value, bottom: h.bottom?.value }; })();
+    const editedHeights = () => {
+      const h = heightFields(), out = {};
+      for (const k of ["top", "bottom"]) {
+        const el = h[k];
+        if (!el || el.value === opened[k]) continue;
+        const n = el.value === "" ? NaN : Number(el.value);
+        out[k === "top" ? "wallTop" : "wallBottom"] = Number.isFinite(n) ? n : k === "top" ? Infinity : undefined;
+      }
+      return out;
+    };
     const drawCards = () => {
       const values = readValues(form);
       // The wall's heights as the sheet has them now (Wall Height's fields, before saving).
-      const formNum = name => { const el = form.querySelector(`[name="${name}"]`); return el && el.value !== "" ? Number(el.value) : undefined; };
-      const size = sizeOf?.(doc, { ...values, wallBottom: formNum("flags.wall-height.bottom"), wallTop: formNum("flags.wall-height.top"), door: isDoorWall() }) ?? { length: 0, height: 0, units: "" };
+      const size = sizeOf?.(doc, { ...values, ...editedHeights(), door: isDoorWall() }) ?? { length: 0, height: 0, units: "" };
       // No top (an endless wall or doorway): the world's Mural height stands in. Say so.
       const warn = form.querySelector(".pwm-height-warning");
       const msg = size.endless === "door" ? L("DoorEndless") : size.endless === "wall" ? game.i18n.format("PENUMBRA_MURALS.Sheet.WallEndless", { height: size.height }) : "";
@@ -213,11 +273,16 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       if (values.heightFromImage && pixels && !isDoorWall() && size.length > 0) size.height = size.length * pixels.h / pixels.w;
       const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};
       const look = { ...values, ...fillDefault };
-      drawCard(card, { pixels, look, length: size.length, height: size.height, band: size.band, width: 240, maxHeight: 300, frame: 6 });
+      lastDraw = { ...drawCard(card, { pixels, look, length: size.length, height: size.height, band: size.band, width: 260, maxHeight: 320, frame: 6 }), frame: 6, band: size.band };
       const r = v => Math.round(v * 10) / 10;
       sizeLabel.textContent = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";
       if (pop?.isConnected) drawCard(pop.querySelector("canvas"), { pixels, look, length: size.length, height: size.height, band: size.band, width: 560, maxHeight: 520, frame: 10 });
     };
+    // Reset Placement: Fit, Tile, Scale, Offset and Rotation back to the image as it is, on the whole wall.
+    form.querySelector(".pwm-reset")?.addEventListener("click", ev => {
+      ev.preventDefault();
+      setFields(form, { fit: "stretch", repeat: false, scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: 0 });
+    });
     form.querySelector(".pwm-popout")?.addEventListener("click", ev => {
       ev.preventDefault();
       if (pop?.isConnected) { pop.remove(); pop = null; return; }
@@ -243,13 +308,77 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       if (frame) return;
       frame = requestAnimationFrame(() => { frame = 0; preview?.(doc.id, readValues(form)); drawCards(); });
     };
-    form.addEventListener("change", onEdit);
-    form.addEventListener("input", onEdit);
+    const win = app.element && app.element !== form && app.element.contains?.(form) ? app.element : form;
+    win.addEventListener("change", onEdit);
+    win.addEventListener("input", onEdit);
+    wireCard(form, card, () => lastDraw);
     sync();
     drawCards();
     app.setPosition?.({ height: "auto" });
   } catch (err) {
     console.error(`${MODULE_ID} | failed to add the mural sections to the wall sheet`, err);
+  }
+}
+
+/** Set these mural fields in the sheet and show them at once (as if typed). */
+function setFields(form, values) {
+  for (const [k, v] of Object.entries(values)) {
+    const el = form.querySelector(`[name="${field(k)}"]`);
+    if (!el) continue;
+    if (el.type === "checkbox") el.checked = v === true;
+    else el.value = v === null || v === undefined ? "" : String(v);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+}
+
+const numOf = (form, k) => { const v = form.querySelector(`[name="${field(k)}"]`)?.value; return v === "" || v === undefined ? LOOK_DEFAULTS[k] : Number(v) || 0; };
+const round = v => Math.round(v * 1000) / 1000;
+
+/**
+ * The card as a handle (0.10.1): drag the image to move it (Offset), scroll to scale it (both ways, mirroring kept),
+ * Shift + scroll to turn it (Rotation, 5° a notch). And Scale's link: X and Y kept equal while it's on.
+ */
+function wireCard(form, card, size) {
+  let drag = null;
+  card.addEventListener("pointerdown", ev => {
+    const s = size();
+    if (!s || ev.button !== 0) return;
+    ev.preventDefault();
+    card.setPointerCapture?.(ev.pointerId);
+    drag = { x: ev.clientX, y: ev.clientY, ox: numOf(form, "offsetX"), oy: numOf(form, "offsetY"), s, k: card.width / (card.getBoundingClientRect().width || card.width) };
+  });
+  card.addEventListener("pointermove", ev => {
+    if (!drag) return;
+    const { s } = drag, w = s.w - 2 * s.frame, h = (s.h - 2 * s.frame) * (s.band ? s.band.to - s.band.from : 1);
+    setFields(form, { offsetX: round(drag.ox + (ev.clientX - drag.x) * drag.k / w), offsetY: round(drag.oy + (ev.clientY - drag.y) * drag.k / h) });
+  });
+  const end = () => { drag = null; };
+  card.addEventListener("pointerup", end);
+  card.addEventListener("pointercancel", end);
+  card.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    const dir = ev.deltaY < 0 ? 1 : -1;
+    if (ev.shiftKey) {
+      let r = numOf(form, "rotation") + dir * 5;
+      if (r > 180) r -= 360; if (r < -180) r += 360;
+      setFields(form, { rotation: r });
+    } else {
+      const f = dir > 0 ? 1.05 : 1 / 1.05;
+      setFields(form, { scaleX: round(numOf(form, "scaleX") * f), scaleY: round(numOf(form, "scaleY") * f) });
+    }
+  }, { passive: false });
+  // Scale's link: on, a change to one keeps the other the same size (its own sign: mirroring kept).
+  const link = form.querySelector(".pwm-link");
+  link?.addEventListener("click", ev => { ev.preventDefault(); link.setAttribute("aria-pressed", String(link.getAttribute("aria-pressed") !== "true")); });
+  for (const [a, b] of [["scaleX", "scaleY"], ["scaleY", "scaleX"]]) {
+    form.querySelector(`[name="${field(a)}"]`)?.addEventListener("input", ev => {
+      if (link?.getAttribute("aria-pressed") !== "true" || !ev.isTrusted) return;
+      const v = Math.abs(numOf(form, a)), other = form.querySelector(`[name="${field(b)}"]`);
+      if (!other) return;
+      other.value = String(round(v * (numOf(form, b) < 0 ? -1 : 1)));
+      other.dispatchEvent(new Event("input", { bubbles: true }));
+    });
   }
 }
 

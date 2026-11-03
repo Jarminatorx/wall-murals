@@ -261,7 +261,7 @@ const result = await page.evaluate(async () => {
 
   // The card: the wall's shape (20 ft × 10 ft), the image on it once loaded (its left quarter is clear).
   const card = form.querySelector(".pwm-card-canvas");
-  check("card: the wall's shape in its dotted frame (0.10.0)", card.width === 240 && card.height === 126, `${card.width}x${card.height}`);
+  check("card: the wall's shape in its dotted frame (0.10.1: a bigger card)", card.width === 260 && card.height === 136, `${card.width}x${card.height}`);
   check("card: its size", form.querySelector(".pwm-card-size").textContent === "20 × 10 ft", form.querySelector(".pwm-card-size").textContent);
   await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
   const cpx = (cv, x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
@@ -506,6 +506,34 @@ const result = await page.evaluate(async () => {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     check("card: a wall with no top is warned about", fw.querySelector(".pwm-height-warning").hidden === false && /no top|WallEndless/.test(fw.querySelector(".pwm-height-warning").textContent), fw.querySelector(".pwm-height-warning").textContent);
     Hooks.callAll("closeWallConfig", wapp);
+    // 0.10.1: a field that hasn't changed since the sheet opened is a stand-in; the saved heights win (the user saw
+    // the card stay at 9 ft with the wall saved at 30 ft). A save shows at once (updateWall).
+    {
+      const fs = document.createElement("form");
+      fs.innerHTML = `<input type="hidden" name="flags.wall-height.top" value="9"><footer class="form-footer"></footer>`;
+      document.body.append(fs);
+      const sdoc = { id: "st", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-height": { top: 9 } } };
+      Hooks.callAll("renderWallConfig", { document: sdoc }, fs);
+      await new Promise(r => setTimeout(r, 30));
+      sdoc.flags["wall-height"].top = 30;
+      Hooks.callAll("updateWall", sdoc, { flags: sdoc.flags });
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      check("card: the saved height wins over an unchanged field (10 × 30 ft)", fs.querySelector(".pwm-card-size").textContent.startsWith("10 × 30"), fs.querySelector(".pwm-card-size").textContent);
+      // The card as a handle: drag moves Offset, scroll scales both, Shift + scroll turns; Reset puts them back.
+      const cv = fs.querySelector(".pwm-card-canvas"), r = cv.getBoundingClientRect();
+      const fv = k => fs.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`).value;
+      cv.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: r.left + 50, clientY: r.top + 50, pointerId: 1 }));
+      cv.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: r.left + 80, clientY: r.top + 50, pointerId: 1 }));
+      cv.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+      check("card: dragging moves the image (Offset X)", Number(fv("offsetX")) > 0.05 && Math.abs(Number(fv("offsetY"))) < 1e-9, `${fv("offsetX")} ${fv("offsetY")}`);
+      cv.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 }));
+      check("card: scrolling scales both ways", Math.abs(Number(fv("scaleX")) - 1.05) < 1e-6 && Math.abs(Number(fv("scaleY")) - 1.05) < 1e-6, `${fv("scaleX")} ${fv("scaleY")}`);
+      cv.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, shiftKey: true }));
+      check("card: Shift + scroll turns it 5°", Number(fv("rotation")) === 5, fv("rotation"));
+      fs.querySelector(".pwm-reset").click();
+      check("Reset: Offset, Scale and Rotation back", fv("offsetX") === "" && fv("scaleX") === "" && Number(fv("rotation")) === 0);
+      Hooks.callAll("closeWallConfig", { document: sdoc });
+    }
     const near = (a, b, t = 1e-3) => Math.abs(a - b) <= t;
     // glassOf: the light through the mural as one glass. The mock image: its left quarter clear, the rest #402010.
     const gdoc = c => ({ id: "g", flags: { "penumbra-wall-murals": { mural: { image, blend: 3, ...c } } } });
