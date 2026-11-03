@@ -60,15 +60,23 @@ export function cardSize(length, height, width, maxHeight) {
  * Draw the card into `canvas`: { pixels ({ data, w, h }, straight RGBA), look (flags or a look), length,
  * height, width, maxHeight }. No pixels: the checkerboard only (loading, or no image).
  */
-export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0 }) {
+export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0, box = null }) {
   const F = Math.max(0, Math.round(frame));
-  const { w, h } = cardSize(length, height, width - 2 * F, maxHeight - 2 * F);
+  // The card's own size (0.10.2): a fixed box (`box`: a wall `length` × `height`, the sheet's 20 ft) so it doesn't
+  // jump as the wall's top changes; the wall drawn inside it to scale, standing on its bottom edge.
+  const B = box ? cardSize(box.length, box.height, width - 2 * F, maxHeight - 2 * F) : cardSize(length, height, width - 2 * F, maxHeight - 2 * F);
+  let w = B.w, h = B.h;
+  if (box && length > 0 && height > 0) {
+    const k = Math.min(B.w / length, B.h / height);
+    w = Math.max(4, Math.min(B.w, Math.round(length * k))); h = Math.max(4, Math.min(B.h, Math.round(height * k)));
+  }
+  const X = F + Math.round((B.w - w) / 2), Y = F + (B.h - h);
   // A door's doorway (0.9.0; shares of the wall from its top): the image on it, the wall round it as Fill.
   const b0 = band ? Math.max(0, Math.min(1, band.from)) : 0, b1 = band ? Math.max(b0, Math.min(1, band.to)) : 1;
   const bh = Math.max(1e-6, b1 - b0);
   // Fit / Cover (and Rotation's shape) against what the image is on: the wall, or its doorway.
   const L = placeLook(lookFrom(look ?? {}), w / (h * bh), pixels ? pixels.w / pixels.h : 0);
-  const W = w + 2 * F, H = h + 2 * F;
+  const W = B.w + 2 * F, H = B.h + 2 * F;
   if (canvas.width !== W) canvas.width = W;
   if (canvas.height !== H) canvas.height = H;
   const g = canvas.getContext("2d");
@@ -91,16 +99,16 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     }
     d[o] = check * T[0] * 255; d[o + 1] = check * T[1] * 255; d[o + 2] = check * T[2] * 255; d[o + 3] = 255;
   }
-  g.putImageData(out, F, F);
+  g.putImageData(out, X, Y);
   // The wall's outline, dotted (and the doorway's, on a door).
   if (F > 0) {
     g.save();
     g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = 1; g.setLineDash([4, 3]);
-    g.strokeRect(F - 2.5, F - 2.5, w + 5, h + 5);
-    if (band) { g.strokeStyle = "rgba(255,216,74,0.9)"; g.strokeRect(F + 0.5, F + Math.round(b0 * h) + 0.5, w - 1, Math.round(bh * h) - 1); }
+    g.strokeRect(X - 2.5, Y - 2.5, w + 5, h + 5);
+    if (band) { g.strokeStyle = "rgba(255,216,74,0.9)"; g.strokeRect(X + 0.5, Y + Math.round(b0 * h) + 0.5, w - 1, Math.round(bh * h) - 1); }
     g.restore();
   }
-  return { w: W, h: H };
+  return { w: W, h: H, inner: { x: X, y: Y, w, h } };
 }
 
 /** For tests. */

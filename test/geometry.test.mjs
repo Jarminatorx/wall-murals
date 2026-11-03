@@ -214,11 +214,12 @@ for (const alt of [45, 30, 60]) {
   check("scale 0.5, no repeat: the middle casts, the ends don't", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 200, 50, solid)[0] < 1e-3 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 50, 50, solid)[0] > 0.999 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 350, 50, solid)[0] > 0.999);
   // Fill: the rest of the wall, like Slow Doors' glass (colour × (1 − opacity)).
   const filled = o => G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff8000", ...o }), rig, 350, 50, solid);
-  // 0.10.0: Opacity 0 nothing whatever the colour, 1 solid; between, dimmer and tinted: (1 − o)·mix(1, colour, o).
+  // 0.10.2: the light takes Fill's colour by its Opacity: mix(1, colour, o); 0 nothing, 1 exactly the colour.
   check("fill: opacity 0 is nothing there, whatever the colour", filled({}).every(v => near(v, 1)), filled({}));
   const f5 = filled({ fillOpacity: 0.5 });
-  check("fill: opacity 0.5 dims and tints", near(f5[0], 0.5) && near(f5[1], 0.5 * (0.5 + 0.5 * 128 / 255), 1e-3) && near(f5[2], 0.25), f5);
-  check("fill: opacity 1 is solid", filled({ fillOpacity: 1 }).every(v => near(v, 0)));
+  check("fill: opacity 0.5 tints halfway", near(f5[0], 1) && near(f5[1], 0.5 + 0.5 * 128 / 255, 1e-3) && near(f5[2], 0.5), f5);
+  check("fill: pure red at 0.99 is red, not black (the user's note)", (t => t[0] > 0.99 && t[1] < 0.02 && t[2] < 0.02)(G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillOpacity: 0.99 }), rig, 350, 50, solid)));
+  check("fill: black (the default colour) at 1 is solid", G.transmissionAt(wall({ scaleX: 0.5, fillOpacity: 1 }), rig, 350, 50, solid).every(v => near(v, 0)));
   check("fill: white at 0 is nothing there", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 350, 50, solid).every(v => near(v, 1)));
   check("fill: not with Repeat (the image covers the wall)", G.transmissionAt(wall({ scaleX: 0.5, repeat: true, fillColor: "#000000", fillOpacity: 1 }), rig, 350, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
   check("fill: the image itself unchanged", G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillOpacity: 0.3 }), rig, 200, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
@@ -237,7 +238,9 @@ for (const alt of [45, 30, 60]) {
   check("sway: amount 0 is still", Mo.swayOffset({ amount: 0, period: 3 }, 1234) === 0 && !Mo.swaying({ amount: 0 }) && !Mo.swaying(null) && Mo.swaying({ amount: 0.5 }));
   check("sway: steady swing at gust 0 is a sine of its period", near(Mo.swayOffset({ amount: 1, period: 4, gust: 0, epoch: 0 }, 1000), 1, 1e-9));
   check("sway: phase puts neighbours out of step", Mo.phaseOf("a") !== Mo.phaseOf("b") && Mo.phaseOf("a") === Mo.phaseOf("a"));
-  check("sway: motionsOf as Penumbra's (defaults filled)", JSON.stringify(Mo.motionsOf({ flags: { m: { motion: { sway: { amount: 3 } } } } }, "m")) === JSON.stringify({ sway: { amount: 3, period: 4, gust: 0.5 } }));
+  check("sway: motionsOf as Penumbra's (defaults filled)", JSON.stringify(Mo.motionsOf({ flags: { m: { motion: { sway: { amount: 3 } } } } }, "m")) === JSON.stringify({ sway: { amount: 3, speed: 0.25, gust: 0.5 } }));
+  check("sway 0.10.2: Speed (higher is faster); an older Period still read", near(Mo.withSpeed({ amount: 1, period: 4 }).speed, 0.25) && Mo.withSpeed({ speed: 2 }).speed === 2 && near(Mo.swayOffset({ amount: 1, speed: 0.25, gust: 0, epoch: 0 }, 1000), Mo.swayOffset({ amount: 1, period: 4, gust: 0, epoch: 0 }, 1000), 1e-12));
+  check("sway: faster with a higher speed (a quarter swing in 0.5 s at speed 0.5)", near(Mo.swayOffset({ amount: 1, speed: 0.5, gust: 0, epoch: 0 }, 500), 1, 1e-9));
   const L = G.lookFrom({});
   check("sway: the foot stays, the top leans", JSON.stringify(G.imageUv(L, 0.5, 1, 0.1)) === "[0.5,1]" && near(G.imageUv(L, 0.5, 0, 0.1)[0], 0.4));
   const m1 = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 300, thickness: 20 });
@@ -383,6 +386,14 @@ for (const alt of [45, 30, 60]) {
   const qr = G.imageQ(L2, 0.5 + 0.0625, 0.5);
   check("rotation 90°: right of the middle on the wall is up the image, its shape kept", near(qr[0], 0.5) && near(qr[1], 0.25), qr);
   check("rotation: the middle stays put", G.imageQ(L2, 0.5, 0.5).every(v => near(v, 0.5)));
+  // 0.10.2: Spin and Drift, as Penumbra's gobos.
+  const base = G.lookFrom({ blend: 3, repeat: true, scaleX: 0.25, scaleY: 0.5, spin: 30, drift: 1, driftAngle: 0 });
+  const at2 = G.animatedLook(base, 2, { lenPx: 400, heightPx: 100, grid: 100 });
+  check("spin: 30°/s turns it 60° in 2 s", near(at2.rotation, 60));
+  check("drift: 1 square/s along the image, wrapped to one copy (100 px wide on a 400 px wall)", near(at2.offsetX, (200 % 100) / 400) && near(at2.offsetY, 0) && near(G.animatedLook(base, 0.5, { lenPx: 400, heightPx: 100, grid: 100 }).offsetX, 50 / 400));
+  check("drift: only when it tiles", G.animatedLook({ ...base, repeat: false, spin: 0 }, 2, { lenPx: 400, heightPx: 100 }) .offsetX === 0);
+  check("drift: down the image at 90°", near(G.animatedLook({ ...base, spin: 0, driftAngle: 90 }, 0.2, { lenPx: 400, heightPx: 100, grid: 100 }).offsetY, 20 / 100));
+  check("still: the look as it is", G.animatedLook(G.lookFrom({ blend: 3 }), 5, { lenPx: 400, heightPx: 100 }) !== undefined);
   // An east–west card 200 px long; a lamp due east, level with it: edge on, it casts nothing; turned, a full shadow.
   const card = G.muralFrom({ ax: 100, ay: 0, bx: 300, by: 0, bottom: 0, top: 150 });
   const east = G.pointRig({ x: 700, y: 0, z: 200, floor: 0, radius: 2000 });

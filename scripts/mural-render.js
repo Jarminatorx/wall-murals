@@ -77,8 +77,8 @@ vec4 blurCopy(vec2 q, float k) {
 float ramp(float inside, float width) { return width > 0.0 ? clamp(0.5 + inside / width, 0.0, 1.0) : (inside >= 0.0 ? 1.0 : 0.0); }
 /** mural-geometry.js wallTexel (with gradeTexel, texelTransmission, fillTransmission): the light through the wall at w. */
 vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
-  // mural-geometry.js fillTransmission: (1 − o) × mix(1, colour, o).
-  vec3 fill = uRepeat > 0.5 && uSolid < 0.5 ? vec3(1.0) : (1.0 - uFill.a) * mix(vec3(1.0), uFill.rgb, uFill.a);
+  // mural-geometry.js fillTransmission: mix(1, colour, o).
+  vec3 fill = uRepeat > 0.5 && uSolid < 0.5 ? vec3(1.0) : mix(vec3(1.0), uFill.rgb, uFill.a);
   if (uSolid > 0.5) { fillW = 1.0; return fill; }
   // mural-geometry.js imageQ: Sway, Offset, Rotation (in the wall's own units), Scale about the middle.
   w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
@@ -197,8 +197,11 @@ void main() {
     }
     sum += throughRay(O, V, n);
   }
-  // Alpha: 1 − (the share Fill stopped) / 2 (mural-geometry.js solidAlpha), multiplied over murals.
-  gl_FragColor = vec4(sum.rgb / n, 1.0 - 0.5 * sum.a / n);
+  // Alpha: 1 − (the share Fill stopped) / 2 (mural-geometry.js solidAlpha), multiplied over murals. Stored
+  // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
+  // multiplying murals together keeps it so (colours and alphas multiply alike).
+  float A = 1.0 - 0.5 * sum.a / n;
+  gl_FragColor = vec4(sum.rgb / n * A, A);
 }`;
 
 /** The bulb's uniforms (0.7.0): its size, how many points, and the image's blurred copies (texture.penumbraBlur). */
@@ -258,7 +261,7 @@ export class MuralPainter {
         uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
         uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uGlass: look.glass ?? m.glass ?? 0, uSolid: m.solid ? 1 : 0,
-        uFill: new Float32Array([look.fillR ?? 1, look.fillG ?? 1, look.fillB ?? 1, look.fillOpacity ?? 0]),
+        uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
@@ -318,9 +321,10 @@ vec3 penumbraMural(vec2 uv) {
   vec2 q = (uv - penumbraMuralRect.xy) / penumbraMuralRect.zw;
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec3(1.0);
   vec4 m = ${tex}(penumbraMuralMask, q);
-  // The share stopped by Fill (alpha 1 − solid / 2) shows fully dark, as a wall that stops light does.
+  // Premultiplied (colour × alpha). The share stopped by Fill (alpha 1 − solid / 2) shows fully dark, as a wall.
+  vec3 t = m.a > 1e-4 ? clamp(m.rgb / m.a, 0.0, 1.0) : vec3(0.0);
   float solid = clamp(2.0 * (1.0 - m.a), 0.0, 1.0);
-  return mix(vec3(1.0), m.rgb, mix(penumbraMuralDarkness, 1.0, solid));
+  return mix(vec3(1.0), t, mix(penumbraMuralDarkness, 1.0, solid));
 }
 `;
   // Illumination: each light draws a brightness level and the brightest wins over the scene's darkness, so the

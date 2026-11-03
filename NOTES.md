@@ -6,6 +6,19 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.10.2 (the user's notes on 0.10.1)
+
+- **The card's box stays put:** it's the size a 20 ft wall of this length would be (`CARD_BOX_HEIGHT`), with the wall drawn in it to scale, standing on its foot. Changing Wall Top resizes the wall in the box, not the box. On a Slow Doors door the card stands to Door Top (doorPieces' `doorway`), not Wall Top.
+- **Spacing as the panel kit** (rows 3 px apart, 22 px controls), keeping only the two-column fit. The styles are scoped to the fieldsets (0.10.1's were scoped to a wrapper that never reaches the sheet).
+- **Fill:** the light takes Fill's colour by its Opacity, mix(1, colour, o). 0 is clear; 1 is exactly the colour, so pure red at 0.99 is red, not black, and black at 1 is a solid wall. Fill's colour defaults to black, so with no colour set it's a solid wall at 1 (doors' surround as before).
+- **The mask is stored premultiplied** (colour × alpha). A Fill that lets more through than the solid share's alpha would otherwise overflow when read back. The light shader divides it back.
+- **Scale and Offset take any value** (step "any"). The card's drag and scroll set values like 0.137 or 1.1025, which a 0.05 step refused when the sheet was saved: the "nearest valid values" error the user saw once.
+- **Reset asks first** (Foundry's confirm dialog; else the browser's).
+- **Mural Motion as sliders.** Sway's Period became **Speed**, swings per second (higher is faster; an older Period reads as 1 ÷ it).
+- **Spin** (°/s), **Drift** (grid squares/s) and **Direction** (°), as Penumbra's gobos, in the mural's flags (`spin`, `drift`, `driftAngle`). Spin turns the image about its middle. Drift slides a tiled image along its own axes, wrapped to one copy, and is dimmed without Tile. Both animate on the sway ticker at Quality's motion pace (`animatedLook`).
+- Later (the user): the mural card and Mural Placement in Penumbra's gobos, once this setup is final.
+- Tests: geometry 138 (Fill, Speed, Spin, Drift), render 74 (premultiplied mask), mock 135 (the fixed box, Door Top, Motion fields, step any, spin animating).
+
 ## 0.10.1 (the user's notes on 0.10.0)
 
 - **The card follows the wall's heights again.** 0.10.0 read Wall Height's fields from the sheet, and a field the compact layout keeps as a stand-in held the old value (the card stayed at 9 ft with the wall saved at 30 ft). Now a sheet field counts only once it has changed since the sheet opened; until then the saved heights win. Fields are found by name anywhere in the window (`wall-height` … `top` / `bottom`). A save redraws the card (updateWall). The rotation that seemed to pivot off-centre was most likely this mismatch: the canvas used the 30 ft wall, the card 9 ft.

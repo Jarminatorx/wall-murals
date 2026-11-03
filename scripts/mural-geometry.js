@@ -214,7 +214,7 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  */
 export const LOOK_DEFAULTS = Object.freeze({
   opacity: 1, glass: 0, brightness: 1, saturation: 1, contrast: 1, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
-  rotation: 0, fillColor: "#ffffff", fillOpacity: 0
+  rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0
 });
 /** The look's version this module writes (the sheet saves it as `blend`): 3 since 0.10.0. */
 export const LOOK_VERSION = 3;
@@ -253,8 +253,9 @@ export function blendFrom(o = {}) {
 export function lookFrom(o = {}) {
   const n = (v, d, lo, hi) => { const x = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
   const scale = v => { const x = n(v, 1, -100, 100); return Math.abs(x) < 1e-3 ? (x < 0 ? -1e-3 : 1e-3) : x; };
-  // A look already read (fillR / fillG / fillB) reads back as it is.
-  const fill = [o.fillR, o.fillG, o.fillB].every(Number.isFinite) ? [o.fillR, o.fillG, o.fillB].map(c => Math.min(1, Math.max(0, c))) : rgbOf(o.fillColor);
+  // A look already read (fillR / fillG / fillB) reads back as it is. No colour: black (0.10.2; a solid wall at 1).
+  const fill = [o.fillR, o.fillG, o.fillB].every(Number.isFinite) ? [o.fillR, o.fillG, o.fillB].map(c => Math.min(1, Math.max(0, c)))
+    : o.fillColor ? rgbOf(o.fillColor) : [0, 0, 0];
   // Saturation and Contrast: 0–2, 1 as the image is (0.10.0; before, −1…1 with 0 as it is).
   const old = !(Number(o.blend) >= LOOK_VERSION) && !o.read;
   const grade = v => (old ? n(v, 0, -1, 1) + 1 : n(v, 1, 0, 2));
@@ -263,6 +264,8 @@ export function lookFrom(o = {}) {
     fit: FITS.includes(o.fit) ? o.fit : "stretch",
     repeat: o.repeat === true || o.repeat === "true", scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
     rotation: n(o.rotation, 0, -360, 360), aspect: n(o.aspect, 1, 1e-3, 1e3),
+    // Spin (°/s) and Drift (grid squares/s, towards driftAngle °), as Penumbra's gobos (0.10.2; animatedLook).
+    spin: n(o.spin, 0, -360, 360), drift: n(o.drift, 0, 0, 10), driftAngle: n(o.driftAngle, 0, -360, 360),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
     blend: LOOK_VERSION, read: true
   };
@@ -333,12 +336,33 @@ export function gradeTexel([r, g, b, a], look) {
  * × Fill's colour, dimmed by its Opacity (1: solid, 0: clear glass of that colour; white at 0: nothing there).
  */
 export function fillTransmission(look) {
-  // 0.10.0: Opacity 0 is nothing there (whatever the colour), 1 solid; between, the light dims and takes the colour
-  // as the opacity rises: (1 − o) × mix(1, colour, o).
-  const o = look.fillOpacity ?? 0, t = 1 - o;
-  return [look.fillR ?? 1, look.fillG ?? 1, look.fillB ?? 1].map(c => t * (1 - o + o * c));
+  // 0.10.2: the light takes Fill's colour by its Opacity: mix(1, colour, o). 0: nothing there (whatever the colour);
+  // 1: exactly the colour (black: a solid wall; pure red: only red gets through); between, tinted towards it.
+  const o = look.fillOpacity ?? 0;
+  return [look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0].map(c => 1 - o + o * c);
 }
 
+/**
+ * The look at time t (seconds), as Penumbra's gobos move (0.10.2): Spin turns the image about its middle (°/s);
+ * Drift slides it along its own axes (as Rotation sets them, before spinning), towards driftAngle (0: along the
+ * image, 90: down it), in grid squares a second, only when it tiles. The slide wraps to one copy of the image each
+ * way, so numbers stay small. `lenPx` / `heightPx`: what the image is on (the wall, or a door's doorway).
+ */
+export function animatedLook(look, t, { lenPx, heightPx, grid = 100 } = {}) {
+  if (!look.spin && !(look.drift && look.repeat)) return look;
+  const out = { ...look };
+  if (look.spin) out.rotation = ((look.rotation + look.spin * t) % 360 + 540) % 360 - 180;
+  if (look.drift && look.repeat && lenPx > 0 && heightPx > 0) {
+    const d = look.drift * grid * t, a = (look.driftAngle || 0) * Math.PI / 180;
+    const w = Math.abs(look.scaleX) * lenPx, h = Math.abs(look.scaleY) * heightPx;
+    const along = (Math.cos(a) * d) % w, across = (Math.sin(a) * d) % h;
+    const r = (look.rotation || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    // The image's own axes on the wall (clockwise turn, y down): x (c, s), y (−s, c).
+    out.offsetX = look.offsetX + (along * c - across * s) / lenPx;
+    out.offsetY = look.offsetY + (along * s + across * c) / heightPx;
+  }
+  return out;
+}
 /**
  * Turn to face the light (0.8.0): the mural turned about its middle, square to the light in plan, so a lone card
  * (a tree) never shows its edge. Its image reads left to right as the light sees it. A light straight above (or on

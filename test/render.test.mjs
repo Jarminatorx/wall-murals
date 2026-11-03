@@ -129,8 +129,8 @@ const result = await page.evaluate(async havePenumbra => {
       const want = cpuAt(x, y);
       if (want[0] < 0.9) shaded++;
       const o = (j * layout.tw + i) * 4;
-      // Read back, colour comes divided by alpha (extract un-premultiplies): multiplied back here.
-      const a = px[o + 3] / 255, got = [0, 1, 2].map(c => px[o + c] / 255 * a);
+      // The mask is premultiplied (0.10.2); read back, extract divides by alpha: the light let through, as is.
+      const a = px[o + 3] / 255, got = [0, 1, 2].map(c => px[o + c] / 255);
       const errOf = w => Math.max(...[0, 1, 2].map(c => Math.abs(got[c] - w[c])), Math.abs(a - w[3]));
       const err = errOf(want);
       sum += err; n++;
@@ -141,7 +141,7 @@ const result = await page.evaluate(async havePenumbra => {
         // Or where a thick mural's step count (rounded up) lands one way on the GPU and the other on the CPU.
         if ([[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]].some(([dx, dy]) => errOf(cpuAt(x + dx, y + dy)) <= 0.06)
           || [0.97, 0.985, 1.015, 1.03].some(k => errOf(cpuAt(x, y, k)) <= 0.06)) flips++;
-        else bad++;
+        else { bad++; if (!out.firstBad?.[name]) (out.firstBad ??= {})[name] = { got: got.map(v => +v.toFixed(3)), a: +a.toFixed(3), want: want.map(v => +v.toFixed(3)) }; }
       }
     }
     rt.destroy(true);
@@ -298,5 +298,6 @@ void main() {
 
 await browser.close();
 for (const n of result.notes) console.log(`note: ${n}`);
+if (result.firstBad) console.log(JSON.stringify(result.firstBad));
 if (result.fails.length) { console.log(result.fails.join("\n")); console.log(`render: ${result.passed} passed, ${result.fails.length} FAILED`); process.exit(1); }
 console.log(`render: ${result.passed} passed`);

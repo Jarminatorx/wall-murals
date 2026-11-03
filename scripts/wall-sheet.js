@@ -23,7 +23,7 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["image", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity"];
+const KEYS = ["image", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
 const TEXT = new Set(["image", "fit", "fillColor"]);
 const BOOL = new Set(["repeat", "heightFromImage", "face"]);
 
@@ -40,8 +40,11 @@ function prow(label, hint, control) {
   return `<div class="pwm-prow"><label${hint ? ` data-tooltip="${esc(hint)}"` : ""}>${label}${hint ? ` <i class="fa-regular fa-circle-question pwm-help"></i>` : ""}</label><div class="pwm-pfields">${control}</div></div>`;
 }
 
+/** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
+const CARD_BOX_HEIGHT = 20;
+
 const CSS = `
-.pwm-placement .pwm-place { display: grid; grid-template-columns: minmax(150px, 5fr) 7fr; gap: 12px; align-items: start; padding: 4px 0 6px; }
+.pwm-placement .pwm-place { display: grid; grid-template-columns: minmax(150px, 5fr) 7fr; gap: 10px; align-items: start; padding: 2px 0 4px; }
 .pwm-placement .pwm-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .pwm-placement .pwm-card-canvas { display: block; max-width: 100%; align-self: center; image-rendering: pixelated; border-radius: 4px; cursor: grab; touch-action: none; }
 .pwm-placement .pwm-card-canvas:active { cursor: grabbing; }
@@ -50,17 +53,18 @@ const CSS = `
 .pwm-placement .pwm-card-size { margin-left: auto; font-size: var(--font-size-12, 12px); opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pwm-placement .pwm-card-tip { margin: 0; font-size: var(--font-size-11, 11px); opacity: 0.55; line-height: 1.3; }
 .pwm-placement .pwm-height-warning { margin: 0; font-size: var(--font-size-11, 11px); line-height: 1.3; color: var(--color-level-warning, #ee9b3a); }
-.pwm-placement .pwm-pgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: 9px; align-items: center; min-width: 0; }
-.pwm-placement .pwm-prow, .pwm-placement .pwm-psub { display: contents; }
-.pwm-placement .pwm-prow > label { white-space: nowrap; cursor: help; font-weight: 600; }
-.pwm-placement .pwm-help { font-size: 0.8em; opacity: 0.55; margin-left: 2px; }
-.pwm-placement .pwm-pfields { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.pwm-placement .pwm-pfields > select, .pwm-placement .pwm-pfields > color-picker, .pwm-placement .pwm-pfields > range-picker { flex: 1 1 auto; min-width: 0; }
+:is(.pwm-placement, .pwm-motion) .pwm-pgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: var(--sd-row-gap, var(--pn-row-gap, 3px)); align-items: center; min-width: 0; }
+:is(.pwm-placement, .pwm-motion) .pwm-prow, :is(.pwm-placement, .pwm-motion) .pwm-psub { display: contents; }
+:is(.pwm-placement, .pwm-motion) .pwm-prow > label { white-space: nowrap; cursor: help; line-height: 22px; }
+:is(.pwm-placement, .pwm-motion) .pwm-help { font-size: 0.8em; opacity: 0.55; margin-left: 2px; }
+:is(.pwm-placement, .pwm-motion) .pwm-pfields { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 22px; }
+:is(.pwm-placement, .pwm-motion) .pwm-pfields :is(input, select, button) { height: var(--sd-ctl-h, var(--pn-ctl-h, 22px)); }
+:is(.pwm-placement, .pwm-motion) .pwm-pfields > select, :is(.pwm-placement, .pwm-motion) .pwm-pfields > color-picker, :is(.pwm-placement, .pwm-motion) .pwm-pfields > range-picker, :is(.pwm-placement, .pwm-motion) .pwm-pfields > input[type="range"] { flex: 1 1 auto; min-width: 0; }
 .pwm-placement .pwm-pfields input[type="number"] { flex: 1 1 0; min-width: 0; width: 100%; text-align: center; }
 .pwm-placement .pwm-axis { flex: 0 0 auto; opacity: 0.7; font-size: 0.9em; }
 .pwm-placement .pwm-link { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; margin: 0; line-height: 1; opacity: 0.45; }
 .pwm-placement .pwm-link[aria-pressed="true"] { opacity: 1; }
-.pwm-placement .pwm-fill.pwm-off > .pwm-prow > * { opacity: 0.45; }
+:is(.pwm-placement, .pwm-motion) :is(.pwm-fill, .pwm-drift).pwm-off > .pwm-prow > * { opacity: 0.45; }
 @container (max-width: 380px) { .pwm-placement .pwm-place { grid-template-columns: 1fr; } }
 `;
 
@@ -84,6 +88,13 @@ function slider(key, value, min, max, step, dflt = LOOK_DEFAULTS[key] ?? 0) {
   return `<input type="number" name="${field(key)}" value="${esc(value)}" min="${min}" max="${max}" step="${step}" placeholder="${esc(dflt)}">`;
 }
 
+/** A slider for any field name (Motion's sway lives in the motion flag), blank = `dflt`. */
+function sliderNamed(name, value, min, max, step, dflt) {
+  const v = value === "" || value === null || value === undefined ? dflt : value;
+  if (globalThis.customElements?.get?.("range-picker")) return `<range-picker name="${name}" value="${esc(v)}" min="${min}" max="${max}" step="${step}"></range-picker>`;
+  return `<input type="range" name="${name}" value="${esc(v)}" min="${min}" max="${max}" step="${step}">`;
+}
+
 /** Fill's colour: Foundry's color-picker when there, else the browser's. */
 function colourControl(value) {
   if (globalThis.customElements?.get?.("color-picker")) return `<color-picker name="${field("fillColor")}" value="${esc(value)}"></color-picker>`;
@@ -92,12 +103,14 @@ function colourControl(value) {
 
 /** Two number boxes on one row (X, Y), blank = the default. */
 function pair(kx, ky, f, step) {
-  const box = k => `<label class="pwm-axis">${k.endsWith("X") ? "X" : "Y"}</label><input type="number" name="${field(k)}" value="${esc(val(f[k]))}" step="${step}" placeholder="${esc(LOOK_DEFAULTS[k])}">`;
+  // step "any": the card's drag and scroll set values like 0.137 or 1.1025, which a 0.05 step would refuse when the
+  // sheet is saved (the browser's "nearest valid values" error). The arrows still step by `step` (data-step).
+  const box = k => `<label class="pwm-axis">${k.endsWith("X") ? "X" : "Y"}</label><input type="number" name="${field(k)}" value="${esc(val(f[k]))}" step="any" data-step="${step}" placeholder="${esc(LOOK_DEFAULTS[k])}">`;
   return `${box(kx)}${box(ky)}`;
 }
 
 /** Sway's fields (mural-motion.js), saved in the wall's motion flag. */
-const SWAY = ["amount", "period", "gust"];
+const SWAY = ["amount", "speed", "gust"];
 const swayField = k => `flags.${MODULE_ID}.motion.sway.${k}`;
 
 /** The sections' current values (for the live preview), typed as the module reads them. */
@@ -186,9 +199,16 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     </fieldset>
     <fieldset class="pwm-motion">
       <legend>${L("MotionLegend")}</legend>
-      ${row(`${L("Sway")} <span class="units">(${units})</span>`, L("SwayHint"), `<input type="number" name="${swayField("amount")}" value="${esc(val(sw.amount))}" min="0" step="0.1" placeholder="0">`)}
-      ${row(`${L("Period")} <span class="units">(s)</span>`, L("PeriodHint"), `<input type="number" name="${swayField("period")}" value="${esc(val(sw.period))}" min="0.2" step="0.1" placeholder="4">`)}
-      ${row(L("Gust"), L("GustHint"), `<input type="number" name="${swayField("gust")}" value="${esc(val(sw.gust))}" min="0" max="1" step="0.05" placeholder="0.5">`)}
+      <div class="pwm-pgrid pwm-mgrid">
+        ${prow(`${L("Sway")} <span class="units">(${units})</span>`, L("SwayHint"), sliderNamed(swayField("amount"), val(sw.amount), 0, 5, 0.1, 0))}
+        ${prow(L("SwaySpeed"), L("SwaySpeedHint"), sliderNamed(swayField("speed"), val(sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : "")), 0.05, 2, 0.05, 0.25))}
+        ${prow(L("Gust"), L("GustHint"), sliderNamed(swayField("gust"), val(sw.gust), 0, 1, 0.05, 0.5))}
+        ${prow(`${L("Spin")} <span class="units">(°/s)</span>`, L("SpinHint"), slider("spin", val(f.spin), -90, 90, 0.5))}
+        <div class="pwm-drift pwm-psub">
+          ${prow(L("Drift"), L("DriftHint"), slider("drift", val(f.drift), 0, 2, 0.01))}
+          ${prow(L("DriftAngle"), L("DriftAngleHint"), slider("driftAngle", val(f.driftAngle), 0, 360, 5))}
+        </div>
+      </div>
     </fieldset>`;
     const footer = form.querySelector(":scope > footer, .form-footer");
     const sections = [...box.children];
@@ -231,6 +251,8 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       // Fill is the wall outside the image: none with Repeat (the image covers the wall).
       const tiled = !!repeatBox?.checked;
       fillBox.classList.toggle("pwm-off", tiled);
+      // Drift only moves an image that tiles (as Penumbra's gobos).
+      form.querySelector(".pwm-drift")?.classList.toggle("pwm-off", !tiled);
       fillBox.querySelectorAll("input, color-picker, range-picker").forEach(el => { el.disabled = tiled; });
       const img = form.querySelector(`[name="${field("image")}"]`);
       const light = form.querySelector('[name="light"]');
@@ -273,15 +295,16 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       if (values.heightFromImage && pixels && !isDoorWall() && size.length > 0) size.height = size.length * pixels.h / pixels.w;
       const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};
       const look = { ...values, ...fillDefault };
-      lastDraw = { ...drawCard(card, { pixels, look, length: size.length, height: size.height, band: size.band, width: 260, maxHeight: 320, frame: 6 }), frame: 6, band: size.band };
+      // A fixed box (0.10.2): the card is the size a 20 ft wall of this length would be; the wall drawn in it to scale.
+      lastDraw = { ...drawCard(card, { pixels, look, length: size.length, height: size.height, band: size.band, width: 260, maxHeight: 320, frame: 6, box: { length: size.length, height: CARD_BOX_HEIGHT } }), band: size.band };
       const r = v => Math.round(v * 10) / 10;
       sizeLabel.textContent = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";
-      if (pop?.isConnected) drawCard(pop.querySelector("canvas"), { pixels, look, length: size.length, height: size.height, band: size.band, width: 560, maxHeight: 520, frame: 10 });
+      if (pop?.isConnected) drawCard(pop.querySelector("canvas"), { pixels, look, length: size.length, height: size.height, band: size.band, width: 560, maxHeight: 520, frame: 10, box: { length: size.length, height: CARD_BOX_HEIGHT } });
     };
     // Reset Placement: Fit, Tile, Scale, Offset and Rotation back to the image as it is, on the whole wall.
     form.querySelector(".pwm-reset")?.addEventListener("click", ev => {
       ev.preventDefault();
-      setFields(form, { fit: "stretch", repeat: false, scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: 0 });
+      confirmReset().then(ok => { if (ok) setFields(form, { fit: "stretch", repeat: false, scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: 0 }); });
     });
     form.querySelector(".pwm-popout")?.addEventListener("click", ev => {
       ev.preventDefault();
@@ -320,6 +343,15 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
   }
 }
 
+/** Reset's warning: Foundry's own confirm dialog (v14 DialogV2), else the browser's. */
+async function confirmReset() {
+  const D = globalThis.foundry?.applications?.api?.DialogV2;
+  try {
+    if (D?.confirm) return !!(await D.confirm({ window: { title: L("ResetTitle") }, content: `<p>${L("ResetWarning")}</p>`, rejectClose: false, modal: true }));
+  } catch { /* fall through */ }
+  return globalThis.confirm ? globalThis.confirm(L("ResetWarning")) : true;
+}
+
 /** Set these mural fields in the sheet and show them at once (as if typed). */
 function setFields(form, values) {
   for (const [k, v] of Object.entries(values)) {
@@ -350,7 +382,7 @@ function wireCard(form, card, size) {
   });
   card.addEventListener("pointermove", ev => {
     if (!drag) return;
-    const { s } = drag, w = s.w - 2 * s.frame, h = (s.h - 2 * s.frame) * (s.band ? s.band.to - s.band.from : 1);
+    const { s } = drag, w = s.inner?.w ?? s.w, h = (s.inner?.h ?? s.h) * (s.band ? s.band.to - s.band.from : 1);
     setFields(form, { offsetX: round(drag.ox + (ev.clientX - drag.x) * drag.k / w), offsetY: round(drag.oy + (ev.clientY - drag.y) * drag.k / h) });
   });
   const end = () => { drag = null; };

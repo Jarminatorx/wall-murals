@@ -142,7 +142,7 @@
           "fit": "fit",
           "scaleX": 0.5,
           "scaleY": 0.5,
-          "fillColor": "#808080",
+          "fillColor": "#000000",
           "fillOpacity": 1
         }
       },

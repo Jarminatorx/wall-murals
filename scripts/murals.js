@@ -25,7 +25,7 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, motion, quality }.
  */
 
-import { texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -128,7 +128,13 @@ function cardSizeOf(doc, values = {}) {
   if (values.door !== false && isDoor(doc)) {
     const d = doorOf(doc, { bottom, top });
     if (d.rawDoorway && d.rawDoorway.top !== undefined && d.rawDoorway.top !== null && !Number.isFinite(Number(d.rawDoorway.top))) out.endless = "door";
-    if (d.doorway && top > bottom) out.band = { from: (top - d.doorway.top) / (top - bottom), to: (top - d.doorway.bottom) / (top - bottom) };
+    // On a Slow Doors door the card stands to Door Top, not Wall Top (0.10.2): the doorway's band within it.
+    if (d.doorway && d.doorway.top > bottom) {
+      const t = d.doorway.top;
+      out.height = t - bottom;
+      out.endless = out.endless === "door" ? "door" : null;
+      out.band = { from: 0, to: (t - d.doorway.bottom) / (t - bottom) };
+    }
   }
   return out;
 }
@@ -210,7 +216,14 @@ function imageFor(src, max = quality().image) {
 /** A mural's lean now (sway), as a share of its wall, and its signature with it (masks redraw when it moves). */
 function lean(e, now = Date.now()) {
   e.mural.sway = e.sway ? swayOffset(e.sway, now, e.phase) * pxPerUnit() / (e.doorLen || e.mural.len) : 0;
-  e.sig = e.sway ? `${e.base}:${e.mural.sway.toFixed(5)}` : e.base;
+  let sig = e.sway ? `${e.base}:${e.mural.sway.toFixed(5)}` : e.base;
+  // Spin and Drift (0.10.2, as Penumbra's gobos): the look at this moment, from each client's own clock.
+  if (e.anim) {
+    const L = animatedLook(e.look0, now / 1000, e.anim);
+    e.mural.look = L;
+    sig += `:${L.rotation.toFixed(3)},${L.offsetX.toFixed(5)},${L.offsetY.toFixed(5)}`;
+  }
+  e.sig = sig;
 }
 
 /** The scene's murals: [{ id, mural (px), texture, sway, sig }] (those whose image is loaded). */
@@ -257,6 +270,9 @@ function currentMurals() {
       add({
         id: pieces.length > 1 || door ? `${doc.id}#${i}` : doc.id, wall: doc.id, doc, mural: m, texture, doorLen,
         sway: swaying(sway) ? sway : null, phase: phaseOf(doc.id),
+        // Spin / Drift: what the image is on, for Drift's grid squares (the whole door, its leaves sharing it).
+        anim: look.spin || (look.drift && look.repeat) ? { lenPx: doorLen, heightPx: (band.top - band.bottom) * k, grid: canvas.dimensions?.size ?? 100 } : null,
+        look0: m.look,
         // Turn to face each light (0.8.0; not doors: a door's leaves stand where the door puts them).
         face: f.face === true && !door,
         base: `${doc.id}#${i}:${p.segment.map(v => Math.round(v * 10) / 10).join(",")}:${p.u.join(",")}:${pb},${pt}:${band.bottom},${band.top}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${src}:${f.face === true ? "face" : ""}`
@@ -471,7 +487,7 @@ function updateMask(source) {
   st.uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
   st.layout = layout;
   st.murals = items.length;
-  st.swaying = list.some(x => x.e.sway);
+  st.swaying = list.some(x => x.e.sway || x.e.anim);
   st.walls = new Set(list.map(x => x.e.wall));
   st.on = true;
   st.darkness = darknessOf(source);
@@ -588,7 +604,7 @@ function swayTick() {
   const now = performance.now();
   if (now - run.last < (quality().motionMs ?? 33)) return;
   run.last = now;
-  const moving = currentMurals().filter(e => e.sway);
+  const moving = currentMurals().filter(e => e.sway || e.anim);
   if (!moving.length) { stopSway(); return; }
   const t = Date.now();
   for (const e of moving) lean(e, t);
@@ -602,7 +618,7 @@ function stopSway() {
 /** The sway ticker runs only while some mural sways. */
 export function updateSway() {
   if (!canvas?.dimensions) return;
-  if (currentMurals().some(e => e.sway)) {
+  if (currentMurals().some(e => e.sway || e.anim)) {
     if (!run.ticker && canvas?.app?.ticker) { run.ticker = swayTick; canvas.app.ticker.add(run.ticker); }
   } else stopSway();
 }
@@ -828,4 +844,4 @@ Hooks.once("init", () => {
 });
 
 /** For tests. */
-export const _test = { doorPieces, nearDoor, swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing };
+export const _test = { doorPieces, nearDoor, swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };

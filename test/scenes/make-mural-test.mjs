@@ -29,7 +29,7 @@ const stations = [
   station(2, 0, { title: "3 · Smoked glass", about: "Colour 0.4: dim, coloured light. Lamp 14 ft, Bulb 1.",
     a: [5, 4], b: [7, 4], bottom: 2, top: 12, mural: { image: img("stained-glass"), opacity: 1, glass: 0.4 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
   station(3, 0, { title: "4 · Window in a solid wall", about: "20 × 10 ft wall, Fit, Scale 0.5: a window in the middle; Fill grey at Opacity 1 round it. Bulb 1.",
-    a: [4, 4], b: [8, 4], top: 10, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#808080", fillOpacity: 1 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
+    a: [4, 4], b: [8, 4], top: 10, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillOpacity: 1 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
   station(0, 1, { title: "5 · Window in blue glass", about: "As 4, Fill #7090d0 at Opacity 0.3: tinted glass round the window.",
     a: [4, 4], b: [8, 4], top: 10, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
   station(1, 1, { title: "6 · Tiled glass", about: "Repeat, Scale 0.25 × 0.5 on a 30 ft wall. Lamp 14 ft, no bulb (hard).",

@@ -110,7 +110,7 @@ const dataUrl = await page.evaluate(async () => {
     }),
     { title: "Smoked glass: Colour 0.4", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 1, glass: 0.4 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
     { title: "Window: Scale 0.5, Fill blue glass at 0.3", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
-    { title: "Window in a solid wall: Fill opacity 1", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#808080", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Window in a solid wall: Fill opacity 1", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
     { title: "Card: 20 × 10 ft wall, Fit, Scale 0.5, Fill", img: glass, card: { length: 20, height: 10, look: { blend: 3, opacity: 1, glass: 1, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
     { title: "Card: same wall, Stretch (no Fit)", img: glass, card: { length: 20, height: 10, look: { blend: 3, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
     // 0.7.0: soft edges from Penumbra's bulb (Bulb size is a diameter in grid squares; 100 px a square here).
@@ -120,7 +120,7 @@ const dataUrl = await page.evaluate(async () => {
     { title: "Smoked glass, Bulb 4 (soft)", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 1, glass: 0.4 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750, bulb: 200 } },
     { title: "Tree, lamp 20 ft up, Bulb 2", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft }, lamp: { x: 500, y: 230, z: 20 * ft, r: 750, bulb: 100 } },
     { title: "Fence, directional 35°, size 1.5°", img: fence, m: { ax: 150, ay: 380, bx: 850, by: 380, bottom: 0, top: 6 * ft }, dir: { toLight: 235, altitude: 35, size: 1.5 } },
-    { title: "Window with Fill, Bulb 3", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#808080", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750, bulb: 150 } },
+    { title: "Window with Fill, Bulb 3", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750, bulb: 150 } },
     { title: "Railing 3 ft deep, Bulb 2", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 3 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000, bulb: 100 } },
     { title: "Window turned 30° (Rotation), Fill 0.5 red", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.3, scaleY: 0.6, rotation: 30, aspect: 2, fillColor: "#ff4040", fillOpacity: 0.5 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
     { title: "Card: rotated window, red Fill 0.5, dotted wall", img: glass, card: { length: 20, height: 10, frame: 8, look: { blend: 3, opacity: 1, glass: 1, scaleX: 0.3, scaleY: 0.6, rotation: 30, fillColor: "#ff4040", fillOpacity: 0.5 } } },

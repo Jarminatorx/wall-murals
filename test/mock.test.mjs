@@ -236,7 +236,7 @@ const result = await page.evaluate(async () => {
   const fs = form.querySelector("fieldset.pwm-mural");
   const groups = [...form.querySelectorAll("fieldset")].map(f => f.className);
   check("sheet: four groups in order, before the footer", groups.join() === "pwm-mural,pwm-colour,pwm-placement,pwm-motion" && form.querySelector("fieldset.pwm-motion").nextElementSibling?.classList.contains("form-footer"), groups.join());
-  check("sheet: sway's fields in the motion flag", ["amount", "period", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
+  check("sheet: sway's fields in the motion flag", ["amount", "speed", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
   const keys = ["image", "blend", "opacity", "thickness", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
@@ -261,22 +261,23 @@ const result = await page.evaluate(async () => {
 
   // The card: the wall's shape (20 ft × 10 ft), the image on it once loaded (its left quarter is clear).
   const card = form.querySelector(".pwm-card-canvas");
-  check("card: the wall's shape in its dotted frame (0.10.1: a bigger card)", card.width === 260 && card.height === 136, `${card.width}x${card.height}`);
+  // 0.10.2: a fixed box (a 20 ft wall of this length: square here), the 20 × 10 ft wall drawn in it to scale, on its foot.
+  check("card: a fixed box, a 20 ft wall's size", card.width === 260 && card.height === 260, `${card.width}x${card.height}`);
   check("card: its size", form.querySelector(".pwm-card-size").textContent === "20 × 10 ft", form.querySelector(".pwm-card-size").textContent);
   await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
   const cpx = (cv, x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
   // 0.6.0: the card is the wall lit from behind, a light checkerboard (0.9 / 0.72) seen through it.
   const isChecker = p => p[0] === p[1] && p[1] === p[2] && [229, 230, 183, 184].includes(p[0]);
-  check("card: clear quarter shows the checkerboard", isChecker(cpx(card, 20, 50)), cpx(card, 20, 50));
-  check("card: the opaque image (Colour 0) stops the light on the rest", cpx(card, 150, 50).every(v => v < 4), cpx(card, 150, 50));
+  check("card: clear quarter shows the checkerboard", isChecker(cpx(card, 20, 190)), cpx(card, 20, 190));
+  check("card: the opaque image (Colour 0) stops the light on the rest", cpx(card, 150, 190).every(v => v < 4) && cpx(card, 150, 60).every(v => v < 4), cpx(card, 150, 190));
   form.querySelector(".pwm-popout").click();
   const win = document.querySelector(".pwm-card-window");
-  check("card: popped out, bigger", !!win && win.querySelector("canvas").width === 560 && win.querySelector("canvas").height === 290, win && `${win.querySelector("canvas").width}x${win.querySelector("canvas").height}`);
+  check("card: popped out, bigger", !!win && win.querySelector("canvas").width === 520 && win.querySelector("canvas").height === 520, win && `${win.querySelector("canvas").width}x${win.querySelector("canvas").height}`);
   const sx = form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleX"]');
   sx.value = "-1"; sx.dispatchEvent(new Event("input", { bubbles: true }));
   await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
-  check("card: follows the sheet (mirrored: the clear quarter moves right)", isChecker(cpx(card, 200, 50)) && !isChecker(cpx(card, 20, 50)), `${cpx(card, 200, 50)} ${cpx(card, 20, 50)}`);
-  check("card: the popped-out one too", isChecker(cpx(win.querySelector("canvas"), 520, 100)));
+  check("card: follows the sheet (mirrored: the clear quarter moves right)", isChecker(cpx(card, 230, 190)) && !isChecker(cpx(card, 20, 190)), `${cpx(card, 230, 190)} ${cpx(card, 20, 190)}`);
+  check("card: the popped-out one too", isChecker(cpx(win.querySelector("canvas"), 480, 400)));
   sx.value = ""; sx.dispatchEvent(new Event("input", { bubbles: true }));
   await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
 
@@ -496,10 +497,13 @@ const result = await page.evaluate(async () => {
     Hooks.callAll("renderWallConfig", wapp, fw);
     await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
     const cv = fw.querySelector(".pwm-card-canvas"), h10 = cv.height;
+    check("card: a 10 ft wall leaves the box's top empty", [...cv.getContext("2d").getImageData(20, 60, 1, 1).data.slice(0, 3)].every(v => v < 5));
     const topField = fw.querySelector('[name="flags.wall-height.top"]');
     topField.value = "20"; topField.dispatchEvent(new Event("input", { bubbles: true }));
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    check("card: a Wall Height change shows at once (taller)", cv.height > h10 && fw.querySelector(".pwm-card-size").textContent.startsWith("20 × 20"), `${h10} → ${cv.height} ${fw.querySelector(".pwm-card-size").textContent}`);
+    // 0.10.2: the box stays put; the wall in it grows (a point above the 10 ft top is now on the wall).
+    const px2 = (x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
+    check("card: a Wall Height change shows at once (the box fixed, the wall taller in it)", cv.height === h10 && px2(20, 60).some(v => v > 30) && fw.querySelector(".pwm-card-size").textContent.startsWith("20 × 20"), `${h10} → ${cv.height} ${px2(20, 60)} ${fw.querySelector(".pwm-card-size").textContent}`);
     check("card: no warning while the wall has a top", fw.querySelector(".pwm-height-warning").hidden === true);
     topField.value = ""; topField.dispatchEvent(new Event("input", { bubbles: true }));
     wapp.document.flags["wall-height"] = {};
@@ -530,7 +534,9 @@ const result = await page.evaluate(async () => {
       check("card: scrolling scales both ways", Math.abs(Number(fv("scaleX")) - 1.05) < 1e-6 && Math.abs(Number(fv("scaleY")) - 1.05) < 1e-6, `${fv("scaleX")} ${fv("scaleY")}`);
       cv.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, shiftKey: true }));
       check("card: Shift + scroll turns it 5°", Number(fv("rotation")) === 5, fv("rotation"));
+      window.confirm = () => true;   // Reset asks first (0.10.2)
       fs.querySelector(".pwm-reset").click();
+      await new Promise(r => setTimeout(r, 20));
       check("Reset: Offset, Scale and Rotation back", fv("offsetX") === "" && fv("scaleX") === "" && Number(fv("rotation")) === 0);
       Hooks.callAll("closeWallConfig", { document: sdoc });
     }
@@ -543,6 +549,32 @@ const result = await page.evaluate(async () => {
     check("glassOf: stained glass: its colour, warm", amber && amber.mean[0] > amber.mean[2] && amber.strength > 0.3 && amber.color.startsWith("#ff"), JSON.stringify(amber));
     check("glassOf: Opacity 0: clear, no tint", (g => g && g.strength < 1e-6 && near(g.transmission, 1))(M.glassOf(gdoc({ opacity: 0, glass: 1 }))));
     check("glassOf: no mural, null", M.glassOf({ id: "n", flags: {} }) === null);
+  }
+
+  // ---- 0.10.2: Spin / Drift animate; the sheet's Motion; a door's card stands to Door Top ----
+  {
+    mural.flags["penumbra-wall-murals"].mural.spin = 30;
+    Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
+    const e = M._test.currentMurals().find(x => x.id === "w1");
+    check("spin: the mural animates (on the motion ticker)", !!e?.anim && M._test.stateOf(lamp).swaying === true);
+    const r0 = e.mural.look.rotation;
+    await new Promise(r => setTimeout(r, 120)); M._test.swayTick();
+    check("spin: it turns as time passes", Math.abs(M._test.currentMurals().find(x => x.id === "w1").mural.look.rotation - r0) > 0.5);
+    delete mural.flags["penumbra-wall-murals"].mural.spin;
+    Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
+    // The door's card: Slow Doors' doorway 0–7 ft on a 10 ft wall: the card 7 ft tall, the doorway all of it.
+    mods["slow-doors"] = { active: true, api: { doorPieces: () => ({ state: "closed", open: 0, doorway: { bottom: 0, top: 7 }, pieces: [] }) } };
+    const cs = M._test.cardSizeOf({ id: "dd", door: 1, c: [0, 0, 200, 0], flags: { "wall-height": { top: 10 } } });
+    check("door card: stands to Door Top (7 ft), not Wall Top", cs.height === 7 && cs.band && cs.band.from === 0 && cs.band.to === 1, JSON.stringify(cs));
+    delete mods["slow-doors"];
+    // The sheet's Motion: Speed (not Period), Spin, Drift, Direction; Drift dimmed while Tile is off.
+    const fm = document.createElement("form"); fm.innerHTML = `<footer class="form-footer"></footer>`; document.body.append(fm);
+    Hooks.callAll("renderWallConfig", { document: { id: "mo", c: [0, 0, 100, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 }, motion: { sway: { amount: 1, period: 2 } } } } } }, fm);
+    const q = n => fm.querySelector(`[name="${n}"]`);
+    check("motion: Speed, Spin, Drift, Direction fields", !!q("flags.penumbra-wall-murals.motion.sway.speed") && !q("flags.penumbra-wall-murals.motion.sway.period") && ["spin", "drift", "driftAngle"].every(k => q(`flags.penumbra-wall-murals.mural.${k}`)));
+    check("motion: an older Period shows as its Speed (2 s: 0.5)", Number(q("flags.penumbra-wall-murals.motion.sway.speed").value) === 0.5, q("flags.penumbra-wall-murals.motion.sway.speed").value);
+    check("motion: Drift dimmed while Tile is off", fm.querySelector(".pwm-drift").classList.contains("pwm-off"));
+    check("placement: Scale and Offset take any value (step any)", ["scaleX", "scaleY", "offsetX", "offsetY"].every(k => q(`flags.penumbra-wall-murals.mural.${k}`).step === "any"));
   }
 
   // ---- 0.8.1: levels, by core's own rule ----
