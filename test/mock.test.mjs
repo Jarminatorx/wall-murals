@@ -99,6 +99,8 @@ const result = await page.evaluate(async () => {
   const G = await import("http://t/scripts/mural-geometry.js");
   Hooks.callAll("init");
   check("api", !!game.modules.get("penumbra-wall-murals").api?.diagnose);
+  // Each change drawn at once (the cost guard's pacing is tested on its own below).
+  M._test.pacing.on = false;
 
   const wallDoc = (id, c, flags) => ({ id, c, light: 20, flags });
   const mural = wallDoc("w1", [300, 500, 700, 500], { "penumbra-wall-murals": { mural: { image, glass: 0, thickness: 0 } }, "wall-height": { bottom: 0, top: 10 } });
@@ -222,7 +224,7 @@ const result = await page.evaluate(async () => {
   await Promise.all([...M._test.images.values()].map(e => e.promise));
   check("missing image: an error, skipped", [...M._test.images.values()].find(e => e.src === "http://t/missing.png")?.error && !M._test.currentMurals().some(e => e.id === "w2"));
   // No top of its own: the world's Mural height.
-  check("no top: world height", M.wallHeights(bad).top === 10 && M.wallHeights({ flags: { "penumbra-wall-murals": { mural: { image: "x", height: 4 } } } }).top === 4);
+  check("no top: world height (0.9.0: the mural's own Height is gone)", M.wallHeights(bad).top === 10 && M.wallHeights({ flags: { "penumbra-wall-murals": { mural: { image: "x", height: 4 } } } }).top === 10);
 
   // ---- The wall sheet ----
   const form = document.createElement("form");
@@ -236,7 +238,7 @@ const result = await page.evaluate(async () => {
   check("sheet: four groups in order, before the footer", groups.join() === "pwm-mural,pwm-colour,pwm-placement,pwm-motion" && form.querySelector("fieldset.pwm-motion").nextElementSibling?.classList.contains("form-footer"), groups.join());
   check("sheet: sway's fields in the motion flag", ["amount", "period", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
-  const keys = ["image", "blend", "opacity", "thickness", "height", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "fillColor", "fillOpacity"];
+  const keys = ["image", "blend", "opacity", "thickness", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "fillColor", "fillOpacity"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
   const note = fs.querySelector(".pwm-light-note");
@@ -406,6 +408,23 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
   const swung = doorMurals();
   check("Slow Doors: a fully open leaf still casts, from where it swung to", swung.length === 1 && swung[0].mural.bx === 300 && swung[0].mural.by === 800, JSON.stringify(swung.map(e => [e.mural.ax, e.mural.ay, e.mural.bx, e.mural.by])));
+  // 0.9.0: the doorway (Slow Doors' Door Bottom / Top): the image on it, the wall round it solid (Fill, solid on doors).
+  answer = { state: "closed", open: 0, live: false, doorway: { bottom: 0, top: 6 }, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1] }] };
+  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  let dm = M._test.currentMurals().filter(e => e.wall === "d1");
+  const leaf = dm.find(e => e.id === "d1#0")?.mural, above = dm.find(e => e.id === "d1#above")?.mural;
+  check("doorway: the leaf's image on the doorway (0–6 ft), not the wall (0–8 ft)", leaf && leaf.bottom === 0 && leaf.top === 120 && leaf.castTop === 120, leaf && JSON.stringify([leaf.bottom, leaf.top, leaf.castTop]));
+  check("doorway: the wall above it a solid stretch (6–8 ft), Fill solid by default on doors", above?.solid === true && above.bottom === 120 && above.top === 160 && above.look.fillOpacity === 1 && !dm.some(e => e.id === "d1#below"));
+  // The same band moving (no piece heights) as at rest: no jump as the door settles.
+  answer = { state: "moving", open: 0.3, live: true, doorway: { bottom: 0, top: 6 }, pieces: [{ segment: [300, 600, 340, 680], u: [0, 1] }] };
+  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  const moving = M._test.currentMurals().find(e => e.id === "d1#0")?.mural;
+  check("doorway: moving, the same band (no jump)", moving && moving.bottom === leaf.bottom && moving.top === leaf.top);
+  // A Fill set on the door is used for the wall round it.
+  door.flags["penumbra-wall-murals"].mural.fillOpacity = 0.4;
+  Hooks.callAll("updateWall", door, { flags: door.flags }); M.flush();
+  check("doorway: the door's own Fill for the wall round it", M._test.currentMurals().find(e => e.id === "d1#above")?.mural.look.fillOpacity === 0.4);
+  delete door.flags["penumbra-wall-murals"].mural.fillOpacity;
   answer = { state: "open", open: 1, live: false, pieces: [{ segment: [500, 600, 500, 600.01], u: [1, 1] }] };
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
   check("Slow Doors: a leaf slid into the wall (empty u) casts nothing", doorMurals().length === 0);
@@ -451,32 +470,18 @@ const result = await page.evaluate(async () => {
     card.flags["penumbra-wall-murals"].mural.heightFromImage = true;
     Hooks.callAll("updateWall", card, { flags: card.flags }); flushAll();
     check("height from image: 10 ft long, a 2 : 1 image, 5 ft tall", Math.abs(e().mural.top - 100) < 1e-6 && e().mural.bottom === 0, e().mural.top);
-    // The cost guard: the lamp moves → drawn cheaply now; still for a moment → drawn again at full Quality.
-    const st = M._test.stateOf(side), cheap0 = M._test.stats.cheap;
+    // The cost guard (0.9.0): always full Quality; while changing, at most one draw per motionMs, the last one later.
+    M._test.pacing.on = true;
+    await new Promise(r => setTimeout(r, 120));
+    const st = M._test.stateOf(side), draws0 = M._test.stats.draws, paced0 = M._test.stats.paced;
     side.data.x = 1690; game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
-    check("cost guard: a moving light's mask is drawn cheaply", st.cheap === true && M._test.stats.cheap === cheap0 + 1);
-    await new Promise(r => setTimeout(r, 320)); flushAll();
-    check("cost guard: once still, drawn again at full Quality", st.cheap === false, `cheap ${st.cheap}`);
-    // Copy / paste: from the API onto other walls, and through two sheets.
-    const api = game.modules.get("penumbra-wall-murals").api;
-    let got = null;
-    canvas.scene.updateEmbeddedDocuments = async (type, ups) => { got = { type, ups }; return ups; };
-    check("copy: a wall's mural", api.copy(card) === true);
-    const n = await api.paste([mural]);
-    check("paste: onto walls, the whole mural", n === 1 && got?.type === "Wall" && got.ups[0]._id === "w1" && got.ups[0]["flags.penumbra-wall-murals.mural"].face === true && got.ups[0]["flags.penumbra-wall-murals.mural"].heightFromImage === true, JSON.stringify(got));
-    const fa = document.createElement("form"), fb = document.createElement("form");
-    for (const f of [fa, fb]) { f.innerHTML = `<footer class="form-footer"></footer>`; document.body.append(f); }
-    const appA = { document: { ...card, flags: { "penumbra-wall-murals": { mural: { image, blend: 2, shadowTint: 0.3, face: true, fit: "fit" } } } } };
-    const appB = { document: { id: "w9", c: [0, 0, 100, 0], flags: {} } };
-    Hooks.callAll("renderWallConfig", appA, fa);
-    Hooks.callAll("renderWallConfig", appB, fb);
-    fa.querySelector(".pwm-copy").click();
-    fb.querySelector(".pwm-paste").click();
-    const fv = k => fb.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
-    check("sheet paste: the copied values in the other sheet's fields", fv("image").value === image && Number(fv("shadowTint").value) === 0.3 && fv("face").checked && fv("fit").value === "fit", `${fv("shadowTint").value} ${fv("face").checked} ${fv("fit").value}`);
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    check("sheet paste: shown at once (live preview)", M._test.previews.get("w9")?.shadowTint === 0.3 && M._test.previews.get("w9")?.face === true, JSON.stringify(M._test.previews.get("w9")));
-    Hooks.callAll("closeWallConfig", appA); Hooks.callAll("closeWallConfig", appB);
+    const rect0 = Array.from(st.uvRect);
+    side.data.x = 1680; game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
+    check("cost guard: a second change within motionMs waits (paced), drawn once", M._test.stats.draws === draws0 + 1 && M._test.stats.paced > paced0, `${M._test.stats.draws - draws0} ${M._test.stats.paced - paced0}`);
+    check("cost guard: meanwhile the last mask stays put in the world (its rect follows the light's square)", Math.abs(st.uvRect[0] - rect0[0]) > 1e-6);
+    await new Promise(r => setTimeout(r, 160)); flushAll();
+    check("cost guard: the last change drawn a moment later, at full Quality", M._test.stats.draws === draws0 + 2, `${M._test.stats.draws - draws0}`);
+    M._test.pacing.on = false;
   }
 
   // ---- 0.8.1: levels, by core's own rule ----

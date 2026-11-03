@@ -114,20 +114,24 @@ const result = await page.evaluate(async havePenumbra => {
     const px = read(rt);
     let bad = 0, flips = 0, sum = 0, n = 0, shaded = 0;
     const cpuAt = (x, y, k = 1) => {
-      let want = [1, 1, 1];
+      let want = [1, 1, 1], alpha = 1;
       for (const it of items) {
         if (it.footprint && !G.insideConvex(it.footprint, x, y)) continue;
         const T = G.transmissionAt(it.mural, rig, x, y, sample, { texW: W * k, texH: H * k, maxSteps, levels, lightSamples, blur: blurs.get(texture) ?? null });
         want = want.map((v, c) => v * T[c]);
+        alpha *= G.solidAlpha(T.solid);
       }
-      return want;
+      // 0.9.0: the alpha (Fill's share, 1 − solid / 2, multiplied over murals) is checked as a fourth channel.
+      return [...want, alpha];
     };
     for (let j = 0; j < layout.th; j++) for (let i = 0; i < layout.tw; i++) {
       const x = layout.rect[0] + (i + 0.5) * layout.texel, y = layout.rect[1] + (j + 0.5) * layout.texel;
       const want = cpuAt(x, y);
       if (want[0] < 0.9) shaded++;
       const o = (j * layout.tw + i) * 4;
-      const errOf = w => Math.max(...[0, 1, 2].map(c => Math.abs(px[o + c] / 255 - w[c])));
+      // Read back, colour comes divided by alpha (extract un-premultiplies): multiplied back here.
+      const a = px[o + 3] / 255, got = [0, 1, 2].map(c => px[o + c] / 255 * a);
+      const errOf = w => Math.max(...[0, 1, 2].map(c => Math.abs(got[c] - w[c])), Math.abs(a - w[3]));
       const err = errOf(want);
       sum += err; n++;
       if (err > 0.06) {
@@ -255,6 +259,12 @@ void main() {
     const half = renderLight(v, inj, { penumbraMuralDarkness: 0.25 });
     check(`${nm}: darkness 0.25 lets 75% through`, Math.abs(half(20, 20)[0] - 191) <= 3, half(20, 20));
     check(`${nm}: injected once only`, R.injectMural(inj) === null);
+    // 0.9.0: a shadow from Fill (mask alpha 1 − solid / 2) is fully dark whatever the shadow darkness, as a wall.
+    const sdata = new Uint8Array(32 * 32 * 4);
+    for (let k = 0; k < 32 * 32; k++) sdata.set(k % 32 < 16 ? [0, 0, 0, 128] : [0, 0, 0, 255], k * 4);
+    const solidMask = PIXI.Texture.fromBuffer(sdata, 32, 32, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+    const sol = renderLight(v, inj, { penumbraMuralDarkness: 0.25, penumbraMuralMask: solidMask });
+    check(`${nm}: Fill's shadow fully dark at darkness 0.25; the image's at 75%`, sol(20, 40).every(c => c < 6) && Math.abs(sol(40, 40)[0] - 191) <= 3, JSON.stringify([sol(20, 40), sol(40, 40)]));
     // The illumination layer: scaled towards the darkness floor, not towards black.
     const fl = renderLight(v, inj, { penumbraMuralFloorOn: 1, penumbraMuralFloor: new Float32Array([0.3, 0.3, 0.3]) });
     const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) <= 3);

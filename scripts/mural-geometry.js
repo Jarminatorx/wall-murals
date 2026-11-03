@@ -182,7 +182,7 @@ export function pyramidLayout(levels) {
  * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px), and its look (lookFrom: Opacity and
  * Glass read as 0.6.0's independent pair unless `blend` says otherwise). Null if it has no length or no height.
  */
-export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, u1 = 1, clipBottom = -Infinity, clipTop = Infinity, ...look }) {
+export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, u1 = 1, clipBottom = -Infinity, clipTop = Infinity, solid = false, ...look }) {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
   // What casts: the image's own height, cut to [clipBottom, clipTop] (0.5.1: a door leaf rising into the lintel
   // or sinking into the floor; its image stays fixed to the leaf).
@@ -196,7 +196,9 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
     bottom, top, castBottom: lo, castTop: hi,
     // A piece of a door (0.5.0): the slice of the image it carries, from its end a (u0) to its end b (u1).
     u0: Number.isFinite(u0) ? u0 : 0, u1: Number.isFinite(u1) ? u1 : 1,
-    look: L, glass: L.glass
+    look: L, glass: L.glass,
+    // A solid stretch of wall (0.9.0: a door wall outside its doorway): all Fill, no image.
+    solid: !!solid
   };
 }
 
@@ -393,12 +395,25 @@ export function transmissionAt(m, rig, px, py, sample, opts = {}) {
   const n = bulbSamples(rig, opts.lightSamples ?? 1);
   if (n === 1) return throughRay(m, rig, px, py, sample, opts, 1);
   const sum = [0, 0, 0];
+  let solid = 0;
   for (let i = 0; i < n; i++) {
     const T = throughRay(m, rigSample(rig, bulbOffset(i, n)), px, py, sample, opts, n);
     for (let c = 0; c < 3; c++) sum[c] += T[c] / n;
+    solid += T.solid / n;
   }
-  return sum;
+  return withSolid(sum, solid);
 }
+
+/**
+ * The light let through, [r, g, b], carrying `.solid` (0.9.0): the share of the light stopped by Fill (a wall's
+ * solid part). The mask keeps it in its alpha as 1 − solid / 2, and the light shader shows that share as dark as
+ * a wall that stops light, not at Penumbra's shadow darkness.
+ */
+export function withSolid(T, solid) {
+  T.solid = Math.min(1, Math.max(0, solid || 0));
+  return T;
+}
+export const solidAlpha = solid => 1 - 0.5 * solid;
 
 /** Straight RGBA from blurred copy `lod` (fractional: between two copies, mixed premultiplied). */
 function blurred(blur, u, v, lod, levels) {
@@ -429,12 +444,12 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   clipLinear(rx * m.ex + ry * m.ey, ve, -g2, m.len + g2, r);
   const thin = m.half < 1e-3;
   if (thin) {
-    if (Math.abs(dv) < 1e-9) return [1, 1, 1];
+    if (Math.abs(dv) < 1e-9) return withSolid([1, 1, 1], 0);
     const tc = -d0 / dv;
-    if (tc < r.lo || tc > r.hi) return [1, 1, 1];
+    if (tc < r.lo || tc > r.hi) return withSolid([1, 1, 1], 0);
     r.lo = r.hi = tc;
   } else clipLinear(d0, dv, -m.half, m.half, r);
-  if (r.hi < r.lo) return [1, 1, 1];
+  if (r.hi < r.lo) return withSolid([1, 1, 1], 0);
   const look = m.look ?? LOOK_DEFAULTS;
   const span = r.hi - r.lo, ns = thin ? 1 : steps(m, look, span, ve, V[2], texW, texH, stepsPerSample(maxSteps, n));
   // The thickened copy that keeps each step from jumping over a feature (`sample(u, v, level)`).
@@ -446,7 +461,8 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   // past any step (a solid feature anywhere on the way stops it: crisp, one continuous shadow), darkened
   // further only for a path longer than the thickness (end on): (min T)^(max(1, path in plan ÷ thickness)).
   const k = thin ? 1 : Math.max(1, span * Math.hypot(V[0], V[1]) / (2 * m.half));
-  const least = [1, 1, 1];
+  const least = [1, 1, 1], out = { fill: 0 };
+  let solid = 0;
   for (let i = 0; i < ns; i++) {
     const t = r.lo + span * (i + 0.5) / ns;
     const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
@@ -455,17 +471,21 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     const cov = ramp(Math.min(al, m.len - al), gap) * ramp(Math.min(z - cb, ct - z), gap);
     if (!(cov > 0)) continue;
     const u = pieceU(m, Math.min(1, Math.max(0, al / m.len))), v = (m.top - Math.min(ct, Math.max(cb, z))) / (m.top - m.bottom);
-    const T0 = wallTexel(look, u, v, m.sway ?? 0, gapU, gapV, read);
+    const T0 = wallTexel(look, u, v, m.sway ?? 0, gapU, gapV, read, { solid: m.solid, out });
     for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], 1 - cov * (1 - T0[c]));
+    // The share stopped by Fill (0.9.0): stops light as a wall does, whatever Penumbra's shadow darkness.
+    solid = Math.max(solid, cov * out.fill * (look.fillOpacity ?? 0));
   }
-  return least.map(v => Math.max(0, v) ** k);
+  return withSolid(least.map(v => Math.max(0, v) ** k), solid);
 }
 
 /**
  * The light through the wall at (u, v) (a share of it): the image (placed, graded) and, Repeat off, Fill round
  * it. With a bulb the image's edge against Fill is softened over gapU / gapV (shares of the wall).
  */
-export function wallTexel(look, u, v, sway, gapU, gapV, read) {
+export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, out = null } = {}) {
+  const fill = look.repeat && !solid ? [1, 1, 1] : fillTransmission(look);
+  if (solid) { if (out) out.fill = 1; return fill; }
   if (sway) u -= sway * (1 - v) * (1 - v);
   const q = [u, v].map((w, i) => {
     const s = i ? look.scaleY : look.scaleX, o = i ? look.offsetY : look.offsetX;
@@ -481,9 +501,9 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read) {
       q[i] = Math.min(1, Math.max(0, q[i]));
     }
   }
+  if (out) out.fill = look.repeat ? 0 : 1 - cov;
   if (look.scaleX < 0) q[0] = 1 - q[0];
   if (look.scaleY < 0) q[1] = 1 - q[1];
-  const fill = look.repeat ? [1, 1, 1] : fillTransmission(look);
   if (!(cov > 0)) return fill;
   const img = texelTransmission(gradeTexel(read(q[0], q[1]), look), look);
   return cov >= 1 ? img : img.map((c, i) => fill[i] + (c - fill[i]) * cov);

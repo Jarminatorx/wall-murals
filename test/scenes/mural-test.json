@@ -39,8 +39,7 @@
               "period": 4,
               "gust": 0.5
             }
-          },
-          "height": 25
+          }
         }
       },
       "lamp": {
@@ -73,8 +72,7 @@
           "blend": 2,
           "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
           "opacity": 0,
-          "glass": 1,
-          "height": 12
+          "glass": 1
         }
       },
       "lamp": {
@@ -107,8 +105,7 @@
           "blend": 2,
           "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
           "opacity": 0.6,
-          "glass": 1,
-          "height": 12
+          "glass": 1
         }
       },
       "lamp": {
@@ -146,8 +143,7 @@
           "scaleX": 0.5,
           "scaleY": 0.5,
           "fillColor": "#808080",
-          "fillOpacity": 1,
-          "height": 10
+          "fillOpacity": 1
         }
       },
       "lamp": {
@@ -185,8 +181,7 @@
           "scaleX": 0.5,
           "scaleY": 0.5,
           "fillColor": "#7090d0",
-          "fillOpacity": 0.3,
-          "height": 10
+          "fillOpacity": 0.3
         }
       },
       "lamp": {
@@ -222,8 +217,7 @@
           "glass": 1,
           "repeat": true,
           "scaleX": 0.25,
-          "scaleY": 0.5,
-          "height": 12
+          "scaleY": 0.5
         }
       },
       "lamp": {
@@ -254,8 +248,7 @@
         "door": null,
         "mural": {
           "blend": 2,
-          "image": "modules/penumbra-wall-murals/assets/test/fence.webp",
-          "height": 6
+          "image": "modules/penumbra-wall-murals/assets/test/fence.webp"
         }
       },
       "lamp": {
@@ -287,8 +280,7 @@
         "mural": {
           "blend": 2,
           "image": "modules/penumbra-wall-murals/assets/test/hedge.webp",
-          "thickness": 3,
-          "height": 6
+          "thickness": 3
         }
       },
       "lamp": {
@@ -320,8 +312,7 @@
         "mural": {
           "blend": 2,
           "image": "modules/penumbra-wall-murals/assets/test/fence.webp",
-          "thickness": 1,
-          "height": 8
+          "thickness": 1
         }
       },
       "lamp": {
@@ -356,8 +347,7 @@
         },
         "mural": {
           "blend": 2,
-          "image": "@door",
-          "height": 9
+          "image": "@door"
         }
       },
       "lamp": {
@@ -388,8 +378,7 @@
         "door": null,
         "mural": {
           "blend": 2,
-          "image": "modules/penumbra-wall-murals/assets/test/lattice.webp",
-          "height": 9
+          "image": "modules/penumbra-wall-murals/assets/test/lattice.webp"
         }
       },
       "lamp": {
@@ -420,8 +409,7 @@
         "door": null,
         "mural": {
           "blend": 2,
-          "image": "modules/penumbra-wall-murals/assets/test/lattice.webp",
-          "height": 9
+          "image": "modules/penumbra-wall-murals/assets/test/lattice.webp"
         }
       },
       "lamp": {
@@ -454,8 +442,7 @@
           "blend": 2,
           "image": "modules/penumbra-wall-murals/assets/test/tree.webp",
           "face": true,
-          "heightFromImage": true,
-          "height": 10
+          "heightFromImage": true
         }
       },
       "lamp": {
@@ -487,8 +474,7 @@
         "mural": {
           "blend": 2,
           "image": "modules/penumbra-wall-murals/assets/test/hedge.webp",
-          "shadowTint": 0.3,
-          "height": 6
+          "shadowTint": 0.3
         }
       },
       "lamp": {
@@ -521,8 +507,7 @@
       "mural": {
         "blend": 2,
         "image": "modules/penumbra-wall-murals/assets/broken-stone-wall.webp",
-        "thickness": 1.5,
-        "height": 8
+        "thickness": 1.5
       }
     },
     "lamps": [

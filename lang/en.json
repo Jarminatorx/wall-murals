@@ -2,7 +2,7 @@
   "PENUMBRA_MURALS": {
     "DefaultHeight": {
       "Name": "Mural height",
-      "Hint": "How tall a mural stands (scene units) when its wall has no top (Wall Height) and no Height of its own."
+      "Hint": "How tall a mural stands (scene units) when its wall has no top of its own (Wall Height)."
     },
     "FloorLampHeight": {
       "Name": "Height of lights on the floor",
@@ -11,14 +11,12 @@
     "Sheet": {
       "Legend": "Mural",
       "Image": "Image",
-      "ImageHint": "Stands on the wall from end to end, bottom to top, and casts its shadow from every light. Empty: no mural. Changes show at once; close without saving to put them back.",
+      "ImageHint": "Stands on the wall from end to end, bottom to top (the wall's height), and casts its shadow from every light. Empty: no mural. Changes show at once; close without saving to put them back.",
       "Browse": "Browse",
       "Glass": "Colour",
       "GlassHint": "× the image's alpha: how much its colour tints the light that gets past. 0: no tint. 1: stained glass (with Opacity 0: coloured panes, dark lead).",
       "Thickness": "Thickness",
       "ThicknessHint": "How deep the mural is, centred on the wall's line. Keeps its shadow solid when light comes along the wall.",
-      "Height": "Height",
-      "HeightHint": "Used when the wall has no top of its own (Wall Height). Blank: the world's Mural height.",
       "LightNote": "This wall still blocks light, so nothing behind it is lit and the image's shadow can't show. Set its Light restriction to None.",
       "Opacity": "Opacity",
       "OpacityHint": "× the image's alpha: how much light it stops. On its own from Colour: 1 Colour 0 is a solid shadow; 0 Colour 1 is stained glass. Above 1 thickens see-through parts.",
@@ -30,7 +28,7 @@
       "Contrast": "Contrast",
       "ContrastHint": "−1: flat. 1: punchier panes.",
       "PlacementLegend": "Mural Placement",
-      "Repeat": "Repeat",
+      "Repeat": "Tile",
       "RepeatHint": "Tile the image across the wall. Off: one copy; the rest of the wall is Fill.",
       "Scale": "Scale",
       "ScaleHint": "The share of the wall one copy covers, about the wall's middle: X along it, Y up it (0.5 both ways: a window in the middle). Negative mirrors.",
@@ -46,29 +44,22 @@
       "Gust": "Gust",
       "GustHint": "0: a steady swing. 1: gusty.",
       "UseDoorImage": "Use the door's own image (@door)",
-      "DoorImageHint": "On a door: @door uses the door's own image (Door Animation's texture). The mural follows the door's leaves, open or shut (as Slow Doors lays them, or core's at rest).",
+      "DoorImageHint": "On a door: @door uses the door's own image (Door Animation's texture). The image sits on the doorway (Slow Doors' Door Bottom / Top; the whole wall without them) and follows the door's leaves, open or shut.",
       "Fit": "Fit",
       "FitHint": "Stretch: the image to the wall. Fit: all of it inside the wall, its shape kept (Fill around it). Cover: the whole wall, its shape kept (two sides cut off).",
       "Fit_stretch": "Stretch",
       "Fit_fit": "Fit",
       "Fit_cover": "Cover",
       "Fill": "Fill",
-      "FillHint": "The wall outside the image (Repeat off), like Slow Doors' glass: the light takes this colour. White at Opacity 0: nothing there.",
+      "FillHint": "The wall outside the image (Tile off), like Slow Doors' glass: the light takes this colour. White at Opacity 0: nothing there.",
       "FillOpacity": "Fill Opacity",
-      "FillOpacityHint": "How much light the fill stops. 1: solid wall. Below 1: glass of Fill's colour.",
+      "FillOpacityHint": "How much light the fill stops. 1: solid, as dark as a wall that stops light. Below 1: glass of Fill's colour. On a door it's also the wall above and below the doorway (Door Bottom / Top), solid by default.",
       "HeightFromImage": "Height from image",
-      "HeightFromImageHint": "As tall as the image is for the wall's length, so it isn't stretched (a 20 ft wall and a 3 : 4 image: 26.7 ft). Overrides Wall Height and Height. Not on doors.",
+      "HeightFromImageHint": "As tall as the image is for the wall's length, so it isn't stretched (a 20 ft wall and a 3 : 4 image: 26.7 ft), instead of the wall's height. Not on doors.",
       "Face": "Turn to face each light",
       "FaceHint": "Each light sees the mural turned about its middle to face it, so a lone card (a tree) never shows its thin edge. Not on doors.",
       "ShadowTint": "Shadow tint",
-      "ShadowTintHint": "Of the light the image stops, this share comes through in its colour: a green hedge's shade is a little green. 0.1–0.3 is subtle.",
-      "Clipboard": "Clipboard",
-      "ClipboardHint": "Copy this mural (as the sheet shows it, unsaved changes too); paste it into another wall's sheet, then save. Several walls at once: a macro with game.modules.get(\"penumbra-wall-murals\").api.paste().",
-      "Copy": "Copy",
-      "Paste": "Paste",
-      "Copied": "Mural copied.",
-      "Pasted": "Mural pasted: save the sheet to keep it.",
-      "NothingCopied": "No mural copied yet."
+      "ShadowTintHint": "Of the light the image stops, this share comes through in its colour: a green hedge's shade is a little green. 0.1–0.3 is subtle."
     },
     "Quality": {
       "Name": "Quality",

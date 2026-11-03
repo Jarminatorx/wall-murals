@@ -6,6 +6,16 @@ A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
 
+## 0.9.0 (from the user's look at 0.8.x)
+
+- **No pop as a door settles, or when editing.** 0.8.0's cost guard drew cheaply while things changed and at full Quality once still, and that switch showed as a pop: at a door's settle and start, and on every mural a light shared with the one being edited. Now every draw is at full Quality. While a light's shadows keep changing, it's redrawn at most once per Quality's motion pace (motionMs 16–100 ms), with a trailing draw for the last change. Meanwhile the last mask stays fixed in the world (`stats.paced`).
+- **Doors use Door Bottom / Top.** The image sits on the doorway: Slow Doors' Door Bottom / Top, `doorway: { bottom, top }` in doorPieces' answer (asked of Slow Doors; without it, the whole wall as before). It's the same band whether Slow Doors reports the door moving or at rest, so the image no longer changes scale as the door settles. A piece's own bottom / top (a rising leaf) still wins, clipped to the doorway.
+- **The rest of a door's wall is solid.** The wall below and above the doorway is a solid stretch (`solid` murals), cast as Fill. Fill Opacity defaults to 1 on doors (the sheet shows it), so it's solid unless set otherwise.
+- **Fill Opacity 1 is as dark as a wall that stops light**, not Penumbra's shadow darkness. The mask's alpha carries the share Fill stopped (1 − solid / 2, multiplied over murals). The light shader shows that share fully dark and the rest at Penumbra's darkness. The image's own shadow still follows Penumbra's darkness.
+- **Repeat is "Tile"** in the sheet (the flag stays `repeat`).
+- **Removed:** Copy / Paste (Penumbra will handle it) and the mural's own Height (heights come from the wall: Wall Height, else the world's Mural height). Height from image stays.
+- Tests: geometry 124, render 74 (Fill's share in the alpha, GPU vs CPU; the light shader shows Fill's shadow fully dark at darkness 0.25), mock 112 (the doorway, the wall round it, the same band moving and at rest, the door's own Fill, pacing).
+
 ## 0.8.1 (levels: core's rule)
 
 The user: level work belongs to Penumbra and core's own light level assignment. Murals add one link only. A mural casts for a light only if core puts its wall on that light's level, the same rule core uses for the walls a light sees (`onLevel`: `includedInLevel` first, else the wall's levels list; none listed = every level).

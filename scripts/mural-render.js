@@ -43,6 +43,7 @@ uniform float uBottom;
 uniform float uTop;
 uniform float uGlass;      // how much the colour tints (0.6.0: on its own)
 uniform vec4 uFill;        // the rest of the wall (no repeat): colour, opacity
+uniform float uSolid;      // 1: a solid stretch of wall (a door wall outside its doorway): all Fill (0.9.0)
 uniform float uPremult;   // 1: the image's texels are premultiplied
 uniform sampler2D uImage;
 uniform vec2 uTexSize;     // the image's size in texels (how many steps a thick mural needs)
@@ -75,17 +76,19 @@ vec4 blurCopy(vec2 q, float k) {
 /** mural-geometry.js ramp: a box filter's share of an edge "inside" px inside it, "width" wide (0: hard). */
 float ramp(float inside, float width) { return width > 0.0 ? clamp(0.5 + inside / width, 0.0, 1.0) : (inside >= 0.0 ? 1.0 : 0.0); }
 /** mural-geometry.js wallTexel (with gradeTexel, texelTransmission, fillTransmission): the light through the wall at w. */
-vec3 wallT(vec2 w, float level, float lod, vec2 gapW) {
+vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
+  vec3 fill = uRepeat > 0.5 && uSolid < 0.5 ? vec3(1.0) : uFill.rgb * (1.0 - uFill.a);
+  if (uSolid > 0.5) { fillW = 1.0; return fill; }
   w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
   vec2 q = (w - 0.5 - uOffset) / max(abs(uScale), vec2(1e-3)) + 0.5;
   float cov = 1.0;
-  vec3 fill = uRepeat > 0.5 ? vec3(1.0) : uFill.rgb * (1.0 - uFill.a);
   if (uRepeat > 0.5) q = fract(q);
   else {
     vec2 inside = min(q, 1.0 - q) * abs(uScale);
     cov = ramp(inside.x, gapW.x) * ramp(inside.y, gapW.y);
     q = clamp(q, 0.0, 1.0);
   }
+  fillW = uRepeat > 0.5 ? 0.0 : 1.0 - cov;
   if (!(cov > 0.0)) return fill;
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
@@ -116,8 +119,8 @@ void clipLinear(float f0, float fv, float a, float b, inout float lo, inout floa
   lo = max(lo, min(t1, t2));
   hi = min(hi, max(t1, t2));
 }
-/** mural-geometry.js throughRay: the light let through along one ray (one bulb point of n). */
-vec3 throughRay(vec3 O, vec3 V, float n) {
+/** mural-geometry.js throughRay: the light let through along one ray (one bulb point of n); a: the share Fill stopped. */
+vec4 throughRay(vec3 O, vec3 V, float n) {
   vec2 rel = O.xy - uA;
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
   // mural-geometry.js bulbGap: the space between neighbouring bulb points' crossings (0: hard).
@@ -129,12 +132,12 @@ vec3 throughRay(vec3 O, vec3 V, float n) {
   clipLinear(dot(rel, uE), dot(V.xy, uE), -g2, uLen + g2, lo, hi);
   bool thin = uHalf < 1e-3;
   if (thin) {
-    if (abs(dv) < 1e-9) return vec3(1.0);
+    if (abs(dv) < 1e-9) return vec4(1.0, 1.0, 1.0, 0.0);
     float tc = -d0 / dv;
-    if (tc < lo || tc > hi) return vec3(1.0);
+    if (tc < lo || tc > hi) return vec4(1.0, 1.0, 1.0, 0.0);
     lo = tc; hi = tc;
   } else clipLinear(d0, dv, -uHalf, uHalf, lo, hi);
-  if (hi < lo) return vec3(1.0);
+  if (hi < lo) return vec4(1.0, 1.0, 1.0, 0.0);
   // mural-geometry.js steps (per bulb point: stepsPerSample) and levelFor.
   float span = hi - lo;
   float du = abs(span * dot(V.xy, uE)) / uLen * abs(uURange.y - uURange.x) * uTexSize.x / max(abs(uScale.x), 1e-3);
@@ -152,6 +155,7 @@ vec3 throughRay(vec3 O, vec3 V, float n) {
   // The least any step lets through, darkened for a path longer than the thickness.
   float k = thin ? 1.0 : max(1.0, span * length(V.xy) / (2.0 * uHalf));
   vec3 least = vec3(1.0);
+  float solid = 0.0, fillW = 0.0;
   for (int i = 0; i < ${MAX_SAMPLES}; i++) {
     if (float(i) >= ns) break;
     vec3 X = O + (lo + span * (float(i) + 0.5) / ns) * V;
@@ -159,14 +163,15 @@ vec3 throughRay(vec3 O, vec3 V, float n) {
     float cov = ramp(min(al, uLen - al), gap) * ramp(min(X.z - uCast.x, uCast.y - X.z), gap);
     if (!(cov > 0.0)) continue;
     vec2 w = vec2(mix(uURange.x, uURange.y, clamp(al / uLen, 0.0, 1.0)), (uTop - clamp(X.z, uCast.x, uCast.y)) / (uTop - uBottom));
-    least = min(least, vec3(1.0) - cov * (vec3(1.0) - wallT(w, level, lod, gapW)));
+    least = min(least, vec3(1.0) - cov * (vec3(1.0) - wallT(w, level, lod, gapW, fillW)));
+    solid = max(solid, cov * fillW * uFill.a);
   }
-  return pow(max(least, vec3(0.0)), vec3(k));
+  return vec4(pow(max(least, vec3(0.0)), vec3(k)), solid);
 }
 void main() {
   vec3 O = vec3(vWorld, uFloor);
   float n = uBulb > 0.0 ? uLightN : 1.0;
-  vec3 sum = vec3(0.0);
+  vec4 sum = vec4(0.0);
   for (int i = 0; i < ${MAX_LIGHT_SAMPLES}; i++) {
     if (float(i) >= n) break;
     // mural-geometry.js bulbOffset and rigSample: the i-th point of the bulb.
@@ -186,7 +191,8 @@ void main() {
     }
     sum += throughRay(O, V, n);
   }
-  gl_FragColor = vec4(sum / n, 1.0);
+  // Alpha: 1 − (the share Fill stopped) / 2 (mural-geometry.js solidAlpha), multiplied over murals.
+  gl_FragColor = vec4(sum.rgb / n, 1.0 - 0.5 * sum.a / n);
 }`;
 
 /** The bulb's uniforms (0.7.0): its size, how many points, and the image's blurred copies (texture.penumbraBlur). */
@@ -206,7 +212,7 @@ function bulbUniforms(rig, texture, lightSamples) {
 function multiplyBlend(renderer) {
   if (renderer._penumbraMuralBlend != null) return renderer._penumbraMuralBlend;
   const gl = renderer.gl, id = 7272;
-  renderer.state.blendModes[id] = [gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE];
+  renderer.state.blendModes[id] = [gl.DST_COLOR, gl.ZERO, gl.DST_ALPHA, gl.ZERO];   // rgb × rgb, alpha × alpha
   const pm = PIXI.utils?.premultiplyBlendMode;
   if (pm) { pm[0][id] = id; pm[1][id] = id; }
   renderer._penumbraMuralBlend = id;
@@ -245,7 +251,7 @@ export class MuralPainter {
         uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]),
         uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
-        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uGlass: look.glass ?? m.glass ?? 0,
+        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uGlass: look.glass ?? m.glass ?? 0, uSolid: m.solid ? 1 : 0,
         uFill: new Float32Array([look.fillR ?? 1, look.fillG ?? 1, look.fillB ?? 1, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
@@ -298,14 +304,17 @@ export function injectMural(src) {
 uniform sampler2D penumbraMuralMask;
 uniform vec4 penumbraMuralRect;     // the mask's rect in this light's vUvs
 uniform float penumbraMuralOn;
-uniform float penumbraMuralDarkness;   // how much of the shadow shows (Penumbra's shadow darkness; 1 without it)
+uniform float penumbraMuralDarkness;   // how much of the shadow shows (Penumbra's shadow darkness; 1 without it); Fill's share: all of it
 uniform float penumbraMuralFloorOn;    // 1: the illumination layer (blended MAX over the scene's darkness)
 uniform vec3 penumbraMuralFloor;       // the scene's darkness colour there
 vec3 penumbraMural(vec2 uv) {
   if (penumbraMuralOn < 0.5) return vec3(1.0);
   vec2 q = (uv - penumbraMuralRect.xy) / penumbraMuralRect.zw;
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec3(1.0);
-  return mix(vec3(1.0), ${tex}(penumbraMuralMask, q).rgb, penumbraMuralDarkness);
+  vec4 m = ${tex}(penumbraMuralMask, q);
+  // The share stopped by Fill (alpha 1 − solid / 2) shows fully dark, as a wall that stops light does.
+  float solid = clamp(2.0 * (1.0 - m.a), 0.0, 1.0);
+  return mix(vec3(1.0), m.rgb, mix(penumbraMuralDarkness, 1.0, solid));
 }
 `;
   // Illumination: each light draws a brightness level and the brightest wins over the scene's darkness, so the
