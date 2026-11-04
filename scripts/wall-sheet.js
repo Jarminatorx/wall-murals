@@ -1,74 +1,88 @@
 /**
- * Penumbra – Wall Murals: the mural sections of the Wall config sheet.
+ * Penumbra – Wall Murals: the Mural section of the Wall config sheet (0.11.0).
  *
- * Four groups, saved with the wall by core's form (fields named after the flags):
- * - Mural: Image (empty = no mural), Thickness, Height from image, Turn to face each light (heights: the wall's own);
- * - Mural Colour: Opacity (what the alpha stops) and Colour (flag `glass`: how much the RGB tints), on their own
- *   since 0.6.0 (a hidden `blend: 2` marks it; older murals show as blendFrom reads them), then Brightness,
- *   Saturation, Contrast;
- * - Mural Placement: Fit, Tile (flag `repeat`), Scale (X / Y, about the middle), Offset (X / Y), Fill (colour, opacity; Repeat
- *   off), and the card;
- * - Mural Motion: Sway.
- * Every change shows on the canvas at once (the module's live preview); closing without saving puts the wall's
- * own values back. Plain Foundry markup (fieldsets, form-groups), so it sits with core's rows and any module
- * that restyles the wall sheet (Slow Doors' panel kit).
- * A note shows while the wall still blocks light: Foundry then lights nothing behind it.
+ * One panel-kit section (kit/kit.js, prefix "pwm"), as Slow Doors' panel: its legend carries the on/off box
+ * (flag `enabled`) and collapses it; inside, four collapsible sub-heads, each remembered per client:
+ * - Image: Image (empty = no mural), Thickness, Height from image, Turn to face each light;
+ * - Colour: Opacity (what the alpha stops), Colour (flag `glass`: how much the RGB tints), Brightness, Saturation,
+ *   Contrast (a hidden `blend` marks the look's version; older murals show as lookFrom reads them);
+ * - Placement: the card (two columns: card | Fit, Tile, Scale, Offset, Rotation, Fill + Opacity);
+ * - Motion: Sway, Speed, Gust, Spin, Drift, Direction (the card moves with them).
+ * A status line under the legend says why there's no shadow when there isn't one.
+ * Where: on a door, straight after Slow Doors' section (else after core's Door Animation); elsewhere after core's
+ * restrictions. Every change shows on the canvas at once (the live preview); closing without saving puts the
+ * wall's own values back. Turning the mural on sets the wall's Light restriction to None (a mural casts its own
+ * shadow, so the wall must let light by); off puts back what it was. Either stays the user's to change.
  */
 
 import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, lookFrom } from "./mural-geometry.js";
-import { drawCard, pixelsFor } from "./card-preview.js";
+import { drawCard, pixelsFor, imageState } from "./card-preview.js";
+import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
+import { createKit } from "../kit/kit.js";
+
+export const kit = createKit({ prefix: "pwm", storeKey: `${MODULE_ID}.panel.collapsed` });
 
 const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
 const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["image", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
+const KEYS = ["enabled", "image", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
 const TEXT = new Set(["image", "fit", "fillColor"]);
-const BOOL = new Set(["repeat", "heightFromImage", "face"]);
-
-
-function row(label, hint, control) {
-  return `<div class="form-group"><label>${label}</label><div class="form-fields">${control}</div>${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
-}
+const BOOL = new Set(["enabled", "repeat", "heightFromImage", "face"]);
 
 /**
- * A Placement row (0.10.1): the label (its hint as a tooltip with a (?)) and the controls, in the section's own
- * two-column grid, so labels sit close to their boxes and rows breathe.
+ * A Placement row (0.10.1): the label (its hint behind a (?)) and the controls, in Placement's own two-column
+ * grid beside the card, so labels sit close to their boxes.
  */
-function prow(label, hint, control) {
-  return `<div class="pwm-prow"><label${hint ? ` data-tooltip="${esc(hint)}"` : ""}>${label}${hint ? ` <i class="fa-regular fa-circle-question pwm-help"></i>` : ""}</label><div class="pwm-pfields">${control}</div></div>`;
+function prow(label, hint, control, cls = "") {
+  return `<div class="pwm-prow ${cls}"><span class="pwm-label">${label}${hint ? kit.helpIcon(hint) : ""}</span><div class="pwm-pfields">${control}</div></div>`;
 }
 
 /** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
 const CARD_BOX_HEIGHT = 20;
 
+/** Only what the kit doesn't have: sub-heads (as Slow Doors' .sd-sub), the card and Placement's two columns. */
 const CSS = `
-.pwm-placement .pwm-place { display: grid; grid-template-columns: minmax(150px, 5fr) 7fr; gap: 10px; align-items: start; padding: 2px 0 4px; }
-.pwm-placement .pwm-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.pwm-placement .pwm-card-canvas { display: block; max-width: 100%; align-self: center; image-rendering: pixelated; border-radius: 4px; cursor: grab; touch-action: none; }
-.pwm-placement .pwm-card-canvas:active { cursor: grabbing; }
-.pwm-placement .pwm-card-bar { display: flex; align-items: center; gap: 6px; }
-.pwm-placement .pwm-card-bar button { flex: 0 0 auto; width: 28px; height: 26px; padding: 0; line-height: 1; margin: 0; }
-.pwm-placement .pwm-card-size { margin-left: auto; font-size: var(--font-size-12, 12px); opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pwm-placement .pwm-card-tip { margin: 0; font-size: var(--font-size-11, 11px); opacity: 0.55; line-height: 1.3; }
-.pwm-placement .pwm-height-warning { margin: 0; font-size: var(--font-size-11, 11px); line-height: 1.3; color: var(--color-level-warning, #ee9b3a); }
-:is(.pwm-placement, .pwm-motion) .pwm-pgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: var(--sd-row-gap, var(--pn-row-gap, 3px)); align-items: center; min-width: 0; }
-:is(.pwm-placement, .pwm-motion) .pwm-prow, :is(.pwm-placement, .pwm-motion) .pwm-psub { display: contents; }
-:is(.pwm-placement, .pwm-motion) .pwm-prow > label { white-space: nowrap; cursor: help; line-height: 22px; }
-:is(.pwm-placement, .pwm-motion) .pwm-help { font-size: 0.8em; opacity: 0.55; margin-left: 2px; }
-:is(.pwm-placement, .pwm-motion) .pwm-pfields { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 22px; }
-:is(.pwm-placement, .pwm-motion) .pwm-pfields :is(input, select, button) { height: var(--sd-ctl-h, var(--pn-ctl-h, 22px)); }
-:is(.pwm-placement, .pwm-motion) .pwm-pfields > select, :is(.pwm-placement, .pwm-motion) .pwm-pfields > color-picker, :is(.pwm-placement, .pwm-motion) .pwm-pfields > range-picker, :is(.pwm-placement, .pwm-motion) .pwm-pfields > input[type="range"] { flex: 1 1 auto; min-width: 0; }
-.pwm-placement .pwm-pfields input[type="number"] { flex: 1 1 0; min-width: 0; width: 100%; text-align: center; }
-.pwm-placement .pwm-axis { flex: 0 0 auto; opacity: 0.7; font-size: 0.9em; }
-.pwm-placement .pwm-link { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; margin: 0; line-height: 1; opacity: 0.45; }
-.pwm-placement .pwm-link[aria-pressed="true"] { opacity: 1; }
-:is(.pwm-placement, .pwm-motion) :is(.pwm-fill, .pwm-drift).pwm-off > .pwm-prow > * { opacity: 0.45; }
-@container (max-width: 380px) { .pwm-placement .pwm-place { grid-template-columns: 1fr; } }
+.pwm-section.pwm-mural > legend { display: flex; align-items: center; gap: 0.35em; }
+.pwm-section.pwm-mural > legend .pwm-enable { margin: 0; flex: 0 0 auto; }
+.pwm-section.pwm-mural.pwm-off .pwm-sub, .pwm-section.pwm-mural.pwm-off .pwm-status { opacity: 0.45; }
+.pwm-section .pwm-sub { margin-top: 0.15rem; display: flex; flex-direction: column; gap: var(--pwm-row-gap); }
+.pwm-section .pwm-sub-head { font-size: var(--font-size-12, 12px); font-weight: 600; margin: 0.2rem 0 0; padding-bottom: 1px; border-bottom: 1px solid var(--color-border-light-2, rgba(128,128,128,0.35)); cursor: pointer; user-select: none; }
+.pwm-section .pwm-sub.pwm-collapsed > :not(.pwm-sub-head) { display: none !important; }
+.pwm-section .pwm-sub-head.pwm-collapsed .pwm-chev { transform: rotate(-90deg); }
+.pwm-section .pwm-row > .pwm-ctl { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.pwm-section .pwm-row > .pwm-ctl > :is(file-picker, input[type="text"]) { flex: 1 1 auto; min-width: 0; }
+.pwm-section .pwm-row > .pwm-ctl :is(input, button) { height: var(--pwm-ctl-h); }
+.pwm-section .pwm-row > .pwm-ctl > button { flex: 0 0 auto; width: 28px; padding: 0; margin: 0; }
+.pwm-section .pwm-status { margin: 0.1rem 0 0; }
+.pwm-section .pwm-status.pwm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
+.pwm-section .pwm-place { display: grid; grid-template-columns: minmax(150px, 5fr) 7fr; gap: 10px; align-items: start; padding: 2px 0 4px; }
+.pwm-section .pwm-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pwm-section .pwm-card-canvas { display: block; max-width: 100%; align-self: center; image-rendering: pixelated; border-radius: 4px; cursor: grab; touch-action: none; }
+.pwm-section .pwm-card-canvas:active { cursor: grabbing; }
+.pwm-section .pwm-card-bar { display: flex; align-items: center; gap: 6px; }
+.pwm-section .pwm-card-bar button { flex: 0 0 auto; width: 28px; height: 26px; padding: 0; line-height: 1; margin: 0; }
+.pwm-section .pwm-card-bar button[aria-pressed="false"] { opacity: 0.45; }
+.pwm-section .pwm-card-size { margin-left: auto; font-size: var(--font-size-12, 12px); opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pwm-section .pwm-card-tip { margin: 0; font-size: var(--font-size-11, 11px); opacity: 0.55; line-height: 1.3; }
+.pwm-section .pwm-height-warning { margin: 0; font-size: var(--font-size-11, 11px); line-height: 1.3; color: var(--color-level-warning, #ee9b3a); }
+.pwm-section .pwm-pgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: var(--pwm-row-gap); align-items: center; min-width: 0; }
+.pwm-section .pwm-prow { display: contents; }
+.pwm-section .pwm-prow > .pwm-label { white-space: nowrap; line-height: var(--pwm-ctl-h); }
+.pwm-section .pwm-pfields { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--pwm-ctl-h); }
+.pwm-section .pwm-pfields > :is(select, color-picker, input[type="color"], .pwm-slide) { flex: 1 1 auto; min-width: 0; height: var(--pwm-ctl-h); }
+.pwm-section .pwm-pfields input[type="number"]:not(.pwm-slide-num) { flex: 1 1 0; min-width: 0; width: 100%; text-align: center; height: var(--pwm-ctl-h); }
+.pwm-section .pwm-pfields .pwm-slide > .pwm-unit { flex-basis: 0.9rem; width: 0.9rem; }
+.pwm-section .pwm-axis { flex: 0 0 auto; opacity: 0.7; font-size: 0.9em; }
+.pwm-section .pwm-link { flex: 0 0 auto; width: 26px; height: var(--pwm-ctl-h); padding: 0; margin: 0; line-height: 1; opacity: 0.45; }
+.pwm-section .pwm-link[aria-pressed="true"] { opacity: 1; }
+.pwm-section .pwm-prow.pwm-na > * { opacity: 0.45; }
+@container (max-width: 380px) { .pwm-section .pwm-place { grid-template-columns: 1fr; } }
 `;
 
 function injectCSS() {
+  kit.installStyles();
   if (document.getElementById("pwm-sheet-css")) return;
   const style = document.createElement("style");
   style.id = "pwm-sheet-css";
@@ -81,19 +95,9 @@ function imageControl(value) {
   return `<input type="text" name="${field("image")}" value="${esc(value)}"><button type="button" class="pwm-browse" data-tooltip="${esc(L("Browse"))}"><i class="fa-solid fa-file-import fa-fw"></i></button>`;
 }
 
-/** A slider with its number (Foundry's range-picker when there), blank = the default. */
-function slider(key, value, min, max, step, dflt = LOOK_DEFAULTS[key] ?? 0) {
-  const v = value === "" ? dflt : value;
-  if (globalThis.customElements?.get?.("range-picker")) return `<range-picker name="${field(key)}" value="${esc(v)}" min="${min}" max="${max}" step="${step}"></range-picker>`;
-  return `<input type="number" name="${field(key)}" value="${esc(value)}" min="${min}" max="${max}" step="${step}" placeholder="${esc(dflt)}">`;
-}
-
-/** A slider for any field name (Motion's sway lives in the motion flag), blank = `dflt`. */
-function sliderNamed(name, value, min, max, step, dflt) {
-  const v = value === "" || value === null || value === undefined ? dflt : value;
-  if (globalThis.customElements?.get?.("range-picker")) return `<range-picker name="${name}" value="${esc(v)}" min="${min}" max="${max}" step="${step}"></range-picker>`;
-  return `<input type="range" name="${name}" value="${esc(v)}" min="${min}" max="${max}" step="${step}">`;
-}
+/** A kit slider (slider + number box; the box saves, blank = the default shown as its placeholder). */
+const range = (name, value, min, max, step, dflt, unit = "") => kit.ui.range(name, val(value), min, max, step, unit, { placeholder: String(dflt) });
+const lookRange = (key, f, min, max, step, dflt = LOOK_DEFAULTS[key] ?? 0, unit = "") => range(field(key), f[key], min, max, step, dflt, unit);
 
 /** Fill's colour: Foundry's color-picker when there, else the browser's. */
 function colourControl(value) {
@@ -113,7 +117,7 @@ function pair(kx, ky, f, step) {
 const SWAY = ["amount", "speed", "gust"];
 const swayField = k => `flags.${MODULE_ID}.motion.sway.${k}`;
 
-/** The sections' current values (for the live preview), typed as the module reads them. */
+/** The section's current values (for the live preview), typed as the module reads them. */
 function readValues(form) {
   const out = {};
   const sway = {};
@@ -132,8 +136,35 @@ function readValues(form) {
   return out;
 }
 
-/** Add the mural sections to a Wall config sheet (once per render). `preview(id, values | null)`: the live preview. */
-export function addWallSection(app, element, { preview, sizeOf } = {}) {
+/** Whether a wall's mural is on: its flag; a mural saved before 0.11.0 (no flag) is on when it has an image. */
+export function enabledOf(saved) {
+  if (saved?.enabled === true || saved?.enabled === false) return saved.enabled;
+  return typeof saved?.image === "string" && !!saved.image.trim();
+}
+
+/**
+ * Where the section goes (0.11.0): on a door straight after Slow Doors' section, else after core's Door Animation;
+ * elsewhere (and failing those) after core's restrictions; failing all, before the footer.
+ */
+function placeSection(form, section, isDoor) {
+  const after = el => { if (el && el !== section && el.nextElementSibling !== section) el.after(section); return !!el; };
+  const fieldsetOf = el => el?.closest?.("fieldset") ?? el?.closest?.(".form-group");
+  const top = el => { while (el && el.parentElement && el.parentElement !== form && !el.parentElement.matches?.(".tab, .standard-form")) el = el.parentElement; return el; };
+  if (isDoor) {
+    const sd = form.querySelector("fieldset.sd-section:not(.pwm-section), fieldset.slow-doors-config-fieldset");
+    if (sd && after(sd)) return "slow-doors";
+    const anim = form.querySelector('[name="animation.type"], [name="animation.texture"]');
+    if (anim && after(top(fieldsetOf(anim)))) return "door-animation";
+  }
+  const light = form.querySelector('[name="light"]');
+  if (light && after(top(fieldsetOf(light)))) return "restrictions";
+  const footer = form.querySelector(":scope > footer, .form-footer");
+  if (footer) { if (footer.previousElementSibling !== section) footer.before(section); } else form.append(section);
+  return "footer";
+}
+
+/** Add the Mural section to a Wall config sheet (once per render). `preview(id, values | null)`: the live preview. */
+export function addWallSection(app, element, { preview, sizeOf, castersOf } = {}) {
   try {
     const doc = app?.document;
     if (!doc || !game.user?.isGM) return;
@@ -150,35 +181,40 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     const isDoorWall = () => Number(form.querySelector('select[name="door"]')?.value ?? doc.door) > 0;
     const sw = doc.flags?.[MODULE_ID]?.motion?.sway ?? {};
     const units = esc(canvas?.scene?.grid?.units || "ft");
+    const door = Number(doc.door) > 0;
+    const on = enabledOf(saved);
     injectCSS();
-    const box = document.createElement("div");
-    box.className = "pwm-sections";
-    box.innerHTML = `
-    <fieldset class="pwm-mural">
-      <legend>${L("Legend")}</legend>
-      ${row(L("Image"), Number(doc.door) > 0 ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), `${imageControl(val(f.image))}${Number(doc.door) > 0 ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}" style="flex:0 0 auto;width:28px"><i class="fa-solid fa-door-closed"></i></button>` : ""}`)}
+    const row = kit.ui.row;
+    const ctl = html => `<div class="pwm-ctl">${html}</div>`;
+    const check = (k, extra = "") => `<input type="checkbox" name="${field(k)}" ${f[k] === true ? "checked" : ""} ${extra}>`;
+    const sub = (key, title, body) => `<div class="pwm-sub" data-pwm-sub="${key}"><div class="pwm-sub-head">${title}</div>${body}</div>`;
+    const section = document.createElement("fieldset");
+    section.className = `pwm-section pwm-mural${on ? "" : " pwm-off"}`;
+    section.dataset.pwmKey = "pwm:main";
+    section.innerHTML = `
+      <legend><input type="checkbox" class="pwm-enable" name="${field("enabled")}" ${on ? "checked" : ""} data-tooltip="${esc(L("EnabledHint"))}"><span>${L("Legend")}</span></legend>
+      <p class="pwm-note pwm-status" hidden></p>
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
-      ${row(`${L("Thickness")} <span class="units">(${units})</span>`, L("ThicknessHint"), `<input type="number" name="${field("thickness")}" value="${esc(val(f.thickness))}" min="0" step="0.5" placeholder="0">`)}
-      ${row(L("HeightFromImage"), L("HeightFromImageHint"), `<input type="checkbox" name="${field("heightFromImage")}" ${f.heightFromImage === true ? "checked" : ""}>`)}
-      ${row(L("Face"), L("FaceHint"), `<input type="checkbox" class="pwm-face" name="${field("face")}" ${f.face === true ? "checked" : ""}>`)}
-      <p class="notes pwm-light-note" hidden><i class="fa-solid fa-circle-info"></i> ${L("LightNote")}</p>
-    </fieldset>
-    <fieldset class="pwm-colour">
-      <legend>${L("ColourLegend")}</legend>
-      ${row(L("Opacity"), L("OpacityHint"), slider("opacity", val(f.opacity), 0, 1, 0.05))}
-      ${row(L("Glass"), L("GlassHint"), slider("glass", val(f.glass), 0, 1, 0.05))}
-      ${row(L("Brightness"), L("BrightnessHint"), slider("brightness", val(f.brightness), 0, 2, 0.05))}
-      ${row(L("Saturation"), L("SaturationHint"), slider("saturation", val(f.saturation), 0, 2, 0.05))}
-      ${row(L("Contrast"), L("ContrastHint"), slider("contrast", val(f.contrast), 0, 2, 0.05))}
-    </fieldset>
-    <fieldset class="pwm-placement">
-      <legend>${L("PlacementLegend")}</legend>
-      <div class="pwm-place">
+      ${sub("pwm:image", L("ImageLegend"), `<div class="pwm-grid">
+        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctl(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button>` : ""}`))}
+        ${row(L("Thickness"), L("ThicknessHint"), kit.ui.number(field("thickness"), val(f.thickness), { min: 0, step: 0.5, placeholder: "0", unit: units }))}
+        ${row(L("HeightFromImage"), L("HeightFromImageHint"), check("heightFromImage"))}
+        ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
+      </div>`)}
+      ${sub("pwm:colour", L("ColourLegend"), `<div class="pwm-grid">
+        ${row(L("Opacity"), L("OpacityHint"), lookRange("opacity", f, 0, 1, 0.05))}
+        ${row(L("Glass"), L("GlassHint"), lookRange("glass", f, 0, 1, 0.05))}
+        ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
+        ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
+        ${row(L("Contrast"), L("ContrastHint"), lookRange("contrast", f, 0, 2, 0.05))}
+      </div>`)}
+      ${sub("pwm:placement", L("PlacementLegend"), `<div class="pwm-place">
         <div class="pwm-card">
           <canvas class="pwm-card-canvas"></canvas>
           <div class="pwm-card-bar">
             <button type="button" class="pwm-popout" data-tooltip="${esc(L("PopOut"))}"><i class="fa-solid fa-up-right-from-square"></i></button>
             <button type="button" class="pwm-reset" data-tooltip="${esc(L("ResetPlacement"))}"><i class="fa-solid fa-arrow-rotate-left"></i></button>
+            <button type="button" class="pwm-play" aria-pressed="true" data-tooltip="${esc(L("PlayCard"))}"><i class="fa-solid fa-film"></i></button>
             <span class="pwm-card-size"></span>
           </div>
           <p class="pwm-card-tip">${L("CardTip")}</p>
@@ -189,30 +225,26 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
           ${prow(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${field("repeat")}" ${f.repeat === true ? "checked" : ""}>`)}
           ${prow(L("Scale"), L("ScaleHint"), `${pair("scaleX", "scaleY", f, 0.05)}<button type="button" class="pwm-link" data-tooltip="${esc(L("LinkScale"))}" aria-pressed="${(f.scaleX ?? 1) === (f.scaleY ?? 1)}"><i class="fa-solid fa-link"></i></button>`)}
           ${prow(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY", f, 0.05))}
-          ${prow(L("Rotation"), L("RotationHint"), slider("rotation", val(f.rotation), -180, 180, 1))}
-          <div class="pwm-fill pwm-psub">
-            ${prow(L("Fill"), L("FillHint"), colourControl(val(f.fillColor) || LOOK_DEFAULTS.fillColor))}
-            ${prow(L("FillOpacity"), L("FillOpacityHint"), slider("fillOpacity", val(f.fillOpacity), 0, 1, 0.05, Number(doc.door) > 0 ? 1 : 0))}
-          </div>
+          ${prow(L("Rotation"), L("RotationHint"), lookRange("rotation", f, -180, 180, 1, 0, "°"))}
+          ${prow(L("Fill"), L("FillHint"), colourControl(val(f.fillColor) || LOOK_DEFAULTS.fillColor), "pwm-fill")}
+          ${prow(L("FillOpacity"), L("FillOpacityHint"), lookRange("fillOpacity", f, 0, 1, 0.05, door ? 1 : 0), "pwm-fill")}
         </div>
-      </div>
-    </fieldset>
-    <fieldset class="pwm-motion">
-      <legend>${L("MotionLegend")}</legend>
-      <div class="pwm-pgrid pwm-mgrid">
-        ${prow(`${L("Sway")} <span class="units">(${units})</span>`, L("SwayHint"), sliderNamed(swayField("amount"), val(sw.amount), 0, 5, 0.1, 0))}
-        ${prow(L("SwaySpeed"), L("SwaySpeedHint"), sliderNamed(swayField("speed"), val(sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : "")), 0.05, 2, 0.05, 0.25))}
-        ${prow(L("Gust"), L("GustHint"), sliderNamed(swayField("gust"), val(sw.gust), 0, 1, 0.05, 0.5))}
-        ${prow(`${L("Spin")} <span class="units">(°/s)</span>`, L("SpinHint"), slider("spin", val(f.spin), -90, 90, 0.5))}
-        <div class="pwm-drift pwm-psub">
-          ${prow(L("Drift"), L("DriftHint"), slider("drift", val(f.drift), 0, 2, 0.01))}
-          ${prow(L("DriftAngle"), L("DriftAngleHint"), slider("driftAngle", val(f.driftAngle), 0, 360, 5))}
-        </div>
-      </div>
-    </fieldset>`;
-    const footer = form.querySelector(":scope > footer, .form-footer");
-    const sections = [...box.children];
-    if (footer) footer.before(...sections); else form.append(...sections);
+      </div>`)}
+      ${sub("pwm:motion", L("MotionLegend"), `<div class="pwm-grid">
+        ${row(L("Sway"), L("SwayHint"), range(swayField("amount"), sw.amount, 0, 5, 0.1, 0, units))}
+        ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25))}
+        ${row(L("Gust"), L("GustHint"), range(swayField("gust"), sw.gust, 0, 1, 0.05, 0.5))}
+        ${row(L("Spin"), L("SpinHint"), lookRange("spin", f, -90, 90, 0.5, 0, "°/s"))}
+        ${row(L("Drift"), L("DriftHint"), lookRange("drift", f, 0, 2, 0.01), { cls: "pwm-drift" })}
+        ${row(L("DriftAngle"), L("DriftAngleHint"), lookRange("driftAngle", f, 0, 360, 5, 0, "°"), { cls: "pwm-drift" })}
+      </div>`)}`;
+    const where = placeSection(form, section, isDoorWall());
+    // Slow Doors may add its section after ours (hook order): look again once every module has had its turn.
+    if (isDoorWall() && where !== "slow-doors") setTimeout(() => { if (section.isConnected) { placeSection(form, section, isDoorWall()); kit.refit(app); } }, 0);
+    kit.ui.finish(app, root, section);
+    for (const s of section.querySelectorAll(".pwm-sub")) {
+      kit.makeCollapsible(app, s.querySelector(".pwm-sub-head"), () => [s], s.dataset.pwmSub);
+    }
 
     // The fallback browse button (no <file-picker> element).
     // A door: one click puts "@door" in the Image field (the door's own image, whatever it's changed to later).
@@ -230,37 +262,97 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       new FP({ type: "image", current: input.value, callback: p => { input.value = p; input.dispatchEvent(new Event("change", { bubbles: true })); } }).render(true);
     });
 
-
     // Turn to face each light: not on doors (a door's leaves stand where the door puts them), following the door type.
-    const face = form.querySelector(".pwm-face");
+    const face = section.querySelector(".pwm-face");
     const lockFace = () => {
       if (!face) return;
       const locked = isDoorWall();
       face.disabled = locked;
-      face.closest(".form-group")?.style.setProperty("opacity", locked ? "0.5" : "");
-      face.closest(".form-group")?.setAttribute("data-tooltip", locked ? L("FaceDoorLocked") : "");
+      const r = face.closest(".pwm-row");
+      r?.classList.toggle("pwm-na", locked);
+      if (locked) r?.setAttribute("data-tooltip", L("FaceDoorLocked")); else r?.removeAttribute("data-tooltip");
     };
     lockFace();
-    form.querySelector('select[name="door"]')?.addEventListener("change", lockFace);
+    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); placeSection(form, section, isDoorWall()); kit.refit(app); });
 
-    // The note: an image is set and the wall still blocks light.
-    const NONE = (CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {}).NONE ?? 0;
-    const note = form.querySelector(".pwm-light-note");
-    const fillBox = form.querySelector(".pwm-fill"), repeatBox = form.querySelector(`[name="${field("repeat")}"]`);
+    // On / off (0.11.0). On: the wall's Light restriction goes to None (the mural casts the shadow, so the wall must
+    // let light by). Off: back to what it was before (Normal if it was saved on). The user can still set Light.
+    const SENSE = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
+    const NONE = SENSE.NONE ?? 0, NORMAL = SENSE.NORMAL ?? 20;
+    const enable = section.querySelector(".pwm-enable");
+    let lightBefore = null;
+    const setLight = v => {
+      const sel = form.querySelector('[name="light"]');
+      if (!sel || String(sel.value) === String(v)) return;
+      kit.setFieldValue(sel, String(v));
+    };
+    enable.addEventListener("change", () => {
+      const sel = form.querySelector('[name="light"]');
+      section.classList.toggle("pwm-off", !enable.checked);
+      if (!sel) return;
+      if (enable.checked) {
+        if (Number(sel.value) !== NONE) { lightBefore = sel.value; setLight(NONE); }
+      } else if (Number(sel.value) === NONE) {
+        setLight(lightBefore ?? NORMAL);
+        lightBefore = null;
+      }
+    });
+
+    // Picking an image for a wall that had none turns the mural on (the box can still turn it off again).
+    const imageInput = () => section.querySelector(`[name="${field("image")}"]`);
+    let hadImage = !!String(imageInput()?.value ?? "").trim();
+    const imageEdited = () => {
+      const has = !!String(imageInput()?.value ?? "").trim();
+      if (has && !hadImage && !enable.checked) { enable.checked = true; enable.dispatchEvent(new Event("change", { bubbles: true })); }
+      hadImage = has;
+    };
+
+    const status = section.querySelector(".pwm-status");
+    const fillRows = [...section.querySelectorAll(".pwm-fill")], repeatBox = section.querySelector(`[name="${field("repeat")}"]`);
     const sync = () => {
-      // Fill is the wall outside the image: none with Repeat (the image covers the wall).
+      // Fill is the wall outside the image: none with Tile (the image covers the wall).
       const tiled = !!repeatBox?.checked;
-      fillBox.classList.toggle("pwm-off", tiled);
+      for (const r of fillRows) r.classList.toggle("pwm-na", tiled);
+      section.querySelectorAll(".pwm-fill :is(input, color-picker)").forEach(el => { el.disabled = tiled; });
       // Drift only moves an image that tiles (as Penumbra's gobos).
-      form.querySelector(".pwm-drift")?.classList.toggle("pwm-off", !tiled);
-      fillBox.querySelectorAll("input, color-picker, range-picker").forEach(el => { el.disabled = tiled; });
-      const img = form.querySelector(`[name="${field("image")}"]`);
+      section.querySelectorAll(".pwm-drift").forEach(r => r.classList.toggle("pwm-na", !tiled));
+    };
+
+    /**
+     * Why no shadow? (0.11.0): the first thing in the way, under the legend; when nothing is, how many lights cast
+     * it. Lights pick a change up a frame or two later, so it looks again shortly after an edit.
+     */
+    const showStatus = () => {
+      const v = readValues(form);
+      const img = String(v.image ?? "").trim();
+      const src = img === "@door" ? String(doc.animation?.texture ?? "").trim() : img;
       const light = form.querySelector('[name="light"]');
       const blocks = Number(light ? light.value : doc.light) !== NONE;
-      note.hidden = !(String(img?.value ?? "").trim() && blocks);
+      const fo = v.fillOpacity ?? (isDoorWall() ? 1 : 0);
+      const n = castersOf?.(doc.id);
+      let msg = "", warn = true, icon = "fa-circle-info";
+      if (!v.enabled) { msg = L("StatusOff"); warn = false; }
+      else if (!img) msg = L("StatusNoImage");
+      else if (img === "@door" && !src) msg = L("StatusNoDoorImage");
+      else if (imageState(src) === "error") msg = L("StatusImageError");
+      else if (blocks) msg = L("LightNote");
+      else if ((v.opacity ?? 1) <= 0 && (v.repeat || fo <= 0)) msg = L("StatusClear");
+      else if (n === 0) msg = L("StatusNoLight");
+      else if (n > 0) { msg = game.i18n.format("PENUMBRA_MURALS.Sheet.StatusCasting", { n }); warn = false; icon = "fa-circle-check"; }
+      if (warn && msg) icon = "fa-triangle-exclamation";
+      const html = msg ? `<i class="fa-solid ${icon}"></i>${esc(msg)}` : "";
+      if (status.innerHTML !== html) {
+        const was = status.hidden;
+        status.innerHTML = html; status.hidden = !msg;
+        status.classList.toggle("pwm-warn", warn && !!msg && v.enabled);
+        if (was !== status.hidden) kit.refit(app);
+      }
     };
-    // The card: the mural as it stands on its wall (in the Placement group, and a bigger one popped out).
-    const card = form.querySelector(".pwm-card-canvas"), sizeLabel = form.querySelector(".pwm-card-size");
+    let statusTimer = 0;
+    const statusSoon = () => { clearTimeout(statusTimer); statusTimer = setTimeout(showStatus, 300); };
+
+    // The card: the mural as it stands on its wall (in Placement, and a bigger one popped out).
+    const card = section.querySelector(".pwm-card-canvas"), sizeLabel = section.querySelector(".pwm-card-size");
     let pop = null, lastDraw = null;
     // The wall's heights as the sheet has them (0.10.1): Wall Height's top / bottom fields, found by name anywhere in
     // the window, used only once edited (a field that hasn't changed since the sheet opened may be a stand-in a
@@ -280,44 +372,78 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
       }
       return out;
     };
-    const drawCards = () => {
+    // Moving (0.11.0): with Sway, Spin or Drift set, the card plays them (about 15 frames a second, only while it's
+    // on screen). The film button pauses it; the shadows on the canvas move either way.
+    const play = section.querySelector(".pwm-play");
+    const phase = phaseOf(doc.id ?? "");
+    let anim = 0, lastFrame = 0, moving = false;
+    const motionNow = v => {
+      const sway = v.motion?.sway ?? {};
+      const spin = Number(v.spin) || 0, drift = Number(v.drift) || 0;
+      return { sway, on: swaying(sway) || !!spin || (!!drift && !!v.repeat) };
+    };
+    const drawCards = (now = null) => {
       const values = readValues(form);
       // The wall's heights as the sheet has them now (Wall Height's fields, before saving).
       const size = sizeOf?.(doc, { ...values, ...editedHeights(), door: isDoorWall() }) ?? { length: 0, height: 0, units: "" };
       // No top (an endless wall or doorway): the world's Mural height stands in. Say so.
-      const warn = form.querySelector(".pwm-height-warning");
+      const warn = section.querySelector(".pwm-height-warning");
       const msg = size.endless === "door" ? L("DoorEndless") : size.endless === "wall" ? game.i18n.format("PENUMBRA_MURALS.Sheet.WallEndless", { height: size.height }) : "";
       if (warn && warn.textContent !== msg) { warn.textContent = msg; warn.hidden = !msg; }
       // "@door": the door's own image (core's door animation texture), as the shadows use it.
       const img = String(values.image ?? "").trim();
-      const pixels = pixelsFor(img === "@door" ? String(doc.animation?.texture ?? "").trim() : img, drawCards);
+      const pixels = pixelsFor(img === "@door" ? String(doc.animation?.texture ?? "").trim() : img, () => { drawCards(); showStatus(); });
       // Height from the image (0.8.0): the card as tall as the image is for the wall's length.
       if (values.heightFromImage && pixels && !isDoorWall() && size.length > 0) size.height = size.length * pixels.h / pixels.w;
       const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};
       const look = { ...values, ...fillDefault };
+      const m = motionNow(values);
+      moving = m.on;
+      const t = moving && play.getAttribute("aria-pressed") === "true" ? (now ?? performance.now()) / 1000 : null;
+      const sway = t !== null && size.length > 0 ? swayOffset(m.sway, t * 1000, phase) / size.length : 0;
+      const gridUnits = Number(canvas?.scene?.grid?.distance) || 5;
+      const opts = { pixels, look, length: size.length, height: size.height, band: size.band, box: { length: size.length, height: CARD_BOX_HEIGHT }, t, sway, gridUnits };
       // A fixed box (0.10.2): the card is the size a 20 ft wall of this length would be; the wall drawn in it to scale.
-      lastDraw = { ...drawCard(card, { pixels, look, length: size.length, height: size.height, band: size.band, width: 260, maxHeight: 320, frame: 6, box: { length: size.length, height: CARD_BOX_HEIGHT } }), band: size.band };
+      lastDraw = { ...drawCard(card, { ...opts, width: 260, maxHeight: 320, frame: 6 }), band: size.band };
       const r = v => Math.round(v * 10) / 10;
-      sizeLabel.textContent = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";
-      if (pop?.isConnected) drawCard(pop.querySelector("canvas"), { pixels, look, length: size.length, height: size.height, band: size.band, width: 560, maxHeight: 520, frame: 10, box: { length: size.length, height: CARD_BOX_HEIGHT } });
+      const text = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";
+      if (sizeLabel.textContent !== text) sizeLabel.textContent = text;
+      if (pop?.isConnected) drawCard(pop.querySelector("canvas"), { ...opts, width: 560, maxHeight: 520, frame: 10 });
+      play.hidden = !moving;
+      if (moving && !anim) anim = requestAnimationFrame(tick);
     };
-    // Reset Placement: Fit, Tile, Scale, Offset and Rotation back to the image as it is, on the whole wall.
-    form.querySelector(".pwm-reset")?.addEventListener("click", ev => {
+    const tick = now => {
+      anim = 0;
+      if (!section.isConnected || !moving || play.getAttribute("aria-pressed") !== "true") return;
+      // Only while someone can see it: the sheet's card or the popped-out one.
+      const seen = (card.offsetParent !== null && !section.classList.contains("pwm-collapsed")) || pop?.isConnected;
+      if (seen && now - lastFrame >= 66) { lastFrame = now; drawCards(now); return; }
+      anim = requestAnimationFrame(tick);
+    };
+    play.addEventListener("click", ev => {
       ev.preventDefault();
-      confirmReset().then(ok => { if (ok) setFields(form, { fit: "stretch", repeat: false, scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: 0 }); });
+      play.setAttribute("aria-pressed", String(play.getAttribute("aria-pressed") !== "true"));
+      drawCards();
     });
-    form.querySelector(".pwm-popout")?.addEventListener("click", ev => {
+    // Reset Placement: Fit, Tile, Scale, Offset and Rotation back to the image as it is, on the whole wall.
+    section.querySelector(".pwm-reset")?.addEventListener("click", ev => {
+      ev.preventDefault();
+      confirmReset().then(ok => { if (ok) setFields(form, { fit: "stretch", repeat: false, scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: "" }); });
+    });
+    section.querySelector(".pwm-popout")?.addEventListener("click", ev => {
       ev.preventDefault();
       if (pop?.isConnected) { pop.remove(); pop = null; return; }
       pop = popOut(`${L("CardTitle")}${doc.id ? ` (${doc.id})` : ""}`);
       drawCards();
     });
     // The wall itself changed (its heights saved, Slow Doors' door fields, which save at once): the card again.
-    const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) requestAnimationFrame(drawCards); });
+    const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) requestAnimationFrame(() => { drawCards(); statusSoon(); }); });
     // The card window goes with the sheet.
     const hookId = Hooks.on("closeWallConfig", closing => {
       if (closing !== app) return;
       pop?.remove(); pop = null;
+      cancelAnimationFrame(anim); anim = 0; moving = false;
+      clearTimeout(statusTimer);
       Hooks.off("closeWallConfig", hookId);
       Hooks.off("updateWall", wallHook);
     });
@@ -325,9 +451,11 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     // Live: every change to the mural's fields shows at once (at most once a frame), on the canvas and the card.
     let frame = 0;
     const onEdit = ev => {
+      if (ev?.target?.name === field("image") || ev?.target?.closest?.("file-picker")) imageEdited();
       sync();
-      // Any field of the sheet (the wall's heights, its door type…): the card follows at once.
-      if (!ev?.target?.closest?.(".pwm-mural, .pwm-colour, .pwm-placement, .pwm-motion")) { requestAnimationFrame(drawCards); return; }
+      statusSoon();
+      // Any field of the sheet (the wall's heights, its door type, its Light…): the card follows at once.
+      if (!section.contains(ev?.target)) { requestAnimationFrame(() => drawCards()); return; }
       if (frame) return;
       frame = requestAnimationFrame(() => { frame = 0; preview?.(doc.id, readValues(form)); drawCards(); });
     };
@@ -337,9 +465,11 @@ export function addWallSection(app, element, { preview, sizeOf } = {}) {
     wireCard(form, card, () => lastDraw);
     sync();
     drawCards();
+    showStatus();
+    statusSoon();
     app.setPosition?.({ height: "auto" });
   } catch (err) {
-    console.error(`${MODULE_ID} | failed to add the mural sections to the wall sheet`, err);
+    console.error(`${MODULE_ID} | failed to add the Mural section to the wall sheet`, err);
   }
 }
 
@@ -443,4 +573,4 @@ function popOut(title) {
   return el;
 }
 
-export const _test = { readValues, KEYS };
+export const _test = { readValues, KEYS, placeSection };

@@ -1,10 +1,22 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.5.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.11.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.11.0 (the user's notes on 0.10.2)
+
+- **One Mural section, built from the panel kit** (kit/kit.js rev 1.4, vendored unchanged, prefix `pwm`, collapse state in `penumbra-wall-murals.panel.collapsed`). Its legend collapses it. Inside are four collapsible sub-heads, as Slow Doors' panel has: Image, Colour, Placement, Motion. Rows, sliders and spacing are the kit's (slider + number box; blank = the default, shown as the placeholder). Placement keeps its two columns (card | controls).
+- **Where:** on a door, straight after Slow Doors' section (looked for again once every module has added its own), else after core's Door Animation. Elsewhere, after core's restrictions. Not pinned before the footer any more.
+- **On / off box in the legend** (flag `enabled`). Off: a plain wall, no mural cast (tintsLight / glassOf see it off too). Murals saved before 0.11.0 have no flag and count as on. Turning it on sets the wall's Light restriction to None (a mural casts its own shadow, so the wall must let light by). Turning it off puts Light back to what it was (Normal if it was saved on). Light stays the user's to change either way. Picking an image for a wall that had none ticks the box.
+- **Why no shadow? A status line under the legend.** It shows the first thing in the way: off, no image, @door with no door image, the image failed to load, the wall still blocks light, Opacity 0, or no light reaches it. When nothing is in the way: "Casting for N light(s)". It's in the wall UI rather than a setting, because it's about this wall.
+- **The card moves:** Sway, Spin and Drift play on it at about 15 frames a second, only while it's on screen. The film button pauses it.
+- **Animated shadows redraw only lights on screen:** lights whose mural shadows are out of view keep their last mask until panned to (`stats.culled`).
+- **The Penumbra hook (murals side):** `api.shadowMaskFor(source)` → `{ texture, rect (world px), format: "penumbra-mural-v1" }`, plus the hook `penumbraWallMurals.maskChanged(source)`. With these, Penumbra's soft-shadow overlay can count mural shadows the way it counts wall shadows. Penumbra's side is in docs/PENUMBRA-HOOK.md.
+- **Slow Doors 1.45:** `doorway` (top ∞ = up to the wall's top) is used as it comes. tintsLight / glassOf take the WallDocument (or the placeable or the id). New hook: `penumbraWallMurals.glassChanged(wallDoc)` fires when a door's answer may change without an updateWall: its image finished loading, or the sheet's live preview (at most every 100 ms).
+- Tests: mock 159 (one section, sub-heads, placement after Slow Doors / Door Animation / restrictions, on/off and Light, status lines, auto-on, shadowMaskFor and its hook, culling, the moving card and pause, glassChanged, tintsLight on a placeable).
 
 ## 0.10.2 (the user's notes on 0.10.1)
 

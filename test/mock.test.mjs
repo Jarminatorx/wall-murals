@@ -234,21 +234,42 @@ const result = await page.evaluate(async () => {
   const sheetApp = { document: mural, setPosition: () => refit++ };
   Hooks.callAll("renderWallConfig", sheetApp, form);
   const fs = form.querySelector("fieldset.pwm-mural");
-  const groups = [...form.querySelectorAll("fieldset")].map(f => f.className);
-  check("sheet: four groups in order, before the footer", groups.join() === "pwm-mural,pwm-colour,pwm-placement,pwm-motion" && form.querySelector("fieldset.pwm-motion").nextElementSibling?.classList.contains("form-footer"), groups.join());
+  // 0.11.0: one kit section, its four sub-heads in order, after the restrictions (here their row), before the footer.
+  const subs = [...fs.querySelectorAll(".pwm-sub")].map(d => d.dataset.pwmSub);
+  check("sheet: one kit section with Image, Colour, Placement, Motion", form.querySelectorAll("fieldset").length === 1 && fs.classList.contains("pwm-section") && subs.join() === "pwm:image,pwm:colour,pwm:placement,pwm:motion", subs.join());
+  check("sheet: after the restrictions, not pinned to the footer", !!fs.previousElementSibling?.querySelector('[name="light"]') && fs.nextElementSibling?.classList.contains("form-footer"));
+  check("sheet: the sub-heads collapse (kit chevrons)", fs.querySelectorAll(".pwm-sub-head > .pwm-chev").length === 4 && !!fs.querySelector(":scope > legend > .pwm-chev"));
   check("sheet: sway's fields in the motion flag", ["amount", "speed", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
-  const keys = ["image", "blend", "opacity", "thickness", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity"];
+  const keys = ["enabled", "image", "blend", "opacity", "thickness", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
+  check("sheet: one field per name (kit sliders: the number box saves)", new Set(names).size === names.length);
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
-  const note = fs.querySelector(".pwm-light-note");
-  check("sheet: note while the wall blocks light", !note.hidden);
-  form.querySelector('[name="light"]').value = "0"; form.dispatchEvent(new Event("change"));
-  check("sheet: no note at Light None", note.hidden);
+  const enable = fs.querySelector(":scope > legend .pwm-enable");
+  check("sheet: the legend's box is on for a mural saved before 0.11.0", enable?.checked === true);
+  const status = fs.querySelector(".pwm-status");
+  check("status: says the wall still blocks light", !status.hidden && status.textContent.includes("LightNote") && status.classList.contains("pwm-warn"), status.textContent);
+  const lightSel = form.querySelector('[name="light"]');
+  lightSel.value = "0"; lightSel.dispatchEvent(new Event("change", { bubbles: true }));
+  await new Promise(r => setTimeout(r, 350));
+  check("status: no light note at Light None", !status.textContent.includes("LightNote"), status.textContent);
+  // Off: a plain wall again, Light back to Normal; on: Light None again.
+  enable.checked = false; enable.dispatchEvent(new Event("change", { bubbles: true }));
+  await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
+  check("off: Light back to Normal, the section dimmed", lightSel.value === "20" && fs.classList.contains("pwm-off"), lightSel.value);
+  check("off: no mural on the wall (live)", !M._test.currentMurals().some(e => e.id === "w1"));
+  await new Promise(r => setTimeout(r, 350));
+  check("status: off said so", status.textContent.includes("StatusOff"), status.textContent);
+  enable.checked = true; enable.dispatchEvent(new Event("change", { bubbles: true }));
+  await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
+  check("on: Light to None, the mural back", lightSel.value === "0" && !fs.classList.contains("pwm-off") && M._test.currentMurals().some(e => e.id === "w1"), lightSel.value);
+  M.flush();
+  await new Promise(r => setTimeout(r, 350));
+  check("status: casting for its lights", status.textContent.includes("StatusCasting") && !status.classList.contains("pwm-warn"), status.textContent);
   Hooks.callAll("renderWallConfig", sheetApp, form);
   check("sheet: saves as 0.10.0's look (blend 3)", form.querySelector('[name="flags.penumbra-wall-murals.mural.blend"]')?.value === "3");
-  check("sheet: Opacity and Colour side by side in Mural Colour", !!form.querySelector('fieldset.pwm-colour [name="flags.penumbra-wall-murals.mural.opacity"]') && !!form.querySelector('fieldset.pwm-colour [name="flags.penumbra-wall-murals.mural.glass"]'));
-  check("sheet: Fit, Fill in Placement", ["fit", "fillColor", "fillOpacity"].every(k => form.querySelector(`fieldset.pwm-placement [name="flags.penumbra-wall-murals.mural.${k}"]`)));
+  check("sheet: Opacity and Colour side by side in Mural Colour", !!form.querySelector('[data-pwm-sub="pwm:colour"] [name="flags.penumbra-wall-murals.mural.opacity"]') && !!form.querySelector('[data-pwm-sub="pwm:colour"] [name="flags.penumbra-wall-murals.mural.glass"]'));
+  check("sheet: Fit, Fill in Placement", ["fit", "fillColor", "fillOpacity"].every(k => form.querySelector(`[data-pwm-sub="pwm:placement"] [name="flags.penumbra-wall-murals.mural.${k}"]`)));
   {
     // An older mural (no blend) shows its Opacity / Colour as 0.6.0 reads them: stained glass is Opacity 0, Colour 1.
     const f2 = document.createElement("form");
@@ -257,7 +278,7 @@ const result = await page.evaluate(async () => {
     const v = k => f2.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`)?.value;
     check("sheet: an older stained glass mural (before 0.6.0) shows as Opacity 1, Colour 1", Number(v("opacity")) === 1 && Number(v("glass")) === 1, `${v("opacity")} ${v("glass")}`);
   }
-  check("sheet: added once", form.querySelectorAll("fieldset.pwm-mural").length === 1 && refit === 1);
+  check("sheet: added once (and fitted)", form.querySelectorAll("fieldset.pwm-mural").length === 1 && refit >= 1);
 
   // The card: the wall's shape (20 ft × 10 ft), the image on it once loaded (its left quarter is clear).
   const card = form.querySelector(".pwm-card-canvas");
@@ -450,6 +471,7 @@ const result = await page.evaluate(async () => {
   const dapp = { document: { ...door, flags: { "penumbra-wall-murals": { mural: { image: "" } } } } };
   Hooks.callAll("renderWallConfig", dapp, dform);
   dform.querySelector(".pwm-door-image")?.click();
+  check("sheet: picking an image for a wall with none turns its mural on", dform.querySelector(".pwm-enable")?.checked === true);
   check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "@door");
   check("sheet on a door: Turn to face each light locked", dform.querySelector(".pwm-face")?.disabled === true);
   check("sheet on a door: Fill Opacity shows 1 (solid by default; the plain field's placeholder here)", (el => Number(el?.value || el?.placeholder) === 1)(dform.querySelector('[name="flags.penumbra-wall-murals.mural.fillOpacity"]')));
@@ -486,6 +508,88 @@ const result = await page.evaluate(async () => {
     await new Promise(r => setTimeout(r, 160)); flushAll();
     check("cost guard: the last change drawn a moment later, at full Quality", M._test.stats.draws === draws0 + 2, `${M._test.stats.draws - draws0}`);
     M._test.pacing.on = false;
+  }
+
+  // ---- 0.11.0: placement after Slow Doors, the Penumbra hook, culling, the moving card, glassChanged ----
+  {
+    const sdForm = document.createElement("form");
+    sdForm.innerHTML = `<fieldset class="core-restrictions"><select name="light"><option value="0">None</option><option value="20" selected>Normal</option></select><select name="door"><option value="0">None</option><option value="1" selected>Door</option></select></fieldset><fieldset class="core-anim"><select name="animation.type"></select></fieldset><fieldset class="slow-doors-config-fieldset sd-section"><legend>Slow Doors</legend></fieldset><fieldset class="tagger"></fieldset><footer class="form-footer"></footer>`;
+    document.body.append(sdForm);
+    Hooks.callAll("renderWallConfig", { document: { id: "sdw", door: 1, c: [0, 0, 100, 0], flags: {} } }, sdForm);
+    const sec = sdForm.querySelector("fieldset.pwm-mural");
+    check("place: on a door, straight after Slow Doors' section", sec?.previousElementSibling?.classList.contains("slow-doors-config-fieldset"), sec?.previousElementSibling?.className);
+    sdForm.querySelector(".slow-doors-config-fieldset").remove();
+    const P = (await import("http://t/scripts/wall-sheet.js"))._test.placeSection;
+    check("place: a door without Slow Doors, after core's Door Animation", P(sdForm, sec, true) === "door-animation" && sec.previousElementSibling?.classList.contains("core-anim"));
+    check("place: not a door, after the restrictions", P(sdForm, sec, false) === "restrictions" && sec.previousElementSibling?.classList.contains("core-restrictions"));
+    check("sheet: a new wall's mural starts off", sec.querySelector(".pwm-enable").checked === false && sec.classList.contains("pwm-off"));
+    sdForm.remove();
+
+    // The Penumbra hook: the mask, its world rect and format; the hook fires when a light's mask is drawn.
+    let told = 0;
+    const onMask = () => told++;
+    Hooks.on("penumbraWallMurals.maskChanged", onMask);
+    const api = game.modules.get("penumbra-wall-murals").api;
+    const m = api.shadowMaskFor(lamp);
+    check("hook: shadowMaskFor gives the mask, its world rect and format", m && m.texture === M._test.stateOf(lamp).rt && m.rect.length === 4 && m.format === "penumbra-mural-v1", JSON.stringify(m && { r: Array.from(m.rect), f: m.format }));
+    check("hook: no mask, null", api.shadowMaskFor({}) === null);
+    mural.flags["penumbra-wall-murals"].mural.opacity = 0.4;
+    Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
+    check("hook: maskChanged fires when a light's mask is drawn again", told > 0, told);
+    delete mural.flags["penumbra-wall-murals"].mural.opacity;
+    Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
+    Hooks.off("penumbraWallMurals.maskChanged", onMask);
+
+    // Culling: an animated mural redraws only the lights whose shadows are on screen.
+    const realApp = canvas.app;
+    canvas.stage = { scale: { x: 1 }, pivot: { x: 500, y: 500 } };
+    const viewApp = { ...realApp, renderer: { screen: { width: 400, height: 400 } } };
+    canvas.app = viewApp;
+    const v = M._test.viewRect();
+    check("cull: the view in world px", v && Math.abs(v[0] - 260) < 1e-6 && Math.abs(v[2] - 480) < 1e-6, v);
+    canvas.app = realApp;
+    mural.flags["penumbra-wall-murals"].mural.spin = 20;
+    Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
+    canvas.app = viewApp;
+    canvas.stage.pivot = { x: 50000, y: 50000 };
+    const c0 = M._test.stats.culled;
+    M._test.run.last = 0; M._test.swayTick();
+    check("cull: lights out of view skipped", M._test.stats.culled > c0, M._test.stats.culled - c0);
+    canvas.stage.pivot = { x: 500, y: 500 };
+    const c1 = M._test.stats.culled;
+    M._test.run.last = 0; M._test.swayTick();
+    check("cull: in view, redrawn", M._test.stats.culled === c1);
+    canvas.app = realApp; delete canvas.stage;
+    delete mural.flags["penumbra-wall-murals"].mural.spin;
+    Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
+
+    // The moving card: with Spin set, it changes from frame to frame; the film button pauses it.
+    const mf = document.createElement("form");
+    mf.innerHTML = `<footer class="form-footer"></footer>`;
+    document.body.append(mf);
+    const mdoc = { id: "mv", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image, spin: 90, blend: 3 } } } };
+    Hooks.callAll("renderWallConfig", { document: mdoc }, mf);
+    await new Promise(r => setTimeout(r, 80));
+    const cv = mf.querySelector(".pwm-card-canvas"), snap = () => cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data.join();
+    const a = snap(); await new Promise(r => setTimeout(r, 250)); const b = snap();
+    check("card: Spin plays on the card", a !== b && !mf.querySelector(".pwm-play").hidden);
+    mf.querySelector(".pwm-play").click();
+    const c = snap(); await new Promise(r => setTimeout(r, 250));
+    check("card: paused, still", c === snap());
+    Hooks.callAll("closeWallConfig", null);
+    mf.remove();
+
+    // glassChanged: Slow Doors is told when the preview of a door's mural changes.
+    let glass = 0;
+    const onGlass = d => { if (d?.id === "d1") glass++; };
+    Hooks.on("penumbraWallMurals.glassChanged", onGlass);
+    M.setPreview("d1", { image, glass: 1 }); M.setPreview("d1", { image, glass: 0.5 });
+    await new Promise(r => setTimeout(r, 150));
+    check("glassChanged: a door's preview tells Slow Doors (once per 100 ms)", glass === 1, glass);
+    M.setPreview("d1", null);
+    Hooks.off("penumbraWallMurals.glassChanged", onGlass);
+    check("tintsLight: takes the placeable too", game.modules.get("penumbra-wall-murals").api.tintsLight({ document: { id: "x", door: 1, flags: { "penumbra-wall-murals": { mural: { image, glass: 1, blend: 3 } } } } }) === true);
+    flushAll();
   }
 
   // ---- 0.10.0: the card follows the wall's heights at once; a warning for a wall with no top; glassOf ----
@@ -573,7 +677,7 @@ const result = await page.evaluate(async () => {
     const q = n => fm.querySelector(`[name="${n}"]`);
     check("motion: Speed, Spin, Drift, Direction fields", !!q("flags.penumbra-wall-murals.motion.sway.speed") && !q("flags.penumbra-wall-murals.motion.sway.period") && ["spin", "drift", "driftAngle"].every(k => q(`flags.penumbra-wall-murals.mural.${k}`)));
     check("motion: an older Period shows as its Speed (2 s: 0.5)", Number(q("flags.penumbra-wall-murals.motion.sway.speed").value) === 0.5, q("flags.penumbra-wall-murals.motion.sway.speed").value);
-    check("motion: Drift dimmed while Tile is off", fm.querySelector(".pwm-drift").classList.contains("pwm-off"));
+    check("motion: Drift dimmed while Tile is off", [...fm.querySelectorAll(".pwm-drift")].every(r => r.classList.contains("pwm-na")));
     check("placement: Scale and Offset take any value (step any)", ["scaleX", "scaleY", "offsetX", "offsetY"].every(k => q(`flags.penumbra-wall-murals.mural.${k}`).step === "any"));
   }
 

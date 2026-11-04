@@ -22,12 +22,12 @@
  *
  * Settings (world): Mural height (walls with no top), Height of lights on the
  * floor (a light at floor level is treated as this high).
- * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, motion, quality }.
+ * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality }.
  */
 
 import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
-import { addWallSection } from "./wall-sheet.js";
+import { addWallSection, kit } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 
 const KEY = Symbol(MODULE_ID);
@@ -110,7 +110,8 @@ const previews = new Map();
 /** A wall's mural settings: the open sheet's unsaved values first, else its flags (raw: getFlag throws while this module's scope isn't registered). */
 export const muralFlags = doc => {
   const f = previews.get(doc?.id) ?? doc?.flags?.[MODULE_ID]?.[FLAG];
-  return f && typeof f === "object" && typeof f.image === "string" && f.image.trim() ? f : null;
+  // Off (0.11.0, the box in the section's legend): a plain wall. No flag (saved before 0.11.0): on.
+  return f && typeof f === "object" && f.enabled !== false && typeof f.image === "string" && f.image.trim() ? f : null;
 };
 
 /** A wall's length and the mural's height (scene units) for the sheet's card, with the sheet's values. */
@@ -154,6 +155,23 @@ export function setPreview(id, values) {
   if (values) previews.set(id, values); else if (!previews.delete(id)) return;
   murals.dirty = true;
   queueAll();
+  glassChangedFor(w => w.id === id, true);
+}
+
+/**
+ * For Slow Doors (0.11.0): tintsLight / glassOf of these door walls may have changed without an updateWall (the
+ * image finished loading, or the sheet's live preview). "penumbraWallMurals.glassChanged"(wallDoc) asks it to read
+ * them again. Previews are told at most every 100 ms per wall (a slider drag).
+ */
+const glassTold = new Map();
+function glassChangedFor(test, paced = false) {
+  const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
+  for (const doc of walls) {
+    if (!(Number(doc?.door) > 0) || !test(doc)) continue;
+    const tell = () => { glassTold.delete(doc.id); try { Hooks.callAll("penumbraWallMurals.glassChanged", doc); } catch (err) { console.error(`${MODULE_ID} | glassChanged hook`, err); } };
+    if (!paced) { tell(); continue; }
+    if (!glassTold.has(doc.id)) glassTold.set(doc.id, setTimeout(tell, 100));
+  }
 }
 
 /** A wall's bottom and top (scene units): Wall Height's flags, else the floor and the mural's own height. */
@@ -205,6 +223,7 @@ function imageFor(src, max = quality().image) {
       } catch (err) { e.error = String(err); console.error(`${MODULE_ID} | image ${src}`, err); }
       murals.dirty = true;
       queueAll();
+      glassChangedFor(w => imageSrc(w) === src);
       resolve();
     };
     img.onerror = () => { e.error = "failed to load"; console.warn(`${MODULE_ID} | image failed to load: ${src}`); resolve(); };
@@ -482,6 +501,7 @@ function updateMask(source) {
     st.key = key;
     st.drawnAt = now;
     stats.draws++;
+    st.changed = true;
   } else stats.kept++;
   const [rx, ry, rw, rh] = layout.rect;
   st.uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
@@ -492,6 +512,30 @@ function updateMask(source) {
   st.on = true;
   st.darkness = darknessOf(source);
   applyUniforms(source);
+  if (st.changed) { st.changed = false; maskChanged(source); }
+}
+
+/**
+ * The Penumbra hook (0.11.0): Penumbra's soft-shadow overlay darkens the canvas by the light each light is
+ * missing, from its own wall masks. It doesn't see murals, so a mural's shadow came out lighter than a
+ * wall's whenever the scene's darkness was below 1. shadowMaskFor(source) hands Penumbra this light's mask
+ * (format "penumbra-mural-v1": premultiplied RGB = what passes × A, A = 1 − solid/2, over `rect` in world
+ * px); the hook tells it to compose again.
+ */
+function shadowMaskFor(source) {
+  const st = source?.[KEY];
+  if (!st?.on || !st.rt || st.rt.destroyed || !st.layout) return null;
+  return { texture: st.rt, rect: Float32Array.from(st.layout.rect), format: "penumbra-mural-v1" };
+}
+function maskChanged(source) {
+  try { Hooks.callAll("penumbraWallMurals.maskChanged", source); } catch (err) { console.error(`${MODULE_ID} | maskChanged hook`, err); }
+}
+
+/** How many lights cast this wall's mural now (the sheet's status line). */
+function castersOf(id) {
+  let n = 0;
+  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on && src[KEY].walls?.has(id)) n++;
+  return n;
 }
 
 /** The cost guard's pacing (tests turn it off to see each change drawn at once). */
@@ -505,9 +549,11 @@ function drawLater(source, st, ms) {
 
 function setOff(source) {
   const st = (source[KEY] ??= {});
+  const was = st.on;
   st.on = false;
   st.murals = 0;
   applyUniforms(source);
+  if (was) maskChanged(source);
 }
 
 function release(source) {
@@ -579,7 +625,7 @@ function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
 /* -------------------------------------------- */
 
 const pending = new Set();
-const stats = { draws: 0, kept: 0, paced: 0, deferred: 0, swayTicks: 0 };
+const stats = { draws: 0, kept: 0, paced: 0, deferred: 0, swayTicks: 0, culled: 0 };
 let tickerOn = false;
 
 function queue(source) {
@@ -609,8 +655,24 @@ function swayTick() {
   const t = Date.now();
   for (const e of moving) lean(e, t);
   stats.swayTicks++;
-  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.swaying) queue(src);
+  // Only lights whose mural shadows are on screen (0.11.0): one out of view keeps its last mask until it's back.
+  const view = viewRect();
+  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+    const st = src?.[KEY];
+    if (!st?.swaying) continue;
+    if (view && st.layout && !overlaps(st.layout.rect, view)) { stats.culled++; continue; }
+    queue(src);
+  }
 }
+
+/** What's on screen, in world px ([x, y, w, h], a little margin round it); null when it can't be told. */
+function viewRect(margin = 0.1) {
+  const stage = canvas?.stage, screen = canvas?.app?.renderer?.screen, zoom = stage?.scale?.x;
+  if (!(zoom > 0) || !screen?.width || !stage.pivot) return null;
+  const w = screen.width / zoom, h = screen.height / zoom;
+  return [stage.pivot.x - w * (0.5 + margin), stage.pivot.y - h * (0.5 + margin), w * (1 + 2 * margin), h * (1 + 2 * margin)];
+}
+const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 function stopSway() {
   if (run.ticker) globalThis.canvas?.app?.ticker?.remove?.(run.ticker);
   run.ticker = null;
@@ -751,7 +813,8 @@ const touchesMural = (doc, changes) => !!muralFlags(doc) || foundry.utils?.hasPr
  * independent Opacity broke (stained glass is now Opacity 0, Glass 1).
  */
 export function tintsLight(wall) {
-  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall;
+  // A WallDocument (what Slow Doors passes), its placeable or its id.
+  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
   const f = muralFlags(doc);
   if (!f || !imageSrc(doc, f)) return false;
   const L = lookFrom(f);
@@ -805,8 +868,12 @@ function diagnose(source) {
 Hooks.once("init", () => {
   registerSettings();
   patch();
+  // The panel kit's look (prefix pwm), once.
+  try { kit.installStyles(); } catch (err) { console.error(`${MODULE_ID} | panel kit styles`, err); }
   // The scene's images start loading as soon as it's drawn (each light is drawn again once they're in).
   Hooks.on("canvasReady", () => { murals.dirty = true; currentMurals(); queueAll(); });
+  // Swaying lights skipped while off screen (0.11.0) catch up as soon as the view comes to them.
+  Hooks.on("canvasPan", () => { if (run.ticker) run.last = 0; });
   Hooks.on("canvasTearDown", () => {
     stopSway();
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) release(src);
@@ -825,7 +892,7 @@ Hooks.once("init", () => {
     murals.dirty = true;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
   });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf }));
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf }));
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);
@@ -840,8 +907,8 @@ Hooks.once("init", () => {
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
   });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */
-export const _test = { doorPieces, nearDoor, swayTick, run, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };
+export const _test = { doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };

@@ -7,10 +7,11 @@
  * it's clear. Fit, Repeat, Scale (about the middle; mirrored when negative), Offset, Opacity, Glass, the grading
  * and Fill all show. Its shape is the wall's: its length across, its height up, inside a dotted outline (0.10.0); on a
  * door, its doorway outlined too, the wall round it as Fill.
+ * Spin, Drift and Sway move it when the sheet asks (0.11.0: `t`, `sway`).
  * Low resolution on purpose (cheap enough to redraw on every slider step).
  */
 
-import { imageUv, gradeTexel, lookFrom, placeLook, texelTransmission, fillTransmission } from "./mural-geometry.js";
+import { imageUv, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission } from "./mural-geometry.js";
 
 /** Longest side of the image copy the preview reads. */
 const READ_MAX = 192;
@@ -45,6 +46,14 @@ export function pixelsFor(src, onLoad) {
   return null;
 }
 
+/** Where an image stands: "loading", "ok", "error" or "none" (no path). */
+export function imageState(src) {
+  if (!src) return "none";
+  const e = pixelCache.get(src);
+  if (!e || e instanceof Promise) return "loading";
+  return e.data ? "ok" : "error";
+}
+
 /**
  * The canvas size for a wall `length` × `height` (any units): `width` across, at most `maxHeight` tall
  * (narrower then), at least 12 px tall.
@@ -60,7 +69,7 @@ export function cardSize(length, height, width, maxHeight) {
  * Draw the card into `canvas`: { pixels ({ data, w, h }, straight RGBA), look (flags or a look), length,
  * height, width, maxHeight }. No pixels: the checkerboard only (loading, or no image).
  */
-export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0, box = null }) {
+export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0, box = null, t = null, sway = 0, gridUnits = 5 }) {
   const F = Math.max(0, Math.round(frame));
   // The card's own size (0.10.2): a fixed box (`box`: a wall `length` × `height`, the sheet's 20 ft) so it doesn't
   // jump as the wall's top changes; the wall drawn inside it to scale, standing on its bottom edge.
@@ -75,7 +84,9 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
   const b0 = band ? Math.max(0, Math.min(1, band.from)) : 0, b1 = band ? Math.max(b0, Math.min(1, band.to)) : 1;
   const bh = Math.max(1e-6, b1 - b0);
   // Fit / Cover (and Rotation's shape) against what the image is on: the wall, or its doorway.
-  const L = placeLook(lookFrom(look ?? {}), w / (h * bh), pixels ? pixels.w / pixels.h : 0);
+  let L = placeLook(lookFrom(look ?? {}), w / (h * bh), pixels ? pixels.w / pixels.h : 0);
+  // Moving (0.11.0): Spin and Drift at time `t` (s), as the shadows have them; `sway` leans the top (a share of the wall).
+  if (t !== null && length > 0) L = animatedLook(L, t, { lenPx: w, heightPx: h * bh, grid: (w / length) * gridUnits });
   const W = B.w + 2 * F, H = B.h + 2 * F;
   if (canvas.width !== W) canvas.width = W;
   if (canvas.height !== H) canvas.height = H;
@@ -90,7 +101,7 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     const vw = (j + 0.5) / h;
     if (band && (vw < b0 || vw > b1)) T = solid;
     else if (pixels) {
-      const uv = imageUv(L, (i + 0.5) / w, (vw - b0) / bh);
+      const uv = imageUv(L, (i + 0.5) / w, (vw - b0) / bh, sway);
       if (uv) {
         const x = Math.min(pixels.w - 1, Math.max(0, Math.floor(uv[0] * pixels.w))), y = Math.min(pixels.h - 1, Math.max(0, Math.floor(uv[1] * pixels.h)));
         const p = (y * pixels.w + x) * 4;
