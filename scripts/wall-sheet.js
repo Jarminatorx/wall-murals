@@ -1,11 +1,12 @@
 /**
- * Penumbra – Wall Murals: the Mural section of the Wall config sheet (0.11.0).
+ * Penumbra – Wall Murals: the Mural section of the Wall config sheet (0.12.0).
  *
- * One panel-kit section (kit/kit.js, prefix "pwm"), as Slow Doors' panel: its legend carries the on/off box
- * (flag `enabled`) and collapses it; inside, four collapsible sub-heads, each remembered per client:
- * - Image: Image (empty = no mural), Thickness, Height from image, Turn to face each light;
+ * One panel-kit section (kit/kit.js, prefix "pwm"), as Slow Doors' panel: its legend carries the on/off box (after
+ * the word "Mural", 0.12.0; flag `enabled`) and collapses it; inside, four collapsible sub-heads, each remembered per client:
+ * - Image: Image (empty = no mural), Thickness, Height from image, Turn to face each light, Sight (0.12.0: as the
+ *   wall, or from the image; the card shows the eye line and what sight does along the wall);
  * - Colour: Opacity (what the alpha stops), Colour (flag `glass`: how much the RGB tints), Brightness, Saturation,
- *   Contrast (a hidden `blend` marks the look's version; older murals show as lookFrom reads them);
+ *   Contrast, Frost (0.12.0: frosted glass, the light through it blurs with distance) (a hidden `blend` marks the look's version; older murals show as lookFrom reads them);
  * - Placement: the card (two columns: card | Fit, Tile, Scale, Offset, Rotation, Fill + Opacity);
  * - Motion: Sway, Speed, Gust, Spin, Drift, Direction (the card moves with them).
  * A status line under the legend says why there's no shadow when there isn't one.
@@ -27,8 +28,8 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
-const TEXT = new Set(["image", "fit", "fillColor"]);
+const KEYS = ["enabled", "image", "sight", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "frost", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
+const TEXT = new Set(["image", "sight", "fit", "fillColor"]);
 const BOOL = new Set(["enabled", "repeat", "heightFromImage", "face"]);
 
 /**
@@ -164,7 +165,7 @@ function placeSection(form, section, isDoor) {
 }
 
 /** Add the Mural section to a Wall config sheet (once per render). `preview(id, values | null)`: the live preview. */
-export function addWallSection(app, element, { preview, sizeOf, castersOf } = {}) {
+export function addWallSection(app, element, { preview, sizeOf, castersOf, sightOf } = {}) {
   try {
     const doc = app?.document;
     if (!doc || !game.user?.isGM) return;
@@ -192,7 +193,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf } = {}
     section.className = `pwm-section pwm-mural${on ? "" : " pwm-off"}`;
     section.dataset.pwmKey = "pwm:main";
     section.innerHTML = `
-      <legend><input type="checkbox" class="pwm-enable" name="${field("enabled")}" ${on ? "checked" : ""} data-tooltip="${esc(L("EnabledHint"))}"><span>${L("Legend")}</span></legend>
+      <legend><span>${L("Legend")}</span><input type="checkbox" class="pwm-enable" name="${field("enabled")}" ${on ? "checked" : ""} data-tooltip="${esc(L("EnabledHint"))}"></legend>
       <p class="pwm-note pwm-status" hidden></p>
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${sub("pwm:image", L("ImageLegend"), `<div class="pwm-grid">
@@ -200,6 +201,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf } = {}
         ${row(L("Thickness"), L("ThicknessHint"), kit.ui.number(field("thickness"), val(f.thickness), { min: 0, step: 0.5, placeholder: "0", unit: units }))}
         ${row(L("HeightFromImage"), L("HeightFromImageHint"), check("heightFromImage"))}
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
+        ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "wall") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
       </div>`)}
       ${sub("pwm:colour", L("ColourLegend"), `<div class="pwm-grid">
         ${row(L("Opacity"), L("OpacityHint"), lookRange("opacity", f, 0, 1, 0.05))}
@@ -207,6 +209,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf } = {}
         ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
         ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
         ${row(L("Contrast"), L("ContrastHint"), lookRange("contrast", f, 0, 2, 0.05))}
+        ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
       </div>`)}
       ${sub("pwm:placement", L("PlacementLegend"), `<div class="pwm-place">
         <div class="pwm-card">
@@ -272,8 +275,19 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf } = {}
       r?.classList.toggle("pwm-na", locked);
       if (locked) r?.setAttribute("data-tooltip", L("FaceDoorLocked")); else r?.removeAttribute("data-tooltip");
     };
+    // Sight from the image (0.12.0): regular walls for now (a door's edges are Slow Doors').
+    const sightSel = section.querySelector(".pwm-sight");
+    const lockSight = () => {
+      if (!sightSel) return;
+      const locked = isDoorWall();
+      sightSel.disabled = locked;
+      const r = sightSel.closest(".pwm-row");
+      r?.classList.toggle("pwm-na", locked);
+      if (locked) r?.setAttribute("data-tooltip", L("SightDoorLocked")); else r?.removeAttribute("data-tooltip");
+    };
     lockFace();
-    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); placeSection(form, section, isDoorWall()); kit.refit(app); });
+    lockSight();
+    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); placeSection(form, section, isDoorWall()); kit.refit(app); });
 
     // On / off (0.11.0). On: the wall's Light restriction goes to None (the mural casts the shadow, so the wall must
     // let light by). Off: back to what it was before (Normal if it was saved on). The user can still set Light.
@@ -402,7 +416,9 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf } = {}
       const t = moving && play.getAttribute("aria-pressed") === "true" ? (now ?? performance.now()) / 1000 : null;
       const sway = t !== null && size.length > 0 ? swayOffset(m.sway, t * 1000, phase) / size.length : 0;
       const gridUnits = Number(canvas?.scene?.grid?.distance) || 5;
-      const opts = { pixels, look, length: size.length, height: size.height, band: size.band, box: { length: size.length, height: CARD_BOX_HEIGHT }, t, sway, gridUnits };
+      // Sight from the image (0.12.0): the eye line and what sight does along the wall, under the card.
+      const sight = values.sight === "image" && !isDoorWall() ? sightOf?.(doc, { ...values, ...editedHeights() }) ?? null : null;
+      const opts = { pixels, look, length: size.length, height: size.height, band: size.band, box: { length: size.length, height: CARD_BOX_HEIGHT }, t, sway, gridUnits, sight };
       // A fixed box (0.10.2): the card is the size a 20 ft wall of this length would be; the wall drawn in it to scale.
       lastDraw = { ...drawCard(card, { ...opts, width: 260, maxHeight: 320, frame: 6 }), band: size.band };
       const r = v => Math.round(v * 10) / 10;

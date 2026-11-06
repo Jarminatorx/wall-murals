@@ -437,11 +437,16 @@ const result = await page.evaluate(async () => {
   const leaf = dm.find(e => e.id === "d1#0")?.mural, above = dm.find(e => e.id === "d1#above")?.mural;
   check("doorway: the leaf's image on the doorway (0–6 ft), not the wall (0–8 ft)", leaf && leaf.bottom === 0 && leaf.top === 120 && leaf.castTop === 120, leaf && JSON.stringify([leaf.bottom, leaf.top, leaf.castTop]));
   check("doorway: the wall above it a solid stretch (6–8 ft), Fill solid by default on doors", above?.solid === true && above.bottom === 120 && above.top === 160 && above.look.fillOpacity === 1 && !dm.some(e => e.id === "d1#below"));
+  // 0.12.0: shut, the leaf and the wall above lie on one line: one group (added up, no strip of light at the seam).
+  const gLeaf = dm.find(e => e.id === "d1#0"), gAbove = dm.find(e => e.id === "d1#above");
+  check("seam: a shut leaf and the wall above share a line group", !!gLeaf?.group && gLeaf.group === gAbove?.group, JSON.stringify([gLeaf?.group, gAbove?.group]));
   // The same band moving (no piece heights) as at rest: no jump as the door settles.
   answer = { state: "moving", open: 0.3, live: true, doorway: { bottom: 0, top: 6 }, pieces: [{ segment: [300, 600, 340, 680], u: [0, 1] }] };
   Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
   const moving = M._test.currentMurals().find(e => e.id === "d1#0")?.mural;
   check("doorway: moving, the same band (no jump)", moving && moving.bottom === leaf.bottom && moving.top === leaf.top);
+  const swingG = M._test.currentMurals().filter(e => e.wall === "d1");
+  check("seam: a swinging leaf is in no group (it stands off the line)", swingG.every(e => !e.group), JSON.stringify(swingG.map(e => e.group ?? null)));
   // A Fill set on the door is used for the wall round it.
   door.flags["penumbra-wall-murals"].mural.fillOpacity = 0.4;
   Hooks.callAll("updateWall", door, { flags: door.flags }); M.flush();
@@ -706,6 +711,94 @@ const result = await page.evaluate(async () => {
     check("levels: a light on every level sees the viewed level's murals", onL1 > 245 && shade() < 60, `${onL1} ${shade()}`);
     delete canvas.level; mural.levels = [];
     Hooks.callAll("updateWall", mural, { levels: [] }); Hooks.callAll("lightingRefresh"); flushAll();
+  }
+
+  // ---- Sight from the image (0.12.0): v14-like edges, this client only ----
+  {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const until = async (f, ms = 2000) => { const t0 = performance.now(); while (!f() && performance.now() - t0 < ms) await sleep(20); return f(); };
+    foundry.canvas.geometry = { edges: { Edge: class { constructor(a, b, o = {}) { Object.assign(this, { a, b, ...o }); } } } };
+    const edges = new Map(); let refreshed = 0;
+    edges.refresh = () => { refreshed++; };
+    const perceived = [];
+    canvas.edges = edges;
+    canvas.perception = { update: o => perceived.push(o) };
+    canvas.tokens = { controlled: [], placeables: [] };
+    canvas.scene.walls = { get: id => walls.find(w => w.document.id === id)?.document, *[Symbol.iterator]() { yield* walls.map(w => w.document); } };
+    // A 20 × 10 ft stone wall (400 px at 20 px a foot) with a diamond window in its middle (as the geometry test).
+    const wc = document.createElement("canvas"); wc.width = 128; wc.height = 64;
+    const wg = wc.getContext("2d");
+    wg.fillStyle = "#666"; wg.fillRect(0, 0, 128, 64);
+    wg.globalCompositeOperation = "destination-out"; wg.beginPath(); wg.moveTo(64, 0.2 * 64); wg.lineTo(64 + 0.15 * 128, 32); wg.lineTo(64, 0.8 * 64); wg.lineTo(64 - 0.15 * 128, 32); wg.closePath(); wg.fill();
+    const win = wc.toDataURL("image/png");
+    const sw = wallDoc("s1", [0, 1000, 400, 1000], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-height": { bottom: 0, top: 10 } });
+    const own = { id: "s1", a: { x: 0, y: 1000 }, b: { x: 400, y: 1000 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0, object: { document: sw } };
+    edges.set("s1", own);
+    walls.push({ document: sw });
+    Hooks.callAll("canvasReady");
+    const piecesNow = () => [...edges.values()].filter(e => e._pwmPiece);
+    await until(() => piecesNow().length >= 2);
+    const ps = piecesNow().sort((p, q) => p.a.x - q.a.x);
+    check("sight: the wall's own edge lets sight by (this client)", own.sight === 0 && own._pwmSight === 20, JSON.stringify([own.sight, own._pwmSight]));
+    // No token: eyes at the floor + 0.9 squares (4.5 ft of 10: row 0.55): the diamond is open 0.375–0.625 of the wall.
+    check("sight: two blocking pieces either side of the window", ps.length === 2 && ps.every(p => p.sight === 20 && p.light === 0 && p.move === 0 && p.sound === 0) && Math.abs(ps[0].b.x - 150) < 10 && Math.abs(ps[1].a.x - 250) < 10, JSON.stringify(ps.map(p => [p.a.x, p.b.x, p.sight])));
+    check("sight: vision refreshed (edges, then perception)", refreshed > 0 && perceived.some(o => o.initializeVision));
+    check("sight: the API gives the runs", game.modules.get("penumbra-wall-murals").api.sightOf(sw)?.runs?.map(r => r.kind).join() === "block,open,block");
+    // A tall token (eyes over the wall's 10 ft top): no pieces, all seen past.
+    const tok = { document: { elevation: 8, width: 1, height: 1, flags: {}, sight: { enabled: true } }, isOwner: true };
+    canvas.tokens.controlled = [tok];
+    Hooks.callAll("controlToken", tok, true);
+    await until(() => piecesNow().length === 0);
+    check("sight: eyes over the top see past it", piecesNow().length === 0 && own.sight === 0);
+    // Eyes low (a token on the floor, 2 ft tall by Wall Height: eyes at 1.8 ft, row 0.82): under the diamond, all blocked.
+    tok.document.elevation = 0; tok.document.flags = { "wall-height": { tokenHeight: 2 } };
+    Hooks.callAll("updateToken", tok.document, { elevation: 0 });
+    await until(() => piecesNow().length === 1);
+    check("sight: eyes below the window: one blocking piece, the whole wall", piecesNow().length === 1 && piecesNow()[0].a.x === 0 && piecesNow()[0].b.x === 400, JSON.stringify(piecesNow().map(p => [p.a.x, p.b.x])));
+    // Back to As the wall: the wall's own sight back, no pieces.
+    sw.flags["penumbra-wall-murals"].mural.sight = "wall";
+    Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { sight: "wall" } } } });
+    await until(() => own._pwmSight === undefined);
+    check("sight: As the wall again: its own sight back, no pieces", own.sight === 20 && own._pwmSight === undefined && piecesNow().length === 0);
+    // The mural off: the same (a plain wall).
+    sw.flags["penumbra-wall-murals"].mural.sight = "image"; sw.flags["penumbra-wall-murals"].mural.enabled = false;
+    Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { enabled: false } } } });
+    await sleep(120);
+    check("sight: mural off, the wall's own sight", own.sight === 20 && piecesNow().length === 0);
+    // A door: not yet (its edges are Slow Doors').
+    delete sw.flags["penumbra-wall-murals"].mural.enabled; sw.door = 1;
+    Hooks.callAll("updateWall", sw, { door: 1 });
+    await sleep(120);
+    check("sight: not on doors yet", own.sight === 20 && piecesNow().length === 0 && game.modules.get("penumbra-wall-murals").api.sightOf(sw) === null);
+    sw.door = 0;
+    // Deleted: its pieces go.
+    canvas.tokens.controlled = []; Hooks.callAll("controlToken", tok, false);
+    Hooks.callAll("updateWall", sw, { door: 0 });
+    await until(() => piecesNow().length >= 2);
+    walls.splice(walls.findIndex(w => w.document === sw), 1);
+    Hooks.callAll("deleteWall", sw);
+    check("sight: a deleted wall's pieces go", piecesNow().length === 0);
+    // The sheet: a Sight select in Image; on a door it's locked; the card draws the eye line (green in the window).
+    walls.push({ document: sw });
+    const sf = document.createElement("form");
+    sf.innerHTML = `<fieldset><select name="light"><option value="0" selected>None</option></select><select name="door"><option value="0" selected>None</option><option value="1">Door</option></select></fieldset><footer class="form-footer"></footer>`;
+    document.body.append(sf);
+    const sapp = { document: sw, element: sf, setPosition() {} };
+    Hooks.callAll("renderWallConfig", sapp, sf);
+    const sel = sf.querySelector(`select[name="flags.penumbra-wall-murals.mural.sight"]`);
+    check("sight: the sheet's Sight select, From the image", sel?.value === "image" && !sel.disabled);
+    await sleep(150);
+    // The card: the eye line at row 0.55 of the wall, green in the window's middle, red at the ends.
+    const cardCnv = sf.querySelector(".pwm-card-canvas");
+    const cg = cardCnv.getContext("2d");
+    const inner = (() => { const d = cg.getImageData(0, 0, cardCnv.width, cardCnv.height).data; let best = null;
+      for (let y = 0; y < cardCnv.height; y++) for (let x = 0; x < cardCnv.width; x++) { const o = (y * cardCnv.width + x) * 4; if (d[o + 1] > 200 && d[o] < 100 && d[o + 2] < 160) { best ??= { y, x0: x, x1: x }; if (y === best.y) best.x1 = x; } }
+      return best; })();
+    check("sight: the card draws a green eye line in the window", !!inner && inner.x1 - inner.x0 > 10, JSON.stringify(inner));
+    const doorSel = sf.querySelector('select[name="door"]');
+    doorSel.value = "1"; doorSel.dispatchEvent(new Event("change", { bubbles: true }));
+    check("sight: locked on doors", sel.disabled && sel.closest(".pwm-row")?.classList.contains("pwm-na"));
+    sf.remove();
   }
 
   // Tear down: masks freed.

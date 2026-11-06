@@ -105,9 +105,11 @@ const result = await page.evaluate(async havePenumbra => {
   const read = rt => renderer.extract.pixels(rt);
 
   /** Paint a mask for these murals and compare with the CPU, texel by texel. */
-  const compare = (name, rig, murals, texture, bound, { maxSteps = 24, lightSamples = 1 } = {}) => {
+  const compare = (name, rig, murals, texture, bound, { maxSteps = 24, lightSamples = 1, groups = [] } = {}) => {
     const sample = samplers.get(texture), levels = texture.penumbraLevels ?? 1;
-    const items = murals.filter(m => G.relevant(m, rig)).map(m => ({ mural: m, texture, footprint: G.footprint(m, rig) }));
+    // 0.12.0: line groups (indices into murals) add up what they stop, then multiply in as one.
+    const groupOf = m => { const k = groups.findIndex(g => g.some(i => murals[i] === m)); return k < 0 ? null : `g${k}`; };
+    const items = murals.filter(m => G.relevant(m, rig)).map(m => ({ mural: m, texture, footprint: G.footprint(m, rig), group: groupOf(m) }));
     const layout = G.maskLayout(items.map(i => i.footprint), bound, { minTexel: 4, maxSide: 256 });
     const rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
     painter.paint(rt, layout, rig, items, { maxSteps, lightSamples });
@@ -115,11 +117,23 @@ const result = await page.evaluate(async havePenumbra => {
     let bad = 0, flips = 0, sum = 0, n = 0, shaded = 0;
     const cpuAt = (x, y, k = 1) => {
       let want = [1, 1, 1], alpha = 1;
+      const sums = new Map();
       for (const it of items) {
         if (it.footprint && !G.insideConvex(it.footprint, x, y)) continue;
         const T = G.transmissionAt(it.mural, rig, x, y, sample, { texW: W * k, texH: H * k, maxSteps, levels, lightSamples, blur: blurs.get(texture) ?? null });
+        if (it.group && items.filter(o => o.group === it.group).length > 1) {
+          const g = sums.get(it.group) ?? { occ: [0, 0, 0], solid: 0 };
+          for (let c = 0; c < 3; c++) g.occ[c] += 1 - T[c];
+          g.solid += T.solid;
+          sums.set(it.group, g);
+          continue;
+        }
         want = want.map((v, c) => v * T[c]);
         alpha *= G.solidAlpha(T.solid);
+      }
+      for (const g of sums.values()) {
+        want = want.map((v, c) => v * Math.max(0, 1 - g.occ[c]));
+        alpha *= G.solidAlpha(Math.min(1, g.solid));
       }
       // 0.9.0: the alpha (Fill's share, 1 − solid / 2, multiplied over murals) is checked as a fourth channel.
       return [...want, alpha];
@@ -203,6 +217,18 @@ const result = await page.evaluate(async havePenumbra => {
   compare("lamp, rotated 30° with grading and a tinted Fill", lampHigh, [turned], stacked, bound);
   compare("lamp with a bulb, a card turned to face it", { ...lampLow, bulb: 25 }, [G.faceLight(G.muralFrom({ ax: 250, ay: 150, bx: 250, by: 350, bottom: 0, top: 80 }), lampLow)], stacked, bound, { lightSamples: 8 });
   compare("lamp, a risen leaf clipped at the lintel", lampHigh, [risen], npm, bound);
+  // 0.12.0: a doorway and the solid wall above it (Wall Top 20, Door Top 10), one line group: no strip at the seam.
+  const doorway = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 100, fillOpacity: 1, glass: 0.6 });
+  const above = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 100, top: 200, fillOpacity: 1, solid: true });
+  compare("lamp with a bulb, a doorway and the wall above, added up", soft, [doorway, above, second], stacked, bound, { lightSamples: 16, groups: [[0, 1]] });
+  const leafA = G.muralFrom({ ax: 100, ay: 200, bx: 250, by: 200, bottom: 0, top: 120, glass: 0.8, u0: 0, u1: 0.5, thickness: 6 });
+  const leafB = G.muralFrom({ ax: 250, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, glass: 0.8, u0: 0.5, u1: 1, thickness: 6 });
+  compare("directional with a bulb, a closed double door, added up", { ...slant, bulb: Math.tan(3 * Math.PI / 180) }, [leafA, leafB], stacked, bound, { lightSamples: 12, groups: [[0, 1]] });
+  // 0.12.0: Frost: a frosted stained-glass window in a tinted Fill, hard light and with a bulb; thick at a slant.
+  const frosted = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#4060c0", fillOpacity: 0.6, frost: 0.6 });
+  compare("lamp, a frosted window (hard light)", lampHigh, [frosted], stacked, bound);
+  compare("lamp with a bulb, a frosted window", soft, [frosted], stacked, bound, { lightSamples: 12 });
+  compare("directional, thick and frosted", slant, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, glass: 0.7, frost: 0.4 })], stacked, bound, { maxSteps: 12 });
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 
   // ---- The light-shader patch ----

@@ -25,10 +25,12 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality }.
  */
 
-import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
+import { installSight, queueWall as sightWall, sightFor, eyeLevel, stats as sightStats } from "./mural-sight.js";
+import { pixelsFor } from "./card-preview.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -156,6 +158,28 @@ export function setPreview(id, values) {
   murals.dirty = true;
   queueAll();
   glassChangedFor(w => w.id === id, true);
+  sightWall(id);
+}
+
+/**
+ * Sight from the image (0.12.0) for the sheet's card: the runs at eye level with the sheet's values (its edited
+ * Wall Height fields too), or null. { eye, v, bottom, top, runs }.
+ */
+function sightPreview(doc, values) {
+  const f = { ...(doc?.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values };
+  const src = imageSrc(doc, { ...f, enabled: true });
+  const h = wallHeights(doc, f);
+  const top = values.wallTop !== undefined ? (Number.isFinite(values.wallTop) ? values.wallTop : h.bottom + (Number(setting("defaultHeight")) || 10)) : h.top;
+  const bottom = values.wallBottom !== undefined ? values.wallBottom : h.bottom;
+  return sightFor(doc, f, pixelsFor(src), { bottom, top });
+}
+
+/** The API's sightOf(wall): its sight runs at this client's eye level now, or null (not from its image). */
+function sightOf(wall) {
+  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
+  const f = muralFlags(doc);
+  if (f?.sight !== "image" || isDoor(doc)) return null;
+  return sightFor(doc, f, pixelsFor(imageSrc(doc, f)), wallHeights(doc, f));
 }
 
 /**
@@ -277,7 +301,7 @@ function currentMurals() {
     const ff = door && (f.fillOpacity === undefined || f.fillOpacity === null || f.fillOpacity === "") ? { ...f, fillOpacity: 1 } : f;
     // Fit / Cover (0.6.0): the image's shape against the whole door's (its leaves sharing it), or the wall's.
     const look = placeLook(lookFrom(ff), doorLen / Math.max(1e-6, (band.top - band.bottom) * k), (texture.width || 1) / imgH);
-    const add = e => { lean(e); out.push(e); };
+    const mine = [], add = e => mine.push(e);
     pieces.forEach((p, i) => {
       // A leaf's own heights when it has them (a rising leaf), else the doorway's: the same band moving or at rest.
       const pb = num(p.bottom) ?? band.bottom, pt = num(p.top) ?? band.top;
@@ -305,6 +329,10 @@ function currentMurals() {
       add({ id: `${doc.id}#${tag}`, wall: doc.id, doc, mural: m, texture, doorLen, sway: null, phase: 0, face: false,
         base: `${doc.id}#${tag}:${doc.c.join(",")}:${lo},${hi}:${m.half}:${look.fillR},${look.fillG},${look.fillB},${look.fillOpacity}` });
     }
+    // Seams (0.12.0): a door's pieces on its wall line (the doorway, the wall above and below it, closed leaves)
+    // add up what they stop, then multiply into the mask as one (lineGroups): no strip of light between them.
+    if (mine.length > 1) lineGroups(mine.map(e => e.mural)).forEach((g, k) => g.forEach(i => { mine[i].group = `${doc.id}:${k}`; mine[i].base += `:g${k}`; }));
+    for (const e of mine) { lean(e); out.push(e); }
   }
   murals.list = out;
   return out;
@@ -473,7 +501,7 @@ function updateMask(source) {
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
   let bound = [sx, sy, 2 * r, 2 * r];
   if (rig.kind === "directional") { const s = canvas.dimensions.sceneRect; bound = [s.x, s.y, s.width, s.height]; }
-  const items = list.map(({ e, m }) => ({ mural: m, texture: e.texture, footprint: footprint(m, rig), sig: e.sig }));
+  const items = list.map(({ e, m }) => ({ mural: m, texture: e.texture, footprint: footprint(m, rig), sig: e.sig, group: e.group ?? null }));
   const q = quality();
   const layout = maskLayout(items.map(i => i.footprint), bound, { minTexel: q.minTexel, maxSide: q.maxSide });
   if (!layout) return setOff(source);
@@ -846,7 +874,8 @@ export function glassOf(wall) {
   }
   const hi = Math.max(...mean), lo = Math.min(...mean);
   const hex = hi > 1e-6 ? `#${mean.map(v => Math.round(v / hi * 255).toString(16).padStart(2, "0")).join("")}` : "#000000";
-  return { color: hex, strength: hi > 1e-6 ? 1 - lo / hi : 0, transmission: hi, mean };
+  // diffusion (0.12.0): Frost, as edge-conventions' lightFilter has it (frosted glass softens what lies beyond).
+  return { color: hex, strength: hi > 1e-6 ? 1 - lo / hi : 0, transmission: hi, mean, diffusion: look.frost };
 }
 
 function diagnose(source) {
@@ -859,7 +888,7 @@ function diagnose(source) {
     light: source ? { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null, darkness: st?.darkness ?? null } : null,
     quality: { level: qualityLevel(), from: penumbraQuality() ? "penumbra" : "this module", ...quality() },
     swaying: currentMurals().filter(e => e.sway).map(e => e.id),
-    stats: { ...stats }, failures: { ...failures }
+    stats: { ...stats }, failures: { ...failures }, sight: { eye: eyeLevel(), ...sightStats }
   };
   console.log(`${MODULE_ID} | diagnose ${JSON.stringify(out)}`);
   return out;
@@ -892,7 +921,9 @@ Hooks.once("init", () => {
     murals.dirty = true;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
   });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf }));
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview }));
+  // Sight from the image (0.12.0): mural-sight.js.
+  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);
@@ -907,8 +938,8 @@ Hooks.once("init", () => {
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
   });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */
-export const _test = { doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };
+export const _test = { sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };

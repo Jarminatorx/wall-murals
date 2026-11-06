@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, bulbSamples, muralRig } from "./mural-geometry.js";
+import { MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, bulbSamples, muralRig } from "./mural-geometry.js";
 
 const DRAW_VERT = `
 precision highp float;
@@ -65,6 +65,8 @@ uniform vec4 uBlurRect[${BLUR_LEVELS}];
 uniform vec2 uBlurSize;
 uniform float uBlurLevels; // 0: none
 uniform float uBlurPremult;
+uniform float uAdd;        // 0.12.0: 1 = one piece of a line group: write what it stops (added up), not what it lets by
+uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall px per px from the wall)
 /** Blurred copy k at image uv q, premultiplied. */
 vec4 blurCopy(vec2 q, float k) {
   vec4 r = uBlurRect[0];
@@ -130,8 +132,10 @@ vec4 throughRay(vec3 O, vec3 V, float n) {
   vec2 rel = O.xy - uA;
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
   // mural-geometry.js bulbGap: the space between neighbouring bulb points' crossings (0: hard).
-  float gap = 0.0;
-  if (n > 1.0 && uBulb > 0.0) gap = 2.0 * (abs(dv) > 1e-9 ? clamp(-d0 / dv, 0.0, 1.0) : 0.5) * (uKind < 0.5 ? uBulb : length(V) * uBulb) / sqrt(n);
+  float gap = 0.0, tw = abs(dv) > 1e-9 ? clamp(-d0 / dv, 0.0, 1.0) : 0.5;
+  if (n > 1.0 && uBulb > 0.0) gap = 2.0 * tw * (uKind < 0.5 ? uBulb : length(V) * uBulb) / sqrt(n);
+  // mural-geometry.js frostWidth (0.12.0): Frost's spread over the way from the wall to this point, if wider.
+  gap = max(gap, uFrost * tw * length(V));
   float g2 = 0.5 * gap;
   float lo = 0.0, hi = 1.0;
   clipLinear(O.z, V.z, uCast.x - g2, uCast.y + g2, lo, hi);
@@ -200,8 +204,25 @@ void main() {
   // Alpha: 1 − (the share Fill stopped) / 2 (mural-geometry.js solidAlpha), multiplied over murals. Stored
   // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
   // multiplying murals together keeps it so (colours and alphas multiply alike).
+  if (uAdd > 0.5) { gl_FragColor = vec4(vec3(1.0) - sum.rgb / n, sum.a / n); return; }
   float A = 1.0 - 0.5 * sum.a / n;
   gl_FragColor = vec4(sum.rgb / n * A, A);
+}`;
+
+/**
+ * A line group into the mask (0.12.0): its pieces added up what they stop (rgb) and their Fill share (alpha) in
+ * a scratch texture; here that becomes the light let through, 1 − Σ, multiplied in as one mural would be.
+ */
+const GROUP_FRAG = `
+precision highp float;
+varying vec2 vWorld;
+uniform vec4 uRect;
+uniform sampler2D uSum;
+void main() {
+  vec4 c = texture2D(uSum, (vWorld - uRect.xy) / uRect.zw);
+  vec3 T = clamp(vec3(1.0) - c.rgb, 0.0, 1.0);
+  float A = 1.0 - 0.5 * clamp(c.a, 0.0, 1.0);
+  gl_FragColor = vec4(T * A, A);
 }`;
 
 /** The bulb's uniforms (0.7.0): its size, how many points, and the image's blurred copies (texture.penumbraBlur). */
@@ -228,11 +249,34 @@ function multiplyBlend(renderer) {
   return id;
 }
 
+/** A blend mode that adds what's drawn (src + dst, alpha too): a line group's sums (0.12.0). */
+function addBlend(renderer) {
+  if (renderer._penumbraMuralAdd != null) return renderer._penumbraMuralAdd;
+  const gl = renderer.gl, id = 7273;
+  renderer.state.blendModes[id] = [gl.ONE, gl.ONE, gl.ONE, gl.ONE];
+  const pm = PIXI.utils?.premultiplyBlendMode;
+  if (pm) { pm[0][id] = id; pm[1][id] = id; }
+  renderer._penumbraMuralAdd = id;
+  return id;
+}
+
 export class MuralPainter {
   constructor(renderer) {
     this.renderer = renderer;
     this.program = PIXI.Program.from(DRAW_VERT, DRAW_FRAG);
+    this.groupProgram = PIXI.Program.from(DRAW_VERT, GROUP_FRAG);
     this.empty = new PIXI.Container();
+    this.scratch = null;
+  }
+
+  /** The scratch texture a line group adds up in (0.12.0), the mask's size, cleared to nothing stopped. */
+  scratchFor(tw, th) {
+    if (!this.scratch || this.scratch.destroyed) this.scratch = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 });
+    else if (this.scratch.width !== tw || this.scratch.height !== th) this.scratch.resize(tw, th);
+    const base = this.scratch.baseTexture;
+    if (base.clear?.setValue) base.clear.setValue([0, 0, 0, 0]); else base.clearColor = [0, 0, 0, 0];
+    this.renderer.render(this.empty, { renderTexture: this.scratch, clear: true });
+    return this.scratch;
   }
 
   /**
@@ -247,11 +291,35 @@ export class MuralPainter {
     r.render(this.empty, { renderTexture: rt, clear: true });
     const blend = multiplyBlend(r);
     const [x, y, w, h] = layout.rect;
-    for (const { mural: m, texture, footprint } of items) {
-      if (!texture?.baseTexture || texture.baseTexture.destroyed) continue;
-      const poly = footprint ?? [x, y, x + w, y, x + w, y + h, x, y + h];
+    const whole = [x, y, x + w, y, x + w, y + h, x, y + h];
+    // Line groups (0.12.0): two or more pieces on one wall line add up in the scratch, then go in as one.
+    const groups = new Map();
+    for (const it of items) if (it.group != null) groups.set(it.group, [...(groups.get(it.group) ?? []), it]);
+    for (const [k, g] of groups) if (g.length < 2) groups.delete(k);
+    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples });
+    for (const it of items) if (!groups.has(it.group)) draw(it, rt, blend, false);
+    for (const g of groups.values()) {
+      const sum = this.scratchFor(layout.tw, layout.th);
+      for (const it of g) draw(it, sum, addBlend(r), true);
+      const geom = new PIXI.Geometry().addAttribute("aPos", new Float32Array(whole), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+      const shader = new PIXI.Shader(this.groupProgram, { uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]), uSum: sum });
+      const state = PIXI.State.for2d();
+      state.blendMode = blend;
+      const mesh = new PIXI.Mesh(geom, shader, state, PIXI.DRAW_MODES.TRIANGLES);
+      r.render(mesh, { renderTexture: rt, clear: false });
+      mesh.destroy();
+      geom.destroy();
+    }
+  }
+
+  /** One mural into `target`: multiplied into a mask, or (add) what it stops added into a line group's scratch. */
+  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples }) {
+    const r = this.renderer;
+    {
+      if (!texture?.baseTexture || texture.baseTexture.destroyed) return;
+      const poly = footprint ?? whole;
       const n = poly.length / 2;
-      if (n < 3) continue;
+      if (n < 3) return;
       const idx = [];
       for (let i = 1; i < n - 1; i++) idx.push(0, i, i + 1);
       const geom = new PIXI.Geometry().addAttribute("aPos", new Float32Array(poly), 2).addIndex(new Uint16Array(idx));
@@ -266,18 +334,19 @@ export class MuralPainter {
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
+        uAdd: add ? 1 : 0, uFrost: (look.frost ?? 0) * FROST_TAN,
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)
       });
       const state = PIXI.State.for2d();
-      state.blendMode = blend;
+      state.blendMode = blendMode;
       const mesh = new PIXI.Mesh(geom, shader, state, PIXI.DRAW_MODES.TRIANGLES);
-      r.render(mesh, { renderTexture: rt, clear: false });
+      r.render(mesh, { renderTexture: target, clear: false });
       mesh.destroy();
       geom.destroy();
     }
   }
 
-  destroy() { this.program?.destroy?.(); }
+  destroy() { this.program?.destroy?.(); this.groupProgram?.destroy?.(); this.scratch?.destroy?.(true); }
 }
 
 /** The light-shader uniforms the patch adds (off until a mask is set). */

@@ -24,11 +24,12 @@
 
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
   const px = v => v * g;
-  /** A mural wall: visual only (it stops nothing: light passes for the mural to shade it). */
+  /** A mural wall: visual only (it stops nothing: light passes for the mural to shade it); booth 4 also blocks sight. */
   const muralWall = w => {
     const { motion, ...mural } = w.mural;
     const doc = {
-      c: w.c.map(px), move: M.NONE, sight: S.NONE, light: S.NONE, sound: S.NONE,
+      // Sight from the image (0.12.0): a wall that blocks sight, its mural letting it through the window.
+      c: w.c.map(px), move: M.NONE, sight: w.sight === "normal" ? S.NORMAL : S.NONE, light: S.NONE, sound: S.NONE,
       flags: { [MOD]: { mural, ...(motion ? { motion } : {}) }, "wall-height": { bottom: w.bottom, top: w.top } }
     };
     if (w.door) Object.assign(doc, {

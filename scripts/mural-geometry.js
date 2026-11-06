@@ -214,8 +214,16 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  */
 export const LOOK_DEFAULTS = Object.freeze({
   opacity: 1, glass: 0, brightness: 1, saturation: 1, contrast: 1, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
-  rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0
+  rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0, frost: 0
 });
+
+/**
+ * Frost (0.12.0): frosted glass diffuses the light through it. Light leaving a point of the pane spreads in a cone,
+ * so what the mural casts (its colours, its lead lines, its edges) blurs by FROST_TAN × Frost × the distance from the
+ * wall to where it lands: crisp at the wall's foot, softer further out. Set in world terms (shared rule 2), read from
+ * the same blurred copies as a bulb's softening (no Quality in it).
+ */
+export const FROST_TAN = 0.5;
 /** The look's version this module writes (the sheet saves it as `blend`): 3 since 0.10.0. */
 export const LOOK_VERSION = 3;
 /** How the image meets its wall: stretched to it, fitted inside it keeping its shape, or covering it keeping its shape. */
@@ -266,6 +274,8 @@ export function lookFrom(o = {}) {
     rotation: n(o.rotation, 0, -360, 360), aspect: n(o.aspect, 1, 1e-3, 1e3),
     // Spin (°/s) and Drift (grid squares/s, towards driftAngle °), as Penumbra's gobos (0.10.2; animatedLook).
     spin: n(o.spin, 0, -360, 360), drift: n(o.drift, 0, 0, 10), driftAngle: n(o.driftAngle, 0, -360, 360),
+    // Frost (0.12.0, 0–1): frosted glass; the light through it spreads, FROST_TAN × Frost squares per square it travels.
+    frost: n(o.frost, 0, 0, 1),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
     blend: LOOK_VERSION, read: true
   };
@@ -486,6 +496,43 @@ function blurred(blur, u, v, lod, levels) {
 /** A box filter's share of an edge `inside` px inside it, `width` wide (0 wide: a hard edge). */
 const ramp = (inside, width) => (width > 0 ? Math.min(1, Math.max(0, 0.5 + inside / width)) : inside >= 0 ? 1 : 0);
 
+/*
+ * Seams (0.12.0). A door's pieces (its leaves, the wall above and below its doorway) are drawn one by one, and
+ * the mask multiplies what each lets through. Each averages its light over the bulb on its own, so at a seam,
+ * with half the bulb's rays stopped by the doorway and the other half by the wall above, ½ × ½ = ¼ of the light
+ * came through: a thin strip, wider with a bigger bulb. Pieces on one wall line can't both stop the same ray
+ * (it crosses that line once), so what they stop adds up, as Penumbra's Soft Shadows adds walls: a line group's
+ * light is 1 − Σ (1 − T), its Fill share Σ solid, and the group then multiplies into the mask as one.
+ */
+
+/** Pieces on one line (the same wall line and thickness, within `tol` px): [[index…]…], groups of two or more. */
+export function lineGroups(ms, tol = 0.5) {
+  const seen = new Set(), out = [];
+  ms.forEach((A, i) => {
+    if (!A || seen.has(i)) return;
+    const g = [i];
+    ms.forEach((B, k) => {
+      if (k <= i || !B || seen.has(k) || Math.abs((A.half ?? 0) - (B.half ?? 0)) > tol) return;
+      const off = (x, y) => (x - A.ax) * A.nx + (y - A.ay) * A.ny;
+      if (Math.abs(off(B.ax, B.ay)) <= tol && Math.abs(off(B.bx, B.by)) <= tol) g.push(k);
+    });
+    if (g.length > 1) { g.forEach(k => seen.add(k)); out.push(g); }
+  });
+  return out;
+}
+
+/** A line group's light at a floor point: 1 − Σ (1 − T) per channel, its Fill share Σ solid (each 0–1). */
+export function groupTransmission(ms, rig, px, py, sample, opts = {}) {
+  const occ = [0, 0, 0];
+  let solid = 0;
+  for (const m of ms) {
+    const T = transmissionAt(m, rig, px, py, typeof sample === "function" ? sample : sample.get(m), opts);
+    for (let c = 0; c < 3; c++) occ[c] += 1 - T[c];
+    solid += T.solid;
+  }
+  return withSolid(occ.map(o => Math.max(0, 1 - o)), solid);
+}
+
 /**
  * The light let through along one ray (one bulb point, of `n`). With a bulb, every edge this ray sees (the wall's
  * ends, top and bottom, and the image's edge against Fill) is softened over `gap`, the space between neighbouring
@@ -495,7 +542,10 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   const { O, V } = rayFrom(m, rig, px, py);
   const rx = O[0] - m.ax, ry = O[1] - m.ay;
   const d0 = rx * m.nx + ry * m.ny, dv = V[0] * m.nx + V[1] * m.ny;
-  const gap = bulbGap(rig, n, Math.abs(dv) > 1e-9 ? Math.min(1, Math.max(0, -d0 / dv)) : 0.5, Math.hypot(...V)), g2 = gap / 2;
+  const tw = Math.abs(dv) > 1e-9 ? Math.min(1, Math.max(0, -d0 / dv)) : 0.5, vLen = Math.hypot(...V);
+  // The softening on the wall: a bulb's gap between its points' rays, or Frost's spread over the way from the wall
+  // to this floor point (0.12.0), whichever is wider.
+  const gap = Math.max(bulbGap(rig, n, tw, vLen), frostWidth(m.look, tw * vLen)), g2 = gap / 2;
   const cb = castBottom(m), ct = castTop(m);
   const r = { lo: 0, hi: 1 };
   clipLinear(O[2], V[2], cb - g2, ct + g2, r);
@@ -574,6 +624,9 @@ export function bulbGap(rig, n, t, vLen) {
   return 2 * t * (rig.kind === "point" ? rig.bulb : vLen * rig.bulb) / Math.sqrt(n);
 }
 
+/** Frost's softening on the wall (px) for light landing `dist` px from where it crossed it (0.12.0). */
+export const frostWidth = (look, dist) => (look?.frost > 0 ? FROST_TAN * look.frost * dist : 0);
+
 /** Which blurred copy fills that gap (0 = the image): the gap in image texels, as a power of 2. */
 export function gapLod(m, look, gap, texW, texH) {
   if (!(gap > 0)) return 0;
@@ -612,6 +665,13 @@ export function texelsCrossed(m, look, span, ve, vz, texW, texH) {
  */
 export function footprint(m, rig) {
   rig = muralRig(m, rig);
+  // Frost (0.12.0): its soft edges reach past the hard shadow by half its widest spread: as a mural that much
+  // longer and taller (a lamp: spread over its reach; directional: over the shadow's length).
+  if (m?.look?.frost > 0) {
+    const reach = rig.kind === "point" ? rig.radius : (castTop(m) - rig.floor) / Math.max(rig.dz ?? 1, 0.05);
+    const pad = frostWidth(m.look, reach) / 2;
+    if (pad > 0) m = { ...m, ax: m.ax - m.ex * pad, ay: m.ay - m.ey * pad, bx: m.bx + m.ex * pad, by: m.by + m.ey * pad, len: m.len + 2 * pad, castTop: castTop(m) + pad, top: m.top + pad };
+  }
   if (!(rig?.bulb > 0)) return footprintOne(m, rig);
   // A bulb: every point of it casts; the hull of the centre's and the edge's footprints holds them all.
   const pts = [];
@@ -789,3 +849,84 @@ export function coreDoorHeights(wall, bottom, top, OPEN = 1) {
 
 /** Does this piece carry any of the image (a leaf slid into the wall carries none)? */
 export const carriesImage = p => Array.isArray(p?.u) && p.u.length >= 2 && p.u.every(Number.isFinite) && Math.abs(p.u[1] - p.u[0]) > 1e-4;
+
+/* -------------------------------------------- */
+/*  Sight from the image (0.12.0)               */
+/* -------------------------------------------- */
+
+/*
+ * A window in a mural is a window for vision. Foundry's sight is flat (an edge blocks or it doesn't), so the
+ * mural is read along one row: the viewer's eye level on the wall. Where the wall lets enough through there, sight
+ * passes; where it lets some through, it's Limited (sight passes one, not two); elsewhere it blocks. Only the image
+ * decides, never Quality (shared rule 1). Small details are evened out first, so a fine mesh reads as one
+ * see-through-ish screen and a lead line or a thin mullion doesn't cut a window in two:
+ * - the row is averaged over ±eyeBand grid squares up and down (eyes aren't a point), and along over `smooth`;
+ * - what's seen through a texel is its brightest channel (tinted glass is still see-through);
+ * - open from SIGHT.open, Limited from SIGHT.limited;
+ * - a run (opening or solid stretch) narrower than minRun grid squares joins its neighbours.
+ * Eye level above the wall's top or below its bottom: the whole wall is open (seen over or under).
+ */
+export const SIGHT = Object.freeze({ open: 0.4, limited: 0.15, eyeBand: 0.15, smooth: 0.2, minRun: 0.25 });
+
+/** How much the wall lets sight through along row `v` (0 top – 1 bottom of the image's band): one value per column. */
+export function sightProfile(look, read, { columns = 64, v = 0.5, vBand = 0, solid = false } = {}) {
+  const out = new Float32Array(columns);
+  if (!(v >= 0 && v <= 1)) return out.fill(1);
+  const rows = vBand > 0 ? [-1, -0.5, 0, 0.5, 1].map(k => Math.min(1, Math.max(0, v + k * vBand))) : [v];
+  for (let i = 0; i < columns; i++) {
+    const u = (i + 0.5) / columns;
+    let s = 0;
+    for (const vv of rows) s += Math.max(...wallTexel(look, u, vv, 0, 0, 0, read, { solid }));
+    out[i] = s / rows.length;
+  }
+  return out;
+}
+
+/**
+ * The profile as runs along the wall: [{ from, to (shares 0–1), kind: "open" | "limited" | "block" }], in order,
+ * covering the wall. `lenUnits`: the wall's length in grid squares (for `smooth` and `minRun`).
+ */
+export function sightRuns(profile, lenUnits, { open = SIGHT.open, limited = SIGHT.limited, smooth = SIGHT.smooth, minRun = SIGHT.minRun } = {}) {
+  const n = profile.length;
+  if (!n) return [];
+  const per = lenUnits > 0 ? n / lenUnits : n;   // columns per grid square
+  const r = Math.max(0, Math.round(smooth * per / 2));
+  const kinds = [];
+  for (let i = 0; i < n; i++) {
+    let s = 0, c = 0;
+    for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) { s += profile[k]; c++; }
+    const m = s / c;
+    kinds.push(m >= open ? "open" : m >= limited ? "limited" : "block");
+  }
+  let runs = [];
+  for (let i = 0; i < n; i++) {
+    if (runs.length && runs.at(-1).kind === kinds[i]) runs.at(-1).to = i + 1;
+    else runs.push({ from: i, to: i + 1, kind: kinds[i] });
+  }
+  // Narrow runs join a neighbour (the wider one; for a gap between two of the same kind, that kind), narrowest first.
+  const least = Math.max(1, minRun * per);
+  for (;;) {
+    let k = -1;
+    runs.forEach((x, i) => { if (runs.length > 1 && x.to - x.from < least && (k < 0 || x.to - x.from < runs[k].to - runs[k].from)) k = i; });
+    if (k < 0) break;
+    const L = runs[k - 1], R = runs[k + 1];
+    const into = !L ? R : !R ? L : L.kind === R.kind ? L : (L.to - L.from >= R.to - R.from ? L : R);
+    runs[k].kind = into.kind;
+    const merged = [];
+    for (const x of runs) { if (merged.length && merged.at(-1).kind === x.kind) merged.at(-1).to = x.to; else merged.push({ ...x }); }
+    runs = merged;
+  }
+  return runs.map(x => ({ from: x.from / n, to: x.to / n, kind: x.kind }));
+}
+
+/** Eye level (scene units, absolute) as a row of the wall: 0 at its top, 1 at its bottom (outside: over / under it). */
+export const eyeRow = (eye, bottom, top) => (top > bottom ? (top - eye) / (top - bottom) : -1);
+
+/** A straight-RGBA pixel buffer { data, w, h } as wallTexel's reader (nearest texel; values 0–1). */
+export function pixelReader(px) {
+  return (u, v) => {
+    const x = Math.min(px.w - 1, Math.max(0, Math.floor(u * px.w))), y = Math.min(px.h - 1, Math.max(0, Math.floor(v * px.h)));
+    const o = (y * px.w + x) * 4;
+    return [px.data[o] / 255, px.data[o + 1] / 255, px.data[o + 2] / 255, px.data[o + 3] / 255];
+  };
+}

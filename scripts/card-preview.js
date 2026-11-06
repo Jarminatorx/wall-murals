@@ -7,7 +7,8 @@
  * it's clear. Fit, Repeat, Scale (about the middle; mirrored when negative), Offset, Opacity, Glass, the grading
  * and Fill all show. Its shape is the wall's: its length across, its height up, inside a dotted outline (0.10.0); on a
  * door, its doorway outlined too, the wall round it as Fill.
- * Spin, Drift and Sway move it when the sheet asks (0.11.0: `t`, `sway`).
+ * Spin, Drift and Sway move it when the sheet asks (0.11.0: `t`, `sway`). With Sight from the image (0.12.0, `sight`),
+ * the eye line across it, coloured by what sight does there.
  * Low resolution on purpose (cheap enough to redraw on every slider step).
  */
 
@@ -69,7 +70,7 @@ export function cardSize(length, height, width, maxHeight) {
  * Draw the card into `canvas`: { pixels ({ data, w, h }, straight RGBA), look (flags or a look), length,
  * height, width, maxHeight }. No pixels: the checkerboard only (loading, or no image).
  */
-export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0, box = null, t = null, sway = 0, gridUnits = 5 }) {
+export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0, box = null, t = null, sway = 0, gridUnits = 5, sight = null }) {
   const F = Math.max(0, Math.round(frame));
   // The card's own size (0.10.2): a fixed box (`box`: a wall `length` × `height`, the sheet's 20 ft) so it doesn't
   // jump as the wall's top changes; the wall drawn inside it to scale, standing on its bottom edge.
@@ -119,8 +120,22 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     if (band) { g.strokeStyle = "rgba(255,216,74,0.9)"; g.strokeRect(X + 0.5, Y + Math.round(b0 * h) + 0.5, w - 1, Math.round(bh * h) - 1); }
     g.restore();
   }
+  // Sight from the image (0.12.0): the eye line across the wall, coloured by what sight does there.
+  if (sight?.runs?.length && sight.v >= 0 && sight.v <= 1) {
+    const y = Y + Math.round(sight.v * (h - 1)) + 0.5;
+    g.save();
+    g.lineWidth = 2;
+    for (const r of sight.runs) {
+      g.strokeStyle = SIGHT_COLOURS[r.kind] ?? "#fff";
+      g.beginPath(); g.moveTo(X + r.from * w, y); g.lineTo(X + r.to * w, y); g.stroke();
+    }
+    g.restore();
+  }
   return { w: W, h: H, inner: { x: X, y: Y, w, h } };
 }
+
+/** The card's eye line (0.12.0): sight passes, Limited, blocked. */
+export const SIGHT_COLOURS = Object.freeze({ open: "#3ddc84", limited: "#f5b400", block: "#ff4d4d" });
 
 /** For tests. */
 export const _test = { pixelCache };

@@ -1,10 +1,36 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.11.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.12.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.12.0 (the user's notes on 0.11.0)
+
+- **The on / off box sits after the word "Mural"** in the legend.
+- **No strip of light at a doorway's seam.** The case: Wall Top 20, Door Top 10, a light with a small bulb showed a thin bright line between the doorway and the wall above it, wider with a bigger bulb. The cause was the sums, not the fade. Each piece averaged its light over the bulb on its own, and the mask multiplied those averages. With half the bulb's rays stopped by the doorway and the other half by the wall above, ½ × ½ = ¼ of the light came through.
+  - Pieces on one wall line can't both stop the same ray (it crosses that line once). So they now add up what they stop, as Penumbra's Soft Shadows adds walls: a **line group**'s light is 1 − Σ(1 − T) and its Fill share Σ solid. The group then multiplies into the mask as one mural (`lineGroups`, `groupTransmission`; on the GPU a scratch texture with an additive blend, then one resolve pass).
+  - Groups are found from geometry: the same wall line and thickness (within ½ px). That covers the doorway and the wall above and below it, and a double door's two closed leaves (the same strip ran up its middle). A swung leaf stands off the line and multiplies as any other mural.
+  - Tried first and dropped: a multiplicative fade on shared edges (T^cover). It can't help, because the averages are per piece.
+- **Sight from the image** (Image ▸ Sight: As the wall / From the image; regular walls). A window in the mural is a window for vision.
+  - Foundry's sight is flat, so the mural is read along one row: the viewer's eye level on the wall (`sightProfile`, `sightRuns`, `eyeRow`).
+  - What each column lets through is the brightest channel of the light through it (tinted glass is still see-through), averaged ±0.15 squares up and down and 0.2 squares along. 0.4 and up: open. 0.15 and up: Limited (sight passes one, not two). Below: blocked.
+  - Openings or posts narrower than a quarter square join their neighbours. A fine mesh reads as one screen, a lead line or a thin mullion doesn't cut a window, and a diamond's tip is shut.
+  - Eyes over the wall's top or under its bottom see past it.
+  - **Eye level:** the controlled token's (else, for a player, their first token with vision): its elevation + 0.9 × its height (Wall Height's token height, else size × grid distance). With none, the viewed level's floor + 0.9 squares.
+  - **How** (`scripts/mural-sight.js`, this client only, nothing saved): the wall's own edge stops blocking sight, and short sight-only edges (light, sound and movement None) stand where the image blocks at eye level. They go into every edge set holding the wall's own edge (v14: each Level's). Rebuilt on `WallDocument#initializeEdge` (wrapped), `initializeEdges`, `canvasReady`, the wall's flags, the sheet's live preview, the image loading, and the eye moving (`controlToken`, a token's elevation or height). Then the edge sets' `refresh()` and `perception.update({ refreshEdges, initializeVision })`.
+  - With this module off the wall blocks sight as it always did: nothing is revealed.
+  - Read from the card's fixed small copy of the image, never Quality's (shared rule 1). Sway, Spin and Drift don't move it.
+  - **The card** draws the eye line across the wall: green sees through, amber Limited, red blocks.
+  - **API:** `sightOf(wall)` → `{ eye, v, bottom, top, runs }`; `eyeLevel()`. `diagnose()` reports the eye and counts.
+  - **Not on doors yet** (their edges are Slow Doors'): the select is locked there.
+  - **Test scene:** booth 4 (a window in a solid wall) blocks sight and uses From the image. Turn on Token Vision and put a token south of it.
+- **Frost** (Colour ▸ Frost, 0–1): frosted glass. The light through the mural spreads as it leaves the wall, so what it casts blurs by FROST_TAN (0.5) × Frost × the distance it travels past the wall: crisp at the wall's foot, softer further out. That covers its colours, lead lines, edges and Fill's edge.
+  - World terms (shared rule 2). It reads the same blurred copies as a bulb's softening: the wider of the two wins (`frostWidth`), so there's no extra cost per step and no Quality in it.
+  - The footprint grows by half its widest spread.
+  - `glassOf` gives it as `diffusion` (edge-conventions' lightFilter term).
+- Tests: geometry 169 (seams: the strip multiplied and gone added up at bulbs 8 / 40 / 120, free edges still soft, Fill's share, glass leaves as one pane, groups found and not; sight: the diamond's width at two eye rows, its tip shut, over the top, a fine and a dense mesh, stained glass, mullions and a post, Fill round a window; Frost: crisp at 0, softer with distance, half as much, footprint). Render 84 (a doorway and the wall above added up, a closed double door, frosted windows hard and soft, thick and frosted, GPU vs CPU). Mock 174 (a shut leaf and the wall above share a group, a swinging one doesn't; sight: the wall's own edge, two pieces either side of the window, refresh, the API, eyes over the top, eyes under the window, As the wall again, mural off, doors, delete, the sheet's select and lock, the card's green eye line).
 
 ## 0.11.0 (the user's notes on 0.10.2)
 
@@ -389,7 +415,7 @@ Needs Node 22, `npm install` here (pixi.js@7) and Playwright with Chromium (`PLA
 
 - First look in Foundry (v14, with and without Penumbra; with Wall Height).
 - A Penumbra hook so murals draw into its per-light masks: soft edges by bulb size, finite heights, and the shadow overlay. Through `shared/edge-conventions.md` if Slow Doors or Heightmaps need to know about murals.
-- **Sight from the image's alpha (on hold):** split the wall into short sight-blocking edges where its columns are solid (Limited where partly), from the image only (never from Quality).
+- **Sight from the image:** built for regular walls in 0.12.0 (at eye level). Next: doors (with Slow Doors), and heights for a height-aware sight module (Enhanced Wall Height, when it lands: the solid band round eye level as `edge.heightBounds`).
 - Light filters: a glass mural is a light filter that varies across its image (the same machinery as the proposed `edge.lightFilter`).
 - Bounce: murals dim the light field a little (a partial wall, `block` 0–1).
 - Gobos and Volumetrics through murals.

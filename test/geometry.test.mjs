@@ -410,6 +410,120 @@ for (const alt of [45, 30, 60]) {
   check("height from image: 20 ft wall, a 3 : 4 image: 26.7 ft", near(G.heightFromImage(20, 3, 4), 80 / 3) && G.heightFromImage(0, 3, 4) === null);
 }
 
+// ---- Seams (0.12.0): pieces on one wall line add up what they stop: no strip of light between them ----------
+{
+  // The user's case: Wall Top 20 ft (400 px), Door Top 10 ft (200 px); a lamp north, 30 ft up.
+  const solidAll = () => [0, 0, 0, 1];
+  const lamp = G.pointRig({ x: 200, y: -200, z: 600, floor: 0, radius: 3000 });
+  const pieces = [
+    G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, fillOpacity: 1 }),
+    G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 200, top: 400, fillOpacity: 1, solid: true })
+  ];
+  const product = (ms, rig, x, y, s = solidAll) => ms.reduce((t, m) => t * G.transmissionAt(m, rig, x, y, s, { lightSamples: 16 })[0], 1);
+  const summed = (ms, rig, x, y, s = solidAll) => G.groupTransmission(ms, rig, x, y, s, { lightSamples: 16 })[0];
+  // The seam (200 px up) lands 100 px south of the wall; the most light anywhere across it.
+  const peak = (f, bulb) => { let worst = 0; for (let y = 60; y <= 140; y++) worst = Math.max(worst, f(pieces, { ...lamp, bulb }, 200, y)); return worst; };
+  check("seam: the doorway and the wall above are one line group", JSON.stringify(G.lineGroups(pieces)) === "[[0,1]]");
+  check("seam: multiplied, a strip of light (what 0.11 did)", peak(product, 40) > 0.15, peak(product, 40).toFixed(3));
+  for (const bulb of [8, 40, 120]) check(`seam: added up, no strip (bulb ${bulb} px)`, peak(summed, bulb) < 0.01, peak(summed, bulb).toFixed(4));
+  // Its free edge keeps its soft fade: the wall's top (400 px up) lands 400 px south.
+  const far = y => summed(pieces, { ...lamp, bulb: 40 }, 200, y);
+  check("seam: the top edge still soft", far(400) > 0.2 && far(400) < 0.8 && far(300) < 0.02 && far(500) > 0.98, [far(300), far(400), far(500)].map(v => v.toFixed(2)).join());
+  // Fill's share adds too: the solid wall above, as dark as one wall, right up to the doorway's shadow.
+  const sol = y => G.groupTransmission(pieces, { ...lamp, bulb: 40 }, 200, y, solidAll, { lightSamples: 16 }).solid;
+  check("seam: Fill's share adds (1 well inside the wall's shadow, never past 1)", sol(250) > 0.99 && sol(100) <= 1, [sol(100), sol(250)].map(v => v.toFixed(2)).join());
+  // A double door's closed leaves of glass: the same light as one pane of it.
+  const glass = () => [1, 0.6, 0.2, 1];
+  const whole = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, glass: 0.8 });
+  const leaves = [
+    G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 200, glass: 0.8, u0: 0, u1: 0.5 }),
+    G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, glass: 0.8, u0: 0.5, u1: 1 })
+  ];
+  const rig = { ...lamp, bulb: 40 };
+  let diff = 0, diffMul = 0;
+  for (let x = 150; x <= 250; x += 2) for (const y of [20, 60]) {
+    const one = G.transmissionAt(whole, rig, x, y, glass, { lightSamples: 16 }), two = G.groupTransmission(leaves, rig, x, y, glass, { lightSamples: 16 });
+    const mul = leaves.map(m => G.transmissionAt(m, rig, x, y, glass, { lightSamples: 16 }));
+    for (let c = 0; c < 3; c++) { diff = Math.max(diff, Math.abs(one[c] - two[c])); diffMul = Math.max(diffMul, Math.abs(one[c] - mul[0][c] * mul[1][c])); }
+  }
+  check("seam: glass leaves cast as one pane across the middle", diff < 0.01, `${diff.toFixed(4)} (multiplied: ${diffMul.toFixed(3)})`);
+  // A swung leaf stands off the wall line: not in the group (it multiplies, as any other mural).
+  check("seam: a swung leaf is no part of the line", G.lineGroups([G.muralFrom({ ax: 0, ay: 0, bx: 0, by: 200, bottom: 0, top: 200 }), pieces[1]]).length === 0);
+  // A reversed piece on the same line (b → a) still counts; a parallel one beside it doesn't.
+  check("seam: the same line either way round", G.lineGroups([pieces[0], G.muralFrom({ ax: 400, ay: 0, bx: 0, by: 0, bottom: 200, top: 400 })]).length === 1);
+  check("seam: a parallel wall a little off isn't", G.lineGroups([pieces[0], G.muralFrom({ ax: 0, ay: 3, bx: 400, by: 3, bottom: 200, top: 400 })]).length === 0);
+  // Hard light: solid across the seam either way.
+  check("seam: hard light, dark across the seam", peak(summed, 0) < 1e-6 && peak(product, 0) < 1e-6);
+}
+
+// ---- Sight from the image (0.12.0) ---------------------------------------------------------------------
+{
+  // A 20 × 10 ft wall (4 × 2 squares) of solid stone with a diamond window: centre (0.5, 0.5), half-width 0.15 of
+  // the wall at its middle, half-height 0.3 of it.
+  const diamond = (u, v) => (Math.abs(u - 0.5) / 0.15 + Math.abs(v - 0.5) / 0.3 <= 1 ? [0, 0, 0, 0] : [0.4, 0.4, 0.4, 1]);
+  const look = G.lookFrom({ blend: 3 });
+  const runsAt = (v, read = diamond, L = look, len = 4, vBand = 0) => G.sightRuns(G.sightProfile(L, read, { columns: 128, v, vBand }), len);
+  const mid = runsAt(0.5);
+  const win = mid.find(r => r.kind === "open");
+  check("sight: the diamond's middle row: block, open, block", mid.map(r => r.kind).join() === "block,open,block", JSON.stringify(mid));
+  check("sight: the opening is the diamond's width there (0.35–0.65)", win && near(win.from, 0.35, 0.02) && near(win.to, 0.65, 0.02), JSON.stringify(win));
+  const high = runsAt(0.22);   // eyes near the diamond's tip: 0.02 of a 4-square wall wide (0.08 squares)
+  check("sight: near its tip the opening is narrower than a quarter square: closed", high.length === 1 && high[0].kind === "block", JSON.stringify(high));
+  const lower = runsAt(0.6);
+  const w2 = lower.find(r => r.kind === "open");
+  check("sight: lower down, the diamond's narrower width (0.38–0.62)", w2 && near(w2.from, 0.38, 0.02) && near(w2.to, 0.62, 0.02), JSON.stringify(w2));
+  check("sight: eyes over the wall's top: all open", JSON.stringify(G.sightRuns(G.sightProfile(look, diamond, { columns: 64, v: -0.2 }), 4)) === JSON.stringify([{ from: 0, to: 1, kind: "open" }]));
+  check("sight: eye row from heights (5 ft eyes on a 0–10 ft wall: its middle; 12 ft: over it)", near(G.eyeRow(5, 0, 10), 0.5) && G.eyeRow(12, 0, 10) < 0);
+  // A fine mesh (half its texels solid, 2-texel cells) reads as one see-through screen, not a hundred slits.
+  const mesh = (u, v) => ((Math.floor(u * 256 / 2) + Math.floor(v * 128 / 2)) % 2 ? [0.3, 0.3, 0.3, 1] : [0, 0, 0, 0]);
+  const m1 = runsAt(0.5, mesh, look, 4, 0.05);
+  check("sight: a fine mesh is one run", m1.length === 1, JSON.stringify(m1));
+  // A denser mesh (three quarters solid): Limited (sight passes one such wall, not two).
+  const dense = (u, v) => ((Math.floor(u * 256 / 2) % 2) && (Math.floor(v * 128 / 2) % 2) ? [0, 0, 0, 0] : [0.3, 0.3, 0.3, 1]);
+  const m2 = runsAt(0.5, dense, look, 4, 0.05);
+  check("sight: a denser mesh is Limited", m2.length === 1 && m2[0].kind === "limited", JSON.stringify(m2));
+  // Stained glass (Opacity 1, Colour 1): deep red still sees through; the opaque look (Colour 0) doesn't.
+  const red = () => [0.85, 0.1, 0.1, 1];
+  check("sight: red stained glass is see-through", runsAt(0.5, red, G.lookFrom({ blend: 3, glass: 1 }))[0].kind === "open");
+  check("sight: the same image, Colour 0, blocks", runsAt(0.5, red, look)[0].kind === "block");
+  // Thin mullions (0.1 square) in a long window don't cut it up; a post 0.5 square wide does.
+  const mullions = (u, v) => ((u * 40) % 10 < 0.1 * 10 / 4 ? [0.2, 0.2, 0.2, 1] : [0, 0, 0, 0]);
+  check("sight: thin mullions vanish", runsAt(0.5, mullions, look, 10).length === 1);
+  const post = (u, v) => (u > 0.5 && u < 0.55 ? [0.2, 0.2, 0.2, 1] : [0, 0, 0, 0]);
+  check("sight: a half-square post blocks", runsAt(0.5, post, look, 10).map(r => r.kind).join() === "open,block,open");
+  // Fill round a window counts: a window (Scale 0.3) in a solid Fill is a window; in a clear Fill the wall is open.
+  const pane = () => [0, 0, 0, 0];
+  const inSolid = runsAt(0.5, pane, G.lookFrom({ blend: 3, scaleX: 0.3, scaleY: 0.3, fillOpacity: 1 }));
+  check("sight: a window in solid Fill", inSolid.map(r => r.kind).join() === "block,open,block" && near(inSolid[1].from, 0.35, 0.02), JSON.stringify(inSolid));
+  check("sight: a clear Fill round it: all open", runsAt(0.5, pane, G.lookFrom({ blend: 3, scaleX: 0.3, scaleY: 0.3 })).length === 1);
+}
+
+// ---- Frost (0.12.0): frosted glass blurs what it casts, more the further from the wall ------------------
+{
+  // Half the image red glass, half clear (the edge at x = 200); a tall wall, a lamp 300 px north and 300 px up.
+  const half = (u, v) => (u < 0.5 ? [1, 0.1, 0.1, 1] : [0, 0, 0, 0]);
+  const lampN = G.pointRig({ x: 200, y: -300, z: 300, floor: 0, radius: 6000 });
+  // How wide the red-to-white edge is on the floor at row y: the stretch where green is between 0.2 and 0.9.
+  const blurOf = (frost, y) => {
+    const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 4000, glass: 1, frost });
+    // A box-blurred image to read, as the module's blurred copies (enough to see a soft edge).
+    const blur = (u, v, k) => { const w = Math.pow(2, k) / 64; const t = Math.min(1, Math.max(0, (0.5 - u) / w + 0.5)); return [1, 0.1, 0.1, t]; };
+    let n = 0;
+    for (let x = 100; x <= 300; x += 0.5) { const v = G.transmissionAt(m, lampN, x, y, half, { texW: 64, texH: 32, blur, blurLevels: 6 })[1]; if (v > 0.2 && v < 0.9) n++; }
+    return n * 0.5;
+  };
+  const near0 = blurOf(0, 10), far0 = blurOf(0, 200);
+  const nearF = blurOf(1, 10), farF = blurOf(1, 200);
+  check("frost: 0 leaves a crisp edge near and far", near0 < 3 && far0 < 3, `${near0} ${far0}`);
+  check("frost: near the wall still fairly crisp, further out much softer", nearF < farF / 3 && farF > 30, `${nearF} ${farF}`);
+  check("frost: half as much, about half as soft", Math.abs(blurOf(0.5, 200) / farF - 0.5) < 0.2, `${blurOf(0.5, 200)} ${farF}`);
+  check("frost: in the look (0–1), default 0", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1 && G.frostWidth(G.lookFrom({ frost: 1 }), 100) === 50);
+  // The footprint holds the softened edge: a shadow edge past the hard one is still drawn.
+  const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, frost: 1 });
+  const fp = G.footprint(m, G.pointRig({ x: 200, y: -200, z: 300, floor: 0, radius: 1200 }));
+  check("frost: the footprint reaches past the hard shadow's end", G.insideConvex(fp, 200, 120) && G.insideConvex(fp, 430, 60), "");
+}
+
 // ---- Mask layout ------------------------------------------------------------------------
 {
   const a = G.maskLayout([[10, 10, 300, 10, 300, 200]], [0, 0, 1000, 1000]);
