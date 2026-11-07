@@ -25,12 +25,13 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality }.
  */
 
-import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, sightFor, eyeLevel, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
+import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -113,7 +114,9 @@ const previews = new Map();
 export const muralFlags = doc => {
   const f = previews.get(doc?.id) ?? doc?.flags?.[MODULE_ID]?.[FLAG];
   // Off (0.11.0, the box in the section's legend): a plain wall. No flag (saved before 0.11.0): on.
-  return f && typeof f === "object" && f.enabled !== false && typeof f.image === "string" && f.image.trim() ? f : null;
+  // Glass on with no image (0.13.0): a plain pane, still a mural.
+  const has = (typeof f?.image === "string" && f.image.trim()) || f?.glassOn === true || f?.glassOn === "true";
+  return f && typeof f === "object" && f.enabled !== false && has ? f : null;
 };
 
 /** A wall's length and the mural's height (scene units) for the sheet's card, with the sheet's values. */
@@ -264,7 +267,7 @@ function lean(e, now = Date.now()) {
   if (e.anim) {
     const L = animatedLook(e.look0, now / 1000, e.anim);
     e.mural.look = L;
-    sig += `:${L.rotation.toFixed(3)},${L.offsetX.toFixed(5)},${L.offsetY.toFixed(5)}`;
+    sig += `:${L.rotation.toFixed(3)},${L.offsetX.toFixed(5)},${L.offsetY.toFixed(5)},${(L.ripplePhase ?? 0).toFixed(4)}`;
   }
   e.sig = sig;
 }
@@ -314,7 +317,7 @@ function currentMurals() {
         id: pieces.length > 1 || door ? `${doc.id}#${i}` : doc.id, wall: doc.id, doc, mural: m, texture, doorLen,
         sway: swaying(sway) ? sway : null, phase: phaseOf(doc.id),
         // Spin / Drift: what the image is on, for Drift's grid squares (the whole door, its leaves sharing it).
-        anim: look.spin || (look.drift && look.repeat) ? { lenPx: doorLen, heightPx: (band.top - band.bottom) * k, grid: canvas.dimensions?.size ?? 100 } : null,
+        anim: look.spin || (look.drift && look.repeat) || (look.glassOn && look.ripple > 0) ? { lenPx: doorLen, heightPx: (band.top - band.bottom) * k, grid: canvas.dimensions?.size ?? 100 } : null,
         look0: m.look,
         // Turn to face each light (0.8.0; not doors: a door's leaves stand where the door puts them).
         face: f.face === true && !door,
@@ -391,8 +394,10 @@ function bandOf(b, heights) {
 export const DOOR_IMAGE = "@door";
 export function imageSrc(doc, f = muralFlags(doc)) {
   const img = String(f?.image ?? "").trim();
-  if (img === DOOR_IMAGE) return String(doc?.animation?.texture ?? "").trim() || null;
-  return img || null;
+  // Glass on and no image (0.13.0): a plain pane, the whole wall glass.
+  const pane = f && lookFrom(f).glassOn ? PLAIN_PANE : null;
+  if (img === DOOR_IMAGE) return String(doc?.animation?.texture ?? "").trim() || pane;
+  return img || pane;
 }
 
 /* -------------------------------------------- */
@@ -836,25 +841,21 @@ function patch() {
 const touchesMural = (doc, changes) => !!muralFlags(doc) || foundry.utils?.hasProperty?.(changes ?? {}, `flags.${MODULE_ID}`);
 
 /**
- * Does this wall's mural colour the light through it (0.6.0)? For Slow Doors' glass takeover: an image, and
- * Glass above 0 or (Repeat off) a Fill that isn't clear. Replaces "glass > 0 and opacity > 0", which 0.6.0's
- * independent Opacity broke (stained glass is now Opacity 0, Glass 1).
+ * Does this wall's mural take over its glass from Slow Doors (0.13.0)? Only while its Glass box is ticked (and the
+ * mural is on). Then Slow Doors leaves the glass to murals: its tint, its edge.lightFilter and its Frost of the
+ * view (docs/SLOW-DOORS-GLASS.md). Before 0.13.0 this followed the image's colours; now it's the user's choice.
  */
 export function tintsLight(wall) {
   // A WallDocument (what Slow Doors passes), its placeable or its id.
   const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
   const f = muralFlags(doc);
-  if (!f || !imageSrc(doc, f)) return false;
-  const L = lookFrom(f);
-  // 0.10.0: coloured light passes where the image is there (Opacity) and passes light in colour (Colour), or through a
-  // Fill between clear and solid.
-  if (L.glass > 0 && L.opacity > 0) return true;
-  return !L.repeat && L.fillOpacity > 0 && L.fillOpacity < 1 && (L.fillR < 1 || L.fillG < 1 || L.fillB < 1);
+  return !!f && lookFrom(f).glassOn;
 }
 
 /**
- * What the mural does to the light through it, as one glass (0.10.0; for Slow Doors' door glass: the mural drives
- * its tint): `{ color: "#rrggbb", strength: 0–1, transmission: 0–1, mean: [r, g, b] }`, or null (no mural, or its
+ * What the mural does to the light through it, as one glass (0.10.0; for Slow Doors' door glass): `{ color:
+ * "#rrggbb", strength: 0–1, transmission: 0–1, mean: [r, g, b], diffusion, glass, tint, tintStrength, frost, ripple }`
+ * (0.13.0: the Glass box and its settings), or null (no mural, or its
  * image still loading). `mean`: the light let through, averaged over the image (its look: Opacity, Colour, the
  * grading). `color`: that light at full brightness (its brightest channel 1). `strength`: how coloured it is (0 grey,
  * 1 one colour only). `transmission`: how much gets through (its brightest channel). Redrawn with the wall: read it
@@ -872,10 +873,15 @@ export function glassOf(wall) {
     const T = texelTransmission(gradeTexel([px.data[o] / 255, px.data[o + 1] / 255, px.data[o + 2] / 255, px.data[o + 3] / 255], look), look);
     for (let c = 0; c < 3; c++) mean[c] += T[c] / (N * N);
   }
+  // 0.13.0: the pane's own tint over the image's (all the light through it).
+  const pane = paneTint(look);
+  for (let c = 0; c < 3; c++) mean[c] *= pane[c];
   const hi = Math.max(...mean), lo = Math.min(...mean);
   const hex = hi > 1e-6 ? `#${mean.map(v => Math.round(v / hi * 255).toString(16).padStart(2, "0")).join("")}` : "#000000";
   // diffusion (0.12.0): Frost, as edge-conventions' lightFilter has it (frosted glass softens what lies beyond).
-  return { color: hex, strength: hi > 1e-6 ? 1 - lo / hi : 0, transmission: hi, mean, diffusion: look.frost };
+  // 0.13.0: glass (the box), its own settings as Slow Doors' glass has them (tint, strength, frost), and ripple.
+  return { color: hex, strength: hi > 1e-6 ? 1 - lo / hi : 0, transmission: hi, mean, diffusion: look.glassOn ? look.frost : 0,
+    glass: look.glassOn, tint: f.tint ?? "#ffffff", tintStrength: look.tintStrength, frost: look.glassOn ? look.frost : 0, ripple: look.glassOn ? look.ripple : 0 };
 }
 
 function diagnose(source) {
@@ -888,7 +894,7 @@ function diagnose(source) {
     light: source ? { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null, darkness: st?.darkness ?? null } : null,
     quality: { level: qualityLevel(), from: penumbraQuality() ? "penumbra" : "this module", ...quality() },
     swaying: currentMurals().filter(e => e.sway).map(e => e.id),
-    stats: { ...stats }, failures: { ...failures }, sight: { eye: eyeLevel(), ...sightStats }
+    stats: { ...stats }, failures: { ...failures }, sight: { eye: eyeLevel(), ...sightStats }, glassView: { ...glassStats }
   };
   console.log(`${MODULE_ID} | diagnose ${JSON.stringify(out)}`);
   return out;
@@ -924,6 +930,8 @@ Hooks.once("init", () => {
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview }));
   // Sight from the image (0.12.0): mural-sight.js.
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap });
+  // The view through glass (0.13.0): mural-glass-view.js.
+  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);
@@ -942,4 +950,4 @@ Hooks.once("init", () => {
 });
 
 /** For tests. */
-export const _test = { sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };
+export const _test = { glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };

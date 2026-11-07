@@ -225,10 +225,16 @@ const result = await page.evaluate(async havePenumbra => {
   const leafB = G.muralFrom({ ax: 250, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, glass: 0.8, u0: 0.5, u1: 1, thickness: 6 });
   compare("directional with a bulb, a closed double door, added up", { ...slant, bulb: Math.tan(3 * Math.PI / 180) }, [leafA, leafB], stacked, bound, { lightSamples: 12, groups: [[0, 1]] });
   // 0.12.0: Frost: a frosted stained-glass window in a tinted Fill, hard light and with a bulb; thick at a slant.
-  const frosted = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#4060c0", fillOpacity: 0.6, frost: 0.6 });
+  const frosted = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#4060c0", fillOpacity: 0.6, frost: 0.6, glassOn: true });
   compare("lamp, a frosted window (hard light)", lampHigh, [frosted], stacked, bound);
   compare("lamp with a bulb, a frosted window", soft, [frosted], stacked, bound, { lightSamples: 12 });
-  compare("directional, thick and frosted", slant, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, glass: 0.7, frost: 0.4 })], stacked, bound, { maxSteps: 12 });
+  compare("directional, thick and frosted", slant, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, glass: 0.7, frost: 0.4, glassOn: true })], stacked, bound, { maxSteps: 12 });
+  // 0.13.0: Glass: tint over a window in Fill, Ripple (a fixed phase), thick tinted glass at a slant.
+  const tinted = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#ffffff", fillOpacity: 0.3, glassOn: true, tint: "#60a0ff", tintStrength: 0.7 });
+  compare("lamp, a tinted glass window in Fill", lampHigh, [tinted], stacked, bound);
+  const rippled = G.muralFrom({ ax: 100, ay: 220, bx: 400, by: 220, bottom: 0, top: 140, glass: 0.8, glassOn: true, ripple: 1, ripplePhase: 0.37, tint: "#ffe0a0", tintStrength: 0.5 });
+  compare("lamp with a bulb, rippled glass", soft, [rippled], stacked, bound, { lightSamples: 8 });
+  compare("directional, thick tinted glass at a slant", slant, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, thickness: 24, glass: 0.6, glassOn: true, tint: "#40ff40", tintStrength: 0.4 })], stacked, bound, { maxSteps: 12 });
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 
   // ---- The light-shader patch ----

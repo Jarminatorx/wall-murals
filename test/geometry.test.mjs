@@ -505,7 +505,7 @@ for (const alt of [45, 30, 60]) {
   const lampN = G.pointRig({ x: 200, y: -300, z: 300, floor: 0, radius: 6000 });
   // How wide the red-to-white edge is on the floor at row y: the stretch where green is between 0.2 and 0.9.
   const blurOf = (frost, y) => {
-    const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 4000, glass: 1, frost });
+    const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 4000, glass: 1, frost, glassOn: true });
     // A box-blurred image to read, as the module's blurred copies (enough to see a soft edge).
     const blur = (u, v, k) => { const w = Math.pow(2, k) / 64; const t = Math.min(1, Math.max(0, (0.5 - u) / w + 0.5)); return [1, 0.1, 0.1, t]; };
     let n = 0;
@@ -517,11 +517,57 @@ for (const alt of [45, 30, 60]) {
   check("frost: 0 leaves a crisp edge near and far", near0 < 3 && far0 < 3, `${near0} ${far0}`);
   check("frost: near the wall still fairly crisp, further out much softer", nearF < farF / 3 && farF > 30, `${nearF} ${farF}`);
   check("frost: half as much, about half as soft", Math.abs(blurOf(0.5, 200) / farF - 0.5) < 0.2, `${blurOf(0.5, 200)} ${farF}`);
-  check("frost: in the look (0–1), default 0", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1 && G.frostWidth(G.lookFrom({ frost: 1 }), 100) === 50);
+  check("frost: in the look (0–1), default 0; only with Glass on (0.13.0)", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1 && G.frostWidth(G.lookFrom({ frost: 1, glassOn: true }), 100) === 50 && G.frostWidth(G.lookFrom({ frost: 1 }), 100) === 0);
   // The footprint holds the softened edge: a shadow edge past the hard one is still drawn.
-  const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, frost: 1 });
+  const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, frost: 1, glassOn: true });
   const fp = G.footprint(m, G.pointRig({ x: 200, y: -200, z: 300, floor: 0, radius: 1200 }));
   check("frost: the footprint reaches past the hard shadow's end", G.insideConvex(fp, 200, 120) && G.insideConvex(fp, 430, 60), "");
+}
+
+// ---- Glass (0.13.0): Tint × Strength, Ripple, the view through glass ----------------------------------
+{
+  const clear = () => [0, 0, 0, 0];
+  const on = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 0.5 });
+  const off = G.lookFrom({ tint: "#ff8000", tintStrength: 0.5 });
+  const T = L => G.wallTexel(L, 0.5, 0.5, 0, 0, 0, clear);
+  check("glass: off, no tint", JSON.stringify(T(off)) === "[1,1,1]");
+  check("glass: on, the light × mix(1, tint, Strength)", near(T(on)[0], 1) && near(T(on)[1], 0.5 + 0.5 * 128 / 255, 1e-3) && near(T(on)[2], 0.5), T(on).map(v => v.toFixed(3)).join());
+  // Over Fill too (a window in tinted Fill): Fill × the tint.
+  const wf = G.lookFrom({ glassOn: true, tint: "#0000ff", tintStrength: 1, scaleX: 0.3, scaleY: 0.3, fillColor: "#ffffff", fillOpacity: 0.5 });
+  check("glass: Fill tinted too", near(G.wallTexel(wf, 0.05, 0.5, 0, 0, 0, clear)[0], 0) && near(G.wallTexel(wf, 0.05, 0.5, 0, 0, 0, clear)[2], 1));
+  // Not the solid wall round a doorway.
+  check("glass: the solid wall round a doorway isn't glass", JSON.stringify(G.wallTexel({ ...on, fillOpacity: 1 }, 0.5, 0.5, 0, 0, 0, clear, { solid: true })) === "[0,0,0]");
+  // Thick glass deepens at a slant (Beer–Lambert through Thickness): pale green glass, 1 ft thick, a lamp straight
+  // in front vs. one far along the wall.
+  const pale = { glassOn: true, tint: "#40ff40", tintStrength: 0.3 };
+  const thick = G.muralFrom({ ax: 0, ay: 0, bx: 2000, by: 0, bottom: 0, top: 400, thickness: 20, ...pale });
+  const front = G.transmissionAt(thick, G.pointRig({ x: 1000, y: -200, z: 300, floor: 0, radius: 9000 }), 1000, 100, clear);
+  const slant = G.transmissionAt(thick, G.pointRig({ x: 100, y: -30, z: 300, floor: 0, radius: 9000 }), 1500, 30, clear);
+  check("glass: thick glass is deeper at a slant (red, light crossing more glass)", slant[0] < front[0] - 0.2 && near(front[0], 1 - 0.3 * (1 - 64 / 255), 0.01) && near(slant[1], 1, 1e-6), `${front.map(v => v.toFixed(2))} ${slant.map(v => v.toFixed(2))}`);
+  // Ripple: only with Glass on; moves with time; shimmer between 1 − 0.25·r and 1.
+  const r1 = G.lookFrom({ glassOn: true, ripple: 1 });
+  check("ripple: none with Glass off", G.rippleAt(G.lookFrom({ ripple: 1 }), 0.3, 0.3) === null && G.animatedLook(G.lookFrom({ ripple: 1 }), 5, {}) .ripplePhase === 0);
+  const a0 = G.rippleAt(G.animatedLook(r1, 0, {}), 0.3, 0.4), a1 = G.rippleAt(G.animatedLook(r1, 2, {}), 0.3, 0.4);
+  check("ripple: it moves with time", Math.abs(a0.du - a1.du) > 1e-3 && Math.abs(a0.du) <= G.RIPPLE_AMP + 1e-9, `${a0.du} ${a1.du}`);
+  let lo = 1, hi = 0;
+  for (let i = 0; i < 200; i++) { const k = G.rippleAt(r1, i / 200, (i * 7 % 200) / 200).k; lo = Math.min(lo, k); hi = Math.max(hi, k); }
+  check("ripple: shimmer between 0.75 and 1", lo >= 0.75 - 1e-9 && hi <= 1 && hi - lo > 0.15, `${lo} ${hi}`);
+  // A stripe image under Ripple: the light pattern bends (a texel near a stripe's edge reads the other side).
+  const stripes = (u, v) => (Math.floor(u * 10) % 2 ? [0, 0, 0, 1] : [0, 0, 0, 0]);
+  const sl = G.lookFrom({ glassOn: true, ripple: 1 }), flat = G.lookFrom({ glassOn: true });
+  let differ = 0;
+  for (let i = 0; i < 100; i++) if (Math.abs(G.wallTexel(sl, i / 100 + 0.005, 0.37, 0, 0, 0, stripes)[0] - G.wallTexel(flat, i / 100 + 0.005, 0.37, 0, 0, 0, stripes)[0]) > 0.5) differ++;
+  check("ripple: it bends the light pattern", differ > 3 && differ < 40, differ);
+  check("glass: a plain pane image exists (Glass on, no image)", G.PLAIN_PANE.startsWith("data:image/png;base64,"));
+  // The view through glass: what's seen past a pane, from the eye.
+  const eye = { x: 0, y: 200, z: 100 };
+  const reg = G.throughRegion(eye, [-100, 0, 100, 0], { bottom: 0, top: 200 }, 1000);
+  const inside = (pts, x, y) => G.insideConvex(pts, x, y);
+  check("view: the floor beyond the pane, between the rays past its ends", reg && inside(reg, 0, -300) && inside(reg, 140, -200) && !inside(reg, 0, 100) && !inside(reg, 300, -200), JSON.stringify(reg?.map(v => Math.round(v))));
+  check("view: eyes over the glass, or under it, see past it", G.throughRegion({ ...eye, z: 250 }, [-100, 0, 100, 0], { bottom: 0, top: 200 }) === null && G.throughRegion({ ...eye, z: -5 }, [-100, 0, 100, 0], { bottom: 0, top: 200 }) === null);
+  check("view: eyes on the pane's line, none", G.throughRegion({ x: 300, y: 0, z: 100 }, [-100, 0, 100, 0]) === null);
+  check("view: see-through spans from sight runs", JSON.stringify(G.paneSpans([{ from: 0, to: 0.3, kind: "block" }, { from: 0.3, to: 0.5, kind: "open" }, { from: 0.5, to: 0.6, kind: "limited" }, { from: 0.6, to: 1, kind: "block" }])) === "[[0.3,0.6]]");
+  check("view: Frost's blur, 0.32 squares at 1 (Slow Doors')", near(G.frostViewPx(1, 100), 32) && G.frostViewPx(0, 100) === 0);
 }
 
 // ---- Mask layout ------------------------------------------------------------------------

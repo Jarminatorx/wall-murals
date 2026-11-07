@@ -214,8 +214,43 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  */
 export const LOOK_DEFAULTS = Object.freeze({
   opacity: 1, glass: 0, brightness: 1, saturation: 1, contrast: 1, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
-  rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0, frost: 0
+  rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0, frost: 0,
+  glassOn: false, tint: "#ffffff", tintStrength: 0.5, ripple: 0
 });
+
+/*
+ * Glass (0.13.0): the mural as a pane of glass, with its own on box (flag `glassOn`). Only while it's on does the
+ * mural take over a door's glass from Slow Doors (api.tintsLight). Its settings, as Slow Doors' glass has them:
+ * - Tint (colour) and Strength (0–1): the pane's own colour, the light × mix(1, tint, Strength) everywhere on it
+ *   (image and Fill; not the solid wall round a doorway). Inside the texel, so Thickness deepens it at a slant
+ *   (light crossing more glass: T^(path ÷ thickness), Beer–Lambert): pale glass seen edge on goes deep.
+ * - Frost (0–1): the light through it spreads (FROST_TAN, 0.12.0), and the view through it blurs, FROST_VIEW
+ *   squares at 1 (Slow Doors' 0.32 at 100%; mural-glass-view.js). From FROST_LIMITS up, sight through it is Limited.
+ * - Ripple (0–1): old crown glass. The light pattern wobbles slowly (RIPPLE_*) and the view through it bends.
+ * With Glass on and no image the whole wall is a plain pane (PLAIN_PANE).
+ */
+export const FROST_VIEW = 0.32;
+export const FROST_LIMITS = 0.6;
+export const RIPPLE_AMP = 0.02;      // shares of the image, at Ripple 1
+export const RIPPLE_SPEED = 0.12;    // cycles a second
+export const RIPPLE_SHIMMER = 0.25;  // how much the light dims in its troughs, at Ripple 1
+/** A clear 2 × 2 image: the plain pane (Glass on, no image). */
+export const PLAIN_PANE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGP4//8/AwgzwBgAcaAL9QtmZ7cAAAAASUVORK5CYII=";
+
+/** The pane's own colour: the light × this (0.13.0; white with Glass off). */
+export const paneTint = look => (look?.glassOn ? [look.tintR, look.tintG, look.tintB].map(c => 1 - look.tintStrength + look.tintStrength * c) : [1, 1, 1]);
+
+/** Ripple's bend (shares of the image) and shimmer (×) at (u, v) on the wall, at phase `ph` (cycles). */
+export function rippleAt(look, u, v) {
+  const r = look?.glassOn ? look.ripple : 0;
+  if (!(r > 0)) return null;
+  const ph = (look.ripplePhase ?? 0) * 2 * Math.PI, T = 2 * Math.PI;
+  return {
+    du: RIPPLE_AMP * r * Math.sin(T * 3 * v + ph),
+    dv: RIPPLE_AMP * r * Math.sin(T * 4 * u - 0.7 * ph),
+    k: 1 - RIPPLE_SHIMMER * r * (0.5 + 0.5 * Math.sin(T * 5 * u + ph) * Math.sin(T * 4 * v - 0.7 * ph))
+  };
+}
 
 /**
  * Frost (0.12.0): frosted glass diffuses the light through it. Light leaving a point of the pane spreads in a cone,
@@ -274,8 +309,12 @@ export function lookFrom(o = {}) {
     rotation: n(o.rotation, 0, -360, 360), aspect: n(o.aspect, 1, 1e-3, 1e3),
     // Spin (°/s) and Drift (grid squares/s, towards driftAngle °), as Penumbra's gobos (0.10.2; animatedLook).
     spin: n(o.spin, 0, -360, 360), drift: n(o.drift, 0, 0, 10), driftAngle: n(o.driftAngle, 0, -360, 360),
-    // Frost (0.12.0, 0–1): frosted glass; the light through it spreads, FROST_TAN × Frost squares per square it travels.
-    frost: n(o.frost, 0, 0, 1),
+    // Glass (0.13.0): its own on box; Tint × Strength, Frost (0.12.0: the light spreads, FROST_TAN × Frost squares a
+    // square), Ripple. Frost and Ripple act only with Glass on.
+    glassOn: o.glassOn === true || o.glassOn === "true",
+    ...(() => { const t = [o.tintR, o.tintG, o.tintB].every(Number.isFinite) ? [o.tintR, o.tintG, o.tintB] : rgbOf(o.tint ?? "#ffffff"); return { tintR: t[0], tintG: t[1], tintB: t[2] }; })(),
+    tintStrength: n(o.tintStrength, 0.5, 0, 1),
+    frost: n(o.frost, 0, 0, 1), ripple: n(o.ripple, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
     blend: LOOK_VERSION, read: true
   };
@@ -359,8 +398,11 @@ export function fillTransmission(look) {
  * way, so numbers stay small. `lenPx` / `heightPx`: what the image is on (the wall, or a door's doorway).
  */
 export function animatedLook(look, t, { lenPx, heightPx, grid = 100 } = {}) {
-  if (!look.spin && !(look.drift && look.repeat)) return look;
+  const ripples = look.glassOn && look.ripple > 0;
+  if (!look.spin && !(look.drift && look.repeat) && !ripples) return look;
   const out = { ...look };
+  // Ripple (0.13.0): its phase, in cycles (wrapped, so numbers stay small).
+  if (ripples) out.ripplePhase = (RIPPLE_SPEED * t) % 1000;
   if (look.spin) out.rotation = ((look.rotation + look.spin * t) % 360 + 540) % 360 - 180;
   if (look.drift && look.repeat && lenPx > 0 && heightPx > 0) {
     const d = look.drift * grid * t, a = (look.driftAngle || 0) * Math.PI / 180;
@@ -595,6 +637,10 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
 export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, out = null } = {}) {
   const fill = look.repeat && !solid ? [1, 1, 1] : fillTransmission(look);
   if (solid) { if (out) out.fill = 1; return fill; }
+  // Glass (0.13.0): the pane's tint on everything the light crosses here; Ripple bends where it reads the image.
+  const pane = paneTint(look), rip = rippleAt(look, u, v);
+  const glassy = T => (rip ? T.map((c, i) => c * pane[i] * rip.k) : pane[0] < 1 || pane[1] < 1 || pane[2] < 1 ? T.map((c, i) => c * pane[i]) : T);
+  if (rip) { u += rip.du; v += rip.dv; }
   const q = imageQ(look, u, v, sway);
   let cov = 1;
   if (look.repeat) for (let i = 0; i < 2; i++) q[i] -= Math.floor(q[i]);
@@ -609,9 +655,9 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, o
   if (out) out.fill = look.repeat ? 0 : 1 - cov;
   if (look.scaleX < 0) q[0] = 1 - q[0];
   if (look.scaleY < 0) q[1] = 1 - q[1];
-  if (!(cov > 0)) return fill;
+  if (!(cov > 0)) return glassy(fill);
   const img = texelTransmission(gradeTexel(read(q[0], q[1]), look), look);
-  return cov >= 1 ? img : img.map((c, i) => fill[i] + (c - fill[i]) * cov);
+  return glassy(cov >= 1 ? img : img.map((c, i) => fill[i] + (c - fill[i]) * cov));
 }
 
 /**
@@ -625,7 +671,7 @@ export function bulbGap(rig, n, t, vLen) {
 }
 
 /** Frost's softening on the wall (px) for light landing `dist` px from where it crossed it (0.12.0). */
-export const frostWidth = (look, dist) => (look?.frost > 0 ? FROST_TAN * look.frost * dist : 0);
+export const frostWidth = (look, dist) => (look?.glassOn && look.frost > 0 ? FROST_TAN * look.frost * dist : 0);
 
 /** Which blurred copy fills that gap (0 = the image): the gap in image texels, as a power of 2. */
 export function gapLod(m, look, gap, texW, texH) {
@@ -667,7 +713,7 @@ export function footprint(m, rig) {
   rig = muralRig(m, rig);
   // Frost (0.12.0): its soft edges reach past the hard shadow by half its widest spread: as a mural that much
   // longer and taller (a lamp: spread over its reach; directional: over the shadow's length).
-  if (m?.look?.frost > 0) {
+  if (m?.look?.glassOn && m.look.frost > 0) {
     const reach = rig.kind === "point" ? rig.radius : (castTop(m) - rig.floor) / Math.max(rig.dz ?? 1, 0.05);
     const pad = frostWidth(m.look, reach) / 2;
     if (pad > 0) m = { ...m, ax: m.ax - m.ex * pad, ay: m.ay - m.ey * pad, bx: m.bx + m.ex * pad, by: m.by + m.ey * pad, len: m.len + 2 * pad, castTop: castTop(m) + pad, top: m.top + pad };
@@ -930,3 +976,37 @@ export function pixelReader(px) {
     return [px.data[o] / 255, px.data[o + 1] / 255, px.data[o + 2] / 255, px.data[o + 3] / 255];
   };
 }
+
+/* -------------------------------------------- */
+/*  The view through glass (0.13.0)             */
+/* -------------------------------------------- */
+
+/**
+ * What a viewer sees through a pane: the floor beyond it, between the rays from the eye past its two ends, out to
+ * `reach` px. Flat [x, y, …] (a quad), or null: the eye on the pane's line, or over its top / under its bottom (the
+ * eye at z px; the pane from `bottom` to `top` px), where the view goes over or under the glass.
+ */
+export function throughRegion(eye, [ax, ay, bx, by], { bottom = -Infinity, top = Infinity } = {}, reach = 1e4) {
+  if (Number.isFinite(eye.z) && (eye.z > top || eye.z < bottom)) return null;
+  const side = (bx - ax) * (eye.y - ay) - (by - ay) * (eye.x - ax);
+  if (Math.abs(side) < 1e-6 * Math.max(1, Math.hypot(bx - ax, by - ay))) return null;
+  const out = (px, py) => {
+    const dx = px - eye.x, dy = py - eye.y, d = Math.hypot(dx, dy) || 1;
+    return [px + dx / d * reach, py + dy / d * reach];
+  };
+  return [ax, ay, bx, by, ...out(bx, by), ...out(ax, ay)];
+}
+
+/** The see-through parts of a wall (shares 0–1 along it) from its sight runs: open and Limited stretches, merged. */
+export function paneSpans(runs) {
+  const spans = [];
+  for (const r of runs ?? []) {
+    if (r.kind === "block") continue;
+    if (spans.length && Math.abs(spans.at(-1)[1] - r.from) < 1e-9) spans.at(-1)[1] = r.to;
+    else spans.push([r.from, r.to]);
+  }
+  return spans;
+}
+
+/** The view's blur (world px) for Frost f on a grid of `grid` px: FROST_VIEW squares at 1 (Slow Doors' Frost). */
+export const frostViewPx = (frost, grid) => Math.max(0, frost) * FROST_VIEW * grid;

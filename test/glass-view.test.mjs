@@ -1,0 +1,130 @@
+// The view through glass (0.13.0, scripts/mural-glass-view.js) in headless Chromium against real PIXI 7.4:
+// the node after the environment copies what's drawn so far, and draws it back over the floor beyond a pane,
+// tinted, blurred by Frost, the right way up and in the right place, panned and zoomed, to the screen or to a
+// render texture; nothing outside the region changes; no viewer, no drawing.
+// Run: node test/glass-view.test.mjs   (PLAYWRIGHT_PATH, PIXI_PATH to override)
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
+const pixiDir = (() => { let d = path.dirname(require.resolve("pixi.js")); while (!fs.existsSync(path.join(d, "dist/pixi.min.js")) && d !== path.dirname(d)) d = path.dirname(d); return d; })();
+const pixiFile = process.env.PIXI_PATH ?? path.join(pixiDir, "dist/pixi.min.js");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage();
+page.on("console", m => { if (m.type() === "error") console.log("[page]", m.text()); });
+await page.route("http://t/**", route => {
+  const url = new URL(route.request().url());
+  if (url.pathname === "/") return route.fulfill({ body: `<!doctype html><html><body><script src="http://t/pixi.js"></script></body></html>`, contentType: "text/html" });
+  if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
+  return route.fulfill({ path: path.join(root, url.pathname), contentType: "text/javascript" });
+});
+await page.goto("http://t/");
+
+const out = await page.evaluate(async () => {
+  const res = [];
+  const check = (name, ok, info = "") => res.push({ name, ok: !!ok, info: String(info) });
+  const hooks = {};
+  window.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f), callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a)) };
+  window.game = { user: { isGM: true } };
+  const V = await import("http://t/scripts/mural-glass-view.js");
+  const G = await import("http://t/scripts/mural-geometry.js");
+
+  const W = 200, H = 160;
+  const renderer = new PIXI.Renderer({ width: W, height: H, backgroundColor: 0x000000, preserveDrawingBuffer: true, antialias: false });
+  const stage = new PIXI.Container(), rendered = new PIXI.Container(), environment = new PIXI.Container(), after = new PIXI.Container();
+  stage.addChild(rendered); rendered.addChild(environment, after);
+  // The scene (world px = screen px at scale 1): red grows left → right, green top → bottom; a sharp white bar at
+  // x 100–104 (for the blur), all of it opaque.
+  const sc = document.createElement("canvas"); sc.width = W; sc.height = H;
+  const g = sc.getContext("2d"), img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const o = (y * W + x) * 4, bar = x >= 100 && x < 104;
+    img.data.set(bar ? [255, 255, 255, 255] : [Math.round(x / W * 255), Math.round(y / H * 255), 60, 255], o);
+  }
+  g.putImageData(img, 0, 0);
+  environment.addChild(new PIXI.Sprite(PIXI.Texture.from(sc)));
+  const sceneAt = (x, y) => { const o = (y * W + x) * 4; return [img.data[o], img.data[o + 1], img.data[o + 2]]; };
+
+  // A glass wall along y = 80 from x 20 to 180; the eye below it at (100, 150): the region is above the wall.
+  let look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+  const entry = () => ({ id: "w", wall: "w", doc: { flags: {} }, mural: { ax: 20, ay: 80, bx: 180, by: 80, bottom: 0, top: 100, solid: false, look } });
+  let tokens = [{ vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } }];
+  window.canvas = { stage, environment, dimensions: { size: 100, width: W, height: H }, get tokens() { return { controlled: tokens, placeables: [] }; } };
+  V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, eyeLevel: () => 50 });
+  Hooks.callAll("canvasReady");
+  const node = V._test.node;
+  check("view: the node sits right after the environment", node && rendered.children.indexOf(node) === rendered.children.indexOf(environment) + 1);
+
+  const gl = renderer.gl;
+  const readScreen = () => { const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return (x, y) => { const o = ((H - 1 - y) * W + x) * 4; return [px[o], px[o + 1], px[o + 2]]; }; };
+  const near = (a, b, t = 3) => a.every((v, i) => Math.abs(v - b[i]) <= t);
+  const tintOf = c => [c[0], Math.round(c[1] * 128 / 255), 0];
+
+  // 1. Hard glass (Frost 0), the screen: inside, the scene × the tint, the same way up; outside, untouched.
+  renderer.render(stage);
+  let at = readScreen();
+  const inP = [[100, 40], [60, 60], [140, 20], [100, 5]], outP = [[100, 120], [5, 75], [195, 75], [100, 100]];
+  check("view: inside, the scene × the tint, the right way up", inP.every(([x, y]) => near(at(x, y), tintOf(sceneAt(x, y)))), inP.map(([x, y]) => `${at(x, y)}|${tintOf(sceneAt(x, y))}`).join(" "));
+  check("view: outside the region, untouched", outP.every(([x, y]) => near(at(x, y), sceneAt(x, y))), outP.map(([x, y]) => `${at(x, y)}|${sceneAt(x, y)}`).join(" "));
+  check("view: one region drawn", V.stats.regions === 1 && V.stats.frames >= 1, JSON.stringify(V.stats));
+
+  // 2. Frost: the sharp bar blurs inside the region (0.32 squares = 32 px at 1; here Frost 0.25, 8 px), not outside.
+  look = G.lookFrom({ glassOn: true, tint: "#ffffff", tintStrength: 0, frost: 0.25 });
+  renderer.render(stage);
+  at = readScreen();
+  const barIn = at(102, 40), sideIn = at(108, 40), barOut = at(102, 120), sideOut = at(108, 120);
+  check("view: Frost blurs the bar beyond the glass", barIn[2] < 200 && sideIn[2] > 75, `${barIn} ${sideIn}`);
+  check("view: and not on this side", near(barOut, [255, 255, 255]) && near(sideOut, sceneAt(108, 120)), `${barOut} ${sideOut}`);
+  // Far from any edge the blur keeps the colour (a smooth gradient blurred is itself).
+  check("view: a smooth part stays as it was", near(at(60, 40), sceneAt(60, 40), 8), `${at(60, 40)} ${sceneAt(60, 40)}`);
+
+  // 3. Panned and zoomed: the region stays in world place. Scale 2 about the origin, moved by (−100, −40).
+  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+  stage.scale.set(2); stage.position.set(-100, -40);
+  renderer.render(stage);
+  at = readScreen();
+  // World (100, 40) is on screen at (100, 40); world (100, 100) (this side) at (100, 160) is off screen; world (60, 60) at (20, 80).
+  const s = (wx, wy) => [wx * 2 - 100, wy * 2 - 40];
+  const [sx, sy] = s(100, 40), [tx, ty] = s(60, 60), [ux, uy] = s(100, 90);
+  // The tint (#ff8000) takes all the blue (the scene has 60 everywhere but the bar).
+  check("view: zoomed and panned, inside tinted (no blue)", at(sx, sy)[2] < 4 && at(tx, ty)[2] < 4, `${at(sx, sy)} ${at(tx, ty)}`);
+  check("view: zoomed, this side of the wall untouched (blue left in)", at(ux, uy)[2] > 50, `${at(ux, uy)}`);
+  stage.scale.set(1); stage.position.set(0, 0);
+
+  // 4. To a render texture (Foundry may render the stage through one): the same.
+  const rt = PIXI.RenderTexture.create({ width: W, height: H });
+  renderer.render(stage, { renderTexture: rt });
+  const px = renderer.extract.pixels(rt);
+  const rAt = (x, y) => { const o = (y * W + x) * 4; return [px[o], px[o + 1], px[o + 2]]; };
+  check("view: to a render texture, inside tinted the right way up", inP.every(([x, y]) => near(rAt(x, y), tintOf(sceneAt(x, y)))), inP.map(([x, y]) => `${rAt(x, y)}|${tintOf(sceneAt(x, y))}`).join(" "));
+  check("view: to a render texture, outside untouched", outP.every(([x, y]) => near(rAt(x, y), sceneAt(x, y))));
+
+  // 5. No viewer (a GM with nothing selected): plain, nothing drawn. Glass off: nothing either.
+  tokens = [];
+  renderer.render(stage);
+  at = readScreen();
+  check("view: no viewer, nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
+  tokens = [{ vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } }];
+  look = G.lookFrom({ tint: "#ff8000", tintStrength: 1 });
+  renderer.render(stage);
+  at = readScreen();
+  check("view: Glass off, nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
+  // Eyes over the glass (eye level 150 on a 0–100 pane): nothing.
+  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+  V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, eyeLevel: () => 150 });
+  renderer.render(stage);
+  check("view: eyes over the glass, nothing drawn", V.stats.regions === 0);
+  check("view: no errors", !V.stats.lastError, V.stats.lastError);
+  return res;
+});
+
+await browser.close();
+let fails = 0;
+for (const r of out) { if (!r.ok) { fails++; console.log("FAIL", r.name, r.info); } }
+console.log(`glass view: ${out.length - fails} passed${fails ? `, ${fails} FAILED` : ""}`);
+process.exit(fails ? 1 : 0);

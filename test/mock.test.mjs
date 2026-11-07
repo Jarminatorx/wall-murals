@@ -236,9 +236,9 @@ const result = await page.evaluate(async () => {
   const fs = form.querySelector("fieldset.pwm-mural");
   // 0.11.0: one kit section, its four sub-heads in order, after the restrictions (here their row), before the footer.
   const subs = [...fs.querySelectorAll(".pwm-sub")].map(d => d.dataset.pwmSub);
-  check("sheet: one kit section with Image, Colour, Placement, Motion", form.querySelectorAll("fieldset").length === 1 && fs.classList.contains("pwm-section") && subs.join() === "pwm:image,pwm:colour,pwm:placement,pwm:motion", subs.join());
+  check("sheet: one kit section with Image, Colour, Glass, Placement, Motion", form.querySelectorAll("fieldset").length === 1 && fs.classList.contains("pwm-section") && subs.join() === "pwm:image,pwm:colour,pwm:glass,pwm:placement,pwm:motion", subs.join());
   check("sheet: after the restrictions, not pinned to the footer", !!fs.previousElementSibling?.querySelector('[name="light"]') && fs.nextElementSibling?.classList.contains("form-footer"));
-  check("sheet: the sub-heads collapse (kit chevrons)", fs.querySelectorAll(".pwm-sub-head > .pwm-chev").length === 4 && !!fs.querySelector(":scope > legend > .pwm-chev"));
+  check("sheet: the sub-heads collapse (kit chevrons)", fs.querySelectorAll(".pwm-sub-head > .pwm-chev").length === 5 && !!fs.querySelector(":scope > legend > .pwm-chev"));
   check("sheet: sway's fields in the motion flag", ["amount", "speed", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
   const keys = ["enabled", "image", "blend", "opacity", "thickness", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity"];
@@ -464,11 +464,13 @@ const result = await page.evaluate(async () => {
   delete mods["slow-doors"];
   // Slow Doors' glass takeover (0.6.0): does the mural colour the light? (replaces "glass > 0 and opacity > 0")
   const tints = mural => M.tintsLight({ id: "t", animation: { texture: image }, flags: { "penumbra-wall-murals": { mural: { image: "@door", blend: 3, ...mural } } } });
-  check("tintsLight: stained glass (Opacity 1, Colour 1)", tints({ opacity: 1, glass: 1 }) === true);
-  check("tintsLight: Opacity 0 is no wall, whatever the Colour", tints({ opacity: 0, glass: 1 }) === false);
-  check("tintsLight: a plain shadow doesn't", tints({ opacity: 1, glass: 0 }) === false);
-  check("tintsLight: a Fill between clear and solid, coloured, does", tints({ glass: 0, fillColor: "#ff0000", fillOpacity: 0.5 }) === true && tints({ glass: 0, fillColor: "#ff0000", fillOpacity: 0 }) === false && tints({ glass: 0, fillColor: "#ff0000", fillOpacity: 1 }) === false && tints({ glass: 0, fillColor: "#ff0000", fillOpacity: 0.5, repeat: true }) === false);
-  check("tintsLight: no image, no", M.tintsLight({ id: "t", flags: { "penumbra-wall-murals": { mural: { image: "", glass: 1 } } } }) === false);
+  // 0.13.0: the takeover follows the Glass box only (the user's choice), whatever the image's colours.
+  check("tintsLight: Glass on takes over", tints({ opacity: 1, glass: 1, glassOn: true }) === true);
+  check("tintsLight: stained glass with Glass off doesn't (Slow Doors keeps its glass)", tints({ opacity: 1, glass: 1 }) === false);
+  check("tintsLight: a coloured Fill with Glass off doesn't", tints({ glass: 0, fillColor: "#ff0000", fillOpacity: 0.5 }) === false);
+  check("tintsLight: Glass on with no image (a plain pane) does", M.tintsLight({ id: "t", flags: { "penumbra-wall-murals": { mural: { image: "", glassOn: true } } } }) === true);
+  check("tintsLight: the mural off, no", M.tintsLight({ id: "t", flags: { "penumbra-wall-murals": { mural: { image: "x.png", glassOn: true, enabled: false } } } }) === false);
+  check("tintsLight: no image, no Glass, no", M.tintsLight({ id: "t", flags: { "penumbra-wall-murals": { mural: { image: "", glass: 1 } } } }) === false);
   // The sheet on a door: the door-image button.
   const dform = document.createElement("form");
   dform.innerHTML = `<footer class="form-footer"></footer>`;
@@ -593,7 +595,7 @@ const result = await page.evaluate(async () => {
     check("glassChanged: a door's preview tells Slow Doors (once per 100 ms)", glass === 1, glass);
     M.setPreview("d1", null);
     Hooks.off("penumbraWallMurals.glassChanged", onGlass);
-    check("tintsLight: takes the placeable too", game.modules.get("penumbra-wall-murals").api.tintsLight({ document: { id: "x", door: 1, flags: { "penumbra-wall-murals": { mural: { image, glass: 1, blend: 3 } } } } }) === true);
+    check("tintsLight: takes the placeable too", game.modules.get("penumbra-wall-murals").api.tintsLight({ document: { id: "x", door: 1, flags: { "penumbra-wall-murals": { mural: { image, glass: 1, blend: 3, glassOn: true } } } } }) === true);
     flushAll();
   }
 
@@ -799,6 +801,88 @@ const result = await page.evaluate(async () => {
     doorSel.value = "1"; doorSel.dispatchEvent(new Event("change", { bubbles: true }));
     check("sight: locked on doors", sel.disabled && sel.closest(".pwm-row")?.classList.contains("pwm-na"));
     sf.remove();
+  }
+
+  // ---- Glass (0.13.0): the view through glass, frosted sight, the plain pane, the sheet's Glass box ----
+  {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const until = async (f, ms = 2000) => { const t0 = performance.now(); while (!f() && performance.now() - t0 < ms) await sleep(20); return f(); };
+    const edges = canvas.edges;
+    // The same diamond window as above, on a glass wall at y = 1400 (x 0–400), Sight from the image, Glass on, tinted.
+    const wc = document.createElement("canvas"); wc.width = 128; wc.height = 64;
+    const wg = wc.getContext("2d");
+    wg.fillStyle = "#666"; wg.fillRect(0, 0, 128, 64);
+    wg.globalCompositeOperation = "destination-out"; wg.beginPath(); wg.moveTo(64, 0.2 * 64); wg.lineTo(64 + 0.15 * 128, 32); wg.lineTo(64, 0.8 * 64); wg.lineTo(64 - 0.15 * 128, 32); wg.closePath(); wg.fill();
+    const mural = { image: wc.toDataURL("image/png"), sight: "image", blend: 3, glassOn: true, tint: "#80c0ff", tintStrength: 0.6 };
+    const gw = wallDoc("g1", [0, 1400, 400, 1400], { "penumbra-wall-murals": { mural }, "wall-height": { bottom: 0, top: 10 } });
+    const own = { id: "g1", a: { x: 0, y: 1400 }, b: { x: 400, y: 1400 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0, object: { document: gw } };
+    edges.set("g1", own);
+    walls.push({ document: gw });
+    const tok = { document: { elevation: 0, width: 1, height: 1, flags: {}, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 200, y: 1600 } }, center: { x: 200, y: 1600 } };
+    canvas.tokens.controlled = [tok];
+    Hooks.callAll("controlToken", tok, true);
+    M._test.markDirty?.(); Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural } } });
+    const api = game.modules.get("penumbra-wall-murals").api;
+    check("glass: tintsLight follows the Glass box", api.tintsLight(gw) === true);
+    await until(() => !!api.glassOf(gw));
+    const g2 = api.glassOf(gw) ?? {};
+    check("glass: glassOf gives Glass's own settings", g2.glass === true && g2.tint === "#80c0ff" && g2.tintStrength === 0.6 && g2.frost === 0, JSON.stringify({ ...g2, mean: undefined }));
+    // The view through it: one region, over the window's see-through span only (x ≈ 150–250 at eye level), beyond it.
+    const regs = () => M._test.glassRegions().filter(r => r.id === "g1");
+    await until(() => regs().length === 1);
+    const r = regs()[0];
+    const xs = r ? [r.points[0], r.points[2]].sort((a, b) => a - b) : [];
+    check("glass view: one region, over the window's span", !!r && Math.abs(xs[0] - 150) < 12 && Math.abs(xs[1] - 250) < 12 && r.points[5] < 1400, JSON.stringify(r?.points?.map(Math.round)));
+    check("glass view: tinted by Tint × Strength", !!r && Math.abs(r.tint[0] - (0.4 + 0.6 * 128 / 255)) < 1e-3 && Math.abs(r.tint[2] - 1) < 1e-6, JSON.stringify(r?.tint));
+    // Frosted (0.7): sight through the window is Limited (shapes, no detail).
+    mural.frost = 0.7;
+    Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { frost: 0.7 } } } });
+    const lim = () => [...edges.values()].filter(e => e._pwmPiece && e.id.includes(".g1.") && e.sight === 10);
+    await until(() => lim().length === 1);
+    check("glass: frosted, sight through the window is Limited", lim().length === 1 && Math.abs(lim()[0].a.x - 150) < 12, JSON.stringify(lim().map(e => [e.a.x, e.b.x, e.sight])));
+    check("glass: frosted, the API says so", api.sightOf(gw)?.frosted === true && api.sightOf(gw).runs.map(x => x.kind).join() === "block,limited,block");
+    // Glass off: Slow Doors keeps its glass; no view drawn; sight through the window open again.
+    mural.glassOn = false;
+    Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { glassOn: false } } } });
+    await until(() => lim().length === 0 && regs().length === 0);
+    check("glass off: no takeover, no view, the window open", api.tintsLight(gw) === false && regs().length === 0 && lim().length === 0);
+    // A plain pane: Glass on, no image: still a mural (the whole wall glass), casting.
+    const pane = wallDoc("p1", [600, 1400, 800, 1400], { "penumbra-wall-murals": { mural: { image: "", glassOn: true, tint: "#ff0000", tintStrength: 1 } }, "wall-height": { bottom: 0, top: 10 } });
+    walls.push({ document: pane });
+    Hooks.callAll("updateWall", pane, { flags: { "penumbra-wall-murals": { mural: { glassOn: true } } } });
+    await until(() => M._test.currentMurals().some(e => e.wall === "p1"));
+    const pm = M._test.currentMurals().find(e => e.wall === "p1");
+    check("glass: a plain pane is a mural, tinted, all glass", !!pm && pm.mural.look.glassOn && pm.mural.look.tintG === 0 && api.tintsLight(pane) === true);
+    // No viewer (a GM with nothing selected): no view.
+    canvas.tokens.controlled = [];
+    check("glass view: no viewer, none", M._test.glassRegions().length === 0);
+    walls.splice(walls.findIndex(w => w.document === pane), 1);
+    walls.splice(walls.findIndex(w => w.document === gw), 1);
+    edges.delete("g1");
+    Hooks.callAll("deleteWall", gw);
+    // The sheet: a Glass sub-head with its box in the head; ticking it turns the mural on; off, its rows dim; Ripple
+    // makes the card play.
+    const gform = document.createElement("form");
+    gform.innerHTML = `<fieldset><select name="light"><option value="20" selected>Normal</option><option value="0">None</option></select></fieldset><footer class="form-footer"></footer>`;
+    document.body.append(gform);
+    const gdoc = wallDoc("g2", [0, 0, 200, 0], { "penumbra-wall-murals": { mural: { image: "", enabled: false } } });
+    walls.push({ document: gdoc });
+    Hooks.callAll("renderWallConfig", { document: gdoc, element: gform, setPosition() {} }, gform);
+    const gbox = gform.querySelector(".pwm-glass .pwm-sub-head .pwm-glass-on");
+    check("sheet: Glass's box sits in its head", !!gbox && !gbox.checked && gform.querySelector(".pwm-glass").classList.contains("pwm-glass-off"));
+    check("sheet: Glass holds Tint, Strength, Frost, Ripple (Frost no longer under Colour)",
+      ["tint", "tintStrength", "frost", "ripple"].every(k => gform.querySelector(`.pwm-glass [name="flags.penumbra-wall-murals.mural.${k}"]`))
+      && !gform.querySelector('[data-pwm-sub="pwm:colour"] [name="flags.penumbra-wall-murals.mural.frost"]'));
+    gbox.checked = true; gbox.dispatchEvent(new Event("change", { bubbles: true }));
+    check("sheet: ticking Glass turns the mural on (and Light to None)", gform.querySelector(".pwm-enable").checked && gform.querySelector('[name="light"]').value === "0" && !gform.querySelector(".pwm-glass").classList.contains("pwm-glass-off"));
+    await sleep(350);
+    check("sheet: Glass with no image isn't 'no image'", !/StatusNoImage/.test(gform.querySelector(".pwm-status")?.textContent ?? ""), gform.querySelector(".pwm-status")?.textContent);
+    const rip = gform.querySelector('[name="flags.penumbra-wall-murals.mural.ripple"]');
+    rip.value = "0.5"; rip.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(60);
+    check("sheet: Ripple makes the card play", !gform.querySelector(".pwm-play").hidden);
+    walls.splice(walls.findIndex(w => w.document === gdoc), 1);
+    gform.remove();
   }
 
   // Tear down: masks freed.

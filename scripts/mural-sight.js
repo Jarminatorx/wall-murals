@@ -15,10 +15,11 @@
  * 0.9 × its height (Wall Height's token height, else its size × the grid distance); with none, the viewed level's
  * floor + 0.9 squares. Read from a fixed small copy of the image (the card's), never Quality's, so Quality can't
  * change what a token sees (shared rule 1). Sway, Spin and Drift don't move it (vision isn't redrawn per frame).
+ * Frosted glass (0.13.0): with Glass on and Frost from FROST_LIMITS, what would be open is Limited (shapes, no detail).
  * Doors: not yet (Slow Doors' edges); the sheet says so.
  */
 
-import { MODULE_ID, SIGHT, lookFrom, placeLook, sightProfile, sightRuns, eyeRow, pixelReader, heightFromImage } from "./mural-geometry.js";
+import { MODULE_ID, SIGHT, FROST_LIMITS, lookFrom, placeLook, sightProfile, sightRuns, eyeRow, pixelReader, heightFromImage } from "./mural-geometry.js";
 import { pixelsFor } from "./card-preview.js";
 
 /** Eyes sit at this share of a token's height. */
@@ -66,7 +67,14 @@ export function sightFor(doc, f, pixels, heights, eye = eyeLevel()) {
   const g = gridDist(), v = eyeRow(eye, bottom, top);
   const columns = Math.max(32, Math.min(512, Math.ceil(lenUnits / g * 16)));
   const profile = sightProfile(look, pixelReader(pixels), { columns, v, vBand: SIGHT.eyeBand * g / (top - bottom) });
-  return { eye, v, bottom, top, lengthUnits: lenUnits, runs: sightRuns(profile, lenUnits / g) };
+  let runs = sightRuns(profile, lenUnits / g);
+  // Frosted glass (0.13.0): from FROST_LIMITS up, shapes but no detail: what would be open is Limited.
+  const L0 = lookFrom(f);
+  if (L0.glassOn && L0.frost >= FROST_LIMITS) {
+    runs = runs.map(r => (r.kind === "open" ? { ...r, kind: "limited" } : r))
+      .reduce((a, r) => { if (a.length && a.at(-1).kind === r.kind) a.at(-1).to = r.to; else a.push({ ...r }); return a; }, []);
+  }
+  return { eye, v, bottom, top, lengthUnits: lenUnits, runs, frosted: L0.glassOn && L0.frost >= FROST_LIMITS };
 }
 
 /** Edge sets holding this wall's own edge (v14: every Level's that has it; else canvas.edges). */

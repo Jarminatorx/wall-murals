@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, bulbSamples, muralRig } from "./mural-geometry.js";
+import { MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, RIPPLE_AMP, RIPPLE_SHIMMER, paneTint, bulbSamples, muralRig } from "./mural-geometry.js";
 
 const DRAW_VERT = `
 precision highp float;
@@ -66,7 +66,9 @@ uniform vec2 uBlurSize;
 uniform float uBlurLevels; // 0: none
 uniform float uBlurPremult;
 uniform float uAdd;        // 0.12.0: 1 = one piece of a line group: write what it stops (added up), not what it lets by
-uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall px per px from the wall)
+uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall px per px from the wall); 0 with Glass off
+uniform vec3 uPane;        // 0.13.0: Glass's tint, mix(1, tint, Strength) (white: none)
+uniform vec2 uRipple;      // 0.13.0: Ripple (0 none), its phase (cycles)
 /** Blurred copy k at image uv q, premultiplied. */
 vec4 blurCopy(vec2 q, float k) {
   vec4 r = uBlurRect[0];
@@ -82,6 +84,14 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   // mural-geometry.js fillTransmission: mix(1, colour, o).
   vec3 fill = uRepeat > 0.5 && uSolid < 0.5 ? vec3(1.0) : mix(vec3(1.0), uFill.rgb, uFill.a);
   if (uSolid > 0.5) { fillW = 1.0; return fill; }
+  // mural-geometry.js paneTint / rippleAt (0.13.0): the pane's tint, Ripple's bend and shimmer.
+  vec3 glassK = uPane;
+  if (uRipple.x > 0.0) {
+    float ph = uRipple.y * 6.2831853, T = 6.2831853;
+    vec2 bend = ${RIPPLE_AMP.toFixed(4)} * uRipple.x * vec2(sin(T * 3.0 * w.y + ph), sin(T * 4.0 * w.x - 0.7 * ph));
+    glassK *= 1.0 - ${RIPPLE_SHIMMER.toFixed(4)} * uRipple.x * (0.5 + 0.5 * sin(T * 5.0 * w.x + ph) * sin(T * 4.0 * w.y - 0.7 * ph));
+    w += bend;
+  }
   // mural-geometry.js imageQ: Sway, Offset, Rotation (in the wall's own units), Scale about the middle.
   w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
   vec2 d = w - 0.5 - uOffset;
@@ -96,7 +106,7 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
     q = clamp(q, 0.0, 1.0);
   }
   fillW = uRepeat > 0.5 ? 0.0 : 1.0 - cov;
-  if (!(cov > 0.0)) return fill;
+  if (!(cov > 0.0)) return fill * glassK;
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
   vec3 rgb; float a;
@@ -119,7 +129,7 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   // mural-geometry.js texelTransmission: 1 − Opacity·a·(1 − Colour·rgb).
   float there = min(1.0, a * uOpacity);
   vec3 img = clamp(vec3(1.0) - there * (vec3(1.0) - uGlass * rgb), 0.0, 1.0);
-  return cov >= 1.0 ? img : fill + (img - fill) * cov;
+  return (cov >= 1.0 ? img : fill + (img - fill) * cov) * glassK;
 }
 void clipLinear(float f0, float fv, float a, float b, inout float lo, inout float hi) {
   if (abs(fv) < 1e-9) { if (f0 < a || f0 > b) { lo = 1.0; hi = 0.0; } return; }
@@ -334,7 +344,8 @@ export class MuralPainter {
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
-        uAdd: add ? 1 : 0, uFrost: (look.frost ?? 0) * FROST_TAN,
+        uAdd: add ? 1 : 0, uFrost: look.glassOn ? (look.frost ?? 0) * FROST_TAN : 0,
+        uPane: new Float32Array(paneTint(look)), uRipple: new Float32Array([look.glassOn ? look.ripple ?? 0 : 0, look.ripplePhase ?? 0]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)
       });
       const state = PIXI.State.for2d();

@@ -12,7 +12,7 @@
  * Low resolution on purpose (cheap enough to redraw on every slider step).
  */
 
-import { imageUv, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission } from "./mural-geometry.js";
+import { imageUv, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, rippleAt } from "./mural-geometry.js";
 
 /** Longest side of the image copy the preview reads. */
 const READ_MAX = 192;
@@ -94,21 +94,26 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
   const g = canvas.getContext("2d");
   g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
   const out = g.createImageData(w, h), d = out.data;
-  const outside = L.repeat ? [1, 1, 1] : fillTransmission(L), solid = fillTransmission({ ...L, repeat: false });
+  const outside = L.repeat ? [1, 1, 1] : fillTransmission(L), solid = fillTransmission({ ...L, repeat: false }), pane = paneTint(L);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const o = (j * w + i) * 4;
     const check = ((i >> 3) + (j >> 3)) % 2 ? 0.9 : 0.72;
     let T = [1, 1, 1];
     const vw = (j + 0.5) / h;
+    // Glass (0.13.0): Ripple bends where it reads the image; the pane's tint (and Ripple's shimmer) over all of it.
+    let uw = (i + 0.5) / w, vb = (vw - b0) / bh;
+    const rip = rippleAt(L, uw, vb);
+    if (rip) { uw += rip.du; vb += rip.dv; }
     if (band && (vw < b0 || vw > b1)) T = solid;
     else if (pixels) {
-      const uv = imageUv(L, (i + 0.5) / w, (vw - b0) / bh, sway);
+      const uv = imageUv(L, uw, vb, sway);
       if (uv) {
         const x = Math.min(pixels.w - 1, Math.max(0, Math.floor(uv[0] * pixels.w))), y = Math.min(pixels.h - 1, Math.max(0, Math.floor(uv[1] * pixels.h)));
         const p = (y * pixels.w + x) * 4;
         T = texelTransmission(gradeTexel([pixels.data[p] / 255, pixels.data[p + 1] / 255, pixels.data[p + 2] / 255, pixels.data[p + 3] / 255], L), L);
       } else T = outside;
     }
+    if (!(band && (vw < b0 || vw > b1))) T = T.map((c, k) => c * pane[k] * (rip ? rip.k : 1));
     d[o] = check * T[0] * 255; d[o + 1] = check * T[1] * 255; d[o + 2] = check * T[2] * 255; d[o + 3] = 255;
   }
   g.putImageData(out, X, Y);

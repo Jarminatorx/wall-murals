@@ -1,10 +1,44 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.12.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.13.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.13.0 (the user, 2026-11-06: Mural glass)
+
+- **The user's decision:** "Murals glass should only take over when Mural glass is enabled. They should have identical settings and UI layout. So, copy the tint and blur from Slow Doors, then add the other ideas" (Volumetrics and Bounce skipped for now). Some of the new ideas may go back to Slow Doors' glass later.
+- **Glass**, a new sub-head after Colour, with its own on box in its head (flag `glassOn`). Ticking it also turns the mural on. Off, its rows dim. Its rows:
+  - **Tint** (colour, default #ffffff) and **Strength** (0–1, default 0.5): the light × mix(1, Tint, Strength) over the whole pane, image and Fill (`paneTint`), but not the solid wall round a doorway. Applied inside the texel, so Thickness deepens it at a slant (T^(path ÷ thickness), Beer–Lambert): pale glass seen edge on goes deep.
+  - **Frost** (moved here from Colour; now acts only with Glass on). It does three things:
+    - the light spreads (0.12.0's FROST_TAN);
+    - the view through the glass blurs, `FROST_VIEW` 0.32 squares at 1 (Slow Doors' 0.32 at 100%);
+    - from `FROST_LIMITS` (0.6), with Sight from the image, sight through the glass is Limited (shapes, no detail).
+  - **Ripple** (0–1): old crown glass.
+    - The light through it bends (`RIPPLE_AMP` 0.02 of the image) and shimmers (dims by up to `RIPPLE_SHIMMER` 0.25), slowly (`RIPPLE_SPEED` 0.12 cycles a second). It plays on the motion ticker, like Spin.
+    - The view through it bends.
+    - The card plays it.
+  - **A plain pane:** Glass on with no image means the whole wall is glass (`PLAIN_PANE`, a clear 2 × 2 image). It still counts as a mural (`muralFlags`), and the status line doesn't say "no image".
+- **The takeover:** `api.tintsLight(wallDoc)` is now just "the mural is on and Glass is ticked", whatever the image's colours. `glassOf` adds `glass, tint, tintStrength, frost, ripple` (and the pane's tint in `mean` / `color`).
+  - Spec for Slow Doors' chat: `docs/SLOW-DOORS-GLASS.md`. On such a door Slow Doors drops its light tint, `lightFilter`, view Frost and view tint, keeps sight, and dims its Glass sub-head with a note. The spec also asks for its exact glass rows, so ours can match.
+- **The view through glass** (`scripts/mural-glass-view.js`, Slow Doors' FrostGrab pattern, edge-conventions §6.5):
+  - A node right after `canvas.environment` (the scene lit, the fog still over it) copies what's drawn so far with a WebGL2 blit. It blurs a smaller copy per Frost (in steps of 0.05; a big blur on a copy up to 8× smaller), then draws it back, tinted and bent by Ripple, over the floor beyond each pane as the viewer sees it (`throughRegion`).
+  - **Panes:** every mural with Glass on, except the solid wall round a doorway. A wall with Sight from the image counts only where it's see-through at eye level (`paneSpans`). A door's leaves count where they stand.
+  - **The viewer:** the controlled token (else, for a player, their first with vision). With none, plain glass. Eyes over or under the pane see past it.
+  - It copies only what's on screen, so it reveals nothing (shared rule 1). The blur is in world terms (rule 2). Nothing is drawn with no glass in view.
+  - `diagnose().glassView`: frames, regions, blurs, last error.
+- **Test scene:** booth 5 is now a blue, frosted, rippled pane in a solid wall, with Sight from the image.
+- **Tests:**
+  - **Geometry 184:** tint on and off, Fill tinted, the solid wall not; thick glass deeper at a slant; Ripple only with Glass on, moving with time, shimmer bounds, bending stripes; the plain pane; the view region, over or under the glass, on its line; spans from sight runs; Frost's view blur.
+  - **Render 90:** tinted window in Fill, rippled glass with a bulb, thick tinted glass at a slant, GPU vs CPU.
+  - **Glass view 15** (new, real PIXI): the node's place; inside, the scene × the tint the right way up; outside untouched; Frost blurs the bar beyond the glass and not on this side; smooth parts kept; panned and zoomed; to a render texture; no viewer, Glass off, eyes over the glass: nothing; no errors.
+  - **Mock 189:** the takeover follows the box; glassOf's settings; one view region over the window's span, tinted; frosted, the window Limited; Glass off; a plain pane; no viewer; the sheet's Glass head box, its rows, ticking it turns the mural on and Light to None, no "no image", Ripple plays the card.
+- **To check in Foundry:**
+  - where the node lands in v14's canvas groups (after `canvas.environment`): the scene beyond the glass should look lit and fogged as usual, and the walls layer and token borders should stay sharp;
+  - the cost of the copy and blur at 4K;
+  - the view on doors (Slow Doors' glass leaves);
+  - Ripple's pace.
 
 ## 0.12.0 (the user's notes on 0.11.0)
 
