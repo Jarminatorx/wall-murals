@@ -1,10 +1,45 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.13.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.13.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.13.1 (the user's notes on 0.13.0, 2026-11-08, with Slow Doors 1.47.3's source)
+
+- **Glass view fixed** (the user: "the canvas gets weirdly scaled and offset"; a token and a door showed up in the wrong place). 0.13.0 drew the view inside the canvas groups (after `canvas.environment`) and blurred with a render of its own mid-frame. Inside Foundry's filtered groups the copy came out scaled and moved.
+  - Now it's exactly Slow Doors' glass overlay (1.41+): on the stage after everything (before the TransitionContainer), a grab node blits the finished picture, then ordinary screen-sized sprites of it are tinted (`sprite.tint`), blurred (`BlurFilter`, half resolution past 8 px), bent (Ripple's filter: screen px → world px) and masked to the floor beyond the panes, all in one pass with no nested render.
+  - Unlike Slow Doors, the copy of the screen is flipped (the screen's rows run bottom up, a render texture's top down); a render-texture target is copied as is.
+  - The copy's sprite is placed during render, after PIXI has worked out the frame's transforms, so it updates its own transform at once. Otherwise it lagged a frame on every pan or zoom.
+  - **Slow Doors' doors:** 1.47.3 still draws the view through a door whose mural takes over its glass (tinted from `glassOf`, its own Frost). Murals leave the view on Slow Doors' doors to it until it says `api.leavesGlassViewToMurals === true` (asked in `docs/SLOW-DOORS-GLASS.md`), so nothing is tinted twice. Regular walls and core doors are always murals'.
+- **Glass laid out as Slow Doors' Glass** (from 1.47.3's wall-config.js and lang): the sub-head with a (?) hint, then a Glass tick-box row (no longer in the head), Tint (default #7fc8ff), Strength (0–100 %, step 5, default 35) and Frost (0–100 %, step 5), then murals' own Ripple %. The % boxes are nameless proxies; the 0–1 flag sits in a hidden field (`pctRange`, `wirePercent`). Slow Doors' Preset isn't in its sheet, so it isn't here; Bars and Glass is barred doors only.
+- **Where the section sits** (the user): at the bottom of the wall's own sections, under Wall Height, below Slow Doors, whatever the Door Type (Slow Doors' section is still there, hidden, at None).
+  - `placeSection` puts it after whichever comes last of: core's restrictions, the height section (Slow Doors' `sd-height` or Wall Height's), Door Configuration, Door Animation, Slow Doors' section.
+  - A MutationObserver keeps it there when Foundry or Slow Doors move sections.
+- **Ghost after deleting a wall** (until the view was refreshed). Foundry may still list the dying placeable while `deleteWall` runs, so the redraw kept it. Deleted wall ids now count as gone at once, and everything is looked at again 60 ms later.
+- **"No light casts it" on a new wall** (in a spotlight's beam, until the box was toggled). The status line looked once, 300 ms after an edit, and a new image was often still loading. It now looks again whenever a light's mask is redrawn (`penumbraWallMurals.maskChanged`).
+- **Default Colour 1** (the user: it had them confused why it was "not working"). An image's colours tint the light as soon as it's picked; 0.6's model (blend 2) keeps 0.
+  - **Sight:** with Colour 1 by default, an opaque image would have counted as glass. Sight now reads the image's colours only with the Glass box on; otherwise only what's there (Opacity × alpha, and Fill) decides. A painting at Colour 1 tints light but isn't a window.
+  - The test scene's booths, the look previews and the stone wall keep Colour 0 unless they set it (trees, fences, lattices and stone cast plain shadows).
+- **Also fixed:** an edit's live preview, due on the next frame, could land after the sheet had closed and stick to the wall. The close now drops it.
+- **Tests:**
+  - **Geometry 186:** Colour's defaults; a painting at Colour 1 without Glass blocks sight; Glass on, the colours count.
+  - **Render 90.**
+  - **Glass view 16:** the overlay on the stage after everything; the copy lines up in the first frame after a zoom; screen and render-texture targets the right way up.
+  - **Mock 205:**
+    - placement: Door Type None still below Slow Doors' hidden section; a door the same; it follows Slow Doors' moves; without Slow Doors, Door Animation, then Wall Height, then the restrictions;
+    - a deleted wall gone at once and after the second look;
+    - the status catching up when a mask is drawn later;
+    - Glass rows in Slow Doors' order, the % boxes (0–100, step 5, Strength 35, Tint #7fc8ff, not saved themselves), Ripple 50 % saves 0.5;
+    - Slow Doors' doors left to it until its handshake;
+    - an edit's preview not outliving the sheet.
+  - Three test races fixed: the sight refresh frame, the cost guard's baseline, and the bulb test's drawing budget.
+- **To check in Foundry:**
+  - the view through glass on a regular wall (booth 5), panning and zooming;
+  - the section's place with Slow Doors and Wall Height, door and not;
+  - deleting a mural wall;
+  - a new wall in a spotlight.
 
 ## 0.13.0 (the user, 2026-11-06: Mural glass)
 

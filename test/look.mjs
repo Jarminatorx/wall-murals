@@ -124,7 +124,7 @@ const dataUrl = await page.evaluate(async () => {
     { title: "Railing 3 ft deep, Bulb 2", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 3 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000, bulb: 100 } },
     { title: "Window turned 30° (Rotation), Fill 0.5 red", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.3, scaleY: 0.6, rotation: 30, aspect: 2, fillColor: "#ff4040", fillOpacity: 0.5 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
     { title: "Card: rotated window, red Fill 0.5, dotted wall", img: glass, card: { length: 20, height: 10, frame: 8, look: { blend: 3, opacity: 1, glass: 1, scaleX: 0.3, scaleY: 0.6, rotation: 30, fillColor: "#ff4040", fillOpacity: 0.5 } } },
-    { title: "Card: a door, doorway 0–7 of 10 ft, solid round it", img: lattice, card: { length: 6, height: 10, frame: 8, band: { from: 0.3, to: 1 }, look: { blend: 3, fillOpacity: 1 } } },
+    { title: "Card: a door, doorway 0–7 of 10 ft, solid round it", img: lattice, card: { length: 6, height: 10, frame: 8, band: { from: 0.3, to: 1 }, look: { blend: 3, glass: 0, fillOpacity: 1 } } },
     { title: "Card preview: tiled glass, 30 × 10 ft", img: glass, card: { length: 30, height: 10, look: { blend: 3, opacity: 1, glass: 1, repeat: true, scaleX: 0.25, scaleY: 0.5, offsetX: 0.1, saturation: 0.5 } } }
   ];
   const P = 300, S = 1000 / P;   // panel px, world px per panel px
@@ -143,7 +143,7 @@ const dataUrl = await page.evaluate(async () => {
       sg.fillStyle = "#eee"; sg.font = "14px sans-serif"; sg.fillText(cs.title, px + 8, py - 8);
       continue;
     }
-    const ms = (cs.ms ?? [cs.m]).map(x => G.muralFrom(x)), m = ms[0];
+    const ms = (cs.ms ?? [cs.m]).map(x => G.muralFrom({ glass: 0, ...x })), m = ms[0];   // Colour 0 unless a panel says (1 is the default since 0.13.1)
     const rig0 = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
     const rig = cs.lamp?.bulb ? { ...rig0, bulb: cs.lamp.bulb } : cs.dir?.size ? { ...rig0, bulb: Math.tan(cs.dir.size * Math.PI / 180) } : rig0;
     const layout = { rect: [0, 0, 1000, 1000], tw: P, th: P, texel: S };

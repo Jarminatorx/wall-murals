@@ -213,9 +213,9 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  * - fillColor, fillOpacity: the rest of the wall (no repeat), like Slow Doors' glass (fillTransmission).
  */
 export const LOOK_DEFAULTS = Object.freeze({
-  opacity: 1, glass: 0, brightness: 1, saturation: 1, contrast: 1, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
+  opacity: 1, glass: 1, brightness: 1, saturation: 1, contrast: 1, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
   rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0, frost: 0,
-  glassOn: false, tint: "#ffffff", tintStrength: 0.5, ripple: 0
+  glassOn: false, tint: "#7fc8ff", tintStrength: 0.35, ripple: 0   // Tint and Strength: Slow Doors' glass defaults
 });
 
 /*
@@ -284,7 +284,9 @@ export function rgbOf(hex) {
 export function blendFrom(o = {}) {
   const n = (v, d) => { const x = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(x) ? x : d; };
   const c01 = x => Math.min(1, Math.max(0, x));
-  let opacity = n(o.opacity, 1), glass = n(o.glass, 0);
+  // Colour's default is 1 (0.13.1, the user: the image's colours tint the light as soon as it's picked); 0.6's model
+  // (blend 2) kept 0 as its default.
+  let opacity = n(o.opacity, 1), glass = n(o.glass, Number(o.blend) === 2 ? 0 : 1);
   if (Number(o.blend) === 2) {
     const op = c01(opacity), g = c01(glass);
     opacity = 1 - (1 - op) * (1 - g);
@@ -312,8 +314,8 @@ export function lookFrom(o = {}) {
     // Glass (0.13.0): its own on box; Tint × Strength, Frost (0.12.0: the light spreads, FROST_TAN × Frost squares a
     // square), Ripple. Frost and Ripple act only with Glass on.
     glassOn: o.glassOn === true || o.glassOn === "true",
-    ...(() => { const t = [o.tintR, o.tintG, o.tintB].every(Number.isFinite) ? [o.tintR, o.tintG, o.tintB] : rgbOf(o.tint ?? "#ffffff"); return { tintR: t[0], tintG: t[1], tintB: t[2] }; })(),
-    tintStrength: n(o.tintStrength, 0.5, 0, 1),
+    ...(() => { const t = [o.tintR, o.tintG, o.tintB].every(Number.isFinite) ? [o.tintR, o.tintG, o.tintB] : rgbOf(o.tint || LOOK_DEFAULTS.tint); return { tintR: t[0], tintG: t[1], tintB: t[2] }; })(),
+    tintStrength: n(o.tintStrength, LOOK_DEFAULTS.tintStrength, 0, 1),
     frost: n(o.frost, 0, 0, 1), ripple: n(o.ripple, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
     blend: LOOK_VERSION, read: true
@@ -907,7 +909,8 @@ export const carriesImage = p => Array.isArray(p?.u) && p.u.length >= 2 && p.u.e
  * decides, never Quality (shared rule 1). Small details are evened out first, so a fine mesh reads as one
  * see-through-ish screen and a lead line or a thin mullion doesn't cut a window in two:
  * - the row is averaged over ±eyeBand grid squares up and down (eyes aren't a point), and along over `smooth`;
- * - what's seen through a texel is its brightest channel (tinted glass is still see-through);
+ * - what's seen through a texel is its brightest channel (tinted glass is still see-through), its colours counting
+ *   only with the Glass box on (0.13.1; otherwise only what's there: Opacity × alpha, and Fill);
  * - open from SIGHT.open, Limited from SIGHT.limited;
  * - a run (opening or solid stretch) narrower than minRun grid squares joins its neighbours.
  * Eye level above the wall's top or below its bottom: the whole wall is open (seen over or under).
@@ -917,6 +920,9 @@ export const SIGHT = Object.freeze({ open: 0.4, limited: 0.15, eyeBand: 0.15, sm
 /** How much the wall lets sight through along row `v` (0 top – 1 bottom of the image's band): one value per column. */
 export function sightProfile(look, read, { columns = 64, v = 0.5, vBand = 0, solid = false } = {}) {
   const out = new Float32Array(columns);
+  // 0.13.1: the image's colours count for sight only on glass (the Glass box): elsewhere what's there (Opacity ×
+  // alpha) decides, whatever Colour does to the light (a painting at Colour 1 tints light, it isn't a window).
+  if (!look.glassOn) look = { ...look, glass: 0 };
   if (!(v >= 0 && v <= 1)) return out.fill(1);
   const rows = vBand > 0 ? [-1, -0.5, 0, 0.5, 1].map(k => Math.min(1, Math.max(0, v + k * vBand))) : [v];
   for (let i = 0; i < columns; i++) {

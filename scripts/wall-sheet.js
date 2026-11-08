@@ -6,8 +6,8 @@
  * - Image: Image (empty = no mural), Thickness, Height from image, Turn to face each light, Sight (0.12.0: as the
  *   wall, or from the image; the card shows the eye line and what sight does along the wall);
  * - Colour: Opacity (what the alpha stops), Colour (flag `glass`: how much the RGB tints), Brightness, Saturation,
- *   Contrast; Glass (0.13.0: its own on box in its head; Tint, Strength, Frost, Ripple; only with it ticked does
- *   the mural take a door's glass over from Slow Doors) (a hidden `blend` marks the look's version; older murals show as lookFrom reads them);
+ *   Contrast; Glass (0.13.0; laid out as Slow Doors' Glass, 0.13.1: a Glass box row, Tint, Strength %, Frost %, then
+ *   Ripple %; only with Glass ticked does the mural take a door's glass over from Slow Doors) (a hidden `blend` marks the look's version; older murals show as lookFrom reads them);
  * - Placement: the card (two columns: card | Fit, Tile, Scale, Offset, Rotation, Fill + Opacity);
  * - Motion: Sway, Speed, Gust, Spin, Drift, Direction (the card moves with them).
  * A status line under the legend says why there's no shadow when there isn't one.
@@ -49,8 +49,8 @@ const CSS = `
 .pwm-section.pwm-mural > legend { display: flex; align-items: center; gap: 0.35em; }
 .pwm-section.pwm-mural > legend .pwm-enable { margin: 0; flex: 0 0 auto; }
 .pwm-section.pwm-mural.pwm-off .pwm-sub, .pwm-section.pwm-mural.pwm-off .pwm-status { opacity: 0.45; }
-.pwm-section .pwm-sub-head .pwm-glass-on { margin: 0 0 0 0.4em; vertical-align: -0.15em; }
-.pwm-section .pwm-glass.pwm-glass-off > .pwm-grid { opacity: 0.45; }
+.pwm-section .pwm-pct { display: contents; }
+.pwm-section .pwm-glass.pwm-glass-off .pwm-glass-row { opacity: 0.45; }
 .pwm-section .pwm-sub { margin-top: 0.15rem; display: flex; flex-direction: column; gap: var(--pwm-row-gap); }
 .pwm-section .pwm-sub-head { font-size: var(--font-size-12, 12px); font-weight: 600; margin: 0.2rem 0 0; padding-bottom: 1px; border-bottom: 1px solid var(--color-border-light-2, rgba(128,128,128,0.35)); cursor: pointer; user-select: none; }
 .pwm-section .pwm-sub.pwm-collapsed > :not(.pwm-sub-head) { display: none !important; }
@@ -102,6 +102,28 @@ function imageControl(value) {
 /** A kit slider (slider + number box; the box saves, blank = the default shown as its placeholder). */
 const range = (name, value, min, max, step, dflt, unit = "") => kit.ui.range(name, val(value), min, max, step, unit, { placeholder: String(dflt) });
 const lookRange = (key, f, min, max, step, dflt = LOOK_DEFAULTS[key] ?? 0, unit = "") => range(field(key), f[key], min, max, step, dflt, unit);
+/**
+ * A 0–1 flag shown as 0–100 % in steps of 5, as Slow Doors' glass rows (0.13.1): the kit's slider and box (a proxy,
+ * no name: Foundry doesn't save it) and the flag itself in a hidden field, kept in step (wirePercent).
+ */
+const pctRange = (key, f, dflt = LOOK_DEFAULTS[key] ?? 0) => {
+  const v = f[key], has = v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+  return `<span class="pwm-pct" data-pwm-pct="${key}">${range(`pwm-pct-${key}`, has ? Math.round(Number(v) * 100) : "", 0, 100, 5, Math.round(dflt * 100), "%")}<input type="hidden" name="${field(key)}" value="${has ? Number(v) : ""}"></span>`;
+};
+/** The % boxes write their flag (÷ 100) before anything else hears the edit; the proxies lose their names. */
+function wirePercent(section) {
+  for (const w of section.querySelectorAll(".pwm-pct")) {
+    const hidden = w.querySelector('input[type="hidden"]');
+    for (const el of w.querySelectorAll('[name^="pwm-pct-"]')) el.removeAttribute("name");
+    const put = ev => {
+      const box = w.querySelector(`.${"pwm"}-slide-num`) ?? ev.target;
+      const raw = String(box?.value ?? "").trim();
+      hidden.value = raw === "" ? "" : String(Math.min(100, Math.max(0, Number(raw))) / 100);
+    };
+    w.addEventListener("input", put);
+    w.addEventListener("change", put);
+  }
+}
 
 /** A colour (Fill's, Glass's Tint): Foundry's color-picker when there, else the browser's. */
 function colourControl(value, key = "fillColor") {
@@ -150,21 +172,34 @@ export function enabledOf(saved) {
  * Where the section goes (0.11.0): on a door straight after Slow Doors' section, else after core's Door Animation;
  * elsewhere (and failing those) after core's restrictions; failing all, before the footer.
  */
-function placeSection(form, section, isDoor) {
-  const after = el => { if (el && el !== section && el.nextElementSibling !== section) el.after(section); return !!el; };
-  const fieldsetOf = el => el?.closest?.("fieldset") ?? el?.closest?.(".form-group");
+function placeSection(form, section) {
+  // 0.13.1 (the user): always at the bottom of the wall's own sections, under Wall Height, and below Slow Doors (also
+  // when Door Type is None: Slow Doors' section is still there, hidden). Slow Doors orders Door Configuration, the
+  // height section, Door Animation, then its own; ours goes after whichever of those (or core's restrictions) is
+  // last, so Slow Doors' reordering never lands below it.
   const top = el => { while (el && el.parentElement && el.parentElement !== form && !el.parentElement.matches?.(".tab, .standard-form")) el = el.parentElement; return el; };
-  if (isDoor) {
-    const sd = form.querySelector("fieldset.sd-section:not(.pwm-section), fieldset.slow-doors-config-fieldset");
-    if (sd && after(sd)) return "slow-doors";
-    const anim = form.querySelector('[name="animation.type"], [name="animation.texture"]');
-    if (anim && after(top(fieldsetOf(anim)))) return "door-animation";
-  }
-  const light = form.querySelector('[name="light"]');
-  if (light && after(top(fieldsetOf(light)))) return "restrictions";
+  const of = sel => { const el = form.querySelector(sel); return el ? top(el.closest("fieldset") ?? el.closest(".form-group") ?? el) : null; };
+  const marks = [
+    ["restrictions", of('[name="light"]')],
+    ["wall-height", of('fieldset.sd-height') ?? of('input[name="flags.wall-height.top"], input[name="flags.wall-height.bottom"]')],
+    ["door", of('select[name="door"]')],
+    ["door-animation", of('[name="animation.type"], [name="animation.texture"]')],
+    ["slow-doors", of("fieldset.sd-section:not(.pwm-section), fieldset.slow-doors-config-fieldset")]
+  ].filter(([, el]) => el && el !== section && !el.contains(section) && !section.contains(el));
+  let last = null;
+  for (const m of marks) if (!last || (last[1].compareDocumentPosition(m[1]) & Node.DOCUMENT_POSITION_FOLLOWING)) last = m;
+  if (last) { if (last[1].nextElementSibling !== section) last[1].after(section); return last[0]; }
   const footer = form.querySelector(":scope > footer, .form-footer");
   if (footer) { if (footer.previousElementSibling !== section) footer.before(section); } else form.append(section);
   return "footer";
+}
+
+/** Keep the section in place while Foundry and other modules redraw or move theirs (idempotent: it settles). */
+function keepPlaced(form, section) {
+  if (section._pwmObserver || !globalThis.MutationObserver) return;
+  const obs = new MutationObserver(() => { if (!section.isConnected) return obs.disconnect(); placeSection(form, section); });
+  obs.observe(form, { childList: true });
+  section._pwmObserver = obs;
 }
 
 /** Add the Mural section to a Wall config sheet (once per render). `preview(id, values | null)`: the live preview. */
@@ -213,11 +248,12 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
         ${row(L("Contrast"), L("ContrastHint"), lookRange("contrast", f, 0, 2, 0.05))}
       </div>`)}
-      <div class="pwm-sub pwm-glass${f.glassOn === true ? "" : " pwm-glass-off"}" data-pwm-sub="pwm:glass"><div class="pwm-sub-head"><span>${L("GlassLegend")}</span><input type="checkbox" class="pwm-glass-on" name="${field("glassOn")}" ${f.glassOn === true ? "checked" : ""} data-tooltip="${esc(L("GlassOnHint"))}"></div><div class="pwm-grid">
-        ${row(L("Tint"), L("TintHint"), colourControl(val(f.tint) || LOOK_DEFAULTS.tint, "tint"))}
-        ${row(L("TintStrength"), L("TintStrengthHint"), lookRange("tintStrength", f, 0, 1, 0.05))}
-        ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
-        ${row(L("Ripple"), L("RippleHint"), lookRange("ripple", f, 0, 1, 0.05))}
+      <div class="pwm-sub pwm-glass${f.glassOn === true ? "" : " pwm-glass-off"}" data-pwm-sub="pwm:glass"><div class="pwm-sub-head"><span>${L("GlassLegend")}</span>${kit.helpIcon(L("GlassSectionHint"))}</div><div class="pwm-grid">
+        ${row(L("GlassOn"), L("GlassOnHint"), `<input type="checkbox" class="pwm-glass-on" name="${field("glassOn")}" ${f.glassOn === true ? "checked" : ""}>`, { cls: "pwm-glass-on-row" })}
+        ${row(L("Tint"), L("TintHint"), colourControl(val(f.tint) || LOOK_DEFAULTS.tint, "tint"), { cls: "pwm-glass-row" })}
+        ${row(L("TintStrength"), L("TintStrengthHint"), pctRange("tintStrength", f), { cls: "pwm-glass-row" })}
+        ${row(L("Frost"), L("FrostHint"), pctRange("frost", f), { cls: "pwm-glass-row" })}
+        ${row(L("Ripple"), L("RippleHint"), pctRange("ripple", f), { cls: "pwm-glass-row" })}
       </div></div>
       ${sub("pwm:placement", L("PlacementLegend"), `<div class="pwm-place">
         <div class="pwm-card">
@@ -249,9 +285,10 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("Drift"), L("DriftHint"), lookRange("drift", f, 0, 2, 0.01), { cls: "pwm-drift" })}
         ${row(L("DriftAngle"), L("DriftAngleHint"), lookRange("driftAngle", f, 0, 360, 5, 0, "°"), { cls: "pwm-drift" })}
       </div>`)}`;
-    const where = placeSection(form, section, isDoorWall());
-    // Slow Doors may add its section after ours (hook order): look again once every module has had its turn.
-    if (isDoorWall() && where !== "slow-doors") setTimeout(() => { if (section.isConnected) { placeSection(form, section, isDoorWall()); kit.refit(app); } }, 0);
+    placeSection(form, section);
+    // Slow Doors and Wall Height may add theirs after ours (hook order): look again once every module has had its
+    // turn, and whenever the form's sections move.
+    setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); kit.refit(app); } }, 0);
     kit.ui.finish(app, root, section);
     for (const s of section.querySelectorAll(".pwm-sub")) {
       kit.makeCollapsible(app, s.querySelector(".pwm-sub-head"), () => [s], s.dataset.pwmSub);
@@ -295,7 +332,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
     lockFace();
     lockSight();
-    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); placeSection(form, section, isDoorWall()); kit.refit(app); });
+    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); placeSection(form, section); kit.refit(app); });
 
     // On / off (0.11.0). On: the wall's Light restriction goes to None (the mural casts the shadow, so the wall must
     // let light by). Off: back to what it was before (Normal if it was saved on). The user can still set Light.
@@ -331,6 +368,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
 
     // Glass (0.13.0): its own on box. Off, its rows dim (and Slow Doors keeps the door's glass); on, the mural is
     // on too (glass needs the mural).
+    wirePercent(section);
     const glassBox = section.querySelector(".pwm-glass-on");
     glassBox?.addEventListener("change", () => {
       section.querySelector(".pwm-glass")?.classList.toggle("pwm-glass-off", !glassBox.checked);
@@ -470,15 +508,24 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       drawCards();
     });
     // The wall itself changed (its heights saved, Slow Doors' door fields, which save at once): the card again.
+    let closed = false;
     const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) requestAnimationFrame(() => { drawCards(); statusSoon(); }); });
+    // 0.13.1: a light's mask redrawn (an image finished loading, a light reached it): the status line again. It used
+    // to look only once, 300 ms after an edit, so a new image still loading left "No light casts it" standing.
+    const maskHook = Hooks.on("penumbraWallMurals.maskChanged", () => { if (section.isConnected) statusSoon(); });
     // The card window goes with the sheet.
     const hookId = Hooks.on("closeWallConfig", closing => {
       if (closing !== app) return;
+      // 0.13.1: an edit's preview still waiting for its frame is dropped (it landed after the close had cleared the
+      // preview, and stuck to the wall).
+      closed = true;
+      cancelAnimationFrame(frame); frame = 0;
       pop?.remove(); pop = null;
       cancelAnimationFrame(anim); anim = 0; moving = false;
       clearTimeout(statusTimer);
       Hooks.off("closeWallConfig", hookId);
       Hooks.off("updateWall", wallHook);
+      Hooks.off("penumbraWallMurals.maskChanged", maskHook);
     });
 
     // Live: every change to the mural's fields shows at once (at most once a frame), on the canvas and the card.
@@ -490,7 +537,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       // Any field of the sheet (the wall's heights, its door type, its Light…): the card follows at once.
       if (!section.contains(ev?.target)) { requestAnimationFrame(() => drawCards()); return; }
       if (frame) return;
-      frame = requestAnimationFrame(() => { frame = 0; preview?.(doc.id, readValues(form)); drawCards(); });
+      frame = requestAnimationFrame(() => { frame = 0; if (closed) return; preview?.(doc.id, readValues(form)); drawCards(); });
     };
     const win = app.element && app.element !== form && app.element.contains?.(form) ? app.element : form;
     win.addEventListener("change", onEdit);

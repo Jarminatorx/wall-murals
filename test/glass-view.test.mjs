@@ -1,5 +1,5 @@
 // The view through glass (0.13.0, scripts/mural-glass-view.js) in headless Chromium against real PIXI 7.4:
-// the node after the environment copies what's drawn so far, and draws it back over the floor beyond a pane,
+// an overlay on the stage after everything copies the finished picture, and shows it again over the floor beyond a pane,
 // tinted, blurred by Frost, the right way up and in the right place, panned and zoomed, to the screen or to a
 // render texture; nothing outside the region changes; no viewer, no drawing.
 // Run: node test/glass-view.test.mjs   (PLAYWRIGHT_PATH, PIXI_PATH to override)
@@ -58,7 +58,7 @@ const out = await page.evaluate(async () => {
   V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, eyeLevel: () => 50 });
   Hooks.callAll("canvasReady");
   const node = V._test.node;
-  check("view: the node sits right after the environment", node && rendered.children.indexOf(node) === rendered.children.indexOf(environment) + 1);
+  check("view: the overlay sits on the stage after everything (as Slow Doors' glass)", node && node.parent === stage && stage.children.at(-1) === node);
 
   const gl = renderer.gl;
   const readScreen = () => { const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return (x, y) => { const o = ((H - 1 - y) * W + x) * 4; return [px[o], px[o + 1], px[o + 2]]; }; };
@@ -92,6 +92,10 @@ const out = await page.evaluate(async () => {
   const s = (wx, wy) => [wx * 2 - 100, wy * 2 - 40];
   const [sx, sy] = s(100, 40), [tx, ty] = s(60, 60), [ux, uy] = s(100, 90);
   // The tint (#ff8000) takes all the blue (the scene has 60 everywhere but the bar).
+  // The first frame after a zoom: the copy must already sit under the new view (no frame of lag). The scene's
+  // own sharp bar (world x 100–104) is at screen x 100–108 now; beyond the glass it must be there too.
+  const barZ = at(104, 30);
+  check("view: zoomed, the copy lines up in the first frame", barZ[1] > 100 && barZ[0] > 200, `${barZ}`);
   check("view: zoomed and panned, inside tinted (no blue)", at(sx, sy)[2] < 4 && at(tx, ty)[2] < 4, `${at(sx, sy)} ${at(tx, ty)}`);
   check("view: zoomed, this side of the wall untouched (blue left in)", at(ux, uy)[2] > 50, `${at(ux, uy)}`);
   stage.scale.set(1); stage.position.set(0, 0);

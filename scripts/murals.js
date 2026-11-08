@@ -25,7 +25,7 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality }.
  */
 
-import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -273,12 +273,16 @@ function lean(e, now = Date.now()) {
 }
 
 /** The scene's murals: [{ id, mural (px), texture, sway, sig }] (those whose image is loaded). */
+/** Walls deleted on this canvas (ids are never reused; cleared with the canvas). */
+const deletedWalls = new Set();
+
 function currentMurals() {
   if (!murals.dirty) return murals.list;
   murals.dirty = false;
   const k = pxPerUnit(), out = [];
   const walls = canvas.walls?.placeables?.map(w => w.document) ?? [...(canvas.scene?.walls ?? [])];
   for (const doc of walls) {
+    if (deletedWalls.has(doc?.id) || doc?.object?.destroyed) continue;
     const f = muralFlags(doc);
     if (!f || !Array.isArray(doc.c) || doc.c.length < 4) continue;
     const src = imageSrc(doc, f);
@@ -881,7 +885,7 @@ export function glassOf(wall) {
   // diffusion (0.12.0): Frost, as edge-conventions' lightFilter has it (frosted glass softens what lies beyond).
   // 0.13.0: glass (the box), its own settings as Slow Doors' glass has them (tint, strength, frost), and ripple.
   return { color: hex, strength: hi > 1e-6 ? 1 - lo / hi : 0, transmission: hi, mean, diffusion: look.glassOn ? look.frost : 0,
-    glass: look.glassOn, tint: f.tint ?? "#ffffff", tintStrength: look.tintStrength, frost: look.glassOn ? look.frost : 0, ripple: look.glassOn ? look.ripple : 0 };
+    glass: look.glassOn, tint: f.tint || LOOK_DEFAULTS.tint, tintStrength: look.tintStrength, frost: look.glassOn ? look.frost : 0, ripple: look.glassOn ? look.ripple : 0 };
 }
 
 function diagnose(source) {
@@ -906,7 +910,7 @@ Hooks.once("init", () => {
   // The panel kit's look (prefix pwm), once.
   try { kit.installStyles(); } catch (err) { console.error(`${MODULE_ID} | panel kit styles`, err); }
   // The scene's images start loading as soon as it's drawn (each light is drawn again once they're in).
-  Hooks.on("canvasReady", () => { murals.dirty = true; currentMurals(); queueAll(); });
+  Hooks.on("canvasReady", () => { deletedWalls.clear(); murals.dirty = true; currentMurals(); queueAll(); });
   // Swaying lights skipped while off screen (0.11.0) catch up as soon as the view comes to them.
   Hooks.on("canvasPan", () => { if (run.ticker) run.last = 0; });
   Hooks.on("canvasTearDown", () => {
@@ -918,7 +922,14 @@ Hooks.once("init", () => {
     painter?.destroy(); painter = null;
     murals.list = []; murals.dirty = true;
   });
-  for (const h of ["createWall", "deleteWall"]) Hooks.on(h, doc => { if (muralFlags(doc)) { murals.dirty = true; queueAll(); } });
+  // 0.13.1: a deleted wall is gone at once (Foundry may still list its placeable while the hook runs, so the redraw
+  // kept it: a ghost until the view was refreshed), and everything is looked at again a moment later.
+  for (const h of ["createWall", "deleteWall"]) Hooks.on(h, doc => {
+    if (h === "deleteWall") deletedWalls.add(doc.id);
+    if (!muralFlags(doc)) return;
+    murals.dirty = true; queueAll();
+    setTimeout(() => { murals.dirty = true; queueAll(); }, 60);
+  });
   Hooks.on("updateWall", (doc, changes) => { if (touchesMural(doc, changes) || murals.list.some(e => e.wall === doc.id)) { murals.dirty = true; queueAll(); } });
   // A door moving (Slow Doors): its pieces again, and only the lights near it (or casting it) redrawn.
   Hooks.on("slowDoors.edgesChanged", door => {

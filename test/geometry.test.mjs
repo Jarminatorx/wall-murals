@@ -15,7 +15,8 @@ const grey = (u, v) => [0.5, 0.5, 0.5, 0.5];   // half see-through
 const smooth = (u, v) => [0.5 + 0.4 * Math.sin(5 * u), 0.5 + 0.4 * Math.cos(3 * v), 0.5, 0.25 + 0.7 * (0.5 + 0.5 * Math.sin(7 * u + 4 * v))];
 
 // A wall along x from (0, 0) to (400, 0), 100 px tall (floor 0).
-const wall = (extra = {}) => G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, ...extra });
+// Colour 0 unless a test says otherwise (0.13.1 made 1 the default; these tests are about shape, not colour).
+const wall = (extra = {}) => G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, glass: 0, ...extra });
 
 // ---- Directional: shadow length = height ÷ tan(altitude) ---------------------
 for (const alt of [45, 30, 60]) {
@@ -47,7 +48,7 @@ for (const alt of [45, 30, 60]) {
 
 // ---- Thin murals against an independent ray march ---------------------------------------
 {
-  const m = G.muralFrom({ ax: 50, ay: 30, bx: 330, by: 170, bottom: 10, top: 140 });
+  const m = G.muralFrom({ ax: 50, ay: 30, bx: 330, by: 170, bottom: 10, top: 140, glass: 0 });
   const rigs = [G.pointRig({ x: 120, y: -150, z: 220, floor: 0, radius: 3000 }), G.directionalRig({ toLight: 250, altitude: 40, floor: 0 })];
   let worst = 0;
   for (const rig of rigs) {
@@ -225,7 +226,7 @@ for (const alt of [45, 30, 60]) {
   check("fill: the image itself unchanged", G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillOpacity: 0.3 }), rig, 200, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
   check("a look read twice keeps its fill", near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillR, 0) && near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillG, 1));
   check("scale 0.5, repeat: both halves", G.transmissionAt(wall({ scaleX: 0.5, repeat: true }), rig, 300, 50, solid)[0] < 1e-3);
-  check("defaults: no change from before", G.transmissionAt(wall({}), rig, 200, 50, smooth).every((v, c) => near(v, G.transmissionAt(G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100 }), rig, 200, 50, smooth)[c], 1e-9)));
+  check("defaults: no change from before (Colour 0 pinned)", G.transmissionAt(wall({}), rig, 200, 50, smooth).every((v, c) => near(v, G.transmissionAt(G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, glass: 0 }), rig, 200, 50, smooth)[c], 1e-9)));
 }
 
 // ---- Sway (mural-motion.js) and the step cap -------------------------------------------------
@@ -281,8 +282,8 @@ for (const alt of [45, 30, 60]) {
 {
   // A closed double door: two leaves side by side carrying [0, 0.5] and [0.5, 1] cast exactly what one whole wall does.
   const whole = wall({ thickness: 0 });
-  const left = G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100, u0: 0, u1: 0.5 });
-  const right = G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, u0: 0.5, u1: 1 });
+  const left = G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100, u0: 0, u1: 0.5, glass: 0 });
+  const right = G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, u0: 0.5, u1: 1, glass: 0 });
   const rig = G.directionalRig({ toLight: 250, altitude: 40, floor: 0 });
   let worst = 0;
   for (let k = 0; k < 80; k++) {
@@ -484,8 +485,11 @@ for (const alt of [45, 30, 60]) {
   check("sight: a denser mesh is Limited", m2.length === 1 && m2[0].kind === "limited", JSON.stringify(m2));
   // Stained glass (Opacity 1, Colour 1): deep red still sees through; the opaque look (Colour 0) doesn't.
   const red = () => [0.85, 0.1, 0.1, 1];
-  check("sight: red stained glass is see-through", runsAt(0.5, red, G.lookFrom({ blend: 3, glass: 1 }))[0].kind === "open");
-  check("sight: the same image, Colour 0, blocks", runsAt(0.5, red, look)[0].kind === "block");
+  check("sight: red stained glass (Glass on) is see-through", runsAt(0.5, red, G.lookFrom({ blend: 3, glass: 1, glassOn: true }))[0].kind === "open");
+  check("sight: the same image, Colour 0, blocks", runsAt(0.5, red, G.lookFrom({ blend: 3, glass: 0, glassOn: true }))[0].kind === "block");
+  // 0.13.1: Colour 1 is the default now; without the Glass box an opaque image (a painting) blocks, whatever its colours.
+  check("defaults: Colour is 1 (0.13.1)", G.lookFrom({}).glass === 1 && G.lookFrom({ blend: 2 }).glass === 0);
+  check("sight: Colour 1 without Glass (a painting) blocks", runsAt(0.5, red, G.lookFrom({ blend: 3, glass: 1 }))[0].kind === "block" && runsAt(0.5, () => [1, 1, 1, 1], G.lookFrom({ blend: 3 }))[0].kind === "block");
   // Thin mullions (0.1 square) in a long window don't cut it up; a post 0.5 square wide does.
   const mullions = (u, v) => ((u * 40) % 10 < 0.1 * 10 / 4 ? [0.2, 0.2, 0.2, 1] : [0, 0, 0, 0]);
   check("sight: thin mullions vanish", runsAt(0.5, mullions, look, 10).length === 1);

@@ -1,43 +1,45 @@
-# Slow Doors: Mural glass takes over (from Penumbra – Wall Murals 0.13.0)
+# Slow Doors: Mural glass takes over (from Penumbra – Wall Murals 0.13.1)
 
-For Slow Doors' chat. Murals side done in Wall Murals 0.13.0. Nothing changes for a door unless its mural's **Glass** box is ticked.
+For Slow Doors' chat. Written against Slow Doors 1.47.3's source. Nothing changes for a door unless its mural's **Glass** box is ticked.
 
 ## The rule
 
-A mural now has a **Glass** sub-head with its own on box (flag `glassOn`). The user decided (2026-11-06): **murals take over a door's glass only when Mural glass is on.** Then murals do all of the glass on that door. Otherwise Slow Doors' glass stays exactly as it is.
+A mural has a **Glass** sub-head. The user decided (2026-11-06): **murals take over a door's glass only when Mural glass is on.** Then murals do all of that door's glass. Otherwise Slow Doors' glass stays exactly as it is.
 
-`api.tintsLight(wallDoc)` changes meaning. It is now simply "this door's glass is the mural's": the mural is on and its Glass box is ticked. It no longer looks at the image's colours. Read it live (feature-detect the api, as today).
+`api.tintsLight(wallDoc)` (your `compat/wall-murals.js` already reads it) now simply means "this door's glass is the mural's": the mural is on and its Glass box is ticked. It no longer looks at the image's colours.
 
-## What Slow Doors does on such a door (please)
+## What 1.47.3 does on such a door, and what changes
 
-When `game.modules.get("penumbra-wall-murals")?.api?.tintsLight?.(wallDoc) === true`:
+1.47.3 drops its own tint and `edge.lightFilter` (keep that), tints the view through the glass from `glassOf`, and keeps its own Frost. Murals 0.13.0+ now draw that view themselves: tinted, blurred by the mural's Frost and bent by its Ripple, beyond each glass leaf, as your glass overlay does (on the stage after everything, a WebGL2 grab, sprites with a BlurFilter masked to the floor beyond the pane).
 
-1. **The light:** no tint and no `edge.lightFilter` on that door's edges (as agreed in 1.45 / 1.46.1, unchanged).
-2. **The view:** no Frost and no tint of the view through the glass (FrostGrab) on that door. Murals now draw both: the view beyond each glass leaf, tinted and blurred, with the same FrostGrab pattern. That's edge-conventions §6.5: copy after the environment, blur a small copy, draw it back over the floor beyond the pane.
-3. **Sight:** stays Slow Doors'. Keep the glass door see-through exactly as now. Murals draw the view only where it's seen through; they add no edges on doors.
-4. **The sheet:** please dim Slow Doors' Glass sub-head on that door, with a one-line note such as "Glass from the Mural section". Don't hide it: unticking Mural glass hands it straight back.
-5. **Re-check** on `penumbraWallMurals.glassChanged(wallDoc)` (you listen since 1.46.1) and on `updateWall`. Ticking or unticking the box, or editing glass in the sheet's live preview, fires `glassChanged` for that door.
+Please change, when `tintsLight(wallDoc) === true`:
 
-`api.glassOf(wallDoc)` now also gives the box and its settings: `{ glass, tint, tintStrength, frost, ripple, diffusion, color, strength, transmission, mean }`. It's for information only; Slow Doors doesn't need to drive anything from it any more.
+1. **The view:** draw no tint and no Frost on that door at all (no `muralViewTint`, no frost sprite). Murals draw both.
+2. **The handshake:** set `api.leavesGlassViewToMurals = true` once you do (1). Until murals see it, they leave the view on Slow Doors' doors to you, so nothing is tinted twice. Regular walls and core doors are already murals' own.
+3. **Sight:** stays yours. Keep the glass door see-through as now. Murals add no edges on doors.
+4. **The sheet:** please dim your Glass sub-head on that door, with a one-line note such as "Glass from the Mural section". Don't hide it: unticking Mural glass hands the glass straight back.
+5. **Re-check:** on `penumbraWallMurals.glassChanged(wallDoc)` and `updateWall`, as now.
 
-## Murals' glass settings: please send yours so they match exactly
+`api.glassOf(wallDoc)` keeps its fields and adds `{ glass, tint, tintStrength, frost, ripple, diffusion }`. After (1) you don't need it.
 
-The user wants Mural glass to have **identical settings and UI layout** to Slow Doors' glass. Slow Doors isn't in this Project, so murals were built from the shared conventions, and the details need confirming:
+## Mural glass matches yours (from 1.47.3's wall-config.js and lang)
 
-| Murals 0.13.0 | Built from | Please confirm or correct |
+Murals' Glass sub-head is laid out as yours: the head with a (?) hint, then:
+
+| Row | Slow Doors 1.47.3 | Murals 0.13.1 |
 |---|---|---|
-| **Glass** (sub-head, its box in the head) | Slow Doors' Glass sub-head | Is there an on box? Where does it sit? Its name? |
-| **Tint** (colour picker, default #ffffff) | `lightFilter.color` | Label, default colour |
-| **Strength** (0–1, default 0.5): light × mix(1, Tint, Strength) | "colour mixed toward white by Strength" | Label, range, step, default, shown as % or 0–1? |
-| **Frost** (0–1, default 0): view blur 0.32 squares at 1; light diffusion | "Frost: 0.32 squares at 100%" | Range (up to 100% or more?), step, default, % or 0–1? |
+| Glass | tick box (`glass`) | tick box (`glassOn`) |
+| Tint | colour, default #7fc8ff (`glassColor`) | colour, default #7fc8ff (`tint`) |
+| Strength | 0–100 %, step 5, default 35 (`glassStrength`, stored 0–1) | the same (`tintStrength`, stored 0–1) |
+| Frost | 0–100 %, step 5, default 0 (`glassFrost`, stored 0–1; 0.32 squares at 100) | the same (`frost`); also spreads the light |
+| Bars and Glass | barred doors only | not in murals |
+| Ripple | — | 0–100 %, step 5 (murals' own, last) |
 
-Also needed: the order of the rows, every other glass row Slow Doors has (smoked glass / transmission?), and the exact hint texts (lang keys under `SLOWDOORS.WallConfig.*`). Sending Slow Doors' `wall-config.js` Glass section and its `lang/en.json` glass strings is enough.
+## New glass ideas in murals (offered back to Slow Doors later)
 
-## New glass ideas in murals (to offer back to Slow Doors later)
+The user: "we may give some of the new ideas back to Slow Doors glass after."
 
-The user: "we may give some of the new ideas back to Slow Doors glass after." In murals 0.13.0:
-
-- **Ripple** (0–1): old crown glass. The light through it wobbles and shimmers slowly, and the view through it bends.
-- **Frosted glass and sight:** from Frost 0.6, sight through the glass is Limited (shapes, no detail).
-- **Thick glass colours more:** the tint applies along the light's path through Thickness (Beer–Lambert), so it deepens at a slant.
+- **Ripple:** old crown glass. The light through it wobbles and shimmers slowly; the view through it bends (a filter on the view's sprite: screen px → world px, two sines).
+- **Frosted glass and sight:** from Frost 60 %, sight through the glass is Limited (shapes, no detail).
+- **Thick glass colours more:** the tint along the light's path through Thickness (Beer–Lambert), deeper at a slant.
 - **A plain pane:** Glass on with no image makes the whole wall glass.

@@ -16,7 +16,7 @@ function station(col, row, { title, about, a, b, bottom = 0, top, mural, lamp, d
   const [ox, oy] = booth(col, row);
   return {
     title, about, label: [ox + 0.4, oy + 0.3],
-    wall: { c: [ox + a[0], oy + a[1], ox + b[0], oy + b[1]], bottom, top, door, ...(blocksSight ? { sight: "normal" } : {}), mural: { blend: 3, ...mural } },
+    wall: { c: [ox + a[0], oy + a[1], ox + b[0], oy + b[1]], bottom, top, door, ...(blocksSight ? { sight: "normal" } : {}), mural: { blend: 3, glass: 0, ...mural } },   // Colour 0 unless the booth says (1 is the default since 0.13.1)
     lamp: { x: ox + lamp.x, y: oy + lamp.y, elevation: lamp.z, dim: lamp.dim ?? 25, bright: lamp.bright ?? 10, bulb: lamp.bulb ?? 0 }
   };
 }
@@ -58,7 +58,7 @@ const [sx, sy] = booth(0, 3);
 const stone = {
   title: "13 · Broken stone wall, 64 ft", about: "A long solo wall, Thickness 1.5. Two lamps; try the directional light too (hidden: show it).",
   label: [sx + 0.4, sy + 0.3],
-  wall: { c: [sx + 8, sy + 5, sx + 8 + 12.8, sy + 5], bottom: 0, top: 8, door: null, mural: { blend: 3, image: `${A}broken-stone-wall.webp`, thickness: 1.5 } },
+  wall: { c: [sx + 8, sy + 5, sx + 8 + 12.8, sy + 5], bottom: 0, top: 8, door: null, mural: { blend: 3, glass: 0, image: `${A}broken-stone-wall.webp`, thickness: 1.5 } },
   lamps: [{ x: sx + 11, y: sy + 3, elevation: 12, dim: 35, bright: 10, bulb: 1 }, { x: sx + 18, y: sy + 2.5, elevation: 20, dim: 40, bright: 10, bulb: 2 }]
 };
 
