@@ -2,7 +2,7 @@
   "id": "penumbra-wall-murals",
   "title": "Penumbra – Wall Murals",
   "description": "Prototype: an image on a wall casts its shadow from every light. Alpha is the shadow, colour can pass through like stained glass, and a thickness keeps it solid from the side. Optionally a window in the image is a window for vision too. Works with Foundry's own lights and with Penumbra's spotlights and directional lights.",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "authors": [{ "name": "You" }],
   "compatibility": { "minimum": "14", "verified": "14" },
   "esmodules": ["scripts/murals.js"],

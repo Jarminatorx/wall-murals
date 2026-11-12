@@ -171,8 +171,7 @@ function queueRefresh() {
     refreshQueued = false;
     for (const E of touched) try { E.refresh?.(); } catch (err) { console.warn(`${MODULE_ID} | edges refresh`, err); }
     touched.clear();
-    try { canvas?.perception?.update?.({ refreshEdges: true, initializeVision: true }); }
-    catch { try { canvas?.perception?.update?.({ initializeVision: true }); } catch { /* no canvas */ } }
+    try { canvas?.perception?.update?.({ initializeVision: true }); } catch { /* no canvas */ }
     stats.refreshes++;
   };
   if (globalThis.requestAnimationFrame) requestAnimationFrame(go); else setTimeout(go, 0);

@@ -774,6 +774,7 @@ const result = await page.evaluate(async () => {
     check("sight: two blocking pieces either side of the window", ps.length === 2 && ps.every(p => p.sight === 20 && p.light === 0 && p.move === 0 && p.sound === 0) && Math.abs(ps[0].b.x - 150) < 10 && Math.abs(ps[1].a.x - 250) < 10, JSON.stringify(ps.map(p => [p.a.x, p.b.x, p.sight])));
     await until(() => refreshed > 0 && perceived.some(o => o.initializeVision));   // the refresh comes on the next frame
     check("sight: vision refreshed (edges, then perception)", refreshed > 0 && perceived.some(o => o.initializeVision));
+    check("sight: no flags v14 calls obsolete (refreshEdges)", perceived.every(o => !("refreshEdges" in o)));
     check("sight: the API gives the runs", game.modules.get("penumbra-wall-murals").api.sightOf(sw)?.runs?.map(r => r.kind).join() === "block,open,block");
     // A tall token (eyes over the wall's 10 ft top): no pieces, all seen past.
     const tok = { document: { elevation: 8, width: 1, height: 1, flags: {}, sight: { enabled: true } }, isOwner: true };
