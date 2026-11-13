@@ -574,6 +574,28 @@ for (const alt of [45, 30, 60]) {
   check("view: Frost's blur, 0.32 squares at 1 (Slow Doors')", near(G.frostViewPx(1, 100), 32) && G.frostViewPx(0, 100) === 0);
 }
 
+// ---- Soft edges (0.13.3): free ends, top and bottom fade out past themselves; the light fades in behind the wall ----
+{
+  const black = () => [0, 0, 0, 1];
+  const lamp = G.pointRig({ x: 200, y: 100, z: 300, floor: 0, radius: 2000 });
+  const on = { soft: 12, softA: true, softB: true, softZ: true };
+  const hard = wall(), soft = wall(on), shared = wall({ ...on, softA: false });
+  const T = (m, x, y) => G.transmissionAt(m, lamp, x, y, black)[0];
+  // At y = −30 the hard shadow's end a is at x = −60 (the ray from the lamp over (0, 0)).
+  check("soft: inside the end, full as before", T(soft, -55, -30) < 0.02 && T(hard, -55, -30) < 0.02);
+  check("soft: just past a free end, partly shaded (hard: lit)", T(soft, -64, -30) > 0.15 && T(soft, -64, -30) < 0.85 && T(hard, -64, -30) === 1, T(soft, -64, -30));
+  check("soft: well past it, lit", T(soft, -80, -30) === 1);
+  check("soft: an end shared with another mural wall stays hard", T(shared, -64, -30) === 1 && T(shared, -55, -30) < 0.02);
+  check("soft: right behind the wall the light fades in (hard: a step)", Math.abs(T(soft, 200, -3) - 0.75) < 0.02 && T(hard, 200, -3) < 0.02, T(soft, 200, -3));
+  check("soft: past the soft width behind the wall, full", T(soft, 200, -20) < 0.02);
+  // The shadow's far edge (the wall's top): z ramps out too. Top 100 over a lamp at 300: the far edge at y = −50.
+  check("soft: past the top's edge, partly shaded", T(soft, 200, -53) > 0.1 && T(soft, 200, -53) < 0.9 && T(hard, 200, -53) === 1, T(soft, 200, -53));
+  const fp = G.footprint(soft, lamp);
+  check("soft: the footprint holds the soft ends", G.insideConvex(fp, -64, -30) && G.insideConvex(fp, 200, -53));
+  check("soft: none by default (old murals, tests)", hard.soft === 0 && !hard.softA);
+  check("soft: the width in squares", G.EDGE_SOFT > 0 && G.EDGE_SOFT <= 0.2);
+}
+
 // ---- Mask layout ------------------------------------------------------------------------
 {
   const a = G.maskLayout([[10, 10, 300, 10, 300, 200]], [0, 0, 1000, 1000]);

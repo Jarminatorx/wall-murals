@@ -25,6 +25,9 @@ import { createKit } from "../kit/kit.js";
 export const kit = createKit({ prefix: "pwm", storeKey: `${MODULE_ID}.panel.collapsed` });
 
 const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
+
+/** The image a mural starts with (0.13.3): the Mural box ticked with the Image slot empty fills it with this. */
+export const DEFAULT_IMAGE = `modules/${MODULE_ID}/assets/stained-glass.webp`;
 const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
@@ -348,6 +351,14 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     enable.addEventListener("change", () => {
       const sel = form.querySelector('[name="light"]');
       section.classList.toggle("pwm-off", !enable.checked);
+      // 0.13.3 (the user): an empty Image slot gets the default stained glass, not "No image yet". Not when Glass
+      // turned the mural on (Glass with no image is a plain pane).
+      const img = imageInput();
+      if (enable.checked && img && !String(img.value ?? "").trim() && !section.querySelector(".pwm-glass-on")?.checked) {
+        img.value = DEFAULT_IMAGE;
+        hadImage = true;
+        img.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       if (!sel) return;
       if (enable.checked) {
         if (Number(sel.value) !== NONE) { lightBefore = sel.value; setLight(NONE); }
@@ -653,4 +664,4 @@ function popOut(title) {
   return el;
 }
 
-export const _test = { readValues, KEYS, placeSection };
+export const _test = { readValues, KEYS, placeSection, DEFAULT_IMAGE };

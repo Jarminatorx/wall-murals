@@ -25,7 +25,7 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality }.
  */
 
-import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -91,11 +91,11 @@ function registerSettings() {
   });
   game.settings.register(MODULE_ID, "defaultHeight", {
     name: "PENUMBRA_MURALS.DefaultHeight.Name", hint: "PENUMBRA_MURALS.DefaultHeight.Hint",
-    scope: "world", config: true, type: Number, default: 10, range: { min: 1, max: 100, step: 1 }, onChange: redraw
+    scope: "world", config: true, type: Number, default: 20, range: { min: 1, max: 100, step: 1 }, onChange: redraw
   });
   game.settings.register(MODULE_ID, "floorLampHeight", {
     name: "PENUMBRA_MURALS.FloorLampHeight.Name", hint: "PENUMBRA_MURALS.FloorLampHeight.Hint",
-    scope: "world", config: true, type: Number, default: 5, range: { min: 1, max: 30, step: 0.5 }, onChange: redraw
+    scope: "world", config: true, type: Number, default: 10, range: { min: 1, max: 30, step: 0.5 }, onChange: redraw
   });
 }
 
@@ -128,7 +128,7 @@ function cardSizeOf(doc, values = {}) {
   const bottom = num(values.wallBottom) ?? num(wh.bottom) ?? num(lv.rangeBottom) ?? levelBottom();
   const ownTop = num(values.wallTop) ?? num(wh.top) ?? num(lv.rangeTop);
   const finiteTop = ownTop !== null && Number.isFinite(ownTop);
-  const top = finiteTop ? ownTop : bottom + (Number(setting("defaultHeight")) || 10);
+  const top = finiteTop ? ownTop : bottom + (Number(setting("defaultHeight")) || 20);
   const out = { length, height: Math.max(0, top - bottom), units: canvas?.scene?.grid?.units ?? "", endless: finiteTop ? null : "wall", band: null };
   // A door: its doorway (Door Bottom / Top), as shares of the wall from its top; an endless one is said so too.
   if (values.door !== false && isDoor(doc)) {
@@ -172,7 +172,7 @@ function sightPreview(doc, values) {
   const f = { ...(doc?.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values };
   const src = imageSrc(doc, { ...f, enabled: true });
   const h = wallHeights(doc, f);
-  const top = values.wallTop !== undefined ? (Number.isFinite(values.wallTop) ? values.wallTop : h.bottom + (Number(setting("defaultHeight")) || 10)) : h.top;
+  const top = values.wallTop !== undefined ? (Number.isFinite(values.wallTop) ? values.wallTop : h.bottom + (Number(setting("defaultHeight")) || 20)) : h.top;
   const bottom = values.wallBottom !== undefined ? values.wallBottom : h.bottom;
   return sightFor(doc, f, pixelsFor(src), { bottom, top });
 }
@@ -206,7 +206,7 @@ export function wallHeights(doc, f = muralFlags(doc)) {
   const wh = doc?.flags?.["wall-height"] ?? {}, lv = doc?.flags?.levels ?? {};
   const bottom = num(wh.bottom) ?? num(lv.rangeBottom) ?? levelBottom();
   // The wall's own heights only (0.9.0: the mural's Height field is gone); none: the world's Mural height.
-  const top = num(wh.top) ?? num(lv.rangeTop) ?? bottom + (Number(setting("defaultHeight")) || 10);
+  const top = num(wh.top) ?? num(lv.rangeTop) ?? bottom + (Number(setting("defaultHeight")) || 20);
   return { bottom, top };
 }
 
@@ -281,6 +281,14 @@ function currentMurals() {
   murals.dirty = false;
   const k = pxPerUnit(), out = [];
   const walls = canvas.walls?.placeables?.map(w => w.document) ?? [...(canvas.scene?.walls ?? [])];
+  // Soft edges (0.13.3): a mural wall's end is free unless another mural wall ends there too (two soft ends
+  // overlapping would make a dark seam).
+  const endKey = (x, y) => `${Math.round(x)},${Math.round(y)}`, ends = new Map();
+  for (const doc of walls) {
+    if (deletedWalls.has(doc?.id) || doc?.object?.destroyed || !Array.isArray(doc?.c) || doc.c.length < 4 || !muralFlags(doc)) continue;
+    for (const [x, y] of [[doc.c[0], doc.c[1]], [doc.c[2], doc.c[3]]]) ends.set(endKey(x, y), (ends.get(endKey(x, y)) ?? 0) + 1);
+  }
+  const soft = EDGE_SOFT * (canvas.dimensions?.size ?? 100);
   for (const doc of walls) {
     if (deletedWalls.has(doc?.id) || doc?.object?.destroyed) continue;
     const f = muralFlags(doc);
@@ -315,7 +323,9 @@ function currentMurals() {
       const [ax, ay, bx, by] = p.segment;
       // A door's piece casts only within its doorway (a rising leaf goes into the wall above, a sinking one into
       // the floor); its image stays fixed to the leaf.
-      const m = muralFrom({ ...look, ax, ay, bx, by, bottom: pb * k, top: pt * k, clipBottom: band.bottom * k, clipTop: band.top * k, thickness: (num(f.thickness) ?? 0) * k, u0: p.u[0], u1: p.u[1] });
+      // Soft edges (0.13.3): on a plain wall its free ends, top and bottom; a door's pieces only fade in behind it.
+      const sf = door ? {} : { softA: ends.get(endKey(doc.c[0], doc.c[1])) === 1, softB: ends.get(endKey(doc.c[2], doc.c[3])) === 1, softZ: true };
+      const m = muralFrom({ ...look, ...sf, soft, ax, ay, bx, by, bottom: pb * k, top: pt * k, clipBottom: band.bottom * k, clipTop: band.top * k, thickness: (num(f.thickness) ?? 0) * k, u0: p.u[0], u1: p.u[1] });
       if (!m) return;
       add({
         id: pieces.length > 1 || door ? `${doc.id}#${i}` : doc.id, wall: doc.id, doc, mural: m, texture, doorLen,
@@ -325,13 +335,13 @@ function currentMurals() {
         look0: m.look,
         // Turn to face each light (0.8.0; not doors: a door's leaves stand where the door puts them).
         face: f.face === true && !door,
-        base: `${doc.id}#${i}:${p.segment.map(v => Math.round(v * 10) / 10).join(",")}:${p.u.join(",")}:${pb},${pt}:${band.bottom},${band.top}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${src}:${f.face === true ? "face" : ""}`
+        base: `${doc.id}#${i}:${p.segment.map(v => Math.round(v * 10) / 10).join(",")}:${p.u.join(",")}:${pb},${pt}:${band.bottom},${band.top}:${m.half},${m.glass}:${Object.values(m.look).join(",")}:${src}:${f.face === true ? "face" : ""}:s${m.soft},${+m.softA}${+m.softB}${+m.softZ}`
       });
     });
     // The wall round a doorway (0.9.0): solid stretches below and above it, cast as Fill (solid by default).
     if (door?.doorway) for (const [lo, hi, tag] of [[bottom, band.bottom, "below"], [band.top, top, "above"]]) {
       if (!(hi - lo > 1e-6)) continue;
-      const m = muralFrom({ ...look, ax: doc.c[0], ay: doc.c[1], bx: doc.c[2], by: doc.c[3], bottom: lo * k, top: hi * k, thickness: (num(f.thickness) ?? 0) * k, solid: true });
+      const m = muralFrom({ ...look, soft, ax: doc.c[0], ay: doc.c[1], bx: doc.c[2], by: doc.c[3], bottom: lo * k, top: hi * k, thickness: (num(f.thickness) ?? 0) * k, solid: true });
       if (!m) continue;
       add({ id: `${doc.id}#${tag}`, wall: doc.id, doc, mural: m, texture, doorLen, sway: null, phase: 0, face: false,
         base: `${doc.id}#${tag}:${doc.c.join(",")}:${lo},${hi}:${m.half}:${look.fillR},${look.fillG},${look.fillB},${look.fillOpacity}` });
@@ -433,7 +443,7 @@ export function rigFor(source) {
     const target = source.object?._penumbraSpot?.target;   // a Penumbra spotlight: its floor is its target's
     if (target) floor = Number(target.elevation) || 0;
   }
-  if (!(z > floor + 1e-6)) z = floor + (Number(setting("floorLampHeight")) || 5);
+  if (!(z > floor + 1e-6)) z = floor + (Number(setting("floorLampHeight")) || 10);
   return withBulb(source, pointRig({ x: d.x, y: d.y, z: z * k, floor: floor * k, radius: r }));
 }
 

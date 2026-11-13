@@ -166,7 +166,7 @@ const result = await page.evaluate(async () => {
 
   // Heights: on the floor, tokens, Penumbra spotlights.
   const floorLamp = make("floor", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 0 } });
-  check("on the floor: Height of lights on the floor", M.rigFor(floorLamp).z === 5 * 20);
+  check("on the floor: Height of lights on the floor (default 10)", M.rigFor(floorLamp).z === 10 * 20);
   const tok = make("tok", { x: 500, y: 300, dim: 800 }, { document: { documentName: "Token", elevation: 10, width: 2, height: 2, flags: {} } });
   check("token: floor at its elevation, light at its top", M.rigFor(tok).floor === 200 && M.rigFor(tok).z === (10 + 10) * 20);
   const spot = make("spot", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 30 }, _penumbraSpot: { target: { elevation: 5 } } });
@@ -225,7 +225,7 @@ const result = await page.evaluate(async () => {
   await Promise.all([...M._test.images.values()].map(e => e.promise));
   check("missing image: an error, skipped", [...M._test.images.values()].find(e => e.src === "http://t/missing.png")?.error && !M._test.currentMurals().some(e => e.id === "w2"));
   // No top of its own: the world's Mural height.
-  check("no top: world height (0.9.0: the mural's own Height is gone)", M.wallHeights(bad).top === 10 && M.wallHeights({ flags: { "penumbra-wall-murals": { mural: { image: "x", height: 4 } } } }).top === 10);
+  check("no top: world height (0.9.0: the mural's own Height is gone; default 20)", M.wallHeights(bad).top === 20 && M.wallHeights({ flags: { "penumbra-wall-murals": { mural: { image: "x", height: 4 } } } }).top === 20);
 
   // ---- The wall sheet ----
   const form = document.createElement("form");
@@ -558,6 +558,16 @@ const result = await page.evaluate(async () => {
     sdForm.querySelector(".wh").remove(); sdForm.querySelector(".core-door").remove();
     check("place: a plain wall, after the restrictions", P(sdForm, sec) === "restrictions" && sec.previousElementSibling?.classList.contains("core-restrictions"));
     check("sheet: a new wall's mural starts off", sec.querySelector(".pwm-enable").checked === false && sec.classList.contains("pwm-off"));
+    // 0.13.3: ticking Mural on a wall with no image fills the slot with the default stained glass.
+    {
+      const en = sec.querySelector(".pwm-enable"), im = sec.querySelector('[name="flags.penumbra-wall-murals.mural.image"]');
+      en.checked = true; en.dispatchEvent(new Event("change", { bubbles: true }));
+      check("sheet: ticking Mural with no image puts the default stained glass in", im?.value === "modules/penumbra-wall-murals/assets/stained-glass.webp", im?.value);
+      im.value = "x.webp"; en.checked = false; en.dispatchEvent(new Event("change", { bubbles: true }));
+      en.checked = true; en.dispatchEvent(new Event("change", { bubbles: true }));
+      check("sheet: an image already there stays", im.value === "x.webp");
+      im.value = ""; en.checked = false; en.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     sdForm.remove();
 
     // The Penumbra hook: the mask, its world rect and format; the hook fires when a light's mask is drawn.
@@ -797,6 +807,32 @@ const result = await page.evaluate(async () => {
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { enabled: false } } } });
     await sleep(120);
     check("sight: mural off, the wall's own sight", own.sight === 20 && piecesNow().length === 0);
+    // 0.13.3: v14 doesn't key a wall's edge by the wall's id (Foundry showed sight doing nothing). Its key is the edge's
+    // own; a Level's collection holds the same edge. Both get the pieces; every copy of the own edge lets sight by.
+    {
+      const sw2 = wallDoc("s2", [0, 1200, 400, 1200], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-height": { bottom: 0, top: 10 } });
+      const own2 = { id: "Wall.s2", a: { x: 0, y: 1200 }, b: { x: 400, y: 1200 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0 };
+      const ref2 = { ...own2 };   // the wall's own reference, a separate copy
+      sw2.object = { document: sw2, edge: ref2 }; own2.object = sw2.object;
+      const lvlEdges = new Map(); lvlEdges.set("Wall.s2", own2);
+      canvas.scene.levels = [{ edges: lvlEdges }];
+      edges.set("Wall.s2", own2);
+      walls.push({ document: sw2 });
+      tok.document.elevation = 0; tok.document.flags = {};   // eyes at 4.5 ft: the window's row
+      canvas.tokens.controlled = [];
+      Hooks.callAll("updateWall", sw2, { flags: { "penumbra-wall-murals": { mural: { sight: "image" } } } });
+      const p2 = E => [...E.values()].filter(e => e._pwmPiece && e.id.includes(".s2."));
+      await until(() => p2(edges).length >= 2);
+      check("sight (v14 keys): the edge found by its own id, its sight let by", own2.sight === 0 && own2._pwmSight === 20 && ref2.sight === 0, JSON.stringify([own2.sight, ref2.sight]));
+      check("sight (v14 keys): pieces either side of the window, in the Level's collection too", p2(edges).length === 2 && p2(lvlEdges).length === 2 && p2(edges).every(e => p2(lvlEdges).includes(e)));
+      sw2.flags["penumbra-wall-murals"].mural.sight = "wall";
+      Hooks.callAll("updateWall", sw2, { flags: { "penumbra-wall-murals": { mural: { sight: "wall" } } } });
+      await until(() => own2._pwmSight === undefined);
+      check("sight (v14 keys): As the wall again, every copy back", own2.sight === 20 && ref2.sight === 20 && p2(edges).length === 0 && p2(lvlEdges).length === 0);
+      walls.splice(walls.findIndex(w => w.document === sw2), 1);
+      edges.delete("Wall.s2");
+      canvas.scene.levels = undefined;
+    }
     // A door: not yet (its edges are Slow Doors').
     delete sw.flags["penumbra-wall-murals"].mural.enabled; sw.door = 1;
     Hooks.callAll("updateWall", sw, { door: 1 });
@@ -946,6 +982,7 @@ const result = await page.evaluate(async () => {
     gbox.checked = true; gbox.dispatchEvent(new Event("change", { bubbles: true }));
     check("sheet: ticking Glass turns the mural on (and Light to None)", gform.querySelector(".pwm-enable").checked && gform.querySelector('[name="light"]').value === "0" && !gform.querySelector(".pwm-glass").classList.contains("pwm-glass-off"));
     await sleep(350);
+    check("sheet: Glass turning the mural on leaves the image empty (a plain pane)", gform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "");
     check("sheet: Glass with no image isn't 'no image'", !/StatusNoImage/.test(gform.querySelector(".pwm-status")?.textContent ?? ""), gform.querySelector(".pwm-status")?.textContent);
     const rip = pct("ripple").querySelector("input[type=number]");
     rip.value = "50"; rip.dispatchEvent(new Event("change", { bubbles: true }));

@@ -77,14 +77,58 @@ export function sightFor(doc, f, pixels, heights, eye = eyeLevel()) {
   return { eye, v, bottom, top, lengthUnits: lenUnits, runs, frosted: L0.glassOn && L0.frost >= FROST_LIMITS };
 }
 
-/** Edge sets holding this wall's own edge (v14: every Level's that has it; else canvas.edges). */
-function edgeSets(doc) {
+/**
+ * The key a wall's own edge is stored under. v14 doesn't key it by the wall's id (0.13.3: Foundry showed
+ * murals' sight doing nothing at all: every lookup by doc.id missed). Taken from the edge itself, as Slow Doors does.
+ */
+export function ownEdgeId(doc) {
+  return doc?.edge?.id ?? doc?.object?.edge?.id ?? doc?.id;
+}
+
+/** Every edge collection on the scene: v14 keeps one per Level (canvas.edges is the viewed one). */
+function allEdgeSets() {
   const sets = new Set();
-  const add = E => { if (E && typeof E.get === "function" && E.get(doc.id)) sets.add(E); };
+  const add = E => { if (E && typeof E.get === "function") sets.add(E); };
   add(canvas?.edges);
   for (const lvl of canvas?.scene?.levels ?? []) add(lvl?.edges ?? lvl?.object?.edges);
   for (const lvl of canvas?.levels?.placeables ?? canvas?.levels?.values?.() ?? []) add(lvl?.edges);
   return [...sets];
+}
+
+/** Is this edge the wall's own (not one of our pieces)? */
+const isOwn = (edge, doc) => !!edge && !edge._pwmPiece && (edge.object === doc.object && !!doc.object || edge.object === doc || edge.object?.document === doc);
+
+/** Edge sets holding this wall's own edge, each with its key: [{ E, id }]. By the edge's own id, else by its wall. */
+function edgeSets(doc, scan = true) {
+  const out = [], id = ownEdgeId(doc);
+  for (const E of allEdgeSets()) {
+    if (E.get(id) && !E.get(id)._pwmPiece) { out.push({ E, id }); continue; }
+    if (E.get(doc.id) && !E.get(doc.id)._pwmPiece) { out.push({ E, id: doc.id }); continue; }
+    // Last resort: the edge whose wall this is (only for a wall being brought up to date, never every wall).
+    if (scan) for (const [k, edge] of E.entries?.() ?? []) if (isOwn(edge, doc)) { out.push({ E, id: k }); break; }
+  }
+  return out;
+}
+
+/** Foundry's sight sweep splits walls only where it knows they cross, learnt when walls are drawn: tell it. */
+function linkCrossings(edge, sets) {
+  if (typeof edge?.recordIntersections !== "function") return;
+  const minX = Math.min(edge.a.x, edge.b.x) - 1, maxX = Math.max(edge.a.x, edge.b.x) + 1;
+  const minY = Math.min(edge.a.y, edge.b.y) - 1, maxY = Math.max(edge.a.y, edge.b.y) + 1;
+  const seen = new Set([edge]);
+  for (const E of sets) {
+    let near = null;
+    if (typeof E.getEdges === "function" && globalThis.PIXI?.Rectangle) {
+      try { near = E.getEdges(new PIXI.Rectangle(minX, minY, maxX - minX, maxY - minY), { includeInnerBounds: false, includeOuterBounds: false }); } catch { near = null; }
+    }
+    for (const other of near ?? E.values()) {
+      if (seen.has(other) || !other?.a || !other?.b || other._pwmPiece) continue;
+      seen.add(other);
+      if (Math.max(other.a.x, other.b.x) < minX || Math.min(other.a.x, other.b.x) > maxX
+        || Math.max(other.a.y, other.b.y) < minY || Math.min(other.a.y, other.b.y) > maxY) continue;
+      try { edge.recordIntersections(other); } catch { /* best-effort */ }
+    }
+  }
 }
 
 /** Set an edge's sight (a plain field in v13 / v14; defined over it if it's read-only). */
@@ -94,7 +138,12 @@ function setSight(edge, value) {
 }
 
 function clearPieces(id) {
-  for (const { E, edge } of pieces.get(id) ?? []) { try { E.delete(edge.id); } catch { /* gone */ } touched.add(E); }
+  const unlinked = new Set();
+  for (const { E, edge } of pieces.get(id) ?? []) {
+    if (!unlinked.has(edge)) { unlinked.add(edge); try { edge.removeIntersections?.(); } catch { /* best-effort */ } }
+    try { E.delete(edge.id); } catch { /* gone */ }
+    touched.add(E);
+  }
   pieces.delete(id);
 }
 
@@ -107,30 +156,34 @@ export function applyWall(doc) {
   const { NONE = 0, LIMITED = 10, NORMAL = 20 } = SENSE();
   const on = wantsSight(f) && !isDoor(doc);
   const runs = on ? sightFor(doc, f, pixelsFor(deps.imageSrc(doc, f), () => queueWall(doc.id)), deps.wallHeights(doc, f))?.runs : null;
-  for (const E of sets) {
-    const own = E.get(doc.id);
-    if (!own) continue;
-    // The wall's own edge: it stops blocking sight while its image decides (put back when that's turned off).
-    if (on && runs) {
-      if (own._pwmSight === undefined) { own._pwmSight = own.sight; setSight(own, NONE); touched.add(E); }
-    } else if (own._pwmSight !== undefined) { setSight(own, own._pwmSight); delete own._pwmSight; touched.add(E); }
-    if (!on || !runs) continue;
-    const Edge = foundry?.canvas?.geometry?.edges?.Edge;
-    if (!Edge) continue;
-    const [ax, ay, bx, by] = doc.c, list = pieces.get(doc.id) ?? [];
+  const take = on && !!runs;
+  // The wall's own edge stops blocking sight while its image decides (put back when that's turned off): every copy
+  // perception might read, the entry in each collection and the wall's own reference (as Slow Doors does).
+  const copies = new Set(sets.map(({ E, id }) => E.get(id)));
+  for (const e of [doc.edge, doc.object?.edge]) if (e && !e._pwmPiece) copies.add(e);
+  for (const own of copies) {
+    if (take) { if (own._pwmSight === undefined) { own._pwmSight = own.sight; setSight(own, NONE); } }
+    else if (own._pwmSight !== undefined) { setSight(own, own._pwmSight); delete own._pwmSight; }
+  }
+  for (const { E, id } of sets) { const own = E.get(id); try { E.set(id, own); } catch { /* read-only */ } touched.add(E); }
+  const Edge = foundry?.canvas?.geometry?.edges?.Edge;
+  if (take && Edge && sets.length) {
+    const own = sets[0].E.get(sets[0].id);
+    const [ax, ay, bx, by] = doc.c, list = [];
     runs.forEach((r, i) => {
       if (r.kind === "open") return;
       const a = { x: ax + (bx - ax) * r.from, y: ay + (by - ay) * r.from }, b = { x: ax + (bx - ax) * r.to, y: ay + (by - ay) * r.to };
-      const id = `${MODULE_ID}.${doc.id}.${i}`;
-      const edge = new Edge(a, b, { id, object: own.object ?? doc.object ?? doc, type: "wall", direction: own.direction ?? 0,
+      const pid = `${MODULE_ID}.${doc.id}.${i}`;
+      const P = globalThis.PIXI?.Point;
+      const edge = new Edge(P ? new P(a.x, a.y) : a, P ? new P(b.x, b.y) : b, { id: pid, object: own.object ?? doc.object ?? doc, type: "wall", direction: own.direction ?? 0,
         light: NONE, sight: r.kind === "limited" ? LIMITED : NORMAL, sound: NONE, move: NONE });
       edge._pwmPiece = true;
-      E.set(id, edge);
-      list.push({ E, edge });
+      // One edge in every collection holding the wall (as Slow Doors shares one across Levels).
+      for (const { E } of sets) { E.set(pid, edge); list.push({ E, edge }); }
+      linkCrossings(edge, sets.map(s => s.E));
       stats.pieces++;
     });
     if (list.length) pieces.set(doc.id, list);
-    touched.add(E);
   }
   stats.built++;
   queueRefresh();
@@ -140,7 +193,7 @@ export function applyWall(doc) {
 export function applyAll() {
   const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
   for (const id of [...pieces.keys()]) if (!walls.some(w => w.id === id)) clearPieces(id);
-  for (const doc of walls) if (pieces.has(doc.id) || wantsSight(deps?.muralFlags(doc)) || edgeSets(doc).some(E => E.get(doc.id)?._pwmSight !== undefined)) applyWall(doc);
+  for (const doc of walls) if (pieces.has(doc.id) || wantsSight(deps?.muralFlags(doc)) || [doc.edge, doc.object?.edge, ...edgeSets(doc, false).map(({ E, id }) => E.get(id))].some(e => e?._pwmSight !== undefined)) applyWall(doc);
 }
 
 const queuedWalls = new Set();
@@ -171,7 +224,7 @@ function queueRefresh() {
     refreshQueued = false;
     for (const E of touched) try { E.refresh?.(); } catch (err) { console.warn(`${MODULE_ID} | edges refresh`, err); }
     touched.clear();
-    try { canvas?.perception?.update?.({ initializeVision: true }); } catch { /* no canvas */ }
+    try { canvas?.perception?.update?.({ initializeVision: true, refreshVision: true }); } catch { /* no canvas */ }
     stats.refreshes++;
   };
   if (globalThis.requestAnimationFrame) requestAnimationFrame(go); else setTimeout(go, 0);
@@ -196,4 +249,4 @@ export function installSight(d) {
 }
 
 /** For tests. */
-export const _test = { pieces, edgeSets };
+export const _test = { pieces, edgeSets, ownEdgeId };

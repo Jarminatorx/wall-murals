@@ -211,6 +211,12 @@ const result = await page.evaluate(async havePenumbra => {
   compare("lamp with a bulb, thick, 12 points (steps per point fewer)", soft, [thick], stacked, bound, { lightSamples: 12, maxSteps: 16 });
   compare("directional with an angular bulb (4°), 16 points", { ...slant, bulb: Math.tan(4 * Math.PI / 180) }, [thin, second], stacked, bound, { lightSamples: 16 });
   compare("lamp with a bulb, a window with Fill", soft, [window_], stacked, bound, { lightSamples: 16 });
+  // 0.13.3: soft edges (free ends, top and bottom fading out past themselves; fading in behind the wall).
+  const softOn = { soft: 12, softA: true, softB: true, softZ: true };
+  compare("lamp, soft edges, thin", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], npm, bound);
+  compare("lamp below the top, soft edges, one end shared", lampLow, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1, ...softOn, softB: false })], npm, bound);
+  compare("directional, soft edges, thick", slant, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, ...softOn })], npm, bound);
+  compare("lamp with a bulb, soft edges (the wider wins)", soft, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], stacked, bound, { lightSamples: 16 });
   // 0.8.0: shadow tint (an opaque image's shade takes some of its colour) and a card turned to face the lamp.
   // 0.10.0: rotation on a wall that isn't square, with graded colour and part-opaque glass.
   const turned = G.muralFrom({ ...G.placeLook(G.lookFrom({ blend: 3, scaleX: 0.5, scaleY: 0.8, rotation: 30, opacity: 0.8, glass: 0.7, saturation: 1.6, contrast: 0.5, fillColor: "#40a0ff", fillOpacity: 0.4 }), 300 / 150, 2), ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 });

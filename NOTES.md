@@ -1,10 +1,30 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.13.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.13.3 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.13.3 (the user's notes, 2026-11-13)
+
+- **Sight from the image did nothing in Foundry** (the user: with the wall's Sight Normal the mural went black even From the image; with Sight None, murals' sight changed nothing; Foundry's own behaviour either way).
+  - The cause: v14 doesn't store a wall's edge under the wall's id, so every lookup missed and nothing was changed. Slow Doors found the same in 1.0.2. The key is now taken from the edge itself (`doc.edge` / `doc.object.edge`), then the wall's id, then a search by the edge's wall.
+  - Every copy of the edge is changed: each Level's collection, the wall's own reference, and the collections are re-set after the change.
+  - The pieces go into every collection holding the wall, with their crossings recorded against the walls near them (Foundry only learns crossings when walls are drawn).
+  - Vision refresh: `initializeVision` and `refreshVision`.
+  - Note: an opaque image (the stained glass included) still blocks sight unless **Glass** is ticked, since its colours count as see-through only then (0.13.1: a painting isn't a window). The Sight hint now says so.
+- **Default image** (the user): ticking Mural with an empty Image slot puts in `assets/stained-glass.webp` (512 × 512; made by `tools/make-stained-glass.py`): a border of squares, irregular jewel panes, a medallion of eight petals. "No image yet" only shows if the slot is cleared later. Glass turning the mural on leaves it empty (a plain pane).
+- **Soft edges** (the user: the edge along the wall was "hard and crunchy", and a thin strip of light showed between the mural's sides and the other walls' soft shadows). `EDGE_SOFT` = 0.08 squares on the floor:
+  - A plain wall's free ends, its top and its bottom fade out past the hard edge, outward, so the mural stays full up to its edge and covers a neighbour's soft edge.
+  - An end shared with another mural wall stays hard, or the two would overlap into a dark seam. Door pieces keep their edges (their seams add up).
+  - Right behind the wall, the light fades in over the same width, instead of a hard step at the wall line.
+  - With a bulb, the wider of the two softenings wins. The footprint grows to hold the soft edges. The same at every Quality.
+- **Defaults** (the user): Mural height 20 (was 10), Height of lights on the floor 10 (was 5).
+- **Tests:**
+  - **Geometry 196:** soft ends, a shared end, the wall line, the top's far edge, the footprint.
+  - **Render 98:** GPU against CPU with soft edges, for a lamp, a shared end, a thick wall under a directional light, and a bulb.
+  - **Mock 212:** v14 edge keys (the edge's own id, a Level's collection, the wall's own reference, put back); the default image filled in, an existing one kept, none for a plain pane; the new defaults.
 
 ## 0.13.2 (the user, 2026-11-11: a deprecation warning)
 

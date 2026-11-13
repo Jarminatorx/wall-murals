@@ -69,6 +69,10 @@ uniform float uAdd;        // 0.12.0: 1 = one piece of a line group: write what 
 uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall px per px from the wall); 0 with Glass off
 uniform vec3 uPane;        // 0.13.0: Glass's tint, mix(1, tint, Strength) (white: none)
 uniform vec2 uRipple;      // 0.13.0: Ripple (0 none), its phase (cycles)
+uniform float uSoft;       // 0.13.3: soft edges' width on the floor (px; 0 none)
+uniform vec3 uSoftFree;    // 0.13.3: end a, end b, top and bottom: fade out past the edge (1) or not (0)
+/** mural-geometry.js edgeSoft: an edge's width, and how far its middle sits outside it. */
+vec2 edgeSoft(float free, float es, float gap) { return free > 0.5 && es > gap ? vec2(es, 0.5 * (es - gap)) : vec2(gap, 0.0); }
 /** Blurred copy k at image uv q, premultiplied. */
 vec4 blurCopy(vec2 q, float k) {
   vec4 r = uBlurRect[0];
@@ -146,10 +150,12 @@ vec4 throughRay(vec3 O, vec3 V, float n) {
   if (n > 1.0 && uBulb > 0.0) gap = 2.0 * tw * (uKind < 0.5 ? uBulb : length(V) * uBulb) / sqrt(n);
   // mural-geometry.js frostWidth (0.12.0): Frost's spread over the way from the wall to this point, if wider.
   gap = max(gap, uFrost * tw * length(V));
-  float g2 = 0.5 * gap;
+  // mural-geometry.js soft edges (0.13.3).
+  float es = uSoft > 0.0 ? uSoft * (uKind < 0.5 ? max(0.0, 1.0 - tw) : 1.0) : 0.0;
+  vec2 eA = edgeSoft(uSoftFree.x, es, gap), eB = edgeSoft(uSoftFree.y, es, gap), eZ = edgeSoft(uSoftFree.z, es, gap);
   float lo = 0.0, hi = 1.0;
-  clipLinear(O.z, V.z, uCast.x - g2, uCast.y + g2, lo, hi);
-  clipLinear(dot(rel, uE), dot(V.xy, uE), -g2, uLen + g2, lo, hi);
+  clipLinear(O.z, V.z, uCast.x - eZ.y - 0.5 * eZ.x, uCast.y + eZ.y + 0.5 * eZ.x, lo, hi);
+  clipLinear(dot(rel, uE), dot(V.xy, uE), -eA.y - 0.5 * eA.x, uLen + eB.y + 0.5 * eB.x, lo, hi);
   bool thin = uHalf < 1e-3;
   if (thin) {
     if (abs(dv) < 1e-9) return vec4(1.0, 1.0, 1.0, 0.0);
@@ -180,13 +186,15 @@ vec4 throughRay(vec3 O, vec3 V, float n) {
     if (float(i) >= ns) break;
     vec3 X = O + (lo + span * (float(i) + 0.5) / ns) * V;
     float al = dot(X.xy - uA, uE);
-    float cov = ramp(min(al, uLen - al), gap) * ramp(min(X.z - uCast.x, uCast.y - X.z), gap);
+    float cov = min(ramp(al + eA.y, eA.x), ramp(uLen - al + eB.y, eB.x)) * ramp(min(X.z - uCast.x, uCast.y - X.z) + eZ.y, eZ.x);
     if (!(cov > 0.0)) continue;
     vec2 w = vec2(mix(uURange.x, uURange.y, clamp(al / uLen, 0.0, 1.0)), (uTop - clamp(X.z, uCast.x, uCast.y)) / (uTop - uBottom));
     least = min(least, vec3(1.0) - cov * (vec3(1.0) - wallT(w, level, lod, gapW, fillW)));
     solid = max(solid, cov * fillW * uFill.a);
   }
-  return vec4(pow(max(least, vec3(0.0)), vec3(k)), solid);
+  // Right behind the wall the light fades in over the soft width (0.13.3).
+  float fl = uSoft > 0.0 ? clamp((abs(d0) - uHalf) / uSoft, 0.0, 1.0) : 1.0;
+  return vec4(vec3(1.0) - fl * (vec3(1.0) - pow(max(least, vec3(0.0)), vec3(k))), solid * fl);
 }
 void main() {
   vec3 O = vec3(vWorld, uFloor);
@@ -346,6 +354,7 @@ export class MuralPainter {
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         uAdd: add ? 1 : 0, uFrost: look.glassOn ? (look.frost ?? 0) * FROST_TAN : 0,
         uPane: new Float32Array(paneTint(look)), uRipple: new Float32Array([look.glassOn ? look.ripple ?? 0 : 0, look.ripplePhase ?? 0]),
+        uSoft: m.soft ?? 0, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)
       });
       const state = PIXI.State.for2d();

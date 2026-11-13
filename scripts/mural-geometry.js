@@ -182,7 +182,7 @@ export function pyramidLayout(levels) {
  * A mural from its wall: ends a / b (px), bottom / top (px), thickness (px), and its look (lookFrom: Opacity and
  * Glass read as 0.6.0's independent pair unless `blend` says otherwise). Null if it has no length or no height.
  */
-export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, u1 = 1, clipBottom = -Infinity, clipTop = Infinity, solid = false, ...look }) {
+export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, u1 = 1, clipBottom = -Infinity, clipTop = Infinity, solid = false, soft = 0, softA = false, softB = false, softZ = false, ...look }) {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
   // What casts: the image's own height, cut to [clipBottom, clipTop] (0.5.1: a door leaf rising into the lintel
   // or sinking into the floor; its image stays fixed to the leaf).
@@ -198,7 +198,9 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
     u0: Number.isFinite(u0) ? u0 : 0, u1: Number.isFinite(u1) ? u1 : 1,
     look: L, glass: L.glass,
     // A solid stretch of wall (0.9.0: a door wall outside its doorway): all Fill, no image.
-    solid: !!solid
+    solid: !!solid,
+    // Soft edges (0.13.3, EDGE_SOFT): the width on the floor (px), and which edges fade out past themselves.
+    soft: Math.max(0, Number(soft) || 0), softA: !!softA, softB: !!softB, softZ: !!softZ
   };
 }
 
@@ -259,6 +261,17 @@ export function rippleAt(look, u, v) {
  * the same blurred copies as a bulb's softening (no Quality in it).
  */
 export const FROST_TAN = 0.5;
+
+/**
+ * Soft edges (0.13.3, the user: the mural's edge at the wall was "hard and crunchy", and a thin strip of light
+ * showed between its sides and the soft shadows of the walls beside it). Squares on the floor:
+ * - its free ends, top and bottom fade out past the hard edge over this width (outward, so the mural stays full
+ *   to its edge and covers a neighbour's soft edge; ends shared with another mural wall stay hard, or the two
+ *   would overlap into a dark seam; door pieces stay as they are);
+ * - right behind the wall the light fades in over this width, so the line along the wall isn't a hard step.
+ * Visual only, the same at every Quality.
+ */
+export const EDGE_SOFT = 0.08;
 /** The look's version this module writes (the sheet saves it as `blend`): 3 since 0.10.0. */
 export const LOOK_VERSION = 3;
 /** How the image meets its wall: stretched to it, fitted inside it keeping its shape, or covering it keeping its shape. */
@@ -589,12 +602,15 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   const tw = Math.abs(dv) > 1e-9 ? Math.min(1, Math.max(0, -d0 / dv)) : 0.5, vLen = Math.hypot(...V);
   // The softening on the wall: a bulb's gap between its points' rays, or Frost's spread over the way from the wall
   // to this floor point (0.12.0), whichever is wider.
-  const gap = Math.max(bulbGap(rig, n, tw, vLen), frostWidth(m.look, tw * vLen)), g2 = gap / 2;
+  const gap = Math.max(bulbGap(rig, n, tw, vLen), frostWidth(m.look, tw * vLen));
+  // Soft edges (0.13.3): EDGE_SOFT on the floor is this much on the wall (a lamp: less nearer the floor point).
+  const es = m.soft > 0 ? m.soft * (rig.kind === "point" ? Math.max(0, 1 - tw) : 1) : 0;
+  const [wA, sA] = edgeSoft(m.softA, es, gap), [wB, sB] = edgeSoft(m.softB, es, gap), [wZ, sZ] = edgeSoft(m.softZ, es, gap);
   const cb = castBottom(m), ct = castTop(m);
   const r = { lo: 0, hi: 1 };
-  clipLinear(O[2], V[2], cb - g2, ct + g2, r);
+  clipLinear(O[2], V[2], cb - sZ - wZ / 2, ct + sZ + wZ / 2, r);
   const ve = V[0] * m.ex + V[1] * m.ey;
-  clipLinear(rx * m.ex + ry * m.ey, ve, -g2, m.len + g2, r);
+  clipLinear(rx * m.ex + ry * m.ey, ve, -sA - wA / 2, m.len + sB + wB / 2, r);
   const thin = m.half < 1e-3;
   if (thin) {
     if (Math.abs(dv) < 1e-9) return withSolid([1, 1, 1], 0);
@@ -621,7 +637,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
     const al = (x - m.ax) * m.ex + (y - m.ay) * m.ey;
     // How much of the wall's box this ray's share of the bulb sees here (1 well inside; a hard edge with no bulb).
-    const cov = ramp(Math.min(al, m.len - al), gap) * ramp(Math.min(z - cb, ct - z), gap);
+    const cov = Math.min(ramp(al + sA, wA), ramp(m.len - al + sB, wB)) * ramp(Math.min(z - cb, ct - z) + sZ, wZ);
     if (!(cov > 0)) continue;
     const u = pieceU(m, Math.min(1, Math.max(0, al / m.len))), v = (m.top - Math.min(ct, Math.max(cb, z))) / (m.top - m.bottom);
     const T0 = wallTexel(look, u, v, m.sway ?? 0, gapU, gapV, read, { solid: m.solid, out });
@@ -629,8 +645,13 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     // The share stopped by Fill (0.9.0): stops light as a wall does, whatever Penumbra's shadow darkness.
     solid = Math.max(solid, cov * out.fill * (look.fillOpacity ?? 0));
   }
-  return withSolid(least.map(v => Math.max(0, v) ** k), solid);
+  // Soft edges (0.13.3): right behind the wall the light fades in over the soft width.
+  const fl = m.soft > 0 ? Math.min(1, Math.max(0, (Math.abs(d0) - m.half) / m.soft)) : 1;
+  return withSolid(least.map(v => 1 - fl * (1 - Math.max(0, v) ** k)), solid * fl);
 }
+
+/** An edge's softening: [width, how far its middle sits outside the edge]. Free and wider than the gap: outward. */
+export const edgeSoft = (free, es, gap) => (free && es > gap ? [es, (es - gap) / 2] : [gap, 0]);
 
 /**
  * The light through the wall at (u, v) (a share of it): the image (placed, graded) and, Repeat off, Fill round
@@ -715,10 +736,15 @@ export function footprint(m, rig) {
   rig = muralRig(m, rig);
   // Frost (0.12.0): its soft edges reach past the hard shadow by half its widest spread: as a mural that much
   // longer and taller (a lamp: spread over its reach; directional: over the shadow's length).
-  if (m?.look?.glassOn && m.look.frost > 0) {
-    const reach = rig.kind === "point" ? rig.radius : (castTop(m) - rig.floor) / Math.max(rig.dz ?? 1, 0.05);
-    const pad = frostWidth(m.look, reach) / 2;
-    if (pad > 0) m = { ...m, ax: m.ax - m.ex * pad, ay: m.ay - m.ey * pad, bx: m.bx + m.ex * pad, by: m.by + m.ey * pad, len: m.len + 2 * pad, castTop: castTop(m) + pad, top: m.top + pad };
+  {
+    let pad = 0;
+    if (m?.look?.glassOn && m.look.frost > 0) {
+      const reach = rig.kind === "point" ? rig.radius : (castTop(m) - rig.floor) / Math.max(rig.dz ?? 1, 0.05);
+      pad = frostWidth(m.look, reach) / 2;
+    }
+    // Soft edges (0.13.3): a free edge fades out past itself by up to EDGE_SOFT's width.
+    if (m?.soft > 0 && (m.softA || m.softB || m.softZ)) pad += m.soft;
+    if (pad > 0) m = { ...m, ax: m.ax - m.ex * pad, ay: m.ay - m.ey * pad, bx: m.bx + m.ex * pad, by: m.by + m.ey * pad, len: m.len + 2 * pad, castBottom: castBottom(m) - pad, bottom: m.bottom - pad, castTop: castTop(m) + pad, top: m.top + pad };
   }
   if (!(rig?.bulb > 0)) return footprintOne(m, rig);
   // A bulb: every point of it casts; the hull of the centre's and the edge's footprints holds them all.
