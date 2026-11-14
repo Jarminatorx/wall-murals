@@ -146,11 +146,11 @@ void clipLinear(float f0, float fv, float a, float b, inout float lo, inout floa
 vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   vec2 rel = O.xy - uA;
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
-  // mural-geometry.js (0.14.2): the light's side within half the soft width reads the mirror point behind the wall.
+  // mural-geometry.js (0.14.2): the light's side within the soft width reads the mirror point behind the wall.
   float dist = abs(d0) - uHalf;
   bool crosses = abs(dv) > 1e-9 && -d0 / dv >= 0.0 && -d0 / dv <= 1.0;
-  bool front = uSoft > 0.0 && !crosses && dist < 0.5 * uSoft;
-  fl = uSoft > 0.0 ? clamp(front ? 0.5 - dist / uSoft : 0.5 + dist / uSoft, 0.0, 1.0) : 1.0;
+  bool front = uSoft > 0.0 && !crosses && dist < uSoft;
+  fl = front ? clamp(1.0 - dist / uSoft, 0.0, 1.0) : 1.0;   // 0.14.3: full on the line, fading on the light's side
   if (front) {
     O.xy -= 2.0 * d0 * uN;
     if (uKind < 0.5) V.xy += 2.0 * d0 * uN;

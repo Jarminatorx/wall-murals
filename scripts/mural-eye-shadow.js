@@ -59,15 +59,17 @@ export function eyeRig() {
 }
 
 /**
- * The eye shadow's own fade across the wall's line (0.14.2, the user: "enough [overlap] to hide the threshold seam"),
- * squares: half hidden on the line, all hidden half this behind it, none half this in front. Nowhere else soft.
+ * The eye shadow's own fade at the wall's line (0.14.2, the user: "enough [overlap] to hide the threshold seam"),
+ * squares: all hidden on the line and behind it, none this far onto the viewer's side (0.14.3: over the light's full
+ * shadow there, so no half-seen strip). Its free ends fade out past themselves as far (0.14.3).
  */
-export const EYE_SOFT = 0.12;
+export const EYE_SOFT = 0.1;
 
 /** A mural as sight sees it: its colours only with Glass on (sightProfile's rule); soft only across its line. */
 function forSight(m, soft = 0) {
   const look = m.look ?? {};
-  const out = { ...m, soft, softA: false, softB: false, softZ: false };
+  // 0.14.3: its free ends fade out past themselves too (as the light's do), into the next wall's blurred sight edge.
+  const out = { ...m, soft, softA: soft > 0 && !!m.softA, softB: soft > 0 && !!m.softB, softZ: false };
   if (!look.glassOn) { out.look = { ...look, glass: 0 }; out.glass = 0; }
   return out;
 }

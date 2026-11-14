@@ -600,12 +600,12 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   let { O, V } = rayFrom(m, rig, px, py);
   let rx = O[0] - m.ax, ry = O[1] - m.ay;
   let d0 = rx * m.nx + ry * m.ny, dv = V[0] * m.nx + V[1] * m.ny;
-  // Soft edges at the wall's line (0.14.2): within half the soft width on the light's side (its ray doesn't cross the
-  // wall), read as the mirror point behind it, faded from half at the line to nothing: the step across the line
+  // Soft edges at the wall's line (0.14.2): within the soft width on the light's side (its ray doesn't cross the
+  // wall), read as the mirror point behind it, faded from full at the line to nothing (0.14.3): the step across the line
   // becomes a ramp, wider than the mask's texels (it showed as a jagged line where the shadow starts).
   const dist = Math.abs(d0) - m.half;
   const crosses = Math.abs(dv) > 1e-9 && -d0 / dv >= 0 && -d0 / dv <= 1;
-  const front = m.soft > 0 && !crosses && dist < m.soft / 2;
+  const front = m.soft > 0 && !crosses && dist < m.soft;
   if (front) {
     O = [O[0] - 2 * d0 * m.nx, O[1] - 2 * d0 * m.ny, O[2]];
     if (rig.kind === "point") V = [V[0] + 2 * d0 * m.nx, V[1] + 2 * d0 * m.ny, V[2]];
@@ -659,14 +659,17 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     solid = Math.max(solid, cov * out.fill * (look.fillOpacity ?? 0));
   }
   // Soft edges (0.13.3): right behind the wall the light fades in over the soft width.
-  // 0.14.1: from half at the wall's line to full half the width behind it (a fade from 0 left a lit strip there);
-  // 0.14.2: and down to nothing half the width on the light's side (front).
+  // 0.14.3: full on the line and behind it, down to nothing the soft width on the light's side (front).
   const fl = edgeFade(m, dist, front);
   return withSolid(least.map(v => 1 - fl * (1 - Math.max(0, v) ** k)), solid * fl);
 }
 
-/** The fade across the wall's line (0.14.2): 0.5 on it, 1 half the soft width behind, 0 as far in front. */
-export const edgeFade = (m, dist, front) => (m.soft > 0 ? Math.min(1, Math.max(0, front ? 0.5 - dist / m.soft : 0.5 + dist / m.soft)) : 1);
+/**
+ * The fade at the wall's line (0.14.3): full on it and behind it, down to nothing the soft width in front (the light's
+ * side). Centred on the line (0.14.2), two shadows meeting there (the light's and the eye's) were both half there on
+ * it: a lit, half-seen strip. Each now fades only where the other is full.
+ */
+export const edgeFade = (m, dist, front) => (m.soft > 0 ? (front ? Math.min(1, Math.max(0, 1 - dist / m.soft)) : 1) : 1);
 
 /** An edge's softening: [width, how far its middle sits outside the edge]. Free and wider than the gap: outward. */
 export const edgeSoft = (free, es, gap) => (free && es > gap ? [es, (es - gap) / 2] : [gap, 0]);
@@ -781,7 +784,7 @@ function footprintOne(m, rig) {
   const corners = [];
   for (const o of offs) for (const [x, y] of [[m.ax, m.ay], [m.bx, m.by]]) for (const z of zs) corners.push([x + o * m.nx, y + o * m.ny, z]);
   const pts = corners.map(([x, y]) => [x, y]);
-  // 0.14.2: the fade across the wall's line reaches half the soft width either side of it.
+  // 0.14.2: the fade at the wall's line reaches the soft width onto the light's side (either side, as it may be).
   if (m.soft > 0) for (const o of [-(m.half + m.soft), m.half + m.soft]) for (const [x, y] of [[m.ax, m.ay], [m.bx, m.by]]) pts.push([x + o * m.nx, y + o * m.ny]);
   if (rig.kind === "directional") {
     const hx = rig.dx / rig.dz, hy = rig.dy / rig.dz;

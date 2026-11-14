@@ -1,10 +1,19 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.14.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.14.3 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.14.3 (the user's look at 0.14.2: "smoother and nicer", some overlap now, "still a bit of a soft gap")
+
+- **The gap along the wall's line.** 0.14.2 centred both fades on the line. Just past it, the eye shadow only half-hid the floor, which the light there only half shadowed: a lit, half-seen strip.
+  - `edgeFade` is now one-sided: full on the line and behind it, fading to nothing the soft width onto the light's side (the mirror-point reading from 0.14.2 stays).
+  - The eye shadow's fade lands on the viewer's side, over the light's full shadow there. The light's lands on the far side, under the eye's full darkness. Neither leaves a seen, lit strip.
+  - The staircase stays gone (GPU checked at a 4 px grid).
+- **A notch at the wall's end** (the user's red arrow). The eye shadow stopped dead there, beside the next wall's blurred sight edge. Its free ends now fade out past themselves as the light's do (the mural's own `softA` / `softB`), as far as `EYE_SOFT` (now 0.1 squares).
+- **Tests:** geometry 199 (full on the line both sides; a quarter lit 3 px out on the light's side; lit past the width). Render 98, glass view 16, mock 233.
 
 ## 0.14.2 (the user's look at 0.14.1, 2026-11-14: "looks and acts much better"; token blocking works at first glance)
 
