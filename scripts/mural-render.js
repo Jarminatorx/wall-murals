@@ -69,6 +69,7 @@ uniform float uAdd;        // 0.12.0: 1 = one piece of a line group: write what 
 uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall px per px from the wall); 0 with Glass off
 uniform vec3 uPane;        // 0.13.0: Glass's tint, mix(1, tint, Strength) (white: none)
 uniform vec2 uRipple;      // 0.13.0: Ripple (0 none), its phase (cycles)
+uniform float uGrey;       // 0.14.0: the eye shadow's mask: how much sight gets by (the brightest channel), opaque
 uniform float uSoft;       // 0.13.3: soft edges' width on the floor (px; 0 none)
 uniform vec3 uSoftFree;    // 0.13.3: end a, end b, top and bottom: fade out past the edge (1) or not (0)
 /** mural-geometry.js edgeSoft: an edge's width, and how far its middle sits outside it. */
@@ -223,6 +224,7 @@ void main() {
   // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
   // multiplying murals together keeps it so (colours and alphas multiply alike).
   if (uAdd > 0.5) { gl_FragColor = vec4(vec3(1.0) - sum.rgb / n, sum.a / n); return; }
+  if (uGrey > 0.5) { float g = max(sum.r, max(sum.g, sum.b)) / n; gl_FragColor = vec4(vec3(g), 1.0); return; }
   float A = 1.0 - 0.5 * sum.a / n;
   gl_FragColor = vec4(sum.rgb / n * A, A);
 }`;
@@ -257,7 +259,7 @@ function bulbUniforms(rig, texture, lightSamples) {
 }
 
 /** A blend mode that multiplies the mask by what's drawn (dst × src), registered once per renderer. */
-function multiplyBlend(renderer) {
+export function multiplyBlend(renderer) {
   if (renderer._penumbraMuralBlend != null) return renderer._penumbraMuralBlend;
   const gl = renderer.gl, id = 7272;
   renderer.state.blendModes[id] = [gl.DST_COLOR, gl.ZERO, gl.DST_ALPHA, gl.ZERO];   // rgb × rgb, alpha × alpha
@@ -302,7 +304,7 @@ export class MuralPainter {
    * (mural-geometry pointRig / directionalRig), from `items`: [{ mural,
    * texture (PIXI.Texture), footprint (flat polygon, or null = the whole rect) }].
    */
-  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1 } = {}) {
+  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false } = {}) {
     const r = this.renderer;
     const base = rt.baseTexture;
     if (base.clear?.setValue) base.clear.setValue([1, 1, 1, 1]); else base.clearColor = [1, 1, 1, 1];
@@ -314,7 +316,7 @@ export class MuralPainter {
     const groups = new Map();
     for (const it of items) if (it.group != null) groups.set(it.group, [...(groups.get(it.group) ?? []), it]);
     for (const [k, g] of groups) if (g.length < 2) groups.delete(k);
-    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples });
+    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey });
     for (const it of items) if (!groups.has(it.group)) draw(it, rt, blend, false);
     for (const g of groups.values()) {
       const sum = this.scratchFor(layout.tw, layout.th);
@@ -331,7 +333,7 @@ export class MuralPainter {
   }
 
   /** One mural into `target`: multiplied into a mask, or (add) what it stops added into a line group's scratch. */
-  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples }) {
+  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false }) {
     const r = this.renderer;
     {
       if (!texture?.baseTexture || texture.baseTexture.destroyed) return;
@@ -352,7 +354,7 @@ export class MuralPainter {
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
-        uAdd: add ? 1 : 0, uFrost: look.glassOn ? (look.frost ?? 0) * FROST_TAN : 0,
+        uAdd: add ? 1 : 0, uGrey: grey ? 1 : 0, uFrost: look.glassOn ? (look.frost ?? 0) * FROST_TAN : 0,
         uPane: new Float32Array(paneTint(look)), uRipple: new Float32Array([look.glassOn ? look.ripple ?? 0 : 0, look.ripplePhase ?? 0]),
         uSoft: m.soft ?? 0, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)

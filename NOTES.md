@@ -1,10 +1,25 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.13.3 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.14.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.14.0 (the user, 2026-11-14: the eye shadow)
+
+- **The ask** (with a sketch): a dark disc on a glass wall should hide an ellipse of floor behind it, not a flat wedge. Foundry's sight is flat, so it can't do that by itself. The user chose: "Just the eye shadow first" (no hiding of tokens yet).
+- **The eye shadow** (`scripts/mural-eye-shadow.js`): the mural's shadow cast from the viewer's eyes, the same sums as a light's with the lamp at the eyes (`pointRig`, `MuralPainter`).
+  - **Whose eyes:** the controlled token, else a player's first token with vision (`mural-sight.js` `viewer()`, new), from its vision source's position (it follows the token as it animates), at its eye level. The floor is the token's elevation.
+  - **Which murals:** regular walls with Sight from the image (not doors yet). What sight gets past a texel is its brightest channel, the image's colours counting only with Glass on (as `sightProfile` reads it). Painted in grey (`paint(…, { grey: true })`, shader `uGrey`).
+  - **Where:** a sprite of that grey mask, the last child of Foundry's vision mask (`canvas.masks.vision`), multiplying it (the multiply blend, now exported). The floor hidden behind the mural shows as Foundry's fog does. It only darkens, so it can't reveal anything; with it off or failing, vision is Foundry's own.
+  - **Fixed, not Quality's** (shared rule 1): a 512 px image copy, a 2 px finest mask texel (1024 a side at most), full steps.
+  - **Redrawn** only when its key changes: the eye's position, the murals' signatures, the layout. A walking token redraws each frame it moves.
+  - **The shape:** a disc wholly below the eyes hides a closed oval; one that crosses eye height hides floor out to the edge of sight (the line of sight at eye height is blocked).
+  - **Not yet:** tokens standing in the shadow still show (Foundry decides token visibility from its flat polygon). Doors.
+  - **Setting:** Eye shadows (client, on). `diagnose().eyeShadow`: on, draws, kept, attached, noMask, error.
+- **To check in Foundry:** that v14 has `canvas.masks.vision` and draws the sprite into it (`diagnose().eyeShadow.noMask` counts frames without one). Also: the look of the hidden floor (fog), the cost while a token walks, and the edges against Foundry's soft vision edges.
+- **Tests:** mock 224: the floor behind the disc hidden, nearer the wall and beside it seen; matches the CPU; kept when nothing changes, redrawn when the viewer moves; dark glass dims by its brightest channel; off with the setting, with no viewer, with Sight as the wall, and with no vision mask (no error). Geometry 196, render 98, glass view 16 unchanged.
 
 ## 0.13.3 (the user's notes, 2026-11-13)
 

@@ -4,6 +4,10 @@
       "Name": "Mural height",
       "Hint": "How tall a mural stands (scene units) when its wall has no top of its own (Wall Height)."
     },
+    "EyeShadow": {
+      "Name": "Eye shadows",
+      "Hint": "Murals with Sight from the image hide what's behind them as your token's eyes would see it: a round window's shadow on the floor beyond is round, not a wedge. Only darkens your own view (Foundry's vision still decides what's in sight; tokens standing in the shadow still show for now). Off: Foundry's flat sight only."
+    },
     "FloorLampHeight": {
       "Name": "Height of lights on the floor",
       "Hint": "A light at floor level (elevation 0) is treated as this high above the floor (scene units) when it throws a mural's shadow."

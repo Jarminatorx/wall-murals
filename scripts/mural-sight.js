@@ -37,11 +37,16 @@ const isDoor = doc => Number(doc?.door) > 0;
 const wantsSight = f => f?.sight === "image";
 
 /** The viewer's eye level (scene units, absolute). */
-export function eyeLevel() {
+/** Whose eyes: the controlled token, else (for a player) the first token they own that has vision; else null. */
+export function viewer() {
   const tokens = canvas?.tokens;
   let t = tokens?.controlled?.[0] ?? null;
   if (!t && !game.user?.isGM) t = tokens?.placeables?.find(p => p.isOwner && p.document?.sight?.enabled) ?? null;
-  const d = t?.document;
+  return t;
+}
+
+export function eyeLevel() {
+  const d = viewer()?.document;
   if (d) {
     const th = Number(d.flags?.["wall-height"]?.tokenHeight);
     const h = th > 0 ? th : Math.max(Number(d.width) || 1, Number(d.height) || 1) * gridDist();
