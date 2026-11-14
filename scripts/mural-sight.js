@@ -17,6 +17,8 @@
  * change what a token sees (shared rule 1). Sway, Spin and Drift don't move it (vision isn't redrawn per frame).
  * Frosted glass (0.13.0): with Glass on and Frost from FROST_LIMITS, what would be open is Limited (shapes, no detail).
  * Doors: not yet (Slow Doors' edges); the sheet says so.
+ * 0.14.1: while the eye shadow runs (mural-eye-shadow.js), it is the wall's sight: the own edge still lets sight by,
+ * but no flat pieces stand (the eye shadow hides what the image hides, in 3D). Without it, the pieces are back.
  */
 
 import { MODULE_ID, SIGHT, FROST_LIMITS, lookFrom, placeLook, sightProfile, sightRuns, eyeRow, pixelReader, heightFromImage } from "./mural-geometry.js";
@@ -29,7 +31,7 @@ let deps = null;   // from murals.js: { muralFlags, imageSrc, wallHeights, pxPer
 const pieces = new Map();   // wall id → [{ E (an edge set), edge }]
 const touched = new Set();  // edge sets changed since the last refresh
 let refreshQueued = false;
-export const stats = { built: 0, pieces: 0, refreshes: 0 };
+export const stats = { built: 0, pieces: 0, refreshes: 0, eyeCovered: 0 };
 
 const SENSE = () => CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
 const gridDist = () => Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 5;
@@ -172,7 +174,10 @@ export function applyWall(doc) {
   }
   for (const { E, id } of sets) { const own = E.get(id); try { E.set(id, own); } catch { /* read-only */ } touched.add(E); }
   const Edge = foundry?.canvas?.geometry?.edges?.Edge;
-  if (take && Edge && sets.length) {
+  // 0.14.1: while the eye shadow runs it's this wall's sight, in 3D (mural-eye-shadow.js): no flat pieces on top.
+  const eye = take && !!deps.eyeCovers?.(doc);
+  if (eye) stats.eyeCovered++;
+  if (take && !eye && Edge && sets.length) {
     const own = sets[0].E.get(sets[0].id);
     const [ax, ay, bx, by] = doc.c, list = [];
     runs.forEach((r, i) => {

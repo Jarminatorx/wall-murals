@@ -29,10 +29,10 @@ import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
-import { installSight, queueWall as sightWall, sightFor, eyeLevel, stats as sightStats } from "./mural-sight.js";
+import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { installEyeShadow, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -956,11 +956,11 @@ Hooks.once("init", () => {
   });
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview }));
   // Sight from the image (0.12.0): mural-sight.js.
-  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap });
+  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers });
   // The view through glass (0.13.0): mural-glass-view.js.
   installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
-  installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
+  installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, wrap, onActiveChange: () => sightAll(), enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);

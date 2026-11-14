@@ -268,7 +268,8 @@ export const FROST_TAN = 0.5;
  * - its free ends, top and bottom fade out past the hard edge over this width (outward, so the mural stays full
  *   to its edge and covers a neighbour's soft edge; ends shared with another mural wall stay hard, or the two
  *   would overlap into a dark seam; door pieces stay as they are);
- * - right behind the wall the light fades in over this width, so the line along the wall isn't a hard step.
+ * - at the wall's line the shadow starts at half strength, full half this width behind it (0.14.1; from nothing,
+ *   it left a lit strip along the wall), so the line along the wall isn't a hard step.
  * Visual only, the same at every Quality.
  */
 export const EDGE_SOFT = 0.08;
@@ -646,7 +647,8 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     solid = Math.max(solid, cov * out.fill * (look.fillOpacity ?? 0));
   }
   // Soft edges (0.13.3): right behind the wall the light fades in over the soft width.
-  const fl = m.soft > 0 ? Math.min(1, Math.max(0, (Math.abs(d0) - m.half) / m.soft)) : 1;
+  // 0.14.1: from half at the wall's line to full half the width behind it (a fade from 0 left a lit strip there).
+  const fl = m.soft > 0 ? Math.min(1, Math.max(0, 0.5 + (Math.abs(d0) - m.half) / m.soft)) : 1;
   return withSolid(least.map(v => 1 - fl * (1 - Math.max(0, v) ** k)), solid * fl);
 }
 

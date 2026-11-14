@@ -1,10 +1,33 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.14.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.14.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.14.1 (the user's look at 0.14.0, 2026-11-14: "it works!")
+
+- **A seen strip along the wall** (the user's green arrow). Both masks faded in behind the wall's line (0.13.3's soft edge): the light's on one side, the eye shadow's on the other.
+  - The eye shadow has no soft edges of its own now (Foundry's vision blur softens it, as every sight edge).
+  - The light's shadow starts at half strength on the wall's line and is full half the soft width behind it (it started from nothing).
+- **A ropy edge** (red). The eye mask was a blurred stretch of a small image, on the whole scene's coarse grid.
+  - It's now seen or not by SIGHT's thresholds (smoothstep from Limited to open on the brightest channel): a crisp contour of the bilinear image, then Foundry's own vision blur.
+  - It's drawn only over the view (30 % round it, snapped to 512 px so small pans keep it) at 1 px texels, 2048 a side at most. Not Quality's.
+- **A second, flat blocker** (yellow, then the teal rectangle as the disc rose). The eye-level pieces of 0.12.0 blocked a flat wedge on top of the eye shadow, which was wrong in 3D (the eyes see under a disc above them).
+  - While the eye shadow runs (`active()`: the setting on, a viewer, Foundry's vision mask), it is the wall's only sight. The wall's own edge still lets sight by, but no pieces stand (`mural-sight.js` asks `eyeCovers`; `stats.eyeCovered`).
+  - When it can't run, the pieces are back at once (`onActiveChange` → `applyAll`). So it's never more seen than Foundry's flat sight.
+- **Tokens** (the user: "lets try adding the token blocking too"). `CanvasVisibility#testVisibility` is wrapped: a token Foundry shows is hidden if the murals block every line from the eyes to it.
+  - The lines go to its feet, middle and eyes, at its middle and a third of its width either side, across the view.
+  - Each line's sight is the product over murals of the brightest channel, from the card's fixed copy (as sight runs). Blocked below Limited.
+  - It can only hide, never show. Not the viewer itself. `stats.tokensHidden`.
+- **To check in Foundry:** the strip at the wall gone; a crisp edge with Foundry's blur; no rectangle; a token walking behind the disc; that v14 has `CanvasVisibility#testVisibility` (a warning in the console says if not).
+- **Tests:**
+  - **Geometry 196:** the light's shadow at half on the wall's line.
+  - **Mock 233:**
+    - the mask by SIGHT's thresholds;
+    - running, no flat pieces on its wall; unable to run, the pieces back; running again, gone;
+    - tokens: behind the disc hidden; beside it, a tall one whose head clears it, and one on the viewer's side seen; the viewer itself and non-tokens as Foundry says; setting off, as Foundry says.
 
 ## 0.14.0 (the user, 2026-11-14: the eye shadow)
 

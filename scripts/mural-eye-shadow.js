@@ -6,34 +6,45 @@
  * floor behind it, not a wedge: it's the disc's shadow cast from the viewer's eyes. The maths is a light's: a lamp at
  * the eyes (mural-geometry.js pointRig, transmissionAt; MuralPainter draws it).
  *
- * - Whose eyes: the controlled token (else, for a player, their first token with vision), at its centre and eye level
- *   (mural-sight.js viewer / eyeLevel). The floor: the token's elevation.
+ * - Whose eyes: the controlled token (else, for a player, their first token with vision), at its vision source and eye
+ *   level (mural-sight.js viewer / eyeLevel). The floor: the token's elevation.
  * - Which murals: regular walls with Sight from the image (not doors yet). What sight gets past a texel is its
- *   brightest channel, the image's colours counting only with Glass on (as sightProfile reads it).
+ *   brightest channel, the image's colours counting only with Glass on (as sightProfile reads it). Seen or not by
+ *   SIGHT's thresholds (0.14.1: crisp, as a sight line; Foundry's own vision blur softens it as it does every edge).
+ *   No soft edges of its own (0.14.1: the light's fade at the wall's line left a seen strip there).
  * - Where: a grey mask (white = seen) multiplied into Foundry's vision mask (canvas.masks.vision), the last thing drawn
- *   in it, so the floor hidden behind the mural shows as Foundry's fog does. It only ever darkens: it can't reveal
- *   anything Foundry hides (with it off, or failing, vision is Foundry's own).
- * - Tokens standing in the shadow are still Foundry's to show (not yet hidden).
- * - What a player can make out, so never Quality's (shared rule 1): a fixed image copy (EYE_IMAGE), mask grid and steps.
- * - Redrawn when the eye moves (a token walking: each frame it moves) or a mural changes; otherwise kept.
+ *   in it, so the floor hidden behind the mural shows as Foundry's fog does. It only ever darkens.
+ * - Over what's on screen (0.14.1), a little round it, snapped to a coarse grid so small pans keep it: a fine grid
+ *   (1 px texels at most 2048 a side) instead of the whole scene's coarse one (the edge came out ropy).
+ * - While it runs (active()), it's the only sight a mural has (0.14.1): mural-sight.js puts no flat pieces on its
+ *   wall (they blocked a second, flat wedge on top: a rectangle where the eyes see under the image). With it off or
+ *   unable to run (no vision mask, no viewer), the flat pieces are back: never more seen than Foundry's flat sight.
+ * - Tokens (0.14.1): one is hidden when every line from the eyes to it (its feet, middle and head, at its middle and
+ *   either side) is blocked by the murals (Foundry's testVisibility, wrapped: it can only hide).
+ * - What a player can make out, so never Quality's (shared rule 1): a fixed image copy (EYE_IMAGE) and steps; tokens
+ *   read the card's fixed copy, as sight runs do.
  * This client only; nothing saved. Setting: Eye shadows (client, on).
  */
 
-import { MODULE_ID, pointRig, relevant, footprint, maskLayout, faceLight, MAX_SAMPLES } from "./mural-geometry.js";
+import { MODULE_ID, SIGHT, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES } from "./mural-geometry.js";
 import { MuralPainter, multiplyBlend } from "./mural-render.js";
-import { viewer, eyeLevel } from "./mural-sight.js";
+import { viewer, eyeLevel, EYE } from "./mural-sight.js";
+import { pixelsFor } from "./card-preview.js";
 
 /** Fixed, whatever the Quality (shared rule 1): the image copy, the mask's finest texel and longest side. */
 export const EYE_IMAGE = 512;
-export const EYE_MASK = Object.freeze({ minTexel: 2, maxSide: 1024 });
+export const EYE_MASK = Object.freeze({ minTexel: 1, maxSide: 2048 });
+/** The drawn area: the view and this share of it round it, snapped out to this many world px (small pans keep it). */
+const VIEW_MARGIN = 0.3, VIEW_SNAP = 512;
 
-let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled }
-const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null };
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, error: null };
+let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
+const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, error: null };
 
 const isDoor = doc => Number(doc?.door) > 0;
+const gridDist = () => Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 5;
 
-/** The eye as a lamp: { rig, eye: { x, y, z } (px) } or null (no viewer, or Token Vision off). */
+/** The eye as a lamp: { rig, eye: { x, y, z } (px), token } or null (no viewer, or Token Vision off). */
 export function eyeRig() {
   const t = viewer();
   if (!t || canvas?.visibility?.tokenVision === false) return null;
@@ -43,27 +54,60 @@ export function eyeRig() {
   const c = Number.isFinite(vd?.x) && Number.isFinite(vd?.y) ? { x: vd.x, y: vd.y } : t.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * (canvas.dimensions?.size ?? 100) / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * (canvas.dimensions?.size ?? 100) / 2 };
   const floor = (Number(d.elevation) || 0) * k, z = Math.max(eyeLevel() * k, floor + 1);
   const dims = canvas.dimensions ?? {}, reach = Math.hypot(dims.width ?? 4000, dims.height ?? 4000);
-  return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z } };
+  return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z }, token: t };
 }
 
-/** A mural as sight sees it: its colours only with Glass on (sightProfile's rule). */
+/** A mural as sight sees it: its colours only with Glass on (sightProfile's rule); no soft edges. */
 function forSight(m) {
   const look = m.look ?? {};
-  if (look.glassOn) return m;
-  return { ...m, look: { ...look, glass: 0 }, glass: 0 };
+  const out = { ...m, soft: 0, softA: false, softB: false, softZ: false };
+  if (!look.glassOn) { out.look = { ...look, glass: 0 }; out.glass = 0; }
+  return out;
 }
 
-/** What the eye shadow draws now: { rig, items, key } or null (nothing to draw). */
+/** Murals the eye shadow speaks for: [{ e, f, src }] (Sight from the image, regular walls). */
+function sightMurals() {
+  const out = [];
+  for (const e of deps.currentMurals()) {
+    const f = deps.muralFlags(e.doc);
+    if (f?.sight !== "image" || isDoor(e.doc) || e.group) continue;
+    const src = deps.imageSrc(e.doc, f);
+    if (src) out.push({ e, f, src });
+  }
+  return out;
+}
+
+/** Foundry's vision mask, if this Foundry has one we can draw into. */
+const visionMask = () => { const v = canvas?.masks?.vision; return v && typeof v.addChild === "function" ? v : null; };
+
+/** Is the eye shadow running now (on, a viewer, a vision mask to draw into)? Then it's a mural's only sight. */
+export function active() {
+  return !!deps && deps.enabled?.() !== false && !!visionMask() && !!eyeRig();
+}
+
+/** Does the eye shadow speak for this wall's sight now (mural-sight.js then puts no flat pieces on it)? */
+export function covers(doc) {
+  return !isDoor(doc) && active();
+}
+
+/** What's on screen in world px, with a margin, snapped out to VIEW_SNAP; null when it can't be told. */
+function viewBound() {
+  const stage = canvas?.stage, screen = canvas?.app?.renderer?.screen, zoom = stage?.scale?.x;
+  if (!(zoom > 0) || !screen?.width || !stage?.pivot) return null;
+  const w = screen.width / zoom * (1 + 2 * VIEW_MARGIN), h = screen.height / zoom * (1 + 2 * VIEW_MARGIN);
+  const x0 = Math.floor((stage.pivot.x - w / 2) / VIEW_SNAP) * VIEW_SNAP, y0 = Math.floor((stage.pivot.y - h / 2) / VIEW_SNAP) * VIEW_SNAP;
+  const x1 = Math.ceil((stage.pivot.x + w / 2) / VIEW_SNAP) * VIEW_SNAP, y1 = Math.ceil((stage.pivot.y + h / 2) / VIEW_SNAP) * VIEW_SNAP;
+  return [x0, y0, x1 - x0, y1 - y0];
+}
+
+/** What the eye shadow draws now: { rig, items, layout, key } or null (nothing to draw). */
 export function plan() {
   if (!deps || deps.enabled?.() === false) return null;
   const er = eyeRig();
   if (!er) return null;
   const { rig } = er, items = [], sigs = [];
-  for (const e of deps.currentMurals()) {
-    const f = deps.muralFlags(e.doc);
-    if (f?.sight !== "image" || isDoor(e.doc) || e.group) continue;
-    const src = deps.imageSrc(e.doc, f);
-    const img = src ? deps.imageFor(src, EYE_IMAGE) : null;
+  for (const { e, src } of sightMurals()) {
+    const img = deps.imageFor(src, EYE_IMAGE);
     if (!img?.texture) continue;
     const m = forSight(e.face ? faceLight(e.mural, rig) : e.mural);
     if (!m || !relevant(m, rig)) continue;
@@ -72,22 +116,30 @@ export function plan() {
   }
   if (!items.length) return null;
   const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };
-  const layout = maskLayout(items.map(i => i.footprint), [s.x, s.y, s.width, s.height], EYE_MASK);
+  let bound = [s.x, s.y, s.width, s.height];
+  const v = viewBound();
+  if (v) {
+    const x0 = Math.max(bound[0], v[0]), y0 = Math.max(bound[1], v[1]);
+    const x1 = Math.min(bound[0] + bound[2], v[0] + v[2]), y1 = Math.min(bound[1] + bound[3], v[1] + v[3]);
+    if (!(x1 > x0 && y1 > y0)) return null;
+    bound = [x0, y0, x1 - x0, y1 - y0];
+  }
+  const layout = maskLayout(items.map(i => i.footprint), bound, EYE_MASK);
   if (!layout) return null;
   const key = `${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|${sigs.join(";")}`;
   return { rig, items, layout, key };
 }
 
-/** Foundry's vision mask, if this Foundry has one we can draw into. */
-const visionMask = () => { const v = canvas?.masks?.vision; return v && typeof v.addChild === "function" ? v : null; };
-
 /** Bring the eye shadow up to date (each frame, before the canvas renders; cheap when nothing changed). */
 export function update() {
   try {
-    const p = plan();
+    // Running or not decides whether murals' flat sight pieces stand (mural-sight.js): tell it when that changes.
+    const act = active();
+    if (act !== state.active) { state.active = act; try { deps.onActiveChange?.(act); } catch (err) { console.error(`${MODULE_ID} | eye shadow`, err); } }
+    const p = act ? plan() : null;
     const mask = visionMask();
     if (!p || !mask) {
-      if (!mask && p) stats.noMask++;
+      if (!mask && deps?.enabled?.() !== false && eyeRig()) stats.noMask++;
       return off();
     }
     if (p.key !== state.key || !state.rt || state.rt.destroyed) {
@@ -139,6 +191,64 @@ function off() {
   state.key = null;
 }
 
+/* -------------------------------------------- */
+/*  Tokens (0.14.1)                             */
+/* -------------------------------------------- */
+
+/** Of the light let through, how much sight gets by between two points (x, y, z px): the product over murals. */
+function sightBetween(a, b, list) {
+  // The ray runs from the lower point (a lamp's floor) up to the higher (the lamp): symmetric, so either way round.
+  const [lo, hi] = a.z <= b.z ? [a, b] : [b, a];
+  const rig = pointRig({ x: hi.x, y: hi.y, z: Math.max(hi.z, lo.z + 1), floor: lo.z, radius: Infinity });
+  let t = 1;
+  for (const { m, read } of list) {
+    if (!crossesInPlan(m, lo, hi)) continue;
+    const T = transmissionAt(m, rig, lo.x, lo.y, read, { texW: 192, texH: 192 });
+    t *= Math.max(T[0], T[1], T[2]);
+    if (t < SIGHT.limited) return t;
+  }
+  return t;
+}
+
+/** Does the segment lo → hi cross the mural's wall in plan (with its thickness)? A cheap test before the sums. */
+function crossesInPlan(m, a, b) {
+  const da = (a.x - m.ax) * m.nx + (a.y - m.ay) * m.ny, db = (b.x - m.ax) * m.nx + (b.y - m.ay) * m.ny;
+  if (Math.min(da, db) > m.half || Math.max(da, db) < -m.half) return false;
+  const ua = (a.x - m.ax) * m.ex + (a.y - m.ay) * m.ey, ub = (b.x - m.ax) * m.ex + (b.y - m.ay) * m.ey;
+  return Math.max(ua, ub) >= -1 && Math.min(ua, ub) <= m.len + 1;
+}
+
+/**
+ * Is this token hidden from the viewer by murals, in 3D? Every line from the eyes to it blocked: its feet, middle and
+ * head (Wall Height's token height, else its size), at its middle and a third of its width either side, across the
+ * view. False when it can't be told (no viewer, the viewer itself, nothing in the way).
+ */
+export function hidesToken(token) {
+  if (!deps || !active() || !token || token === viewer()) return false;
+  const er = eyeRig();
+  if (!er) return false;
+  const k = deps.pxPerUnit(), d = token.document ?? {};
+  const size = canvas.dimensions?.size ?? 100;
+  const c = token.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * size / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * size / 2 };
+  const th = Number(d.flags?.["wall-height"]?.tokenHeight);
+  const h = (th > 0 ? th : Math.max(Number(d.width) || 1, Number(d.height) || 1) * gridDist()) * k;
+  const z0 = (Number(d.elevation) || 0) * k;
+  const list = [];
+  for (const { e, src } of sightMurals()) {
+    const px = pixelsFor(src);
+    if (!px) return false;   // its image not read yet: Foundry's answer stands
+    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px) });
+  }
+  if (!list.length) return false;
+  const E = er.eye, dx = c.x - E.x, dy = c.y - E.y, dl = Math.hypot(dx, dy) || 1;
+  const sx = -dy / dl, sy = dx / dl, half = (Number(d.width) || 1) * size / 3;
+  for (const o of [0, -half, half]) for (const f of [0.05, 0.5, EYE]) {
+    const p = { x: c.x + sx * o, y: c.y + sy * o, z: z0 + f * h };
+    if (sightBetween(E, p, list) >= SIGHT.limited) return false;
+  }
+  return true;
+}
+
 function tearDown() {
   off();
   state.sprite?.parent?.removeChild(state.sprite);
@@ -148,6 +258,7 @@ function tearDown() {
   state.sprite = state.rt = state.painter = null;
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
   state.ticker = null;
+  state.active = false;
 }
 
 /** Install (murals.js, at init). */
@@ -160,7 +271,20 @@ export function installEyeShadow(d) {
     ticker.add(update, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1);
   });
   Hooks.on("canvasTearDown", tearDown);
+  // Tokens: Foundry's own test first; a token it shows is hidden if the murals block every line to it.
+  const path = ["foundry.canvas.groups.CanvasVisibility.prototype.testVisibility", "CanvasVisibility.prototype.testVisibility"]
+    .find(p => typeof p.split(".").reduce((o, k) => o?.[k], globalThis) === "function");
+  if (path && d.wrap) d.wrap(path, function (wrapped, point, options = {}, ...rest) {
+    const seen = wrapped(point, options, ...rest);
+    if (!seen) return seen;
+    const obj = options?.object;
+    try {
+      if (obj?.document?.documentName === "Token" && hidesToken(obj)) { stats.tokensHidden++; return false; }
+    } catch (err) { stats.error = String(err); }
+    return seen;
+  });
+  else console.warn(`${MODULE_ID} | eye shadow: CanvasVisibility#testVisibility not found; tokens in a mural's shadow stay visible`);
 }
 
 /** For tests and diagnose. */
-export const _test = { state, plan, eyeRig, update };
+export const _test = { state, plan, eyeRig, update, hidesToken, active, covers };

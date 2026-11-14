@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, RIPPLE_AMP, RIPPLE_SHIMMER, paneTint, bulbSamples, muralRig } from "./mural-geometry.js";
+import { SIGHT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, RIPPLE_AMP, RIPPLE_SHIMMER, paneTint, bulbSamples, muralRig } from "./mural-geometry.js";
 
 const DRAW_VERT = `
 precision highp float;
@@ -69,7 +69,7 @@ uniform float uAdd;        // 0.12.0: 1 = one piece of a line group: write what 
 uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall px per px from the wall); 0 with Glass off
 uniform vec3 uPane;        // 0.13.0: Glass's tint, mix(1, tint, Strength) (white: none)
 uniform vec2 uRipple;      // 0.13.0: Ripple (0 none), its phase (cycles)
-uniform float uGrey;       // 0.14.0: the eye shadow's mask: how much sight gets by (the brightest channel), opaque
+uniform float uGrey;       // 0.14.0: the eye shadow's mask: seen (1) or not (0), from the brightest channel by SIGHT's thresholds (0.14.1)
 uniform float uSoft;       // 0.13.3: soft edges' width on the floor (px; 0 none)
 uniform vec3 uSoftFree;    // 0.13.3: end a, end b, top and bottom: fade out past the edge (1) or not (0)
 /** mural-geometry.js edgeSoft: an edge's width, and how far its middle sits outside it. */
@@ -194,7 +194,7 @@ vec4 throughRay(vec3 O, vec3 V, float n) {
     solid = max(solid, cov * fillW * uFill.a);
   }
   // Right behind the wall the light fades in over the soft width (0.13.3).
-  float fl = uSoft > 0.0 ? clamp((abs(d0) - uHalf) / uSoft, 0.0, 1.0) : 1.0;
+  float fl = uSoft > 0.0 ? clamp(0.5 + (abs(d0) - uHalf) / uSoft, 0.0, 1.0) : 1.0;
   return vec4(vec3(1.0) - fl * (vec3(1.0) - pow(max(least, vec3(0.0)), vec3(k))), solid * fl);
 }
 void main() {
@@ -224,7 +224,7 @@ void main() {
   // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
   // multiplying murals together keeps it so (colours and alphas multiply alike).
   if (uAdd > 0.5) { gl_FragColor = vec4(vec3(1.0) - sum.rgb / n, sum.a / n); return; }
-  if (uGrey > 0.5) { float g = max(sum.r, max(sum.g, sum.b)) / n; gl_FragColor = vec4(vec3(g), 1.0); return; }
+  if (uGrey > 0.5) { float g = smoothstep(${SIGHT.limited.toFixed(3)}, ${SIGHT.open.toFixed(3)}, max(sum.r, max(sum.g, sum.b)) / n); gl_FragColor = vec4(vec3(g), 1.0); return; }
   float A = 1.0 - 0.5 * sum.a / n;
   gl_FragColor = vec4(sum.rgb / n * A, A);
 }`;

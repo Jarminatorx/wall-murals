@@ -60,7 +60,7 @@ class PointLightSource {
   _updateCommonUniforms(shader) { shader.uniforms.brightness = 1; }
   destroy() { this.destroyed = true; }
 }
-foundry.canvas = { sources: { PointLightSource } };
+foundry.canvas = { sources: { PointLightSource }, groups: { CanvasVisibility: class { testVisibility(point, options = {}) { return true; } } } };
 window.__PointLightSource = PointLightSource;
 </script></body></html>`;
 
@@ -1027,9 +1027,10 @@ const result = await page.evaluate(async () => {
       let worst = 0;
       for (const [x, y] of [[1400, 900], [1400, 1120], [1300, 800], [1500, 950], [1400, 1000], [1250, 700]]) {
         const T = G.transmissionAt(it.mural, p.rig, x, y, flat);
-        worst = Math.max(worst, Math.abs(Math.max(...T) * 255 - shade(x, y)));
+        const g = Math.max(...T), t = Math.min(1, Math.max(0, (g - 0.15) / 0.25)), want = t * t * (3 - 2 * t);   // SIGHT's thresholds (0.14.1)
+        worst = Math.max(worst, Math.abs(want * 255 - shade(x, y)));
       }
-      check("eye shadow: matches the CPU (a lamp at the eyes)", worst < 40, worst);
+      check("eye shadow: matches the CPU (a lamp at the eyes, seen or not by SIGHT's thresholds)", worst < 40, worst);
     }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.
     const d0 = ES.state.key, n0 = M._test.eyeTest.state.key && (await import("http://t/scripts/mural-eye-shadow.js")).stats.draws;
@@ -1044,7 +1045,41 @@ const result = await page.evaluate(async () => {
     ew.flags["penumbra-wall-murals"].mural.glassOn = true; ew.flags["penumbra-wall-murals"].mural.tintStrength = 0;
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
     ES.update();
-    check("eye shadow: Glass on, dark glass dims (its brightest channel)", Math.abs(shade(1400, 900) - 0x30) < 12, shade(1400, 900));
+    check("eye shadow: Glass on, dark glass all but hides (its brightest channel, 0.19, near Limited's 0.15)", Math.abs(shade(1400, 900) - 18) < 12, shade(1400, 900));
+    ew.flags["penumbra-wall-murals"].mural.glassOn = false;
+    Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+    // 0.14.1: while it runs it's the wall's only sight: its own edge lets sight by, no flat pieces on it.
+    {
+      const own = { id: "Wall.e1", a: { x: 1200, y: 1200 }, b: { x: 1600, y: 1200 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0 };
+      ew.object = { document: ew, edge: own }; own.object = ew.object;
+      canvas.edges.set("Wall.e1", own);
+      Hooks.callAll("updateWall", ew, { flags: { "penumbra-wall-murals": { mural: { sight: "image" } } } });
+      const ep = () => [...canvas.edges.values()].filter(e => e._pwmPiece && e.id.includes(".e1."));
+      await sleep(120); ES.update();
+      check("eye shadow: running, the wall's sight is its: own edge lets sight by, no flat pieces", ES.state.active && own.sight === 0 && ep().length === 0, JSON.stringify([ES.state.active, own.sight, ep().length]));
+      // It can't run (no vision mask): the flat pieces at eye level are back (the disc covers the eyes' row).
+      const vm = canvas.masks; canvas.masks = {};
+      ES.update(); await sleep(60);
+      check("eye shadow: unable to run, the flat pieces back", !ES.state.active && ep().length >= 1 && own.sight === 0, ep().length);
+      canvas.masks = vm; ES.update(); await sleep(60);
+      check("eye shadow: running again, the pieces gone", ES.state.active && ep().length === 0);
+      // Tokens: hidden when every line from the eyes to them is blocked.
+      const CP = await import("http://t/scripts/card-preview.js");
+      await new Promise(r => { CP.pixelsFor(disc, r); setTimeout(r, 300); });
+      const vis = new foundry.canvas.groups.CanvasVisibility();
+      const tokenAt = (x, y, tall = 5) => ({ document: { documentName: "Token", x: x - 50, y: y - 50, elevation: 0, width: 1, height: 1, flags: { "wall-height": { tokenHeight: tall } } }, center: { x, y } });
+      const behind = tokenAt(1400, 900), beside = tokenAt(1150, 900), tall = tokenAt(1400, 900, 30), near = tokenAt(1400, 1350);
+      check("tokens: one behind the disc is hidden", vis.testVisibility(behind.center, { object: behind }) === false);
+      check("tokens: one beside it is seen", vis.testVisibility(beside.center, { object: beside }) === true);
+      check("tokens: a tall one behind it is seen (its head over the disc)", vis.testVisibility(tall.center, { object: tall }) === true);
+      check("tokens: one on the viewer's side is seen", vis.testVisibility(near.center, { object: near }) === true);
+      check("tokens: the viewer itself, and things that aren't tokens, as Foundry says", vis.testVisibility(viewer.center, { object: viewer }) === true && vis.testVisibility({ x: 1400, y: 900 }, {}) === true);
+      game.settings.set("penumbra-wall-murals", "eyeShadow", false);
+      check("tokens: Eye shadows off, as Foundry says", vis.testVisibility(behind.center, { object: behind }) === true);
+      game.settings.set("penumbra-wall-murals", "eyeShadow", true);
+      canvas.edges.delete("Wall.e1"); delete ew.object;
+      for (const e of ep()) canvas.edges.delete(e.id);
+    }
     // Off: the setting, no viewer, or Sight as the wall: nothing drawn into the vision mask.
     game.settings.set("penumbra-wall-murals", "eyeShadow", false);
     ES.update();

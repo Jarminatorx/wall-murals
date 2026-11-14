@@ -6,7 +6,7 @@
     },
     "EyeShadow": {
       "Name": "Eye shadows",
-      "Hint": "Murals with Sight from the image hide what's behind them as your token's eyes would see it: a round window's shadow on the floor beyond is round, not a wedge. Only darkens your own view (Foundry's vision still decides what's in sight; tokens standing in the shadow still show for now). Off: Foundry's flat sight only."
+      "Hint": "Murals with Sight from the image hide what's behind them as your token's eyes would see it, in 3D: a round window's shadow on the floor beyond is round, not a wedge, and a token standing behind it is hidden when the mural blocks every line from your eyes to it. Only ever hides (it never shows more than Foundry's own sight would). Off: Foundry's flat sight, read at eye level."
     },
     "FloorLampHeight": {
       "Name": "Height of lights on the floor",
