@@ -11,7 +11,8 @@
  * - Which murals: regular walls with Sight from the image (not doors yet). What sight gets past a texel is its
  *   brightest channel, the image's colours counting only with Glass on (as sightProfile reads it). Seen or not by
  *   SIGHT's thresholds (0.14.1: crisp, as a sight line; Foundry's own vision blur softens it as it does every edge).
- *   No soft edges of its own (0.14.1: the light's fade at the wall's line left a seen strip there).
+ *   No soft edges of its own (0.14.1: the light's fade at the wall's line left a seen strip there), but a narrow fade
+ *   across the wall's line (0.14.2, EYE_SOFT), reaching a little onto the viewer's side to hide the seam with the light.
  * - Where: a grey mask (white = seen) multiplied into Foundry's vision mask (canvas.masks.vision), the last thing drawn
  *   in it, so the floor hidden behind the mural shows as Foundry's fog does. It only ever darkens.
  * - Over what's on screen (0.14.1), a little round it, snapped to a coarse grid so small pans keep it: a fine grid
@@ -57,10 +58,16 @@ export function eyeRig() {
   return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z }, token: t };
 }
 
-/** A mural as sight sees it: its colours only with Glass on (sightProfile's rule); no soft edges. */
-function forSight(m) {
+/**
+ * The eye shadow's own fade across the wall's line (0.14.2, the user: "enough [overlap] to hide the threshold seam"),
+ * squares: half hidden on the line, all hidden half this behind it, none half this in front. Nowhere else soft.
+ */
+export const EYE_SOFT = 0.12;
+
+/** A mural as sight sees it: its colours only with Glass on (sightProfile's rule); soft only across its line. */
+function forSight(m, soft = 0) {
   const look = m.look ?? {};
-  const out = { ...m, soft: 0, softA: false, softB: false, softZ: false };
+  const out = { ...m, soft, softA: false, softB: false, softZ: false };
   if (!look.glassOn) { out.look = { ...look, glass: 0 }; out.glass = 0; }
   return out;
 }
@@ -109,7 +116,7 @@ export function plan() {
   for (const { e, src } of sightMurals()) {
     const img = deps.imageFor(src, EYE_IMAGE);
     if (!img?.texture) continue;
-    const m = forSight(e.face ? faceLight(e.mural, rig) : e.mural);
+    const m = forSight(e.face ? faceLight(e.mural, rig) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
     if (!m || !relevant(m, rig)) continue;
     items.push({ mural: m, texture: img.texture, footprint: footprint(m, rig) });
     sigs.push(`${e.sig}|${src}`);

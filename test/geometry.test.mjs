@@ -588,6 +588,10 @@ for (const alt of [45, 30, 60]) {
   check("soft: an end shared with another mural wall stays hard", T(shared, -64, -30) === 1 && T(shared, -55, -30) < 0.02);
   check("soft: right behind the wall the shadow starts at half and fills in (hard: a step)", Math.abs(T(soft, 200, -3) - 0.25) < 0.02 && Math.abs(T(soft, 200, -0.01) - 0.5) < 0.02 && T(hard, 200, -3) < 0.02, T(soft, 200, -3));
   check("soft: past the soft width behind the wall, full", T(soft, 200, -20) < 0.02);
+  // 0.14.2: the ramp crosses the wall's line: on the light's side it fades from half to nothing (no step on the line).
+  check("soft: on the light's side, right at the line, half (as just behind it)", Math.abs(T(soft, 200, 0.01) - 0.5) < 0.02 && Math.abs(T(soft, 200, -0.01) - 0.5) < 0.02, [T(soft, 200, 0.01), T(soft, 200, -0.01)].join());
+  check("soft: on the light's side, a quarter shaded 3 px out, lit past half the width", Math.abs(T(soft, 200, 3) - 0.75) < 0.02 && T(soft, 200, 7) === 1 && T(hard, 200, 3) === 1, [T(soft, 200, 3), T(soft, 200, 7)].join());
+  check("soft: the footprint holds the light's side of the line", G.insideConvex(G.footprint(soft, lamp), 200, 5));
   // The shadow's far edge (the wall's top): z ramps out too. Top 100 over a lamp at 300: the far edge at y = −50.
   check("soft: past the top's edge, partly shaded", T(soft, 200, -53) > 0.1 && T(soft, 200, -53) < 0.9 && T(hard, 200, -53) === 1, T(soft, 200, -53));
   const fp = G.footprint(soft, lamp);

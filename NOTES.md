@@ -1,10 +1,19 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.14.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.14.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.14.2 (the user's look at 0.14.1, 2026-11-14: "looks and acts much better"; token blocking works at first glance)
+
+- **A jagged line at the wall** (between the light's soft shadow and the dark beyond). The light's shadow started on the wall's line: plain white in front of it, half strength behind it. That step fell on the mask's 2–4 px grid, a staircase when zoomed in.
+  - The fade now crosses the line (`edgeFade`): half on it, full half the soft width behind, nothing as far in front. A point within that strip on the light's side reads the mirror point behind the wall (its ray doesn't cross the wall), so the ramp follows the shadow's own start. CPU and GPU alike.
+  - The footprint takes in the strip on either side.
+  - At a 4 px grid zoomed 4×, the staircase becomes a smooth ramp (checked on the GPU).
+- **The seam with Sight from the image** (the user: with Sight as the wall, Foundry's vision blur overlaps the mural a lot; "enough to hide the threshold seam would be great"). The eye shadow gets the same cross-line fade, narrow (`EYE_SOFT` 0.12 squares), applied after its threshold. It reaches a little onto the viewer's side and hides the seam with the light's shadow. Nowhere else soft.
+- **Tests:** geometry 199 (half on both sides of the line, a quarter 3 px out on the light's side, lit past half the width, the footprint). Render 98, glass view 16, mock 233.
 
 ## 0.14.1 (the user's look at 0.14.0, 2026-11-14: "it works!")
 

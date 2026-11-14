@@ -143,9 +143,20 @@ void clipLinear(float f0, float fv, float a, float b, inout float lo, inout floa
   hi = min(hi, max(t1, t2));
 }
 /** mural-geometry.js throughRay: the light let through along one ray (one bulb point of n); a: the share Fill stopped. */
-vec4 throughRay(vec3 O, vec3 V, float n) {
+vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   vec2 rel = O.xy - uA;
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
+  // mural-geometry.js (0.14.2): the light's side within half the soft width reads the mirror point behind the wall.
+  float dist = abs(d0) - uHalf;
+  bool crosses = abs(dv) > 1e-9 && -d0 / dv >= 0.0 && -d0 / dv <= 1.0;
+  bool front = uSoft > 0.0 && !crosses && dist < 0.5 * uSoft;
+  fl = uSoft > 0.0 ? clamp(front ? 0.5 - dist / uSoft : 0.5 + dist / uSoft, 0.0, 1.0) : 1.0;
+  if (front) {
+    O.xy -= 2.0 * d0 * uN;
+    if (uKind < 0.5) V.xy += 2.0 * d0 * uN;
+    rel = O.xy - uA;
+    d0 = dot(rel, uN); dv = dot(V.xy, uN);
+  }
   // mural-geometry.js bulbGap: the space between neighbouring bulb points' crossings (0: hard).
   float gap = 0.0, tw = abs(dv) > 1e-9 ? clamp(-d0 / dv, 0.0, 1.0) : 0.5;
   if (n > 1.0 && uBulb > 0.0) gap = 2.0 * tw * (uKind < 0.5 ? uBulb : length(V) * uBulb) / sqrt(n);
@@ -193,14 +204,14 @@ vec4 throughRay(vec3 O, vec3 V, float n) {
     least = min(least, vec3(1.0) - cov * (vec3(1.0) - wallT(w, level, lod, gapW, fillW)));
     solid = max(solid, cov * fillW * uFill.a);
   }
-  // Right behind the wall the light fades in over the soft width (0.13.3).
-  float fl = uSoft > 0.0 ? clamp(0.5 + (abs(d0) - uHalf) / uSoft, 0.0, 1.0) : 1.0;
-  return vec4(vec3(1.0) - fl * (vec3(1.0) - pow(max(least, vec3(0.0)), vec3(k))), solid * fl);
+  // The fade across the wall's line (fl, above) is the caller's: the eye shadow fades after its threshold (0.14.2).
+  return vec4(pow(max(least, vec3(0.0)), vec3(k)), solid);
 }
 void main() {
   vec3 O = vec3(vWorld, uFloor);
   float n = uBulb > 0.0 ? uLightN : 1.0;
   vec4 sum = vec4(0.0);
+  float flSum = 0.0;
   for (int i = 0; i < ${MAX_LIGHT_SAMPLES}; i++) {
     if (float(i) >= n) break;
     // mural-geometry.js bulbOffset and rigSample: the i-th point of the bulb.
@@ -218,13 +229,17 @@ void main() {
       }
       V = d * ((uTop - uFloor + 1.0) / max(d.z, 1e-3));
     }
-    sum += throughRay(O, V, n);
+    float fl;
+    vec4 r = throughRay(O, V, n, fl);
+    flSum += fl;
+    if (uGrey < 0.5) r = vec4(vec3(1.0) - fl * (vec3(1.0) - r.rgb), r.a * fl);
+    sum += r;
   }
   // Alpha: 1 − (the share Fill stopped) / 2 (mural-geometry.js solidAlpha), multiplied over murals. Stored
   // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
   // multiplying murals together keeps it so (colours and alphas multiply alike).
   if (uAdd > 0.5) { gl_FragColor = vec4(vec3(1.0) - sum.rgb / n, sum.a / n); return; }
-  if (uGrey > 0.5) { float g = smoothstep(${SIGHT.limited.toFixed(3)}, ${SIGHT.open.toFixed(3)}, max(sum.r, max(sum.g, sum.b)) / n); gl_FragColor = vec4(vec3(g), 1.0); return; }
+  if (uGrey > 0.5) { float g = smoothstep(${SIGHT.limited.toFixed(3)}, ${SIGHT.open.toFixed(3)}, max(sum.r, max(sum.g, sum.b)) / n); g = 1.0 - flSum / n * (1.0 - g); gl_FragColor = vec4(vec3(g), 1.0); return; }
   float A = 1.0 - 0.5 * sum.a / n;
   gl_FragColor = vec4(sum.rgb / n * A, A);
 }`;
