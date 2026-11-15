@@ -1,10 +1,30 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.1 (2026-11-14: Slow Doors 1.47.17 asks for the eye shadow on its doors, "image bars"; timing first)
+
+- **The timing probe:** `api.timeEyeShadow({ seconds, every, bench, onPhase })` and the macro `test/scenes/eye-timing-macro.js`.
+  - Four phases with the canvas running: asNow, everyFrame (a redraw forced each frame, as a moving door would ask), paced (every 33 ms, as `slowDoors.edgesChanged` at Medium), and gpu (each frame with `gl.finish()` round the paint, so paintMs counts the GPU).
+  - In each phase: fps, frame / update / plan / paint ms, and how often Foundry calls testVisibility per frame, with what it costs (Foundry's and ours).
+  - Then a bench of testVisibility and hidesToken per token on screen.
+  - Off unless a probe runs: the timing is a `timing.on` flag in `update()` and the testVisibility wrapper.
+- **Headless figures (swiftshader, not a GPU):** a paint of a 2000 × 1212 mask took about 0.4 ms; hidesToken about 0.08 ms per token against one mural. Mock 242 (the probe's phases, its redraw counts and its bench).
+- **Found while looking:**
+  - A walking viewer already redraws the eye shadow every frame (the eyes move), so a moving door adds nothing then.
+  - A door's pieces would reach the eye shadow through `currentMurals()`, which `slowDoors.edgesChanged` already marks dirty, so the pacing Slow Doors asks for comes for free.
+- **Fog of war (to check in Foundry):** as far as v14's API shows, fog exploration is committed from Foundry's vision container, not from the vision mask the eye shadow multiplies.
+  - If so, the floor a mural's image hides is still marked explored (shown as dim map once the viewer leaves), and that already applies on walls.
+  - The check and the fix are in `docs/SLOW-DOORS-IMAGE-BARS.md`.
+- **Our side for Slow Doors:** `docs/SLOW-DOORS-IMAGE-BARS.md`.
+  - The probe, and what murals would build once the timing is in: `coversDoorSight`, the eye shadow on door pieces from `@door`, and a `doorSightChanged` hook.
+  - Answers to their questions:
+    - light: Slow Doors' flat runs only where murals isn't casting the door, through a proposed `castsDoorLight`;
+    - fog: see above.
 
 ## 0.15.0 (the user's notes, 2026-11-14: the light flicker, glass, the eye shadow; "go ahead with changes")
 

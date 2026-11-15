@@ -1089,6 +1089,23 @@ const result = await page.evaluate(async () => {
       check("tokens: a tall one behind it is seen (its head over the disc)", vis.testVisibility(tall.center, { object: tall }) === true);
       check("tokens: one on the viewer's side is seen", vis.testVisibility(near.center, { object: near }) === true);
       check("tokens: the viewer itself, and things that aren't tokens, as Foundry says", vis.testVisibility(viewer.center, { object: viewer }) === true && vis.testVisibility({ x: 1400, y: 900 }, {}) === true);
+      // 0.15.1: the timing probe (for Slow Doors' image bars) runs its four phases and the bench, and leaves things as they were.
+      {
+        const EM = await import("http://t/scripts/mural-eye-shadow.js");
+        const was = { ready: canvas.ready, visibility: canvas.visibility, placeables: canvas.tokens.placeables };
+        canvas.ready = true; canvas.visibility = vis; canvas.tokens.placeables = [behind, beside, near];
+        canvas.app.ticker.start();
+        const names = [];
+        const rep = await EM.timeEyeShadow({ seconds: 0.25, bench: 3, onPhase: n => names.push(n) });
+        canvas.app.ticker.stop();
+        const ph = Object.fromEntries((rep?.phases ?? []).map(p => [p.name, p]));
+        check("timing: four phases and the bench", names.join(",") === "asNow,everyFrame,paced,gpu,bench" && rep.active === true && rep.mask?.murals >= 1, JSON.stringify(names));
+        check("timing: redrawn every frame when forced, paced fewer, kept when nothing changed", ph.everyFrame.redraws >= 3 && ph.gpu.redraws >= 3 && ph.asNow.redraws <= 1 && ph.paced.redraws <= ph.everyFrame.redraws, JSON.stringify((rep?.phases ?? []).map(p => [p.name, p.redraws, p.fps])));
+        check("timing: paint and testVisibility timed", ph.gpu.paintMs?.mean > 0 && rep.bench.tokens === 3 && rep.bench.hidesTokenMsPerToken?.mean >= 0 && rep.bench.testVisibilityMsPerToken?.mean >= 0, JSON.stringify([ph.gpu.paintMs, rep.bench]));
+        check("timing: off afterwards", EM._test.timing.on === false);
+        console.log("timing (swiftshader, not a GPU): " + JSON.stringify({ gpu: ph.gpu.paintMs, hidesToken: rep.bench.hidesTokenMsPerToken, mask: rep.mask }));
+        Object.assign(canvas, { ready: was.ready, visibility: was.visibility }); canvas.tokens.placeables = was.placeables;
+      }
       game.settings.set("penumbra-wall-murals", "eyeShadow", false);
       check("tokens: Eye shadows off, as Foundry says", vis.testVisibility(behind.center, { object: behind }) === true);
       game.settings.set("penumbra-wall-murals", "eyeShadow", true);

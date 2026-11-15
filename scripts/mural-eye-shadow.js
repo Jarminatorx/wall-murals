@@ -43,6 +43,8 @@ const VIEW_MARGIN = 0.3, VIEW_SNAP = 512;
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false };
 export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, error: null };
+/** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
+const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
 const isDoor = doc => Number(doc?.door) > 0;
 const gridDist = () => Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 5;
@@ -149,28 +151,40 @@ export function plan() {
 export function update() {
   try {
     // Running or not decides whether murals' flat sight pieces stand (mural-sight.js): tell it when that changes.
+    const tu = timing.on ? performance.now() : 0;
     const act = active();
     if (act !== state.active) { state.active = act; try { deps.onActiveChange?.(act); } catch (err) { console.error(`${MODULE_ID} | eye shadow`, err); } }
     const p = act ? plan() : null;
+    if (timing.on) timing.plan.push(performance.now() - tu);
     const mask = visionMask();
     if (!p || !mask) {
       if (!mask && deps?.enabled?.() !== false && eyeRig()) stats.noMask++;
+      if (timing.on) timing.update.push(performance.now() - tu);
       return off();
     }
-    if (p.key !== state.key || !state.rt || state.rt.destroyed) {
+    let redraw = p.key !== state.key || !state.rt || state.rt.destroyed;
+    // The probe: a redraw every frame (or `every` ms), as a moving door's pieces would ask.
+    if (timing.on && timing.force) { const now = performance.now(); if (!timing.every || now - timing.last >= timing.every - 1) { redraw = true; timing.last = now; } }
+    if (redraw) {
       const { layout } = p, renderer = canvas.app.renderer;
+      const gl = timing.on && timing.sync ? renderer.gl : null;
+      if (gl) gl.finish();
+      const tp = timing.on ? performance.now() : 0;
       if (!state.rt || state.rt.destroyed) state.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
       else if (state.rt.width !== layout.tw || state.rt.height !== layout.th) state.rt.resize(layout.tw, layout.th);
       state.painter ??= new MuralPainter(renderer);
       const prev = renderer.renderTexture?.current ?? null;
       try { state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true }); }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
+      if (gl) gl.finish();
+      if (timing.on) timing.paint.push(performance.now() - tp);
       state.key = p.key;
       state.layout = layout;
       stats.draws++;
       if ("renderDirty" in mask) mask.renderDirty = true;
     } else stats.kept++;
     attach(mask);
+    if (timing.on) timing.update.push(performance.now() - tu);
   } catch (err) {
     stats.error = String(err);
     console.error(`${MODULE_ID} | eye shadow`, err);
@@ -290,16 +304,106 @@ export function installEyeShadow(d) {
   const path = ["foundry.canvas.groups.CanvasVisibility.prototype.testVisibility", "CanvasVisibility.prototype.testVisibility"]
     .find(p => typeof p.split(".").reduce((o, k) => o?.[k], globalThis) === "function");
   if (path && d.wrap) d.wrap(path, function (wrapped, point, options = {}, ...rest) {
+    const T = timing.on ? timing.tv : null, t0 = T ? performance.now() : 0;
     const seen = wrapped(point, options, ...rest);
+    const t1 = T ? performance.now() : 0;
+    if (T) { T.calls++; T.foundry += t1 - t0; }
     if (!seen) return seen;
     const obj = options?.object;
+    let hidden = false;
     try {
-      if (obj?.document?.documentName === "Token" && hidesToken(obj)) { stats.tokensHidden++; return false; }
+      if (obj?.document?.documentName === "Token" && hidesToken(obj)) { stats.tokensHidden++; hidden = true; }
     } catch (err) { stats.error = String(err); }
-    return seen;
+    if (T && obj?.document?.documentName === "Token") { T.tokenCalls++; T.ours += performance.now() - t1; }
+    return hidden ? false : seen;
   });
   else console.warn(`${MODULE_ID} | eye shadow: CanvasVisibility#testVisibility not found; tokens in a mural's shadow stay visible`);
 }
 
+/* -------------------------------------------- */
+/*  Timing probe (0.15.1)                       */
+/* -------------------------------------------- */
+
+/** min / mean / p95 / max of a list of ms, rounded. */
+function summary(list) {
+  if (!list.length) return null;
+  const s = [...list].sort((a, b) => a - b), r = v => Math.round(v * 1000) / 1000;
+  return { n: s.length, mean: r(s.reduce((a, b) => a + b, 0) / s.length), p95: r(s[Math.min(s.length - 1, Math.floor(s.length * 0.95))]), max: r(s[s.length - 1]) };
+}
+
+function onScreenTokens() {
+  const all = canvas?.tokens?.placeables ?? [];
+  const screen = canvas?.app?.renderer?.screen, stage = canvas?.stage, zoom = stage?.scale?.x;
+  if (!screen || !(zoom > 0)) return all;
+  const w = screen.width / zoom, h = screen.height / zoom, x0 = stage.pivot.x - w / 2, y0 = stage.pivot.y - h / 2;
+  return all.filter(t => { const c = t.center; return c && c.x >= x0 && c.x <= x0 + w && c.y >= y0 && c.y <= y0 + h; });
+}
+
+/**
+ * Time the eye shadow (for Slow Doors' image bars, which would redraw it as a door moves). Four phases of `seconds`
+ * each, with the canvas running as usual (walk a token past the mural meanwhile):
+ *   asNow: redrawn only when something changed; everyFrame: redrawn each frame (a door moving, unpaced);
+ *   paced: redrawn `every` ms (slowDoors.edgesChanged, about 30 a second); gpu: each frame again, with gl.finish()
+ *   round the paint, so its time includes the GPU's (the fps of that phase is lowered by the stall: ignore it).
+ * Then a bench: Foundry's testVisibility and our hidesToken on each token on screen, `bench` times each.
+ * testVisibility in the phases: how often Foundry calls it per frame and what it costs (its own, ours on top).
+ * Returns (and logs) a report; ms throughout.
+ */
+export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50, onPhase } = {}) {
+  if (!deps || !canvas?.ready) return null;
+  const app = canvas.app, ticker = app.ticker, renderer = app.renderer;
+  const phase = async (name, force, ev, sync) => {
+    onPhase?.(name);
+    Object.assign(timing, { on: true, force, every: ev, sync, last: 0, update: [], plan: [], paint: [], tv: { calls: 0, tokenCalls: 0, foundry: 0, ours: 0 } });
+    const frames = [];
+    let prev = performance.now();
+    const tick = () => { const n = performance.now(); frames.push(n - prev); prev = n; };
+    ticker.add(tick);
+    const t0 = performance.now();
+    await new Promise(res => setTimeout(res, seconds * 1000));
+    ticker.remove(tick);
+    timing.on = false;
+    const dt = performance.now() - t0, n = Math.max(1, frames.length), T = timing.tv, r = v => Math.round(v * 1000) / 1000;
+    return { name, fps: Math.round(frames.length / dt * 10000) / 10, frameMs: summary(frames), updateMs: summary(timing.update), planMs: summary(timing.plan),
+      redraws: timing.paint.length, paintMs: summary(timing.paint),
+      testVisibility: { perFrame: r(T.calls / n), tokenCallsPerFrame: r(T.tokenCalls / n), foundryMsPerFrame: r(T.foundry / n), oursMsPerFrame: r(T.ours / n) } };
+  };
+  const out = { version: game.modules?.get?.(MODULE_ID)?.version ?? null, at: new Date().toISOString() };
+  try {
+    const gl = renderer.gl, dbg = gl?.getExtension?.("WEBGL_debug_renderer_info");
+    out.gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl?.getParameter?.(gl.RENDERER) ?? null;
+  } catch { out.gpu = null; }
+  const setting = (m, k) => { try { return game.settings.get(m, k); } catch { return undefined; } };
+  out.screen = { width: renderer.screen?.width, height: renderer.screen?.height, resolution: renderer.resolution, canvasPx: [renderer.view?.width, renderer.view?.height], zoom: canvas.stage?.scale?.x };
+  out.settings = { maxFPS: setting("core", "maxFPS"), performanceMode: setting("core", "performanceMode"), eyeShadow: deps.enabled?.() !== false };
+  out.active = active();
+  const p = plan();
+  out.mask = p ? { murals: p.items.length, texels: [p.layout.tw, p.layout.th], rect: p.layout.rect.map(Math.round) } : null;
+  out.tokensOnScreen = onScreenTokens().length;
+  if (!out.active || !p) console.warn(`${MODULE_ID} | eye shadow timing: not drawing (${!out.active ? "no viewer, vision mask or setting" : "no mural with Sight from the image in view"}); the numbers are of nothing`);
+  out.phases = [];
+  out.phases.push(await phase("asNow", false, 0, false));
+  out.phases.push(await phase("everyFrame", true, 0, false));
+  out.phases.push(await phase("paced", true, every, false));
+  out.phases.push(await phase("gpu", true, 0, true));
+  // The bench: each token on screen, Foundry's test and ours.
+  onPhase?.("bench");
+  const vis = canvas.visibility, toks = onScreenTokens(), fo = [], ours = [];
+  for (const t of toks) {
+    const c = t.center;
+    let a = performance.now();
+    for (let i = 0; i < bench; i++) vis?.testVisibility?.(c, { tolerance: 0, object: t });
+    fo.push((performance.now() - a) / bench);
+    a = performance.now();
+    for (let i = 0; i < bench; i++) hidesToken(t);
+    ours.push((performance.now() - a) / bench);
+  }
+  out.bench = { tokens: toks.length, testVisibilityMsPerToken: summary(fo), hidesTokenMsPerToken: summary(ours),
+    note: "testVisibility includes hidesToken (wrapped) for tokens Foundry sees" };
+  state.key = null;   // drawn afresh after the probe
+  console.log(`${MODULE_ID} | eye shadow timing ${JSON.stringify(out)}`);
+  return out;
+}
+
 /** For tests and diagnose. */
-export const _test = { state, plan, eyeRig, update, hidesToken, active, covers };
+export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing };
