@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.14.3 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.14.4 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.14.4 (the user, 2026-11-14: glass and eye shadows)
+
+The user: 0.14.3 "is great" (a touch too much overlap at the wall's line is held for their next notes; see the handoff). Then, with Glass on:
+- **Any Frost (5 %) made the circle vanish, more eroded and shrank it.** The eye shadow used the light's sums, Frost included. Frost spreads light, so it spread (blurred) the image's sight shadow too and wore it away (reproduced headless: gone at Frost 0.3). Frost scatters what's seen beyond the glass, not the image on it. So the eye shadow, and the token test, now read the mural with no Frost (`forSight`).
+- **A "hole" in the glass (floor seen but not tinted), and a crunchy notch.** The view through glass (`mural-glass-view.js`) still tinted only the floor seen through the eye-level spans (`paneSpans` of the flat sight runs). With the 3D eye shadow, floor is seen through other parts of the glass too, and stayed untinted, with notches at the spans' straight edges. While the eye shadow runs (`eyeCovers`), the view is now tinted over the whole pane, and Foundry's fog (the eye shadow) hides what the image hides.
+- **Tests:** mock 237 (the eye shadow behind glass at Frost 0.05, 0.3 and 0.75 unchanged; the view through glass over the whole pane while the eye shadow runs). Geometry 199, render 98, glass view 16.
 
 ## 0.14.3 (the user's look at 0.14.2: "smoother and nicer", some overlap now, "still a bit of a soft gap")
 

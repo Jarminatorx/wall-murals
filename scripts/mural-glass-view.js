@@ -64,9 +64,11 @@ export function panes(eye = viewer()) {
     if (sdDraws && Number(e.doc?.door) > 0) continue;
     const band = { bottom: castBottom(m), top: castTop(m) };
     const base = { tint: paneTint(L), frost: L.frost ?? 0, ripple: L.ripple ?? 0, phase: L.ripplePhase ?? 0, bottom: band.bottom, top: band.top };
-    // A wall with Sight from the image: only its see-through stretches at eye level.
+    // A wall with Sight from the image: only its see-through stretches at eye level, but not while the eye shadow
+    // runs (0.14.4): then what the image hides is Foundry's fog, in 3D, and the floor seen through any of the glass
+    // is tinted (eye-level spans left floor seen past them untinted: a "hole" in the glass).
     let spans = [[0, 1]];
-    if (!e.id.includes("#") && e.doc?.flags?.[MODULE_ID]?.mural?.sight === "image") {
+    if (!e.id.includes("#") && e.doc?.flags?.[MODULE_ID]?.mural?.sight === "image" && !deps.eyeCovers?.(e.doc)) {
       if (!sightCache.has(e.wall)) sightCache.set(e.wall, deps.sightOf?.(e.doc) ?? null);
       const s = sightCache.get(e.wall);
       if (s) spans = paneSpans(s.runs);

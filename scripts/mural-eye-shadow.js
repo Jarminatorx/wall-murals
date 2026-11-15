@@ -71,6 +71,9 @@ function forSight(m, soft = 0) {
   // 0.14.3: its free ends fade out past themselves too (as the light's do), into the next wall's blurred sight edge.
   const out = { ...m, soft, softA: soft > 0 && !!m.softA, softB: soft > 0 && !!m.softB, softZ: false };
   if (!look.glassOn) { out.look = { ...look, glass: 0 }; out.glass = 0; }
+  // 0.14.4: Frost scatters what's seen beyond the glass, not the image on it: no Frost here (it spread the image's
+  // sight shadow like light, and wore it away: the user, at 5 %).
+  else if (look.frost) out.look = { ...look, frost: 0 };
   return out;
 }
 

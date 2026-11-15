@@ -958,7 +958,7 @@ Hooks.once("init", () => {
   // Sight from the image (0.12.0): mural-sight.js.
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers });
   // The view through glass (0.13.0): mural-glass-view.js.
-  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel });
+  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
   installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, wrap, onActiveChange: () => sightAll(), enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).

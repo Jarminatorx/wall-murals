@@ -1046,6 +1046,19 @@ const result = await page.evaluate(async () => {
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
     ES.update();
     check("eye shadow: Glass on, dark glass all but hides (its brightest channel, 0.19, near Limited's 0.15)", Math.abs(shade(1400, 900) - 18) < 12, shade(1400, 900));
+    // 0.14.4: Frost scatters the view beyond the glass, not the image on it: the eye shadow stays as it is.
+    for (const fr of [0.05, 0.3, 0.75]) {
+      ew.flags["penumbra-wall-murals"].mural.frost = fr;
+      Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+      check(`eye shadow: Frost ${fr} doesn't wear it away`, Math.abs(shade(1400, 900) - 18) < 12 && shade(1220, 900) > 240, `${shade(1400, 900)} ${shade(1220, 900)}`);
+    }
+    delete ew.flags["penumbra-wall-murals"].mural.frost;
+    {
+      // 0.14.4: while the eye shadow runs, the view through glass is tinted over the whole pane (fog hides the rest).
+      const er = M._test.glassRegions().filter(r => r.id === "e1");
+      const xs = er[0] ? [er[0].points[0], er[0].points[2]].sort((a, b) => a - b) : [];
+      check("glass view: with the eye shadow, the whole pane (no untinted hole past the eye-level spans)", er.length === 1 && Math.abs(xs[0] - 1200) < 1 && Math.abs(xs[1] - 1600) < 1, JSON.stringify(er.map(r => r.points.slice(0, 4).map(Math.round))));
+    }
     ew.flags["penumbra-wall-murals"].mural.glassOn = false;
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
     // 0.14.1: while it runs it's the wall's only sight: its own edge lets sight by, no flat pieces on it.
