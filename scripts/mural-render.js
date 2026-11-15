@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { SIGHT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, RIPPLE_AMP, RIPPLE_SHIMMER, paneTint, bulbSamples, muralRig } from "./mural-geometry.js";
+import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, RIPPLE_AMP, RIPPLE_SHIMMER, paneTint, bulbSamples, muralRig } from "./mural-geometry.js";
 
 const DRAW_VERT = `
 precision highp float;
@@ -71,6 +71,7 @@ uniform vec3 uPane;        // 0.13.0: Glass's tint, mix(1, tint, Strength) (whit
 uniform vec2 uRipple;      // 0.13.0: Ripple (0 none), its phase (cycles)
 uniform float uGrey;       // 0.14.0: the eye shadow's mask: seen (1) or not (0), from the brightest channel by SIGHT's thresholds (0.14.1)
 uniform float uSoft;       // 0.13.3: soft edges' width on the floor (px; 0 none)
+uniform float uSoftFront;  // 0.15.0: how far the fade at the wall's line reaches in front of it (px)
 uniform vec3 uSoftFree;    // 0.13.3: end a, end b, top and bottom: fade out past the edge (1) or not (0)
 /** mural-geometry.js edgeSoft: an edge's width, and how far its middle sits outside it. */
 vec2 edgeSoft(float free, float es, float gap) { return free > 0.5 && es > gap ? vec2(es, 0.5 * (es - gap)) : vec2(gap, 0.0); }
@@ -88,7 +89,7 @@ float ramp(float inside, float width) { return width > 0.0 ? clamp(0.5 + inside 
 vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   // mural-geometry.js fillTransmission: mix(1, colour, o).
   vec3 fill = uRepeat > 0.5 && uSolid < 0.5 ? vec3(1.0) : mix(vec3(1.0), uFill.rgb, uFill.a);
-  if (uSolid > 0.5) { fillW = 1.0; return fill; }
+  if (uSolid > 0.5) { fillW = 1.0; return uGrey > 0.5 ? vec3(max(fill.r, max(fill.g, fill.b))) : fill; }
   // mural-geometry.js paneTint / rippleAt (0.13.0): the pane's tint, Ripple's bend and shimmer.
   vec3 glassK = uPane;
   if (uRipple.x > 0.0) {
@@ -111,6 +112,7 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
     q = clamp(q, 0.0, 1.0);
   }
   fillW = uRepeat > 0.5 ? 0.0 : 1.0 - cov;
+  if (uGrey > 0.5 && !(cov > 0.0)) { vec3 fk = fill * glassK; return vec3(max(fk.r, max(fk.g, fk.b))); }
   if (!(cov > 0.0)) return fill * glassK;
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
@@ -131,6 +133,15 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   rgb = l + (rgb - l) * uGrade.y;
   rgb = clamp((rgb - 0.5) * uGrade.z + 0.5, 0.0, 1.0);
+  if (uGrey > 0.5) {
+    // mural-geometry.js wallTexel (eye, 0.15.0): the outline from the alpha (crisp), the inside by its colours.
+    vec3 fk = fill * glassK;
+    float fg = max(fk.r, max(fk.g, fk.b));
+    vec3 ins = clamp(vec3(1.0) - min(1.0, uOpacity) * (vec3(1.0) - uGlass * rgb), 0.0, 1.0) * glassK;
+    float gin = max(ins.r, max(ins.g, ins.b)), clr = max(glassK.r, max(glassK.g, glassK.b));
+    float gi = mix(clr, gin, smoothstep(${EYE_EDGE[0].toFixed(3)}, ${EYE_EDGE[1].toFixed(3)}, a));
+    return vec3(cov >= 1.0 ? gi : mix(fg, gi, cov));
+  }
   // mural-geometry.js texelTransmission: 1 − Opacity·a·(1 − Colour·rgb).
   float there = min(1.0, a * uOpacity);
   vec3 img = clamp(vec3(1.0) - there * (vec3(1.0) - uGlass * rgb), 0.0, 1.0);
@@ -149,8 +160,8 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   // mural-geometry.js (0.14.2): the light's side within the soft width reads the mirror point behind the wall.
   float dist = abs(d0) - uHalf;
   bool crosses = abs(dv) > 1e-9 && -d0 / dv >= 0.0 && -d0 / dv <= 1.0;
-  bool front = uSoft > 0.0 && !crosses && dist < uSoft;
-  fl = front ? clamp(1.0 - dist / uSoft, 0.0, 1.0) : 1.0;   // 0.14.3: full on the line, fading on the light's side
+  bool front = uSoft > 0.0 && !crosses && dist < uSoftFront;
+  fl = front ? clamp(1.0 - dist / uSoftFront, 0.0, 1.0) : 1.0;   // 0.14.3: full on the line, fading on the light's side
   if (front) {
     O.xy -= 2.0 * d0 * uN;
     if (uKind < 0.5) V.xy += 2.0 * d0 * uN;
@@ -239,7 +250,7 @@ void main() {
   // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
   // multiplying murals together keeps it so (colours and alphas multiply alike).
   if (uAdd > 0.5) { gl_FragColor = vec4(vec3(1.0) - sum.rgb / n, sum.a / n); return; }
-  if (uGrey > 0.5) { float g = smoothstep(${SIGHT.limited.toFixed(3)}, ${SIGHT.open.toFixed(3)}, max(sum.r, max(sum.g, sum.b)) / n); g = 1.0 - flSum / n * (1.0 - g); gl_FragColor = vec4(vec3(g), 1.0); return; }
+  if (uGrey > 0.5) { float g = max(sum.r, max(sum.g, sum.b)) / n; g = 1.0 - flSum / n * (1.0 - g); gl_FragColor = vec4(vec3(g), 1.0); return; }
   float A = 1.0 - 0.5 * sum.a / n;
   gl_FragColor = vec4(sum.rgb / n * A, A);
 }`;
@@ -371,7 +382,7 @@ export class MuralPainter {
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         uAdd: add ? 1 : 0, uGrey: grey ? 1 : 0, uFrost: look.glassOn ? (look.frost ?? 0) * FROST_TAN : 0,
         uPane: new Float32Array(paneTint(look)), uRipple: new Float32Array([look.glassOn ? look.ripple ?? 0 : 0, look.ripplePhase ?? 0]),
-        uSoft: m.soft ?? 0, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
+        uSoft: m.soft ?? 0, uSoftFront: m.softFront > 0 ? m.softFront : (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)
       });
       const state = PIXI.State.for2d();

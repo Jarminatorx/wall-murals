@@ -590,7 +590,9 @@ for (const alt of [45, 30, 60]) {
   check("soft: past the soft width behind the wall, full", T(soft, 200, -20) < 0.02);
   // The ramp lies on the light's side: full on the line, fading to nothing the soft width out (no step on the line).
   check("soft: on the light's side at the line, full (as just behind it)", T(soft, 200, 0.01) < 0.02, T(soft, 200, 0.01));
-  check("soft: on the light's side, a quarter lit 3 px out, lit past the width", Math.abs(T(soft, 200, 3) - 0.25) < 0.02 && T(soft, 200, 13) === 1 && T(hard, 200, 3) === 1, [T(soft, 200, 3), T(soft, 200, 13)].join());
+  // 0.15.0: a light's fade reaches only a quarter of the soft width in front (3 px of 12): no "cap" past the line.
+  check("soft: on the light's side, half lit 1.5 px out, lit from a quarter of the width", Math.abs(T(soft, 200, 1.5) - 0.5) < 0.02 && T(soft, 200, 3.5) === 1 && T(hard, 200, 1.5) === 1, [T(soft, 200, 1.5), T(soft, 200, 3.5)].join());
+  check("soft: the eye shadow's fade (softFront) reaches the whole width", Math.abs(G.transmissionAt({ ...soft, softFront: 12 }, lamp, 200, 3, black)[0] - 0.25) < 0.02);
   check("soft: the footprint holds the light's side of the line", G.insideConvex(G.footprint(soft, lamp), 200, 5));
   // The shadow's far edge (the wall's top): z ramps out too. Top 100 over a lamp at 300: the far edge at y = −50.
   check("soft: past the top's edge, partly shaded", T(soft, 200, -53) > 0.1 && T(soft, 200, -53) < 0.9 && T(hard, 200, -53) === 1, T(soft, 200, -53));
@@ -598,6 +600,16 @@ for (const alt of [45, 30, 60]) {
   check("soft: the footprint holds the soft ends", G.insideConvex(fp, -64, -30) && G.insideConvex(fp, 200, -53));
   check("soft: none by default (old murals, tests)", hard.soft === 0 && !hard.softA);
   check("soft: the width in squares", G.EDGE_SOFT > 0 && G.EDGE_SOFT <= 0.2);
+}
+
+// ---- The eye texel (0.15.0): the outline from the alpha, crisp; the inside by its colours and Opacity, in proportion ----
+{
+  const eyeT = (look, a, rgb = [0.4, 0, 0]) => G.wallTexel(G.lookFrom({ blend: 3, ...look }), 0.5, 0.5, 0, 0, 0, () => [...rgb, a], { eye: true })[0];
+  check("eye: an opaque painting hides all (Glass off: its colours dropped, as the eye shadow reads it)", eyeT({ glass: 0 }, 1) === 0);
+  check("eye: Opacity 0.5 hides half, 0.6 hides 0.6 (no cut-off at 0.6: the user)", Math.abs(eyeT({ glass: 0, opacity: 0.5 }, 1) - 0.5) < 1e-9 && Math.abs(eyeT({ glass: 0, opacity: 0.6 }, 1) - 0.4) < 1e-9);
+  check("eye: the outline is the alpha's, crisp: clear below 0.35, all there above 0.65", eyeT({ glass: 0 }, 0.3) === 1 && eyeT({ glass: 0 }, 0.7) === 0 && Math.abs(eyeT({ glass: 0 }, 0.5) - 0.5) < 1e-9);
+  check("eye: Glass on, dark red glass lets its brightest channel by, the same up to its edge", Math.abs(eyeT({ glassOn: true, tintStrength: 0 }, 1) - 0.4) < 1e-9 && Math.abs(eyeT({ glassOn: true, tintStrength: 0 }, 0.7) - 0.4) < 1e-9);
+  check("eye: Glass's tint counts (the brightest channel through it)", Math.abs(eyeT({ glassOn: true, tint: "#ff0000", tintStrength: 1 }, 1) - 0.4) < 1e-9 && eyeT({ glassOn: true, tint: "#0000ff", tintStrength: 1 }, 1) === 0);
 }
 
 // ---- Mask layout ------------------------------------------------------------------------

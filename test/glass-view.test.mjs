@@ -108,6 +108,33 @@ const out = await page.evaluate(async () => {
   check("view: to a render texture, inside tinted the right way up", inP.every(([x, y]) => near(rAt(x, y), tintOf(sceneAt(x, y)))), inP.map(([x, y]) => `${rAt(x, y)}|${tintOf(sceneAt(x, y))}`).join(" "));
   check("view: to a render texture, outside untouched", outP.every(([x, y]) => near(rAt(x, y), sceneAt(x, y))));
 
+  // 0.15.0: soft edges (as Foundry's vision edges, ~10 px here), not a hard line.
+  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+  renderer.render(stage);
+  at = readScreen();
+  check("view: soft edge: just past the wall's line, partly tinted", at(60, 83)[2] > 5 && at(60, 83)[2] < 55 && near(at(60, 92), sceneAt(60, 92)), `${at(60, 83)} ${at(60, 92)}`);
+  // A new Strength (a new tint) reuses the slot: no new sprite, no first-frame shred (the user).
+  const slot0 = node.slots[0].sprite;
+  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 0.55 });
+  renderer.render(stage);
+  check("view: a new tint reuses the slot (no new sprite)", node.slots.length === 1 && node.slots[0].sprite === slot0, node.slots.length);
+  // Frost blurs only what's seen through the glass: a bright band on this side doesn't bleed in, and no tinted halo
+  // goes out past the pane.
+  const band = new PIXI.Graphics().beginFill(0xffffff).drawRect(0, 84, W, 12).endFill();
+  environment.addChild(band);
+  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1, frost: 0.5 });
+  renderer.render(stage);
+  at = readScreen();
+  check("view: Frost: the bright floor on this side doesn't bleed in", at(60, 72)[1] < 60 && at(60, 72)[2] < 4, `${at(60, 72)}`);
+  check("view: Frost: no tinted halo past the pane", near(at(60, 94), [255, 255, 255]), `${at(60, 94)}`);
+  environment.removeChild(band); band.destroy();
+  // Ripple: its filter compiles and draws (0.15.0: it didn't link before; no test drew it).
+  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1, ripple: 0.5 });
+  const f0 = V.stats.frames;
+  renderer.render(stage);
+  check("view: Ripple draws, no error", V.stats.frames > f0 && !V.stats.lastError && node.slots.some(S => S.sprite.visible && S.sprite.filters?.includes(S.ripple)), V.stats.lastError);
+  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+
   // 5. No viewer (a GM with nothing selected): plain, nothing drawn. Glass off: nothing either.
   tokens = [];
   renderer.render(stage);

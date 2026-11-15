@@ -23,6 +23,7 @@ export const stats = { frames: 0, panes: 0, regions: 0, blurs: 0, lastError: nul
 
 // Ripple's bend of the view (a filter on the copy, after the blur): screen px → world px, sin offsets.
 const RIPPLE_FRAG = `
+precision highp float;   // 0.15.0: as the filter's vertex shader has inputSize (a mismatch fails to link)
 varying vec2 vTextureCoord;
 uniform sampler2D uSampler;
 uniform vec4 inputSize;
@@ -101,12 +102,67 @@ function viewTransform() {
 
 const hexOf = rgb => rgb.reduce((h, c) => h * 256 + Math.round(Math.min(1, Math.max(0, c)) * 255), 0);
 
+/** Regions one region filter takes (more: another slot). */
+export const MAX_REGIONS = 8;
+/** Soft edges of the view through glass (0.15.0), screen px: about Foundry's own vision blur at this zoom. */
+const softPx = () => Math.max(3, 2.5 * (Number(canvas?.blur?.strength) || 4));
+
+/*
+ * The region filter (0.15.0): which of the copy is seen through a pane, and its tint, in one pass. For each screen
+ * pixel, its world point; inside a region (a convex quad), how far inside, softened over `uSoft` world px (as
+ * Foundry's vision edges, not a hard stencil line: the user); the copy × that region's tint × that share. Frost is a
+ * masked blur: the blur runs over that masked copy, then a second pass (uMode 1) divides by the blurred mask and puts
+ * the soft edge back. So near an edge it averages only what's seen through the glass (it pulled in the bright floor
+ * on this side: the user's "untinted zone"), and never spills a tinted halo past the pane. Ripple comes last.
+ */
+const REGION_FRAG = `
+precision highp float;
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+uniform vec4 inputSize;
+uniform vec4 outputFrame;
+uniform vec4 uView;                 // zoom x, zoom y, view x, view y (screen = world × zoom + view)
+uniform vec2 uQ[${MAX_REGIONS * 4}];   // the regions' corners (world px), four each
+uniform vec3 uTint[${MAX_REGIONS}];
+uniform float uCount;
+uniform float uSoft;                // world px
+uniform float uMode;                // 0: mask and tint; 1: after the blur, divide by its blurred mask (see below)
+float edgeIn(vec2 a, vec2 b, vec2 c, vec2 w) {
+  vec2 n = normalize(vec2(b.y - a.y, a.x - b.x));
+  if (dot(c - a, n) < 0.0) n = -n;
+  return dot(w - a, n);
+}
+void main() {
+  vec2 screen = vTextureCoord * inputSize.xy + outputFrame.xy;
+  vec2 w = (screen - uView.zw) / uView.xy;
+  float best = 0.0;
+  vec3 tint = vec3(1.0);
+  for (int i = 0; i < ${MAX_REGIONS}; i++) {
+    if (float(i) >= uCount) break;
+    vec2 p0 = uQ[i * 4], p1 = uQ[i * 4 + 1], p2 = uQ[i * 4 + 2], p3 = uQ[i * 4 + 3];
+    vec2 c = 0.25 * (p0 + p1 + p2 + p3);
+    float d = min(min(edgeIn(p0, p1, c, w), edgeIn(p1, p2, c, w)), min(edgeIn(p2, p3, c, w), edgeIn(p3, p0, c, w)));
+    float al = clamp(0.5 + d / uSoft, 0.0, 1.0);
+    if (al > best) { best = al; tint = uTint[i]; }
+  }
+  vec4 col = texture2D(uSampler, vTextureCoord);
+  if (uMode > 0.5) {
+    // Frost's blur ran over the masked copy: what it kept is the average of what's seen through the glass only.
+    vec3 avg = col.a > 1e-3 ? col.rgb / col.a : vec3(0.0);
+    gl_FragColor = vec4(avg, 1.0) * (col.a > 1e-3 ? best : 0.0);
+    return;
+  }
+  gl_FragColor = vec4(col.rgb * tint, col.a) * best;
+}`;
+
 /**
  * The overlay, as Slow Doors' glass (1.41+): on the stage after everything Foundry draws (scene, lighting, fog), so
  * the copy is the finished picture and nothing can be revealed. First child: the grab (a WebGL2 blit of what's drawn
- * so far into a screen-sized texture); then, per look (Frost, Tint, Ripple), a screen-sized sprite of that copy,
- * tinted, blurred and bent by its filters and masked to the floor beyond the panes. All in the same pass: no
- * nested render. Rebuilt every frame (the viewer, doors and the view move); sprites and filters are reused.
+ * so far into a screen-sized texture); then, per slot (one Frost and Ripple; 0.15.0), a screen-sized sprite of that
+ * copy with its filters: the regions (soft edged, each tinted), Frost's blur, Ripple's bend. All in the same pass: no
+ * nested render. Rebuilt every frame (the viewer, doors and the view move). Slots, sprites and filters are kept and
+ * reused, never made anew for a new value (0.15.0: a new Strength made a new sprite and mask, and the glass came out
+ * shredded for that first frame: the user).
  */
 function makeNode() {
   const PIXI = globalThis.PIXI;
@@ -139,13 +195,14 @@ function makeNode() {
       } catch (err) { stats.lastError = `grab: ${err?.message ?? err}`; o.grabbed = false; }
     }
   }
+  const regionFilter = mode => new PIXI.Filter(undefined, REGION_FRAG, { uView: new Float32Array(4), uQ: new Float32Array(MAX_REGIONS * 8), uTint: new Float32Array(MAX_REGIONS * 3), uCount: 0, uSoft: 1, uMode: mode });
   class GlassView extends PIXI.Container {
     constructor() {
       super();
       this.eventMode = "none";
       this.grab = new Grab(this);
       this.addChild(this.grab);
-      this.looks = new Map();   // key → { sprite, mask, blur, ripple }
+      this.slots = [];          // [{ sprite, region, blur, ripple }]
       this.rt = null;
       this.active = false;
     }
@@ -154,9 +211,19 @@ function makeNode() {
       if (!this.rt || this.rt.destroyed || this.rt.width !== w || this.rt.height !== h || this.rt.resolution !== res) {
         try { this.rt?.destroy(true); } catch { /* gone */ }
         this.rt = PIXI.RenderTexture.create({ width: w, height: h, resolution: res });
-        for (const L of this.looks.values()) L.sprite.texture = this.rt;
+        for (const S of this.slots) S.sprite.texture = this.rt;
       }
       return this.rt;
+    }
+    slot(i) {
+      while (this.slots.length <= i) {
+        const S = { sprite: new PIXI.Sprite(this.rt ?? PIXI.Texture.EMPTY), blur: null, ripple: null,
+          region: regionFilter(0), renorm: regionFilter(1) };
+        S.sprite.visible = false;
+        this.addChild(S.sprite);
+        this.slots.push(S);
+      }
+      return this.slots[i];
     }
     render(renderer) {
       try { this.update(renderer); } catch (err) { stats.lastError = String(err?.message ?? err); this.active = false; }
@@ -164,59 +231,68 @@ function makeNode() {
       super.render(renderer);
       stats.frames++;
     }
-    /** This frame's regions into masks, one sprite per look. */
+    /** This frame's regions, grouped by Frost and Ripple into slots (at most MAX_REGIONS each). */
     update(renderer) {
       const eye = viewer(), t = viewTransform();
       const list = eye && t ? regions(eye, Math.max(canvas.dimensions?.width ?? 4000, canvas.dimensions?.height ?? 4000)) : [];
       stats.regions = list.length;
       this.active = list.length > 0;
-      const used = new Set();
-      if (!this.active) { for (const L of this.looks.values()) L.sprite.visible = false; return; }
+      if (!this.active) { for (const S of this.slots) S.sprite.visible = false; return; }
       this.grabTexture(renderer);
       const grid = canvas.dimensions?.size ?? 100;
+      const groups = new Map();
       for (const r of list) {
-        const key = `${Math.round(r.frost * 20)}:${hexOf(r.tint)}:${Math.round(r.ripple * 20)}`;
-        let L = this.looks.get(key);
-        if (!L) {
-          L = { sprite: new PIXI.Sprite(this.rt), mask: new PIXI.Graphics(), blur: null, ripple: null, drawn: false };
-          L.sprite.mask = L.mask;
-          this.addChild(L.mask, L.sprite);
-          this.looks.set(key, L);
-        }
-        if (!used.has(key)) { L.mask.clear(); used.add(key); }
-        L.mask.beginFill(0xffffff).drawPolygon(r.points).endFill();
-        L.sprite.visible = true;
-        L.sprite.tint = hexOf(r.tint);
-        // The copy under the view: screen-sized, at the screen's world position.
-        // Placed during render, after PIXI worked out this frame's transforms: update its own now, or it lags a
-        // frame behind every pan and zoom.
-        L.sprite.position.set(-t.tx / t.a, -t.ty / t.d);
-        L.sprite.scale.set(1 / t.a, 1 / t.d);
-        L.sprite.updateTransform();
-        // Frost: a blur in world terms (FROST_VIEW squares at 1), so in screen px at this zoom.
-        const px = frostViewPx(r.frost, grid) * Math.abs(t.a);
-        const filters = [];
-        if (px >= 0.5) {
-          L.blur ??= new PIXI.BlurFilter(px, 2);
-          L.blur.blur = px;
-          L.blur.resolution = px > 8 ? 0.5 : 1;   // a big blur at half resolution: looks the same, costs less
-          filters.push(L.blur);
-        }
-        if (r.ripple > 0) {
-          L.ripple ??= new PIXI.Filter(undefined, RIPPLE_FRAG, { uView: new Float32Array(3), uRip: new Float32Array(3) });
-          L.ripple.uniforms.uView.set([t.a, t.tx, t.ty]);
-          L.ripple.uniforms.uRip.set([r.ripple * 4 * Math.abs(t.a), r.phase, grid]);
-          filters.push(L.ripple);
-        }
-        L.sprite.filters = filters.length ? filters : null;
+        const key = `${Math.round(r.frost * 20)}:${Math.round(r.ripple * 20)}`;
+        let g = groups.get(key);
+        if (!g || g.at(-1).length >= MAX_REGIONS) { if (!g) groups.set(key, g = []); g.push([]); }
+        g.at(-1).push(r);
       }
-      for (const [k, L] of this.looks) if (!used.has(k)) { L.sprite.visible = false; L.mask.clear(); }
-      stats.blurs = [...this.looks.values()].filter(L => L.sprite.visible && L.sprite.filters?.includes(L.blur)).length;
+      let i = 0;
+      for (const chunks of groups.values()) for (const rs of chunks) {
+        const S = this.slot(i++), r0 = rs[0];
+        S.sprite.visible = true;
+        S.sprite.texture = this.rt;
+        // The copy under the view: screen-sized, at the screen's world position. Placed during render, after PIXI
+        // worked out this frame's transforms: update its own now, or it lags a frame behind every pan and zoom.
+        S.sprite.position.set(-t.tx / t.a, -t.ty / t.d);
+        S.sprite.scale.set(1 / t.a, 1 / t.d);
+        S.sprite.updateTransform();
+        const u = S.region.uniforms;
+        u.uView.set([t.a, t.d, t.tx, t.ty]);
+        u.uQ.fill(0); u.uTint.fill(1);
+        rs.forEach((r, k) => { for (let c = 0; c < 8; c++) u.uQ[k * 8 + c] = r.points[c]; u.uTint.set(r.tint.slice(0, 3), k * 3); });
+        u.uCount = rs.length;
+        u.uSoft = softPx() / Math.abs(t.a);
+        const filters = [S.region];
+        // Frost: a blur in world terms (FROST_VIEW squares at 1), so in screen px at this zoom; after the regions.
+        const px = frostViewPx(r0.frost, grid) * Math.abs(t.a);
+        if (px >= 0.5) {
+          S.blur ??= new PIXI.BlurFilter(px, 2);
+          S.blur.blur = px;
+          S.blur.resolution = px > 8 ? 0.5 : 1;   // a big blur at half resolution: looks the same, costs less
+          filters.push(S.blur);
+          // The masked blur's second half: the same regions, dividing by the blurred mask.
+          const v = S.renorm.uniforms;
+          v.uView.set(u.uView); v.uQ.set(u.uQ); v.uTint.set(u.uTint); v.uCount = u.uCount; v.uSoft = u.uSoft;
+          filters.push(S.renorm);
+        }
+        if (r0.ripple > 0) {
+          S.ripple ??= new PIXI.Filter(undefined, RIPPLE_FRAG, { uView: new Float32Array(3), uRip: new Float32Array(3) });
+          S.ripple.uniforms.uView.set([t.a, t.tx, t.ty]);
+          S.ripple.uniforms.uRip.set([r0.ripple * 4 * Math.abs(t.a), r0.phase, grid]);
+          filters.push(S.ripple);
+        }
+        // The same list each frame unless what's in it changes (a new array would rebuild PIXI's filter state).
+        const cur = S.sprite.filters;
+        if (!cur || cur.length !== filters.length || cur.some((f, k) => f !== filters[k])) S.sprite.filters = filters;
+      }
+      for (let k = i; k < this.slots.length; k++) this.slots[k].sprite.visible = false;
+      stats.blurs = this.slots.filter(S => S.sprite.visible && S.sprite.filters?.includes(S.blur)).length;
     }
     destroy(o) {
       try { this.rt?.destroy(true); } catch { /* gone */ }
-      for (const L of this.looks.values()) { L.blur?.destroy?.(); L.ripple?.destroy?.(); }
-      this.looks.clear();
+      for (const S of this.slots) { S.region?.destroy?.(); S.renorm?.destroy?.(); S.blur?.destroy?.(); S.ripple?.destroy?.(); }
+      this.slots = [];
       super.destroy({ children: true, ...(o ?? {}) });
     }
   }

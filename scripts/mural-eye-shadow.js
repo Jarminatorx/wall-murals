@@ -9,8 +9,10 @@
  * - Whose eyes: the controlled token (else, for a player, their first token with vision), at its vision source and eye
  *   level (mural-sight.js viewer / eyeLevel). The floor: the token's elevation.
  * - Which murals: regular walls with Sight from the image (not doors yet). What sight gets past a texel is its
- *   brightest channel, the image's colours counting only with Glass on (as sightProfile reads it). Seen or not by
- *   SIGHT's thresholds (0.14.1: crisp, as a sight line; Foundry's own vision blur softens it as it does every edge).
+ *   brightest channel, the image's colours counting only with Glass on (as sightProfile reads it). 0.15.0: its edge
+ *   is the image's outline (its alpha, crisp; Foundry's vision blur softens it as every sight edge), and its colours
+ *   and Opacity darken the inside in proportion (half Opacity: half hidden). 0.14.1 thresholded the light let
+ *   through instead: dark glass near the cut-off went ragged, and Opacity hid all or nothing (none from 0.6).
  *   No soft edges of its own (0.14.1: the light's fade at the wall's line left a seen strip there), but a narrow fade
  *   across the wall's line (0.14.2, EYE_SOFT), reaching a little onto the viewer's side to hide the seam with the light.
  * - Where: a grey mask (white = seen) multiplied into Foundry's vision mask (canvas.masks.vision), the last thing drawn
@@ -69,11 +71,12 @@ export const EYE_SOFT = 0.1;
 function forSight(m, soft = 0) {
   const look = m.look ?? {};
   // 0.14.3: its free ends fade out past themselves too (as the light's do), into the next wall's blurred sight edge.
-  const out = { ...m, soft, softA: soft > 0 && !!m.softA, softB: soft > 0 && !!m.softB, softZ: false };
-  if (!look.glassOn) { out.look = { ...look, glass: 0 }; out.glass = 0; }
-  // 0.14.4: Frost scatters what's seen beyond the glass, not the image on it: no Frost here (it spread the image's
-  // sight shadow like light, and wore it away: the user, at 5 %).
-  else if (look.frost) out.look = { ...look, frost: 0 };
+  const out = { ...m, soft, softFront: soft, softA: soft > 0 && !!m.softA, softB: soft > 0 && !!m.softB, softZ: false };
+  // 0.14.4 / 0.15.0: Frost and Ripple change what's seen beyond the glass, not the image on it: neither here (Frost
+  // spread the image's sight shadow like light and wore it away: the user, at 5 %). The user: it "should sit on top
+  // of the glass and not be affected by frost or ripples".
+  out.look = look.glassOn ? { ...look, frost: 0, ripple: 0 } : { ...look, glass: 0 };
+  if (!look.glassOn) out.glass = 0;
   return out;
 }
 
@@ -215,7 +218,7 @@ function sightBetween(a, b, list) {
   let t = 1;
   for (const { m, read } of list) {
     if (!crossesInPlan(m, lo, hi)) continue;
-    const T = transmissionAt(m, rig, lo.x, lo.y, read, { texW: 192, texH: 192 });
+    const T = transmissionAt(m, rig, lo.x, lo.y, read, { texW: 192, texH: 192, eye: true });
     t *= Math.max(T[0], T[1], T[2]);
     if (t < SIGHT.limited) return t;
   }

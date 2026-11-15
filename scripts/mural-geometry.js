@@ -596,7 +596,7 @@ export function groupTransmission(ms, rig, px, py, sample, opts = {}) {
  * ends, top and bottom, and the image's edge against Fill) is softened over `gap`, the space between neighbouring
  * bulb points' crossings, and the image is read blurred by as much: n rays then blend into one smooth penumbra.
  */
-function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps = MAX_SAMPLES, levels = 1, blur = null, blurLevels = BLUR_LEVELS } = {}, n = 1) {
+function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps = MAX_SAMPLES, levels = 1, blur = null, blurLevels = BLUR_LEVELS, eye = false } = {}, n = 1) {
   let { O, V } = rayFrom(m, rig, px, py);
   let rx = O[0] - m.ax, ry = O[1] - m.ay;
   let d0 = rx * m.nx + ry * m.ny, dv = V[0] * m.nx + V[1] * m.ny;
@@ -605,7 +605,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   // becomes a ramp, wider than the mask's texels (it showed as a jagged line where the shadow starts).
   const dist = Math.abs(d0) - m.half;
   const crosses = Math.abs(dv) > 1e-9 && -d0 / dv >= 0 && -d0 / dv <= 1;
-  const front = m.soft > 0 && !crosses && dist < m.soft;
+  const front = m.soft > 0 && !crosses && dist < softFront(m);
   if (front) {
     O = [O[0] - 2 * d0 * m.nx, O[1] - 2 * d0 * m.ny, O[2]];
     if (rig.kind === "point") V = [V[0] + 2 * d0 * m.nx, V[1] + 2 * d0 * m.ny, V[2]];
@@ -653,7 +653,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     const cov = Math.min(ramp(al + sA, wA), ramp(m.len - al + sB, wB)) * ramp(Math.min(z - cb, ct - z) + sZ, wZ);
     if (!(cov > 0)) continue;
     const u = pieceU(m, Math.min(1, Math.max(0, al / m.len))), v = (m.top - Math.min(ct, Math.max(cb, z))) / (m.top - m.bottom);
-    const T0 = wallTexel(look, u, v, m.sway ?? 0, gapU, gapV, read, { solid: m.solid, out });
+    const T0 = wallTexel(look, u, v, m.sway ?? 0, gapU, gapV, read, { solid: m.solid, out, eye });
     for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], 1 - cov * (1 - T0[c]));
     // The share stopped by Fill (0.9.0): stops light as a wall does, whatever Penumbra's shadow darkness.
     solid = Math.max(solid, cov * out.fill * (look.fillOpacity ?? 0));
@@ -669,7 +669,15 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
  * side). Centred on the line (0.14.2), two shadows meeting there (the light's and the eye's) were both half there on
  * it: a lit, half-seen strip. Each now fades only where the other is full.
  */
-export const edgeFade = (m, dist, front) => (m.soft > 0 ? (front ? Math.min(1, Math.max(0, 1 - dist / m.soft)) : 1) : 1);
+export const edgeFade = (m, dist, front) => (m.soft > 0 ? (front ? Math.min(1, Math.max(0, 1 - dist / softFront(m))) : 1) : 1);
+
+/**
+ * How far that fade reaches in front of the line (0.15.0): a light's only a quarter of the soft width (all of it
+ * left a thin "cap" past the wall's line with no eye shadow over it: the user), enough against the mask's
+ * staircase; the eye shadow's all of it (`m.softFront`), onto the viewer's side, to hide the seam.
+ */
+export const LIGHT_FRONT = 0.25;
+export const softFront = m => (m.softFront > 0 ? m.softFront : m.soft * LIGHT_FRONT);
 
 /** An edge's softening: [width, how far its middle sits outside the edge]. Free and wider than the gap: outward. */
 export const edgeSoft = (free, es, gap) => (free && es > gap ? [es, (es - gap) / 2] : [gap, 0]);
@@ -678,9 +686,9 @@ export const edgeSoft = (free, es, gap) => (free && es > gap ? [es, (es - gap) /
  * The light through the wall at (u, v) (a share of it): the image (placed, graded) and, Repeat off, Fill round
  * it. With a bulb the image's edge against Fill is softened over gapU / gapV (shares of the wall).
  */
-export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, out = null } = {}) {
+export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, out = null, eye = false } = {}) {
   const fill = look.repeat && !solid ? [1, 1, 1] : fillTransmission(look);
-  if (solid) { if (out) out.fill = 1; return fill; }
+  if (solid) { if (out) out.fill = 1; return eye ? Array(3).fill(Math.max(...fill)) : fill; }
   // Glass (0.13.0): the pane's tint on everything the light crosses here; Ripple bends where it reads the image.
   const pane = paneTint(look), rip = rippleAt(look, u, v);
   const glassy = T => (rip ? T.map((c, i) => c * pane[i] * rip.k) : pane[0] < 1 || pane[1] < 1 || pane[2] < 1 ? T.map((c, i) => c * pane[i]) : T);
@@ -699,10 +707,26 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, o
   if (out) out.fill = look.repeat ? 0 : 1 - cov;
   if (look.scaleX < 0) q[0] = 1 - q[0];
   if (look.scaleY < 0) q[1] = 1 - q[1];
+  if (eye) {
+    // The eye shadow (0.15.0): how much sight gets by, the brightest channel. Its edge is the image's outline (its
+    // alpha, crisp: EYE_EDGE), its colours and Opacity decide how much the inside hides, in proportion. Thresholding
+    // the light let through (0.14.1) made dark glass near the cut-off ragged (a "crown"), and hid all or nothing.
+    const bright = T => Math.max(...glassy(T));
+    const fg = bright(fill);
+    if (!(cov > 0)) return [fg, fg, fg];
+    const [r, g, b, a] = gradeTexel(read(q[0], q[1]), look);
+    const inside = bright(texelTransmission([r, g, b, 1], look)), clear = bright([1, 1, 1]);
+    const t = Math.min(1, Math.max(0, (a - EYE_EDGE[0]) / (EYE_EDGE[1] - EYE_EDGE[0]))), aS = t * t * (3 - 2 * t);
+    const gi = clear + (inside - clear) * aS, gv = cov >= 1 ? gi : fg + (gi - fg) * cov;
+    return [gv, gv, gv];
+  }
   if (!(cov > 0)) return glassy(fill);
   const img = texelTransmission(gradeTexel(read(q[0], q[1]), look), look);
   return glassy(cov >= 1 ? img : img.map((c, i) => fill[i] + (c - fill[i]) * cov));
 }
+
+/** The eye shadow's edge (0.15.0): the image's alpha from here (seen) to here (its paint), smoothed. */
+export const EYE_EDGE = Object.freeze([0.35, 0.65]);
 
 /**
  * The gap between neighbouring bulb points' rays where they cross the wall (world px; 0 with no bulb or one

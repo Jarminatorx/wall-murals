@@ -138,6 +138,9 @@ const result = await page.evaluate(async () => {
   check("illumination: else the darkness colour", [...u.penumbraMuralFloor].map(v => +v.toFixed(3)).join() === "0.188,0.188,0.188", [...u.penumbraMuralFloor]);
   canvas.colors.background = { rgb: [0.447, 0.447, 0.447] };
   check("lamp: rig", st && M.rigFor(lamp).z === 15 * 20 && M.rigFor(lamp).floor === 0);
+  // 0.15.0: masks are drawn before Penumbra's soft shadows compose them (LOW + 1): ours at LOW + 2 (a moving light flickered).
+  { let l = canvas.app.ticker._head?.next, pr = null; while (l) { if (l.fn === M.flush) pr = l.priority; l = l.next; }
+    check("ticker: masks drawn at LOW + 2, before Penumbra's soft shadows (LOW + 1)", pr === PIXI.UPDATE_PRIORITY.LOW + 2, pr); }
   // Read the mask where the shadow is and isn't.
   const at = (s, x, y) => {
     const t = M._test.stateOf(s), L = t.layout, px = renderer.extract.pixels(t.rt);
@@ -1026,11 +1029,10 @@ const result = await page.evaluate(async () => {
       const flat = (u, v) => { const r = Math.hypot(u - 0.5, v - 0.5); return r < 0.25 ? [0x30 / 255, 0, 0, 1] : [0, 0, 0, 0]; };
       let worst = 0;
       for (const [x, y] of [[1400, 900], [1400, 1120], [1300, 800], [1500, 950], [1400, 1000], [1250, 700]]) {
-        const T = G.transmissionAt(it.mural, p.rig, x, y, flat);
-        const g = Math.max(...T), t = Math.min(1, Math.max(0, (g - 0.15) / 0.25)), want = t * t * (3 - 2 * t);   // SIGHT's thresholds (0.14.1)
+        const want = G.transmissionAt(it.mural, p.rig, x, y, flat, { eye: true })[0];   // the eye texel (0.15.0)
         worst = Math.max(worst, Math.abs(want * 255 - shade(x, y)));
       }
-      check("eye shadow: matches the CPU (a lamp at the eyes, seen or not by SIGHT's thresholds)", worst < 40, worst);
+      check("eye shadow: matches the CPU (a lamp at the eyes, the eye texel)", worst < 40, worst);
     }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.
     const d0 = ES.state.key, n0 = M._test.eyeTest.state.key && (await import("http://t/scripts/mural-eye-shadow.js")).stats.draws;
@@ -1045,12 +1047,12 @@ const result = await page.evaluate(async () => {
     ew.flags["penumbra-wall-murals"].mural.glassOn = true; ew.flags["penumbra-wall-murals"].mural.tintStrength = 0;
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
     ES.update();
-    check("eye shadow: Glass on, dark glass all but hides (its brightest channel, 0.19, near Limited's 0.15)", Math.abs(shade(1400, 900) - 18) < 12, shade(1400, 900));
+    check("eye shadow: Glass on, dark glass hides in proportion (its brightest channel, 0x30: 0.15.0)", Math.abs(shade(1400, 900) - 0x30) < 8, shade(1400, 900));
     // 0.14.4: Frost scatters the view beyond the glass, not the image on it: the eye shadow stays as it is.
     for (const fr of [0.05, 0.3, 0.75]) {
       ew.flags["penumbra-wall-murals"].mural.frost = fr;
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
-      check(`eye shadow: Frost ${fr} doesn't wear it away`, Math.abs(shade(1400, 900) - 18) < 12 && shade(1220, 900) > 240, `${shade(1400, 900)} ${shade(1220, 900)}`);
+      check(`eye shadow: Frost ${fr} doesn't wear it away`, Math.abs(shade(1400, 900) - 0x30) < 8 && shade(1220, 900) > 240, `${shade(1400, 900)} ${shade(1220, 900)}`);
     }
     delete ew.flags["penumbra-wall-murals"].mural.frost;
     {

@@ -1,10 +1,35 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.14.4 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.0 (the user's notes, 2026-11-14: the light flicker, glass, the eye shadow; "go ahead with changes")
+
+- **A moving light flickered** (only with Penumbra's soft shadows on, the user found). Murals and Penumbra drew at the same ticker priority (LOW + 1) just before Foundry renders. When Penumbra went first, its overlay composed the last frame's mural mask (`shadowMaskFor`); while a light moved, that was always one step behind. Our masks are now drawn at LOW + 2, before Penumbra composes. No Penumbra change needed.
+- **The eye shadow**, as the user asked: it "should sit on top of the glass and not be affected by frost or ripples".
+  - No Ripple either (no Frost since 0.14.4).
+  - New eye texel (`wallTexel(…, { eye: true })`, shader `uGrey`). Its edge is the image's outline: its alpha from `EYE_EDGE` 0.35 to 0.65, smoothstepped, crisp.
+  - Its colours and Opacity darken the inside in proportion: how much sight gets by is the brightest channel of the light through the paint.
+  - 0.14.1 thresholded the light let through instead (SIGHT's Limited → open):
+    - dark glass sitting near the cut-off came out ragged (the user's "crown" with Glass on);
+    - Opacity hid all or nothing, and nothing from 0.6 (the user).
+  - Half Opacity is now half hidden. Colour counts only with Glass on (unchanged).
+  - The token test reads the same texel and still needs Limited (0.15) to see a token.
+- **The view through glass, rebuilt** (`mural-glass-view.js`):
+  - **A region filter**, not a stencil mask. Per screen pixel: its world point, how far inside each region (a convex quad), softened over about Foundry's vision blur (2.5 × `canvas.blur.strength` screen px). Then the copy × that region's tint × that share. The user: "super hard lines" at the glass's edge against the neighbouring walls, with soft shadows on.
+  - **Frost is a masked blur:** the blur runs over the masked, tinted copy, then a second pass divides by the blurred mask and puts the soft edge back. Near an edge it averages only what's seen through the glass: the bright floor on this side bled in (the user's "untinted zone"), and no tinted halo spills past the pane.
+  - **Slots:** one per Frost and Ripple (up to `MAX_REGIONS` 8 regions each, tints per region in the filter), kept and reused. Before, a new Strength (a new tint) made a new sprite and mask, and the glass came out shredded for that first frame (the user). Slots no longer pile up per value seen.
+  - **Ripple's filter never linked** (no test drew it). Its fragment shader and the region filter's now say `precision highp float`, as the filter vertex shader has `inputSize`. Test added.
+- **The cap at the wall's line** (held from 0.14.3). A light's fade now reaches only a quarter of the soft width in front of the line (`LIGHT_FRONT`), enough against the staircase. The eye shadow's still reaches all of it onto the viewer's side (`softFront`).
+- **Asked of the user, after this round:** the dark lines along the bottoms of neighbouring walls, and the gap between the mural's shadow and its neighbours'.
+- **Tests:**
+  - **Geometry 205:** the eye texel (Opacity linear, the crisp outline, glass colours and tint); the light's narrow front fade; the eye's full one.
+  - **Render 98.**
+  - **Glass view 21:** soft edge; a new tint reuses the slot; Frost doesn't bleed in the floor on this side or spill a halo past the pane; Ripple draws.
+  - **Mock 238:** masks at LOW + 2; the eye shadow against the CPU's eye texel; dark glass hiding in proportion; Frost not wearing it.
 
 ## 0.14.4 (the user, 2026-11-14: glass and eye shadows)
 

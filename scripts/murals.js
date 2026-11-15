@@ -684,7 +684,9 @@ let tickerOn = false;
 function queue(source) {
   pending.add(source);
   const ticker = canvas?.app?.ticker;
-  if (!tickerOn && ticker) { ticker.add(flush, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1); tickerOn = true; }
+  // LOW + 2 (0.15.0): before Penumbra's soft shadows (LOW + 1), which compose our masks into their overlay; at the
+  // same priority Penumbra could go first and use the last frame's mask (a moving light flickered: the user).
+  if (!tickerOn && ticker) { ticker.add(flush, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 2); tickerOn = true; }
 }
 
 function queueAll() {
