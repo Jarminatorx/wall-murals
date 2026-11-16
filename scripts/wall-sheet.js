@@ -47,17 +47,9 @@ function prow(label, hint, control, cls = "") {
 /** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
 const CARD_BOX_HEIGHT = 20;
 
-/** Only what the kit doesn't have: sub-heads (as Slow Doors' .sd-sub), the card and Placement's two columns. */
+/** Only what the kit doesn't have (kit 1.6 has the sub-heads, the legend's box and % rows): the card and Placement's two columns. */
 const CSS = `
-.pwm-section.pwm-mural > legend { display: flex; align-items: center; gap: 0.35em; }
-.pwm-section.pwm-mural > legend .pwm-enable { margin: 0; flex: 0 0 auto; }
-.pwm-section.pwm-mural.pwm-off .pwm-sub, .pwm-section.pwm-mural.pwm-off .pwm-status { opacity: 0.45; }
-.pwm-section .pwm-pct { display: contents; }
 .pwm-section .pwm-glass.pwm-glass-off .pwm-glass-row { opacity: 0.45; }
-.pwm-section .pwm-sub { margin-top: 0.15rem; display: flex; flex-direction: column; gap: var(--pwm-row-gap); }
-.pwm-section .pwm-sub-head { font-size: var(--font-size-12, 12px); font-weight: 600; margin: 0.2rem 0 0; padding-bottom: 1px; border-bottom: 1px solid var(--color-border-light-2, rgba(128,128,128,0.35)); cursor: pointer; user-select: none; }
-.pwm-section .pwm-sub.pwm-collapsed > :not(.pwm-sub-head) { display: none !important; }
-.pwm-section .pwm-sub-head.pwm-collapsed .pwm-chev { transform: rotate(-90deg); }
 .pwm-section .pwm-row > .pwm-ctl { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 .pwm-section .pwm-row > .pwm-ctl > :is(file-picker, input[type="text"]) { flex: 1 1 auto; min-width: 0; }
 .pwm-section .pwm-row > .pwm-ctl :is(input, button) { height: var(--pwm-ctl-h); }
@@ -106,27 +98,10 @@ function imageControl(value) {
 const range = (name, value, min, max, step, dflt, unit = "") => kit.ui.range(name, val(value), min, max, step, unit, { placeholder: String(dflt) });
 const lookRange = (key, f, min, max, step, dflt = LOOK_DEFAULTS[key] ?? 0, unit = "") => range(field(key), f[key], min, max, step, dflt, unit);
 /**
- * A 0–1 flag shown as 0–100 % in steps of 5, as Slow Doors' glass rows (0.13.1): the kit's slider and box (a proxy,
- * no name: Foundry doesn't save it) and the flag itself in a hidden field, kept in step (wirePercent).
+ * A 0–1 flag shown as 0–100 % in steps of 5, as Slow Doors' glass rows (0.13.1). Kit 1.6: the kit's % row (the
+ * named field holds 0–1 itself; the box and slider show it × 100).
  */
-const pctRange = (key, f, dflt = LOOK_DEFAULTS[key] ?? 0) => {
-  const v = f[key], has = v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
-  return `<span class="pwm-pct" data-pwm-pct="${key}">${range(`pwm-pct-${key}`, has ? Math.round(Number(v) * 100) : "", 0, 100, 5, Math.round(dflt * 100), "%")}<input type="hidden" name="${field(key)}" value="${has ? Number(v) : ""}"></span>`;
-};
-/** The % boxes write their flag (÷ 100) before anything else hears the edit; the proxies lose their names. */
-function wirePercent(section) {
-  for (const w of section.querySelectorAll(".pwm-pct")) {
-    const hidden = w.querySelector('input[type="hidden"]');
-    for (const el of w.querySelectorAll('[name^="pwm-pct-"]')) el.removeAttribute("name");
-    const put = ev => {
-      const box = w.querySelector(`.${"pwm"}-slide-num`) ?? ev.target;
-      const raw = String(box?.value ?? "").trim();
-      hidden.value = raw === "" ? "" : String(Math.min(100, Math.max(0, Number(raw))) / 100);
-    };
-    w.addEventListener("input", put);
-    w.addEventListener("change", put);
-  }
-}
+const pctRange = (key, f, dflt = LOOK_DEFAULTS[key] ?? 0) => kit.ui.range(field(key), val(f[key]), 0, 100, 5, "%", { scale: 100, placeholder: Math.round(dflt * 100) });
 
 /** A colour (Fill's, Glass's Tint): Foundry's color-picker when there, else the browser's. */
 function colourControl(value, key = "fillColor") {
@@ -229,35 +204,36 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const row = kit.ui.row;
     const ctl = html => `<div class="pwm-ctl">${html}</div>`;
     const check = (k, extra = "") => `<input type="checkbox" name="${field(k)}" ${f[k] === true ? "checked" : ""} ${extra}>`;
-    const sub = (key, title, body) => `<div class="pwm-sub" data-pwm-sub="${key}"><div class="pwm-sub-head">${title}</div>${body}</div>`;
+    // Kit 1.6: sub-heads are the kit's (ui.sub; the same keys, so remembered state carries over).
+    const sub = (key, title, rows, opts) => kit.ui.sub(key, title, rows, opts);
     const section = document.createElement("fieldset");
-    section.className = `pwm-section pwm-mural${on ? "" : " pwm-off"}`;
+    section.className = "pwm-section pwm-mural";
     section.dataset.pwmKey = "pwm:main";
     section.innerHTML = `
-      <legend><span>${L("Legend")}</span><input type="checkbox" class="pwm-enable" name="${field("enabled")}" ${on ? "checked" : ""} data-tooltip="${esc(L("EnabledHint"))}"></legend>
+      ${kit.ui.legend(L("Legend"), { toggle: { name: field("enabled"), checked: on, hint: L("EnabledHint") } })}
       <p class="pwm-note pwm-status" hidden></p>
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
-      ${sub("pwm:image", L("ImageLegend"), `<div class="pwm-grid">
+      ${sub("pwm:image", L("ImageLegend"), `
         ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctl(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button>` : ""}`))}
         ${row(L("Thickness"), L("ThicknessHint"), kit.ui.number(field("thickness"), val(f.thickness), { min: 0, step: 0.5, placeholder: "0", unit: units }))}
         ${row(L("HeightFromImage"), L("HeightFromImageHint"), check("heightFromImage"))}
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
         ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "wall") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
-      </div>`)}
-      ${sub("pwm:colour", L("ColourLegend"), `<div class="pwm-grid">
+      `)}
+      ${sub("pwm:colour", L("ColourLegend"), `
         ${row(L("Opacity"), L("OpacityHint"), lookRange("opacity", f, 0, 1, 0.05))}
         ${row(L("Glass"), L("GlassHint"), lookRange("glass", f, 0, 1, 0.05))}
         ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
         ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
         ${row(L("Contrast"), L("ContrastHint"), lookRange("contrast", f, 0, 2, 0.05))}
-      </div>`)}
-      <div class="pwm-sub pwm-glass${f.glassOn === true ? "" : " pwm-glass-off"}" data-pwm-sub="pwm:glass"><div class="pwm-sub-head"><span>${L("GlassLegend")}</span>${kit.helpIcon(L("GlassSectionHint"))}</div><div class="pwm-grid">
+      `)}
+      ${sub("pwm:glass", L("GlassLegend"), `
         ${row(L("GlassOn"), L("GlassOnHint"), `<input type="checkbox" class="pwm-glass-on" name="${field("glassOn")}" ${f.glassOn === true ? "checked" : ""}>`, { cls: "pwm-glass-on-row" })}
         ${row(L("Tint"), L("TintHint"), colourControl(val(f.tint) || LOOK_DEFAULTS.tint, "tint"), { cls: "pwm-glass-row" })}
         ${row(L("TintStrength"), L("TintStrengthHint"), pctRange("tintStrength", f), { cls: "pwm-glass-row" })}
         ${row(L("Frost"), L("FrostHint"), pctRange("frost", f), { cls: "pwm-glass-row" })}
         ${row(L("Ripple"), L("RippleHint"), pctRange("ripple", f), { cls: "pwm-glass-row" })}
-      </div></div>
+      `, { hint: L("GlassSectionHint"), cls: `pwm-glass${f.glassOn === true ? "" : " pwm-glass-off"}` })}
       ${sub("pwm:placement", L("PlacementLegend"), `<div class="pwm-place">
         <div class="pwm-card">
           <canvas class="pwm-card-canvas"></canvas>
@@ -279,23 +255,21 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
           ${prow(L("Fill"), L("FillHint"), colourControl(val(f.fillColor) || LOOK_DEFAULTS.fillColor), "pwm-fill")}
           ${prow(L("FillOpacity"), L("FillOpacityHint"), lookRange("fillOpacity", f, 0, 1, 0.05, door ? 1 : 0), "pwm-fill")}
         </div>
-      </div>`)}
-      ${sub("pwm:motion", L("MotionLegend"), `<div class="pwm-grid">
+      </div>`, { grid: false })}
+      ${sub("pwm:motion", L("MotionLegend"), `
         ${row(L("Sway"), L("SwayHint"), range(swayField("amount"), sw.amount, 0, 5, 0.1, 0, units))}
         ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25))}
         ${row(L("Gust"), L("GustHint"), range(swayField("gust"), sw.gust, 0, 1, 0.05, 0.5))}
         ${row(L("Spin"), L("SpinHint"), lookRange("spin", f, -90, 90, 0.5, 0, "°/s"))}
         ${row(L("Drift"), L("DriftHint"), lookRange("drift", f, 0, 2, 0.01), { cls: "pwm-drift" })}
         ${row(L("DriftAngle"), L("DriftAngleHint"), lookRange("driftAngle", f, 0, 360, 5, 0, "°"), { cls: "pwm-drift" })}
-      </div>`)}`;
+      `)}`;
     placeSection(form, section);
     // Slow Doors and Wall Height may add theirs after ours (hook order): look again once every module has had its
     // turn, and whenever the form's sections move.
     setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); kit.refit(app); } }, 0);
+    // Kit 1.6: the legend and the sub-heads collapse, and the legend's box dims the body while it's off (pwm-off).
     kit.ui.finish(app, root, section);
-    for (const s of section.querySelectorAll(".pwm-sub")) {
-      kit.makeCollapsible(app, s.querySelector(".pwm-sub-head"), () => [s], s.dataset.pwmSub);
-    }
 
     // The fallback browse button (no <file-picker> element).
     // A door: one click puts "@door" in the Image field (the door's own image, whatever it's changed to later).
@@ -341,7 +315,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // let light by). Off: back to what it was before (Normal if it was saved on). The user can still set Light.
     const SENSE = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
     const NONE = SENSE.NONE ?? 0, NORMAL = SENSE.NORMAL ?? 20;
-    const enable = section.querySelector(".pwm-enable");
+    const enable = section.querySelector(".pwm-legend-toggle");
     let lightBefore = null;
     const setLight = v => {
       const sel = form.querySelector('[name="light"]');
@@ -350,7 +324,6 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
     enable.addEventListener("change", () => {
       const sel = form.querySelector('[name="light"]');
-      section.classList.toggle("pwm-off", !enable.checked);
       // 0.13.3 (the user): an empty Image slot gets the default stained glass, not "No image yet". Not when Glass
       // turned the mural on (Glass with no image is a plain pane).
       const img = imageInput();
@@ -379,11 +352,10 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
 
     // Glass (0.13.0): its own on box. Off, its rows dim (and Slow Doors keeps the door's glass); on, the mural is
     // on too (glass needs the mural).
-    wirePercent(section);
     const glassBox = section.querySelector(".pwm-glass-on");
     glassBox?.addEventListener("change", () => {
       section.querySelector(".pwm-glass")?.classList.toggle("pwm-glass-off", !glassBox.checked);
-      const en = section.querySelector(".pwm-enable");
+      const en = section.querySelector(".pwm-legend-toggle");
       if (glassBox.checked && en && !en.checked) { en.checked = true; en.dispatchEvent(new Event("change", { bubbles: true })); }
     });
 
@@ -559,6 +531,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     showStatus();
     statusSoon();
     app.setPosition?.({ height: "auto" });
+    // Kit 1.6: the sheet keeps its scroll position through re-renders (one keeper per window, shared with Slow Doors).
+    kit.keepScroll(app, root);
   } catch (err) {
     console.error(`${MODULE_ID} | failed to add the Mural section to the wall sheet`, err);
   }

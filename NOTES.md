@@ -1,10 +1,27 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.2 (2026-11-15: panel kit 1.6)
+
+- **Panel kit 1.6:** sub-groups, an on/off box in the legend, % rows, scroll kept through re-renders, and compact Game Settings rows. `kit/` replaced whole (kit.js, README.md, INSTALL.md), never edited here. Changes in the module, from INSTALL.md's Wall Murals checklist:
+  - **Sub-heads:** Image, Colour, Glass and Motion are now `kit.ui.sub` with the same keys, so remembered open / closed state carries over. Glass's (?) is the `hint` option, and its `pwm-glass` / `pwm-glass-off` classes come through `cls`. Placement is `{ grid: false }`, holding the card and its two columns as they were. Removed: the module's `sub()` builder, its collapsing loop, and the `.pwm-sub` / `.pwm-sub-head` / collapsed rules.
+  - **The legend's on/off box:** `kit.ui.legend(…, { toggle })`, with the effective value as before. The kit dims the body while it's off (`.pwm-off`). The box is now `.pwm-legend-toggle` (was `.pwm-enable`); what it does to the Light restriction is unchanged. Removed: the legend's flex rules, `.pwm-enable` and the module's own off-dimming (it dimmed twice).
+  - **% rows** (Strength, Frost, Ripple): `kit.ui.range(…, "%", { scale: 100 })`. The named field holds 0–1 itself. Removed: the proxy boxes, `wirePercent` and `.pwm-pct`.
+  - **Scroll:** `kit.keepScroll(app, root)` at the end of `addWallSection`, one keeper per window, shared with Slow Doors.
+  - **Game Settings:** `kit.settings.compact` in a `renderSettingsConfig` hook. Each setting is one line, with its description behind a (?) and a short description after the title (`…Short` in lang: Mural height, Eye shadows, Height of lights on the floor, Quality).
+  - Not taken, both optional in the checklist:
+    - `handOver` on the Glass rows: murals' Glass box decides the takeover, so there's nothing to hand over;
+    - `kit.fieldValue` in `readValues`.
+- **Tests:** mock 245:
+  - the % rows on the kit (one named field each; a 0–100 slider in steps of 5; Strength's 35 placeholder; 50 % saves 0.5);
+  - the legend's box after the title;
+  - the kit's sub-heads with the same keys;
+  - Game Settings compacted for our rows only, with the short description.
 
 ## 0.15.1 (2026-11-14: Slow Doors 1.47.17 asks for the eye shadow on its doors, "image bars"; timing first)
 

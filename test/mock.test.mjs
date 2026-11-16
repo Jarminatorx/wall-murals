@@ -239,7 +239,7 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("renderWallConfig", sheetApp, form);
   const fs = form.querySelector("fieldset.pwm-mural");
   // 0.11.0: one kit section, its four sub-heads in order, after the restrictions (here their row), before the footer.
-  const subs = [...fs.querySelectorAll(".pwm-sub")].map(d => d.dataset.pwmSub);
+  const subs = [...fs.querySelectorAll(".pwm-sub")].map(d => d.dataset.pwmKey);
   check("sheet: one kit section with Image, Colour, Glass, Placement, Motion", form.querySelectorAll("fieldset").length === 1 && fs.classList.contains("pwm-section") && subs.join() === "pwm:image,pwm:colour,pwm:glass,pwm:placement,pwm:motion", subs.join());
   check("sheet: after the restrictions (the last wall section here), before the footer", !!fs.previousElementSibling?.querySelector('[name="light"]') && fs.nextElementSibling?.classList.contains("form-footer"));
   check("sheet: the sub-heads collapse (kit chevrons)", fs.querySelectorAll(".pwm-sub-head > .pwm-chev").length === 5 && !!fs.querySelector(":scope > legend > .pwm-chev"));
@@ -249,7 +249,7 @@ const result = await page.evaluate(async () => {
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
   check("sheet: one field per name (kit sliders: the number box saves)", new Set(names).size === names.length);
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
-  const enable = fs.querySelector(":scope > legend .pwm-enable");
+  const enable = fs.querySelector(":scope > legend .pwm-legend-toggle");
   check("sheet: the legend's box is on for a mural saved before 0.11.0", enable?.checked === true);
   const status = fs.querySelector(".pwm-status");
   check("status: says the wall still blocks light", !status.hidden && status.textContent.includes("LightNote") && status.classList.contains("pwm-warn"), status.textContent);
@@ -283,8 +283,8 @@ const result = await page.evaluate(async () => {
   check("status: a mask drawn later, the line catches up", srcs.length > 0 && status.textContent.includes("StatusCasting"), status.textContent);
   Hooks.callAll("renderWallConfig", sheetApp, form);
   check("sheet: saves as 0.10.0's look (blend 3)", form.querySelector('[name="flags.penumbra-wall-murals.mural.blend"]')?.value === "3");
-  check("sheet: Opacity and Colour side by side in Mural Colour", !!form.querySelector('[data-pwm-sub="pwm:colour"] [name="flags.penumbra-wall-murals.mural.opacity"]') && !!form.querySelector('[data-pwm-sub="pwm:colour"] [name="flags.penumbra-wall-murals.mural.glass"]'));
-  check("sheet: Fit, Fill in Placement", ["fit", "fillColor", "fillOpacity"].every(k => form.querySelector(`[data-pwm-sub="pwm:placement"] [name="flags.penumbra-wall-murals.mural.${k}"]`)));
+  check("sheet: Opacity and Colour side by side in Mural Colour", !!form.querySelector('[data-pwm-key="pwm:colour"] [name="flags.penumbra-wall-murals.mural.opacity"]') && !!form.querySelector('[data-pwm-key="pwm:colour"] [name="flags.penumbra-wall-murals.mural.glass"]'));
+  check("sheet: Fit, Fill in Placement", ["fit", "fillColor", "fillOpacity"].every(k => form.querySelector(`[data-pwm-key="pwm:placement"] [name="flags.penumbra-wall-murals.mural.${k}"]`)));
   {
     // An older mural (no blend) shows its Opacity / Colour as 0.6.0 reads them: stained glass is Opacity 0, Colour 1.
     const f2 = document.createElement("form");
@@ -493,7 +493,7 @@ const result = await page.evaluate(async () => {
   const dapp = { document: { ...door, flags: { "penumbra-wall-murals": { mural: { image: "" } } } } };
   Hooks.callAll("renderWallConfig", dapp, dform);
   dform.querySelector(".pwm-door-image")?.click();
-  check("sheet: picking an image for a wall with none turns its mural on", dform.querySelector(".pwm-enable")?.checked === true);
+  check("sheet: picking an image for a wall with none turns its mural on", dform.querySelector(".pwm-legend-toggle")?.checked === true);
   check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "@door");
   check("sheet on a door: Turn to face each light locked", dform.querySelector(".pwm-face")?.disabled === true);
   check("sheet on a door: Fill Opacity shows 1 (solid by default; the plain field's placeholder here)", (el => Number(el?.value || el?.placeholder) === 1)(dform.querySelector('[name="flags.penumbra-wall-murals.mural.fillOpacity"]')));
@@ -560,10 +560,10 @@ const result = await page.evaluate(async () => {
     check("place: no door animation, under Wall Height", P(sdForm, sec) === "wall-height" && sec.previousElementSibling?.classList.contains("wh"));
     sdForm.querySelector(".wh").remove(); sdForm.querySelector(".core-door").remove();
     check("place: a plain wall, after the restrictions", P(sdForm, sec) === "restrictions" && sec.previousElementSibling?.classList.contains("core-restrictions"));
-    check("sheet: a new wall's mural starts off", sec.querySelector(".pwm-enable").checked === false && sec.classList.contains("pwm-off"));
+    check("sheet: a new wall's mural starts off", sec.querySelector(".pwm-legend-toggle").checked === false && sec.classList.contains("pwm-off"));
     // 0.13.3: ticking Mural on a wall with no image fills the slot with the default stained glass.
     {
-      const en = sec.querySelector(".pwm-enable"), im = sec.querySelector('[name="flags.penumbra-wall-murals.mural.image"]');
+      const en = sec.querySelector(".pwm-legend-toggle"), im = sec.querySelector('[name="flags.penumbra-wall-murals.mural.image"]');
       en.checked = true; en.dispatchEvent(new Event("change", { bubbles: true }));
       check("sheet: ticking Mural with no image puts the default stained glass in", im?.value === "modules/penumbra-wall-murals/assets/stained-glass.webp", im?.value);
       im.value = "x.webp"; en.checked = false; en.dispatchEvent(new Event("change", { bubbles: true }));
@@ -974,24 +974,48 @@ const result = await page.evaluate(async () => {
     check("sheet: Glass's box is its first row (as Slow Doors')", !!gbox && !gbox.checked && gform.querySelector(".pwm-glass").classList.contains("pwm-glass-off") && gform.querySelector(".pwm-glass .pwm-grid > .pwm-row")?.contains(gbox));
     const rowLabels = [...gform.querySelectorAll(".pwm-glass .pwm-grid > .pwm-row")].map(r => r.textContent.trim().replace(/\s+/g, " ").split(" ")[0]);
     check("sheet: Glass rows in Slow Doors' order, then Ripple", rowLabels.map(x => x.split(".").pop()).join() === "GlassOn,Tint,TintStrength,Frost,Ripple", rowLabels.join());
-    const pct = k => gform.querySelector(`.pwm-glass [data-pwm-pct="${k}"]`);
-    check("sheet: Strength, Frost, Ripple in % (0–100, step 5); Strength's default 35, Tint's #7fc8ff",
-      ["tintStrength", "frost", "ripple"].every(k => pct(k)?.querySelector("input[type=number]")?.max === "100" && pct(k).querySelector("input[type=number]").step === "5")
-      && pct("tintStrength").querySelector("input[type=number]").placeholder === "35" && gform.querySelector('.pwm-glass [name="flags.penumbra-wall-murals.mural.tint"]')?.value === "#7fc8ff");
-    check("sheet: the % boxes aren't saved themselves (no name)", !gform.querySelector('[name^="pwm-pct-"]'));
+    const { kit } = await import("http://t/scripts/wall-sheet.js");
+    // Kit 1.6: the kit's % rows (the named field holds 0–1, the box beside the slider shows it × 100).
+    const pct = k => gform.querySelector(`.pwm-glass [name="flags.penumbra-wall-murals.mural.${k}"]`)?.closest(".pwm-wslide");
+    const W = k => kit.weightedOf(gform.querySelector(`.pwm-glass [name="flags.penumbra-wall-murals.mural.${k}"]`));
+    check("sheet: Strength, Frost, Ripple in % (a 0–100 slider, step 5); Strength's default 35, Tint's #7fc8ff",
+      ["tintStrength", "frost", "ripple"].every(k => !!pct(k) && Math.round(W(k).valueAt(1)) === 100 && W(k).valueAt(0.52) % 5 === 0)
+      && pct("tintStrength").querySelector(".pwm-wbox").placeholder === "35" && gform.querySelector('.pwm-glass [name="flags.penumbra-wall-murals.mural.tint"]')?.value === "#7fc8ff",
+      JSON.stringify(["tintStrength", "frost", "ripple"].map(k => [!!pct(k), W(k)?.valueAt(1), W(k)?.valueAt(0.52)])));
+    check("sheet: one named field per % row (the box and slider aren't saved)", ["tintStrength", "frost", "ripple"].every(k => pct(k).querySelectorAll("[name]").length === 1));
     check("sheet: Glass holds Tint, Strength, Frost, Ripple (Frost no longer under Colour)",
       ["tint", "tintStrength", "frost", "ripple"].every(k => gform.querySelector(`.pwm-glass [name="flags.penumbra-wall-murals.mural.${k}"]`))
-      && !gform.querySelector('[data-pwm-sub="pwm:colour"] [name="flags.penumbra-wall-murals.mural.frost"]'));
+      && !gform.querySelector('[data-pwm-key="pwm:colour"] [name="flags.penumbra-wall-murals.mural.frost"]'));
     gbox.checked = true; gbox.dispatchEvent(new Event("change", { bubbles: true }));
-    check("sheet: ticking Glass turns the mural on (and Light to None)", gform.querySelector(".pwm-enable").checked && gform.querySelector('[name="light"]').value === "0" && !gform.querySelector(".pwm-glass").classList.contains("pwm-glass-off"));
+    check("sheet: ticking Glass turns the mural on (and Light to None)", gform.querySelector(".pwm-legend-toggle").checked && gform.querySelector('[name="light"]').value === "0" && !gform.querySelector(".pwm-glass").classList.contains("pwm-glass-off"));
     await sleep(350);
     check("sheet: Glass turning the mural on leaves the image empty (a plain pane)", gform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "");
     check("sheet: Glass with no image isn't 'no image'", !/StatusNoImage/.test(gform.querySelector(".pwm-status")?.textContent ?? ""), gform.querySelector(".pwm-status")?.textContent);
-    const rip = pct("ripple").querySelector("input[type=number]");
+    const rip = pct("ripple").querySelector(".pwm-wbox");
     rip.value = "50"; rip.dispatchEvent(new Event("change", { bubbles: true }));
     check("sheet: Ripple 50 % saves 0.5", gform.querySelector('[name="flags.penumbra-wall-murals.mural.ripple"]').value === "0.5");
     await sleep(60);
     check("sheet: Ripple makes the card play", !gform.querySelector(".pwm-play").hidden);
+    // Kit 1.6: the section's on/off box is the kit's legend box (after the title), and off dims the body once.
+    {
+      const lg = gform.querySelector("fieldset.pwm-mural > legend"), box = lg?.querySelector(".pwm-legend-toggle");
+      check("kit 1.6: the legend's box after the word Mural, named enabled", !!box && lg.querySelector(".pwm-legend-title")?.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING && box.name === "flags.penumbra-wall-murals.mural.enabled");
+      check("kit 1.6: sub-heads are the kit's (same keys)", [...gform.querySelectorAll("fieldset.pwm-mural .pwm-sub")].map(d => d.dataset.pwmKey).join() === "pwm:image,pwm:colour,pwm:glass,pwm:placement,pwm:motion" && !!gform.querySelector('.pwm-sub[data-pwm-key="pwm:placement"] > .pwm-place'));
+    }
+    // Kit 1.6: Game Settings: this module's rows compact, with their short description; another module's untouched.
+    {
+      const sform = document.createElement("form");
+      sform.innerHTML = `<div class="form-group"><label>PENUMBRA_MURALS.EyeShadow.Name</label><div class="form-fields"><input type="checkbox" name="penumbra-wall-murals.eyeShadow"></div><p class="hint">long hint</p></div>
+        <div class="form-group"><label>Other</label><div class="form-fields"><input name="other-module.x"></div><p class="hint">theirs</p></div>`;
+      document.body.append(sform);
+      game.settings.settings = new Map([["penumbra-wall-murals.eyeShadow", { name: "PENUMBRA_MURALS.EyeShadow.Name" }]]);
+      game.i18n.has = k => k === "PENUMBRA_MURALS.EyeShadow.Short";
+      Hooks.callAll("renderSettingsConfig", { element: sform }, sform);
+      const [mine, theirs] = sform.querySelectorAll(".form-group");
+      check("kit 1.6: our setting compact, its short description shown", mine.classList.contains("pwm-setting") && !!mine.querySelector(".pwm-setting-short") && !theirs.classList.contains("pwm-setting"), mine.outerHTML.slice(0, 300));
+      game.settings.settings = undefined; delete game.i18n.has;
+      sform.remove();
+    }
     walls.splice(walls.findIndex(w => w.document === gdoc), 1);
     gform.remove();
   }

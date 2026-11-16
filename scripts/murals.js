@@ -957,6 +957,12 @@ Hooks.once("init", () => {
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
   });
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview }));
+  // Panel kit 1.6: this module's rows in Game Settings, one compact line each (description behind a (?), the
+  // `.Short` description after the title).
+  Hooks.on("renderSettingsConfig", (app, element) => {
+    try { kit.settings.compact(element instanceof HTMLElement ? element : element?.[0] ?? app?.element, { module: MODULE_ID }); }
+    catch (err) { console.error(`${MODULE_ID} | settings layout`, err); }
+  });
   // Sight from the image (0.12.0): mural-sight.js.
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers });
   // The view through glass (0.13.0): mural-glass-view.js.
