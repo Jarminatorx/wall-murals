@@ -1,10 +1,23 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.3 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.4 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.4 (2026-11-16: the user's look at the fog fix)
+
+- **What the user saw:** `fogApplied` = `fogCommits` (471), so the mask goes into every commit. But after a fog reset, parts the image hid showed dim (explored), a slice was black, and black lines fanned out through the dim area as the token moved.
+- **The causes:**
+  - **A frame behind:** Foundry commits fog when vision changes, before our ticker (LOW + 1) has moved the eye shadow. So each commit paired the new vision with the last position's mask. That recorded slivers the eyes couldn't see, and missed slivers they could (the fanning lines where the token stopped).
+  - **Right after a fog reset or redraw:** no mask yet, so the first commits were unmasked.
+  - **The on-screen mask covers only the view and 30 % round it**, while fog takes the whole vision.
+- **The fix:** the commit draws its own mask (`fogMask`, its own texture), for the eyes as they are at that moment, over the vision's bounds (`canvas.visibility.vision.getLocalBounds()`, within the scene; coarser texels when that's big, at most 2048 a side). It's redrawn only when its key changes.
+  - If a mural that should hide part of the vision still has its image loading, that commit is held (`fogHeld`); Foundry commits again as vision changes.
+  - `plan({ bound })` takes the area to cover, and reports `pending` images.
+  - `diagnose().eyeShadow` adds `fogDraws` and `fogHeld`.
+- **Tests:** mock 252: the commit's mask is for the eyes now while the ticker's copy lags; it covers the vision's bounds.
 
 ## 0.15.3 (2026-11-16: the timing run; fog of war)
 

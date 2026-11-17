@@ -42,7 +42,7 @@ const VIEW_MARGIN = 0.3, VIEW_SNAP = 512;
 
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false };
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, error: null };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
@@ -117,24 +117,29 @@ function viewBound() {
   return [x0, y0, x1 - x0, y1 - y0];
 }
 
-/** What the eye shadow draws now: { rig, items, layout, key } or null (nothing to draw). */
-export function plan() {
+/**
+ * What the eye shadow draws now: { rig, items, layout, key, pending } or null (nothing to draw). `bound` (world px):
+ * the area to cover instead of the view (the fog's commit, 0.15.4). `pending`: murals it should draw whose image
+ * isn't loaded yet.
+ */
+export function plan({ bound: over = null } = {}) {
   if (!deps || deps.enabled?.() === false) return null;
   const er = eyeRig();
   if (!er) return null;
   const { rig } = er, items = [], sigs = [];
+  let pending = 0;
   for (const { e, src } of sightMurals()) {
     const img = deps.imageFor(src, EYE_IMAGE);
-    if (!img?.texture) continue;
+    if (!img?.texture) { if (!img?.error) pending++; continue; }
     const m = forSight(e.face ? faceLight(e.mural, rig) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
     if (!m || !relevant(m, rig)) continue;
     items.push({ mural: m, texture: img.texture, footprint: footprint(m, rig) });
     sigs.push(`${e.sig}|${src}`);
   }
-  if (!items.length) return null;
+  if (!items.length) return pending ? { pending } : null;
   const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };
   let bound = [s.x, s.y, s.width, s.height];
-  const v = viewBound();
+  const v = over ?? viewBound();
   if (v) {
     const x0 = Math.max(bound[0], v[0]), y0 = Math.max(bound[1], v[1]);
     const x1 = Math.min(bound[0] + bound[2], v[0] + v[2]), y1 = Math.min(bound[1] + bound[3], v[1] + v[3]);
@@ -144,7 +149,7 @@ export function plan() {
   const layout = maskLayout(items.map(i => i.footprint), bound, EYE_MASK);
   if (!layout) return null;
   const key = `${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|${sigs.join(";")}`;
-  return { rig, items, layout, key };
+  return { rig, items, layout, key, pending };
 }
 
 /** Bring the eye shadow up to date (each frame, before the canvas renders; cheap when nothing changed). */
@@ -154,7 +159,8 @@ export function update() {
     const tu = timing.on ? performance.now() : 0;
     const act = active();
     if (act !== state.active) { state.active = act; try { deps.onActiveChange?.(act); } catch (err) { console.error(`${MODULE_ID} | eye shadow`, err); } }
-    const p = act ? plan() : null;
+    let p = act ? plan() : null;
+    if (p && !p.items) p = null;   // only images still loading
     if (timing.on) timing.plan.push(performance.now() - tu);
     const mask = visionMask();
     if (!p || !mask) {
@@ -255,21 +261,54 @@ function scaleBlend(renderer) {
   return id;
 }
 
-const fog = { node: null, filter: null, drawn: false };
+const fog = { node: null, filter: null, drawn: false, rt: null, layout: null, key: null };
 
-/** The eye mask as a mesh over its rect in the world (grey into alpha), for the fog's commit. */
+/**
+ * The fog's own copy of the eye mask (0.15.4), over the whole vision being committed. The user saw dim (explored)
+ * slices the image hid, and black slivers fanning out where it didn't: Foundry commits fog when vision changes,
+ * which came before our ticker had moved the eye shadow (a frame behind the token; right after a fog reset or a
+ * redraw, not drawn at all), and the on-screen mask covers only the view and a margin, while fog takes the whole
+ * vision. So the commit draws its own mask, now, for the eyes as they are and over the vision's bounds.
+ */
+function fogMask() {
+  const vision = canvas?.visibility?.vision;
+  let bound = null;
+  try {
+    const b = vision?.getLocalBounds?.();
+    if (b && b.width > 0 && b.height > 0) bound = [b.x, b.y, b.width, b.height];
+  } catch { /* the scene then */ }
+  const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };
+  bound ??= [s.x, s.y, s.width, s.height];
+  const p = plan({ bound });
+  if (!p?.items) return p;   // null, or only images still loading ({ pending })
+  if (p.key !== fog.key || !fog.rt || fog.rt.destroyed) {
+    const { layout } = p, renderer = canvas.app.renderer;
+    if (!fog.rt || fog.rt.destroyed) fog.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
+    else if (fog.rt.width !== layout.tw || fog.rt.height !== layout.th) fog.rt.resize(layout.tw, layout.th);
+    state.painter ??= new MuralPainter(renderer);
+    const prev = renderer.renderTexture?.current ?? null;
+    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true }); }
+    finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
+    fog.key = p.key;
+    fog.layout = layout;
+    stats.fogDraws++;
+  }
+  return p;
+}
+
+/** The fog's mask as a mesh over its rect in the world (grey into alpha), for the commit. */
 function fogNode() {
-  const renderer = canvas.app.renderer, [x, y, w, h] = state.layout.rect;
+  const renderer = canvas.app.renderer, [x, y, w, h] = fog.layout.rect;
   if (!fog.node || fog.node.destroyed) {
     const geom = new PIXI.Geometry().addAttribute("aVertexPosition", [0, 0, 1, 0, 1, 1, 0, 1], 2).addAttribute("aUvs", [0, 0, 1, 0, 1, 1, 0, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
-    const shader = PIXI.Shader.from(FOG_VERT, FOG_FRAG, { uMask: state.rt });
+    const shader = PIXI.Shader.from(FOG_VERT, FOG_FRAG, { uMask: fog.rt });
     fog.node = new PIXI.Mesh(geom, shader);
     fog.node.name = `${MODULE_ID}.eyeShadowFog`;
     fog.node.blendMode = scaleBlend(renderer);
     const render = fog.node._render.bind(fog.node);
     fog.node._render = r => { fog.drawn = true; render(r); };
   }
-  fog.node.shader.uniforms.uMask = state.rt;
+  fog.node.shader.uniforms.uMask = fog.rt;
   fog.node.position.set(x, y);
   fog.node.scale.set(w, h);
   return fog.node;
@@ -278,9 +317,14 @@ function fogNode() {
 /** FogManager#commit, wrapped: Foundry's vision with the eye mask in it, for this commit only. */
 function commitWithEye(wrapped, ...args) {
   const vision = canvas?.visibility?.vision;
-  if (!state.on || !state.rt || state.rt.destroyed || !state.layout || typeof vision?.addChild !== "function") return wrapped(...args);
   let node = null, before;
   try {
+    if (!active() || typeof vision?.addChild !== "function") return wrapped(...args);
+    const p = fogMask();
+    // A mural that should hide part of this vision has its image still loading: no commit yet (Foundry commits again
+    // as vision changes), rather than recording what it will hide.
+    if (p?.pending && !p.items) { stats.fogHeld++; return; }
+    if (!p?.items) return wrapped(...args);
     node = fogNode();
     const F = PIXI.AlphaFilter ?? PIXI.filters?.AlphaFilter;
     fog.filter ??= F ? new F(1) : null;
@@ -290,7 +334,12 @@ function commitWithEye(wrapped, ...args) {
     vision.addChild(node);
     fog.drawn = false;
     stats.fogCommits++;
-  } catch (err) { stats.error = String(err); node?.parent?.removeChild(node); return wrapped(...args); }
+  } catch (err) {
+    stats.error = String(err);
+    node?.parent?.removeChild(node);
+    if (before !== undefined) vision.filters = before ?? null;
+    return wrapped(...args);
+  }
   try { return wrapped(...args); }
   finally {
     node.parent?.removeChild(node);
@@ -364,6 +413,7 @@ function tearDown() {
   state.rt?.destroy(true);
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;
+  fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;
   state.sprite = state.rt = state.painter = null;
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
   state.ticker = null;
@@ -462,7 +512,7 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
   out.screen = { width: renderer.screen?.width, height: renderer.screen?.height, resolution: renderer.resolution, canvasPx: [renderer.view?.width, renderer.view?.height], zoom: canvas.stage?.scale?.x };
   out.settings = { maxFPS: setting("core", "maxFPS"), performanceMode: setting("core", "performanceMode"), eyeShadow: deps.enabled?.() !== false };
   out.active = active();
-  const p = plan();
+  const p0 = plan(), p = p0?.items ? p0 : null;
   out.mask = p ? { murals: p.items.length, texels: [p.layout.tw, p.layout.th], rect: p.layout.rect.map(Math.round) } : null;
   out.tokensOnScreen = onScreenTokens().length;
   if (!out.active || !p) console.warn(`${MODULE_ID} | eye shadow timing: not drawing (${!out.active ? "no viewer, vision mask or setting" : "no mural with Sight from the image in view"}); the numbers are of nothing`);
@@ -491,4 +541,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing };
+export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog };

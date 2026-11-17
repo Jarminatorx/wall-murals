@@ -1079,11 +1079,24 @@ const result = await page.evaluate(async () => {
       check("fog: beside it and nearer the wall, explored", e(1220, 900) > 225 && e(1580, 900) > 225 && e(1400, 1120) > 225, `${e(1220, 900)} ${e(1580, 900)} ${e(1400, 1120)}`);
       check("fog: explored before stays explored", e(1400, 900) > 225, e(1400, 900));
       check("fog: the mask drawn into the commit, then taken out again", ES2.stats.fogApplied === c0 + 1 && vision.children.length === 1 && vision.children[0] === seen && !vision.filters);
+      // 0.15.4: the commit draws the mask for the eyes as they are now (the ticker's copy may be a frame behind the
+      // token, or not drawn yet after a redraw), over the whole vision being committed (not just the view).
+      {
+        const key0 = ES.state.key;
+        viewer.vision.data.x = 1300; viewer.center.x = 1300;   // moved; the ticker hasn't run
+        new foundry.canvas.perception.FogManager().commit();
+        const fk = ES2._test.fog.key ?? "";
+        check("fog: the commit's mask is for the eyes now, not the ticker's last", fk.startsWith("1300.00,") && ES.state.key === key0, `${fk.slice(0, 30)} | ${String(key0).slice(0, 30)}`);
+        const fr = ES2._test.fog.layout?.rect ?? [];
+        check("fog: the commit's mask covers the vision's bounds", fr[0] <= 1100 && fr[1] <= 500 && fr[0] + fr[2] >= 1700 && fr[1] + fr[3] >= 1200, JSON.stringify(fr));
+        viewer.vision.data.x = 1400; viewer.center.x = 1400;
+      }
       // No eye shadow drawing: the commit as Foundry has it.
-      const on = ES.state.on; ES.state.on = false;
+      game.settings.set("penumbra-wall-murals", "eyeShadow", false);
+      const ap = ES2.stats.fogApplied;
       new foundry.canvas.perception.FogManager().commit();
-      check("fog: without the eye shadow, Foundry's own commit", ES2.stats.fogApplied === c0 + 1 && vision.children.length === 1);
-      ES.state.on = on;
+      check("fog: without the eye shadow, Foundry's own commit", ES2.stats.fogApplied === ap && vision.children.length === 1);
+      game.settings.set("penumbra-wall-murals", "eyeShadow", true);
       window.__fogCommit = null; canvas.visibility = was; explored.destroy(true);
     }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.
@@ -1176,7 +1189,7 @@ const result = await page.evaluate(async () => {
     ew.flags["penumbra-wall-murals"].mural.sight = "wall";
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
     ES.update();
-    check("eye shadow: Sight as the wall, none from this mural", !ES.plan()?.items.some(i => i.mural.ax === 1200));
+    check("eye shadow: Sight as the wall, none from this mural", !ES.plan()?.items?.some(i => i.mural.ax === 1200));
     delete canvas.masks;
     ES.update();
     check("eye shadow: no vision mask (another Foundry), nothing, no error", !ES.state.on && !(await import("http://t/scripts/mural-eye-shadow.js")).stats.error);

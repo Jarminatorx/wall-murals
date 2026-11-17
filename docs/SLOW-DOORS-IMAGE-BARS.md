@@ -23,7 +23,7 @@ Bench, per token: testVisibility 0.05 ms, of which our `hidesToken` is 0.027 ms.
   - One oddity: it redrew 64 times in 5 s (about 13 a second), not the intended 30. That doesn't change the verdict, since everyFrame is the worst case.
 - **Verdict:** fine. Build it, paced by `slowDoors.edgesChanged`, as §2 below.
 
-**Fog of war:** confirmed in Foundry: it didn't follow the eye shadow. Fixed on murals' side in 0.15.3, for walls and for doors alike.
+**Fog of war:** confirmed in Foundry: it didn't follow the eye shadow. Fixed on murals' side in 0.15.3, and corrected in 0.15.4: each commit draws its own mask for the eyes at that moment, over the whole vision. This applies to walls and doors alike.
 - While Foundry commits fog (`FogManager#commit`), its vision container carries the eye mask. A filter of its own keeps that mask darkening only the vision being committed.
 - Fog only gains what the eyes really saw, and what was explored before stays explored.
 - `diagnose().eyeShadow.fogApplied` counts commits that took the mask in. If it stays 0 while `fogCommits` rises, v14 commits fog some other way.
