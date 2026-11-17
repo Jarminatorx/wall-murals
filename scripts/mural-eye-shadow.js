@@ -42,7 +42,7 @@ const VIEW_MARGIN = 0.3, VIEW_SNAP = 512;
 
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false };
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, error: null };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
@@ -87,11 +87,23 @@ function sightMurals() {
   const out = [];
   for (const e of deps.currentMurals()) {
     const f = deps.muralFlags(e.doc);
-    if (f?.sight !== "image" || isDoor(e.doc) || e.group) continue;
+    if (f?.sight !== "image" || (isDoor(e.doc) ? !barsDoor(e.doc, f) : e.group)) continue;
     const src = deps.imageSrc(e.doc, f);
     if (src) out.push({ e, f, src });
   }
   return out;
+}
+
+/**
+ * Image bars (0.15.5, with Slow Doors 1.47.20): a Slow Doors door whose mural has Sight from the image and Image
+ * @door (the door's own picture, as Slow Doors' flat bars read it). Its pieces (doorPieces, each with its own bottom /
+ * top) cast the eye shadow; while they do, coversDoorSight(wallId, viewer) tells Slow Doors to leave its flat bars
+ * out of that viewer's sight sweep. Its edges stay Slow Doors': no flat pieces of ours on doors.
+ */
+function barsDoor(doc, f) {
+  if (String(f?.image ?? "").trim() !== "@door") return false;
+  const sd = game.modules?.get?.("slow-doors");
+  return !!sd && sd.active !== false && typeof sd.api?.doorPieces === "function";
 }
 
 /** Foundry's vision mask, if this Foundry has one we can draw into. */
@@ -133,7 +145,7 @@ export function plan({ bound: over = null } = {}) {
     if (!img?.texture) { if (!img?.error) pending++; continue; }
     const m = forSight(e.face ? faceLight(e.mural, rig) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
     if (!m || !relevant(m, rig)) continue;
-    items.push({ mural: m, texture: img.texture, footprint: footprint(m, rig) });
+    items.push({ mural: m, texture: img.texture, footprint: footprint(m, rig), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc) });
     sigs.push(`${e.sig}|${src}`);
   }
   if (!items.length) return pending ? { pending } : null;
@@ -166,6 +178,7 @@ export function update() {
     if (!p || !mask) {
       if (!mask && deps?.enabled?.() !== false && eyeRig()) stats.noMask++;
       if (timing.on) timing.update.push(performance.now() - tu);
+      setDoors(null, null);
       return off();
     }
     let redraw = p.key !== state.key || !state.rt || state.rt.destroyed;
@@ -190,12 +203,63 @@ export function update() {
       if ("renderDirty" in mask) mask.renderDirty = true;
     } else stats.kept++;
     attach(mask);
+    setDoors(p.items.filter(i => i.door).map(i => i.wall), eyeRig()?.token ?? null);
     if (timing.on) timing.update.push(performance.now() - tu);
   } catch (err) {
     stats.error = String(err);
     console.error(`${MODULE_ID} | eye shadow`, err);
+    setDoors(null, null);
     off();
   }
+}
+
+/* -------------------------------------------- */
+/*  Image bars: Slow Doors' doors (0.15.5)      */
+/* -------------------------------------------- */
+
+/** The doors the eye shadow drew this frame, and whose eyes it drew them from. */
+const doors = { ids: new Set(), viewer: null };
+
+/** What's covered changed (doors in or out, or another token's eyes): Slow Doors refreshes perception. */
+function setDoors(ids, viewer) {
+  const next = new Set(ids ?? []), was = doors.ids;
+  const changed = new Set();
+  const sameViewer = (doors.viewer?.document ?? doors.viewer) === (viewer?.document ?? viewer);
+  for (const id of next) if (!was.has(id) || !sameViewer) changed.add(id);
+  for (const id of was) if (!next.has(id) || !sameViewer) changed.add(id);
+  doors.ids = next;
+  doors.viewer = next.size ? viewer : null;
+  for (const id of changed) {
+    const doc = canvas?.scene?.walls?.get?.(id) ?? canvas?.walls?.placeables?.find?.(w => w.document?.id === id)?.document ?? { id };
+    stats.doorSightChanged++;
+    try { Hooks.callAll("penumbraWallMurals.doorSightChanged", doc); } catch (err) { console.error(`${MODULE_ID} | doorSightChanged hook`, err); }
+  }
+}
+
+/** A sight sweep's source (a Token, its vision source, its document) as a TokenDocument, or null. */
+function tokenDocOf(v) {
+  if (!v) return null;
+  if (v.documentName === "Token") return v;
+  if (v.document?.documentName === "Token") return v.document;
+  if (v.object) return tokenDocOf(v.object);
+  return null;
+}
+
+/**
+ * For Slow Doors (1.47.20): is the eye shadow drawing this door now, from this viewer's eyes? True only for the
+ * token the eye shadow is drawn from (another vision source on this client keeps Slow Doors' flat bars), while the
+ * setting is on, there's a vision mask, the door's image is loaded and its pieces were in this frame's eye shadow.
+ * Cheap (a Set lookup); never keep the answer.
+ */
+export function coversDoorSight(wall, viewer) {
+  const id = typeof wall === "string" ? wall : wall?.document?.id ?? wall?.id;
+  if (!id || !state.on || !doors.ids.has(id) || !doors.viewer) return false;
+  // The eyes' token itself, its vision source (.object) or its document; else the same token by id.
+  const t = doors.viewer, d = t.document ?? null;
+  if (!viewer) return false;
+  if (viewer === t || viewer.object === t || (d && (viewer === d || viewer.document === d || viewer.object?.document === d))) return true;
+  const a = tokenDocOf(viewer);
+  return !!a && d?.id != null && a.id === d.id;
 }
 
 /** The mask's sprite, the last thing drawn in Foundry's vision mask, over its rect in the world. */
@@ -414,6 +478,7 @@ function tearDown() {
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;
   fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;
+  doors.ids = new Set(); doors.viewer = null;
   state.sprite = state.rt = state.painter = null;
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
   state.ticker = null;
@@ -541,4 +606,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog };
+export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors };

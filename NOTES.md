@@ -1,10 +1,34 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.4 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.5 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.5 (2026-11-16: image bars, murals' side, for Slow Doors 1.47.20)
+
+- **The eye shadow on Slow Doors' doors:** a door whose mural has Sight from the image and Image `@door` (the door's own picture, as Slow Doors' flat bars read it), with Slow Doors running (`doorPieces`).
+  - Its pieces (each with its own bottom / top, the wall round the doorway too) go into the eye shadow, the token test and the fog's mask, like any mural with Sight from the image.
+  - Paced by `slowDoors.edgesChanged`, through `currentMurals()`.
+  - Doors still get no flat sight pieces of ours: their edges stay Slow Doors'.
+  - Without Slow Doors, or with another image, there's no eye shadow on the door.
+- **`api.coversDoorSight(wallId, viewer)`:** true only while the eye shadow drew that door this frame (setting on, a viewer, a vision mask, its image loaded, its pieces in the plan), and only for the token whose eyes it's drawn from. The viewer can be that Token, its vision source (`.object`) or its document. Another vision source on this client gets false, so it keeps Slow Doors' flat bars. It's a Set lookup.
+- **`penumbraWallMurals.doorSightChanged`(wallDoc):** fires when a door comes into or goes out of the eye shadow, or when the eyes move to another token. Slow Doors then refreshes perception. `diagnose().eyeShadow.doorSightChanged` counts it.
+- **`api.castsDoorLight(wallId)`:** true only while the door's mural is on, its image is loaded, and its pieces are being cast (in `currentMurals()`, the solid wall round the doorway not counted).
+- **`penumbraWallMurals.doorLightChanged`(wallDoc):** fires with `glassChanged` (its image loaded, the sheet's preview), for Slow Doors to place the door's pieces again.
+- **The sheet:** Sight is no longer locked on doors. On a door it's dimmed, with a note, unless Slow Doors runs and the image is `@door`; then a note says what it does (`SightDoor` / `SightDoorOff`).
+- **Tests:** mock 264:
+  - the leaf in the eye shadow;
+  - `coversDoorSight` for the viewer (token, vision source or document), but not for another token or none;
+  - Slow Doors told;
+  - `castsDoorLight`;
+  - no flat pieces of ours;
+  - setting off, false and told;
+  - another token's eyes;
+  - only with `@door`;
+  - mural off;
+  - without Slow Doors.
 
 ## 0.15.4 (2026-11-16: the user's look at the fog fix)
 

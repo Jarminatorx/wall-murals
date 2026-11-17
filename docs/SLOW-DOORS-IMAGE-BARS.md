@@ -1,4 +1,23 @@
-# Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3)
+# Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3; built 0.15.5)
+
+## Built (murals 0.15.5, for Slow Doors 1.47.20)
+
+As Slow Doors 1.47.20 uses it (its note, 2026-11-16):
+- **The eye shadow on a door:** when the door's mural has Sight from the image and Image `@door`, and Slow Doors runs.
+  - Its `doorPieces`, each with its own bottom / top, and the wall round the doorway, are drawn into the eye shadow, the token test and the fog's mask.
+  - It's redrawn as `slowDoors.edgesChanged` marks murals dirty.
+  - No flat sight pieces of ours on doors, ever: the door's edges stay Slow Doors'.
+  - With another image, or without Slow Doors, there's no eye shadow on the door.
+- **`api.coversDoorSight(wallId, viewer)`:** true only while the eye shadow drew that door this frame, and only for the token whose eyes it's drawn from.
+  - `viewer` can be that Token, its vision source (anything whose `.object` is it), or its TokenDocument.
+  - Another vision source on this client, or no viewer given, gets false, so it keeps Slow Doors' flat bars.
+  - It's a Set lookup; never keep the answer.
+- **`penumbraWallMurals.doorSightChanged`(wallDoc):** fires when a door goes into or out of the eye shadow (the setting, the viewer, the mask, its image, the door moving out of view), or when the eyes move to another token.
+- **`api.castsDoorLight(wallId)`:** true only while the door's mural is on, its image is loaded and its leaves are being cast (they stand where `doorPieces` puts them; the solid wall round the doorway doesn't count). A slid-away leaf, the mural off, or an image still loading give false, and Slow Doors' flat bars block light.
+- **`penumbraWallMurals.doorLightChanged`(wallDoc):** new. It fires whenever `castsDoorLight` may have changed without a flag change: the door's image finished loading, or the sheet's live preview. Please place the door's pieces again on it, as on a mural flag change.
+- **How the picture lines up:** our eye shadow reads `@door` stretched up the wall, so a column's alpha decides it there (its edge at alpha 0.35–0.65, smoothstepped). That matches Slow Doors' ≥ 0.5 for uniform columns. A piece's `u` is used as given, reversed too. If a double door's right leaf is mirrored in Slow Doors' flat bars, give it a reversed range (`u: [1, 0.5]`) and ours mirrors with it.
+- **A limit (existing, walls too):** the eye shadow darkens Foundry's whole vision mask, which holds every vision source on this client. With two owned tokens, what the second sees past a mural is also darkened by the first's eye shadow. It only ever hides.
+
 
 ## Results (2026-11-16): the cost is fine, go ahead
 

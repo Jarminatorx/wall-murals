@@ -869,7 +869,7 @@ const result = await page.evaluate(async () => {
     check("sight: the card draws a green eye line in the window", !!inner && inner.x1 - inner.x0 > 10, JSON.stringify(inner));
     const doorSel = sf.querySelector('select[name="door"]');
     doorSel.value = "1"; doorSel.dispatchEvent(new Event("change", { bubbles: true }));
-    check("sight: locked on doors", sel.disabled && sel.closest(".pwm-row")?.classList.contains("pwm-na"));
+    check("sight: on a door without Slow Doors' image bars (no Slow Doors, not @door), dimmed with a note, still settable", !sel.disabled && sel.closest(".pwm-row")?.classList.contains("pwm-na") && sel.closest(".pwm-row")?.dataset.tooltip?.includes("SightDoorOff"));
     sf.remove();
   }
 
@@ -1176,6 +1176,58 @@ const result = await page.evaluate(async () => {
       game.settings.set("penumbra-wall-murals", "eyeShadow", true);
       canvas.edges.delete("Wall.e1"); delete ew.object;
       for (const e of ep()) canvas.edges.delete(e.id);
+    }
+    // 0.15.5: image bars on Slow Doors' doors. A door (x 1700–1900 at y 1200) with Sight from the image and @door
+    // (its own picture: the disc), Slow Doors' doorPieces giving its leaf: the eye shadow draws it, and tells Slow Doors.
+    {
+      const EM = await import("http://t/scripts/mural-eye-shadow.js");
+      const api = game.modules.get("penumbra-wall-murals").api;
+      const bars = { id: "bars", c: [1700, 1200, 1900, 1200], door: 1, ds: 0, light: 0, animation: { texture: disc },
+        flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "image", blend: 3 } }, "wall-height": { bottom: 0, top: 10 } } };
+      walls.push({ document: bars });
+      const sdWas = mods["slow-doors"];
+      mods["slow-doors"] = { active: true, api: { doorPieces: d => (d.id === "bars" ? { state: "closed", open: 0, pieces: [{ segment: [1700, 1200, 1900, 1200], u: [0, 1], bottom: 0, top: 10 }] } : null) } };
+      canvas.scene.walls = { get: id => walls.find(w => w.document.id === id)?.document, *[Symbol.iterator]() { yield* walls.map(w => w.document); } };
+      const told = [];
+      const onTold = d => told.push(d?.id);
+      Hooks.on("penumbraWallMurals.doorSightChanged", onTold);
+      Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush();
+      ES.update();
+      check("image bars: the door's leaf in the eye shadow", EM._test.doors.ids.has("bars") && ES.plan()?.items?.some(i => i.door && i.wall === "bars"), JSON.stringify([...EM._test.doors.ids]));
+      check("image bars: coversDoorSight for the viewer whose eyes draw it (token, its vision source or document)", api.coversDoorSight("bars", viewer) === true && api.coversDoorSight("bars", { object: viewer }) === true && api.coversDoorSight("bars", viewer.document) === true);
+      const other = { document: { documentName: "Token", id: "other" } };
+      check("image bars: not for another vision source, nor with none given", api.coversDoorSight("bars", other) === false && api.coversDoorSight("bars") === false);
+      check("image bars: a door it doesn't cover, false", api.coversDoorSight("d1", viewer) === false);
+      check("image bars: Slow Doors told (doorSightChanged)", told.includes("bars"), JSON.stringify(told));
+      check("image bars: castsDoorLight while its leaf is cast", api.castsDoorLight("bars") === true && api.castsDoorLight(bars) === true);
+      check("image bars: no flat sight pieces of ours on the door", ![...(canvas.edges?.values?.() ?? [])].some(e => e._pwmPiece && String(e.id).includes(".bars.")));
+      // The setting off: no longer covered, Slow Doors told (its flat bars back).
+      told.length = 0;
+      game.settings.set("penumbra-wall-murals", "eyeShadow", false); ES.update();
+      check("image bars: Eye shadows off, false and Slow Doors told", api.coversDoorSight("bars", viewer) === false && told.includes("bars"));
+      game.settings.set("penumbra-wall-murals", "eyeShadow", true); ES.update();
+      // Another viewer's eyes: told again; the old viewer no longer covered.
+      told.length = 0;
+      const second = { document: { ...viewer.document, id: "second", documentName: "Token" }, isOwner: true, vision: { data: { x: 1800, y: 1450 } }, center: { x: 1800, y: 1450 } };
+      canvas.tokens.controlled = [second]; ES.update();
+      check("image bars: another token's eyes: it alone, Slow Doors told", api.coversDoorSight("bars", second) === true && api.coversDoorSight("bars", viewer) === false && told.includes("bars"));
+      canvas.tokens.controlled = [viewer]; ES.update();
+      // Not @door: Slow Doors' flat bars read the door's picture, so ours must too: none.
+      bars.flags["penumbra-wall-murals"].mural.image = disc;
+      Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
+      check("image bars: only with @door", api.coversDoorSight("bars", viewer) === false && !EM._test.doors.ids.has("bars"));
+      // The mural off: castsDoorLight false.
+      bars.flags["penumbra-wall-murals"].mural.image = "@door"; bars.flags["penumbra-wall-murals"].mural.enabled = false;
+      Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
+      check("image bars: the mural off, castsDoorLight false, not covered", api.castsDoorLight("bars") === false && api.coversDoorSight("bars", viewer) === false);
+      // Without Slow Doors: none (a core door's edge is Foundry's).
+      delete bars.flags["penumbra-wall-murals"].mural.enabled;
+      mods["slow-doors"] = sdWas;
+      Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
+      check("image bars: without Slow Doors, none", !EM._test.doors.ids.has("bars"));
+      Hooks.off("penumbraWallMurals.doorSightChanged", onTold);
+      walls.splice(walls.findIndex(w => w.document === bars), 1);
+      Hooks.callAll("deleteWall", bars); M.flush(); ES.update();
     }
     // Off: the setting, no viewer, or Sight as the wall: nothing drawn into the vision mask.
     game.settings.set("penumbra-wall-murals", "eyeShadow", false);

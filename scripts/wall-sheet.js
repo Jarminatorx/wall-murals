@@ -297,15 +297,19 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       r?.classList.toggle("pwm-na", locked);
       if (locked) r?.setAttribute("data-tooltip", L("FaceDoorLocked")); else r?.removeAttribute("data-tooltip");
     };
-    // Sight from the image (0.12.0): regular walls for now (a door's edges are Slow Doors').
+    // Sight from the image (0.12.0): regular walls; on doors (0.15.5) only Slow Doors' image bars: with Slow Doors
+    // and Image @door, the eye shadow hides what the door's picture hides (its edges stay Slow Doors'). Otherwise the
+    // row dims on a door, with a note saying why (still settable: it takes effect once those hold).
     const sightSel = section.querySelector(".pwm-sight");
     const lockSight = () => {
       if (!sightSel) return;
-      const locked = isDoorWall();
-      sightSel.disabled = locked;
+      const sd = game.modules?.get?.("slow-doors");
+      const img = String(section.querySelector(`[name="${field("image")}"]`)?.value ?? "").trim();
+      const off = isDoorWall() && !(sd && sd.active !== false && typeof sd.api?.doorPieces === "function" && img === "@door");
+      sightSel.disabled = false;
       const r = sightSel.closest(".pwm-row");
-      r?.classList.toggle("pwm-na", locked);
-      if (locked) r?.setAttribute("data-tooltip", L("SightDoorLocked")); else r?.removeAttribute("data-tooltip");
+      r?.classList.toggle("pwm-na", off);
+      if (isDoorWall()) r?.setAttribute("data-tooltip", L(off ? "SightDoorOff" : "SightDoor")); else r?.removeAttribute("data-tooltip");
     };
     lockFace();
     lockSight();
@@ -514,7 +518,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // Live: every change to the mural's fields shows at once (at most once a frame), on the canvas and the card.
     let frame = 0;
     const onEdit = ev => {
-      if (ev?.target?.name === field("image") || ev?.target?.closest?.("file-picker")) imageEdited();
+      if (ev?.target?.name === field("image") || ev?.target?.closest?.("file-picker")) { imageEdited(); lockSight(); }
       sync();
       statusSoon();
       // Any field of the sheet (the wall's heights, its door type, its Light…): the card follows at once.

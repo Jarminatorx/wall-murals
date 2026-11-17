@@ -22,7 +22,7 @@
  *
  * Settings (world): Mural height (walls with no top), Height of lights on the
  * floor (a light at floor level is treated as this high).
- * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality, timeEyeShadow }.
+ * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight }.
  */
 
 import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
@@ -32,7 +32,7 @@ import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-moti
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, timeEyeShadow, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { installEyeShadow, timeEyeShadow, coversDoorSight, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -201,7 +201,8 @@ function glassChangedFor(test, paced = false) {
   const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
   for (const doc of walls) {
     if (!(Number(doc?.door) > 0) || !test(doc)) continue;
-    const tell = () => { glassTold.delete(doc.id); try { Hooks.callAll("penumbraWallMurals.glassChanged", doc); } catch (err) { console.error(`${MODULE_ID} | glassChanged hook`, err); } };
+    // 0.15.5: castsDoorLight may have changed with it (an image loaded, the mural previewed on or off).
+    const tell = () => { glassTold.delete(doc.id); for (const h of ["glassChanged", "doorLightChanged"]) { try { Hooks.callAll(`penumbraWallMurals.${h}`, doc); } catch (err) { console.error(`${MODULE_ID} | ${h} hook`, err); } } };
     if (!paced) { tell(); continue; }
     if (!glassTold.has(doc.id)) glassTold.set(doc.id, setTimeout(tell, 100));
   }
@@ -906,6 +907,18 @@ export function glassOf(wall) {
     glass: look.glassOn, tint: f.tint || LOOK_DEFAULTS.tint, tintStrength: look.tintStrength, frost: look.glassOn ? look.frost : 0, ripple: look.glassOn ? look.ripple : 0 };
 }
 
+/**
+ * For Slow Doors' image bars (0.15.5): does murals cast this door's shadow now? True only while its mural is on, its
+ * image is loaded and its pieces are being cast (they stand where Slow Doors put them): then Slow Doors' image bars
+ * let light by, and the mural shades it. Otherwise false, and Slow Doors' flat bars block light as before. Read it
+ * when the door's pieces are placed; `penumbraWallMurals.doorLightChanged`(wallDoc) says it may have changed.
+ */
+export function castsDoorLight(wall) {
+  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
+  if (!isDoor(doc) || !muralFlags(doc)) return false;
+  return currentMurals().some(e => e.wall === doc.id && !e.mural.solid);
+}
+
 function diagnose(source) {
   source ??= canvas.lighting?.controlled?.[0]?.lightSource ?? [...(canvas.effects?.lightSources?.values?.() ?? [])].find(s => s?.[KEY]?.on);
   if (source && !source.data && "lightSource" in source) source = source.lightSource;
@@ -983,7 +996,7 @@ Hooks.once("init", () => {
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
   });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, coversDoorSight, castsDoorLight, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */
