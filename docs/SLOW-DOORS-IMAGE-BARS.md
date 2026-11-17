@@ -1,8 +1,37 @@
-# Image bars on Slow Doors' doors: murals' side (0.15.1)
+# Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3)
+
+## Results (2026-11-16): the cost is fine, go ahead
+
+The probe (0.15.2) at Jarminator's settings: 3841 × 2055 canvas (resolution 1.71, zoom 0.75), 50 fps cap, AMD Radeon 780M, Performance Mode Maximum. One mural with Sight from the image, 5 tokens on screen. Mask 1800 × 789 texels.
+
+| Phase | fps | Redraws | Paint ms (mean / p95 / max) | Update ms (mean / max) | testVisibility calls / frame | Its ms / frame (Foundry + ours) |
+|---|---|---|---|---|---|---|
+| asNow | 45.5 | 71 | 0.30 / 0.4 / 0.6 | 0.22 / 0.7 | 1.9 | 0.14 + 0.10 |
+| everyFrame | 39.8 | 199 | 0.23 / 0.4 / 1.1 | 0.37 / 1.5 | 1.5 | 0.09 + 0.08 |
+| paced | 45.6 | 64 | 0.26 / 0.4 / 0.6 | 0.19 / 0.8 | 1.8 | 0.12 + 0.10 |
+| gpu (paint with gl.finish) | 39.9 | 200 | 0.23 / 0.4 / 1.2 | 0.38 / 1.6 | 1.9 | 0.12 + 0.10 |
+
+Bench, per token: testVisibility 0.05 ms, of which our `hidesToken` is 0.027 ms.
+
+**Reading it:**
+- **A redraw costs about a quarter of a millisecond, GPU included** (the gpu phase), and never more than 1.2 ms. The frame at a 50 fps cap is 20 ms.
+- **Token tests are negligible:** Foundry asks under two a frame, about 0.1 ms of ours on top of its own 0.1 ms.
+- **A forced redraw every frame lowered the fps** from about 45.5 to 39.8, roughly 3 ms a frame. That's more than our own measured cost (about 0.4 ms).
+  - The likely rest: each redraw marks Foundry's vision mask dirty, so Foundry re-renders that mask at the full 3841 × 2055.
+  - A moving door changes Foundry's edges anyway, and Foundry re-renders vision for that itself. So on a door, the extra over today is about our own share only.
+- **Paced at Slow Doors' rate:** the paced phase ran as fast as asNow (45.6). So at `slowDoors.edgesChanged`'s pace it doesn't show.
+  - One oddity: it redrew 64 times in 5 s (about 13 a second), not the intended 30. That doesn't change the verdict, since everyFrame is the worst case.
+- **Verdict:** fine. Build it, paced by `slowDoors.edgesChanged`, as §2 below.
+
+**Fog of war:** confirmed in Foundry: it didn't follow the eye shadow. Fixed on murals' side in 0.15.3, for walls and for doors alike.
+- While Foundry commits fog (`FogManager#commit`), its vision container carries the eye mask. A filter of its own keeps that mask darkening only the vision being committed.
+- Fog only gains what the eyes really saw, and what was explored before stays explored.
+- `diagnose().eyeShadow.fogApplied` counts commits that took the mask in. If it stays 0 while `fogCommits` rises, v14 commits fog some other way.
+
 
 Answers Slow Doors 1.47.17's request (its Project: `claude/image-bars.md`). The goal is the eye shadow on Slow Doors' doors, for "image bars": grilles and lattices painted in the door image's alpha. It must be easy to rip out. Each module works alone, and the two don't step on each other when used together.
 
-## 1. The timing test (built in 0.15.1, to run in Foundry)
+## 1. The timing test (built in 0.15.1, run 2026-11-16: see Results above)
 
 `game.modules.get("penumbra-wall-murals").api.timeEyeShadow({ seconds = 5, every = 33.3, bench = 50, onPhase })` returns a report and logs it. The macro `test/scenes/eye-timing-macro.js` runs it and whispers the report to you.
 
@@ -70,7 +99,7 @@ As Slow Doors proposes, with these details:
 
 ### Does Foundry's fog of war follow the eye shadow?
 
-**Probably not, and that would also be a leak today, on walls.**
+**It didn't (confirmed in Foundry, 2026-11-16). Fixed in murals 0.15.3: see Results.** What was written before the check:
 
 - **What the eye shadow decides:** it is drawn into Foundry's vision mask (`canvas.masks.vision`). That mask decides what is visible now.
 - **Where fog comes from:** as far as I can tell from v14's API, fog exploration (`canvas.fog.commit`) is built from Foundry's own vision container (its sight polygons), not from that mask.

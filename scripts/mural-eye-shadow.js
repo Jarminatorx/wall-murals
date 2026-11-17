@@ -42,7 +42,7 @@ const VIEW_MARGIN = 0.3, VIEW_SNAP = 512;
 
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false };
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, error: null };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
@@ -221,6 +221,85 @@ function off() {
 }
 
 /* -------------------------------------------- */
+/*  Fog of war (0.15.3)                         */
+/* -------------------------------------------- */
+
+/*
+ * The user (0.15.2): fog of war didn't follow the eye shadow. The eye shadow darkens Foundry's vision mask (what's
+ * visible now), but fog exploration is committed from Foundry's own vision container (its sight shapes), and while
+ * the eye shadow runs a mural wall has no flat pieces there: the floor the image hides was marked explored.
+ * So while Foundry commits fog (FogManager#commit), the vision container gets the eye mask as its last child, and
+ * a filter of its own so that mask darkens only the vision being committed, never what's already explored. The
+ * mask scales colour and alpha alike (dst × g, below), so the vision lands on the exploration as
+ * src + dst × (1 − src alpha): fog only ever gains what the eyes really saw. With no vision container, or a commit
+ * that doesn't draw it, nothing changes (stats: fogCommits, fogApplied: commits that drew the mask).
+ */
+const FOG_VERT = `
+attribute vec2 aVertexPosition; attribute vec2 aUvs;
+uniform mat3 projectionMatrix; uniform mat3 translationMatrix;
+varying vec2 vUv;
+void main() { vUv = aUvs; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`;
+const FOG_FRAG = `
+precision mediump float;
+varying vec2 vUv; uniform sampler2D uMask;
+void main() { gl_FragColor = vec4(texture2D(uMask, vUv).r); }`;
+
+/** A blend scaling everything drawn under it (colour and alpha) by the source's alpha. */
+function scaleBlend(renderer) {
+  if (renderer._penumbraMuralScale != null) return renderer._penumbraMuralScale;
+  const gl = renderer.gl, id = 7274;
+  renderer.state.blendModes[id] = [gl.ZERO, gl.SRC_ALPHA, gl.ZERO, gl.SRC_ALPHA];
+  const pm = PIXI.utils?.premultiplyBlendMode;
+  if (pm) { pm[0][id] = id; pm[1][id] = id; }
+  renderer._penumbraMuralScale = id;
+  return id;
+}
+
+const fog = { node: null, filter: null, drawn: false };
+
+/** The eye mask as a mesh over its rect in the world (grey into alpha), for the fog's commit. */
+function fogNode() {
+  const renderer = canvas.app.renderer, [x, y, w, h] = state.layout.rect;
+  if (!fog.node || fog.node.destroyed) {
+    const geom = new PIXI.Geometry().addAttribute("aVertexPosition", [0, 0, 1, 0, 1, 1, 0, 1], 2).addAttribute("aUvs", [0, 0, 1, 0, 1, 1, 0, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
+    const shader = PIXI.Shader.from(FOG_VERT, FOG_FRAG, { uMask: state.rt });
+    fog.node = new PIXI.Mesh(geom, shader);
+    fog.node.name = `${MODULE_ID}.eyeShadowFog`;
+    fog.node.blendMode = scaleBlend(renderer);
+    const render = fog.node._render.bind(fog.node);
+    fog.node._render = r => { fog.drawn = true; render(r); };
+  }
+  fog.node.shader.uniforms.uMask = state.rt;
+  fog.node.position.set(x, y);
+  fog.node.scale.set(w, h);
+  return fog.node;
+}
+
+/** FogManager#commit, wrapped: Foundry's vision with the eye mask in it, for this commit only. */
+function commitWithEye(wrapped, ...args) {
+  const vision = canvas?.visibility?.vision;
+  if (!state.on || !state.rt || state.rt.destroyed || !state.layout || typeof vision?.addChild !== "function") return wrapped(...args);
+  let node = null, before;
+  try {
+    node = fogNode();
+    const F = PIXI.AlphaFilter ?? PIXI.filters?.AlphaFilter;
+    fog.filter ??= F ? new F(1) : null;
+    if (!fog.filter) return wrapped(...args);
+    before = vision.filters;
+    vision.filters = [...(before ?? []), fog.filter];
+    vision.addChild(node);
+    fog.drawn = false;
+    stats.fogCommits++;
+  } catch (err) { stats.error = String(err); node?.parent?.removeChild(node); return wrapped(...args); }
+  try { return wrapped(...args); }
+  finally {
+    node.parent?.removeChild(node);
+    vision.filters = before ?? null;
+    if (fog.drawn) stats.fogApplied++;
+  }
+}
+
+/* -------------------------------------------- */
 /*  Tokens (0.14.1)                             */
 /* -------------------------------------------- */
 
@@ -284,6 +363,7 @@ function tearDown() {
   state.sprite?.destroy();
   state.rt?.destroy(true);
   state.painter?.destroy();
+  fog.node?.destroy(); fog.node = null;
   state.sprite = state.rt = state.painter = null;
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
   state.ticker = null;
@@ -318,6 +398,11 @@ export function installEyeShadow(d) {
     return hidden ? false : seen;
   });
   else console.warn(`${MODULE_ID} | eye shadow: CanvasVisibility#testVisibility not found; tokens in a mural's shadow stay visible`);
+  // Fog of war (0.15.3): what's committed to fog is what the eye shadow lets through.
+  const fogPath = ["CONFIG.Canvas.fogManager.prototype.commit", "foundry.canvas.perception.FogManager.prototype.commit", "FogManager.prototype.commit"]
+    .find(p => typeof p.split(".").reduce((o, k) => o?.[k], globalThis) === "function");
+  if (fogPath && d.wrap) d.wrap(fogPath, commitWithEye);
+  else console.warn(`${MODULE_ID} | eye shadow: FogManager#commit not found; fog of war may record floor a mural hides`);
 }
 
 /* -------------------------------------------- */

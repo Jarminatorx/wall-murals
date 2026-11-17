@@ -60,7 +60,8 @@ class PointLightSource {
   _updateCommonUniforms(shader) { shader.uniforms.brightness = 1; }
   destroy() { this.destroyed = true; }
 }
-foundry.canvas = { sources: { PointLightSource }, groups: { CanvasVisibility: class { testVisibility(point, options = {}) { return true; } } } };
+foundry.canvas = { sources: { PointLightSource }, groups: { CanvasVisibility: class { testVisibility(point, options = {}) { return true; } } },
+  perception: { FogManager: class { commit() { return window.__fogCommit?.(); } } } };
 window.__PointLightSource = PointLightSource;
 </script></body></html>`;
 
@@ -1057,6 +1058,33 @@ const result = await page.evaluate(async () => {
         worst = Math.max(worst, Math.abs(want * 255 - shade(x, y)));
       }
       check("eye shadow: matches the CPU (a lamp at the eyes, the eye texel)", worst < 40, worst);
+    }
+    // 0.15.3 (the user: fog of war didn't follow it): while fog commits, Foundry's vision carries the eye mask, so
+    // the floor the disc hides isn't recorded as explored; what was explored before stays explored.
+    {
+      const ES2 = await import("http://t/scripts/mural-eye-shadow.js");
+      const vision = new PIXI.Container();
+      const seen = vision.addChild(new PIXI.Graphics().beginFill(0xffffff).drawRect(1100, 500, 600, 1000).endFill());
+      const explored = PIXI.RenderTexture.create({ width: 2000, height: 2000 });
+      const old = new PIXI.Graphics().beginFill(0xffffff).drawRect(1350, 850, 100, 100).endFill();   // explored before, behind the disc
+      renderer.render(old, { renderTexture: explored, clear: true });
+      const was = canvas.visibility;
+      canvas.visibility = { vision };
+      window.__fogCommit = () => renderer.render(vision, { renderTexture: explored, clear: false });
+      const c0 = ES2.stats.fogApplied;
+      new foundry.canvas.perception.FogManager().commit();
+      const px = renderer.extract.pixels(explored), e = (x, y) => px[(y * 2000 + x) * 4];
+      const hid = [[1400, 800], [1400, 1000], [1300, 800], [1450, 700]].filter(([x, y]) => shade(x, y) < 20);
+      check("fog: the floor the disc hides isn't explored", hid.length >= 2 && hid.every(([x, y]) => e(x, y) < 30), JSON.stringify(hid.map(([x, y]) => [x, y, shade(x, y), e(x, y)])));
+      check("fog: beside it and nearer the wall, explored", e(1220, 900) > 225 && e(1580, 900) > 225 && e(1400, 1120) > 225, `${e(1220, 900)} ${e(1580, 900)} ${e(1400, 1120)}`);
+      check("fog: explored before stays explored", e(1400, 900) > 225, e(1400, 900));
+      check("fog: the mask drawn into the commit, then taken out again", ES2.stats.fogApplied === c0 + 1 && vision.children.length === 1 && vision.children[0] === seen && !vision.filters);
+      // No eye shadow drawing: the commit as Foundry has it.
+      const on = ES.state.on; ES.state.on = false;
+      new foundry.canvas.perception.FogManager().commit();
+      check("fog: without the eye shadow, Foundry's own commit", ES2.stats.fogApplied === c0 + 1 && vision.children.length === 1);
+      ES.state.on = on;
+      window.__fogCommit = null; canvas.visibility = was; explored.destroy(true);
     }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.
     const d0 = ES.state.key, n0 = M._test.eyeTest.state.key && (await import("http://t/scripts/mural-eye-shadow.js")).stats.draws;

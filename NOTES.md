@@ -1,10 +1,34 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.3 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.3 (2026-11-16: the timing run; fog of war)
+
+- **The eye-shadow timing, run by the user** at Jarminator's settings (3841 × 2055, 50 fps cap, Radeon 780M). The full table is in `docs/SLOW-DOORS-IMAGE-BARS.md`.
+  - **A redraw costs about 0.25 ms, GPU included** (1.2 ms at worst).
+  - **testVisibility:** under two calls a frame, about 0.1 ms of ours a frame (0.027 ms per token).
+  - **Forced every frame,** fps fell from 45.5 to 39.8 (about 3 ms a frame). That's more than our own share, likely Foundry re-rendering its vision mask once we mark it dirty.
+  - **Paced** (Slow Doors' pace), it matched the unforced run.
+  - Verdict: fine; Slow Doors can build image bars.
+  - An oddity: the paced phase redrew about 13 a second, not 30.
+- **Fog of war didn't follow the eye shadow** (the user, in Foundry). The floor a mural hid was marked explored.
+  - The cause: the eye shadow darkened only the vision mask, not what Foundry commits to fog. While the eye shadow runs, a mural wall has no flat sight pieces in Foundry's vision.
+  - The fix: `FogManager#commit` is wrapped (`CONFIG.Canvas.fogManager`'s, else `foundry.canvas.perception.FogManager`'s). For the commit only:
+    - Foundry's vision container (`canvas.visibility.vision`) gets the eye mask as its last child, a mesh scaling colour and alpha by the mask (blend `ZERO, SRC_ALPHA`).
+    - It also gets an AlphaFilter of its own, so the mask darkens only the vision being committed.
+    - The vision lands on the exploration as src + dst × (1 − src alpha), so fog only gains what the eyes saw. What was explored before stays.
+  - `diagnose().eyeShadow`: `fogCommits` and `fogApplied` (commits that drew the mask).
+  - **To check in Foundry:** that `fogApplied` rises with `fogCommits` (it assumes v14 commits by rendering that vision container). Then that the floor behind a mural's solid part stays black after walking away.
+- **Tests:** mock 250. A stand-in commit renders the vision into an exploration texture:
+  - the hidden floor stays unexplored;
+  - beside it, explored;
+  - explored before, kept;
+  - the mask and filter taken out afterwards;
+  - no eye shadow, Foundry's own commit.
 
 ## 0.15.2 (2026-11-15: panel kit 1.6)
 
