@@ -1,10 +1,21 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.5 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.6 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.6 (2026-11-17: the user: fog works; a raised token's window)
+
+- **The user:** fog of war now follows the eye shadow (0.15.4), and tokens are hidden and revealed in it.
+- **A raised token saw only the window's top corner.** A wall 0 to 12 ft, with a diamond window about 0.6 to 6 ft up. Raised 5 ft, the token should see the whole window, smaller in perspective. Instead it saw only the window's top triangle.
+  - The cause: the eye shadow put the floor at the token's own elevation (5 ft), so most of the window lay below that floor.
+  - The floor is now the viewed level's floor (`canvas.level`'s bottom, else 0), never above the token's feet. The eyes are raised as before (elevation + 0.9 × height).
+  - The eye shadow, the token test and the fog's mask all use it.
+- **Still on the old rule:** a token's light keeps its floor at the token's elevation, as Penumbra's Soft Shadows has it. A light carried by a raised token is Penumbra's to change.
+- **A limit:** on raised ground (Heightmaps), the floor is still the level's, not the ground's.
+- **Tests:** mock 266 (a raised token's floor is the level's; the viewed level's floor).
 
 ## 0.15.5 (2026-11-16: image bars, murals' side, for Slow Doors 1.47.20)
 

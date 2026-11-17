@@ -1099,6 +1099,17 @@ const result = await page.evaluate(async () => {
       game.settings.set("penumbra-wall-murals", "eyeShadow", true);
       window.__fogCommit = null; canvas.visibility = was; explored.destroy(true);
     }
+    // 0.15.6 (the user): a raised token looks down on the level's floor, not a floor at its own elevation. A window low
+    // on the wall stayed under a floor at 5 ft, and only its top corner let sight by.
+    {
+      viewer.document.elevation = 5;
+      const r = ES.eyeRig().rig;
+      check("eye shadow: a raised token's floor is the level's, its eyes raised", r.floor === 0 && Math.abs(r.z - (5 + 0.9 * 12) * 20) < 1e-6, JSON.stringify([r.floor, r.z]));
+      canvas.level = { elevation: { bottom: 2 } };
+      check("eye shadow: the viewed level's floor", ES.eyeRig().rig.floor === 40, ES.eyeRig().rig.floor);
+      delete canvas.level;
+      viewer.document.elevation = 0;
+    }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.
     const d0 = ES.state.key, n0 = M._test.eyeTest.state.key && (await import("http://t/scripts/mural-eye-shadow.js")).stats.draws;
     ES.update();

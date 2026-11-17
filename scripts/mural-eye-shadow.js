@@ -57,7 +57,11 @@ export function eyeRig() {
   // Where its vision is drawn from (the vision source follows the token as it animates), else its centre.
   const vd = t.vision?.data;
   const c = Number.isFinite(vd?.x) && Number.isFinite(vd?.y) ? { x: vd.x, y: vd.y } : t.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * (canvas.dimensions?.size ?? 100) / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * (canvas.dimensions?.size ?? 100) / 2 };
-  const floor = (Number(d.elevation) || 0) * k, z = Math.max(eyeLevel() * k, floor + 1);
+  // The floor the eyes look down on (0.15.6): the level's floor, not the token's own elevation. A token raised 5 ft
+  // sees the same ground through a low window, from higher up (the user: with the floor at its elevation, a window
+  // low on the wall sank under it and only its top corner let sight by). Never above the token's feet.
+  const lvl = canvas?.level, ground = Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? 0) || 0;
+  const floor = Math.min(ground, Number(d.elevation) || 0) * k, z = Math.max(eyeLevel() * k, floor + 1);
   const dims = canvas.dimensions ?? {}, reach = Math.hypot(dims.width ?? 4000, dims.height ?? 4000);
   return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z }, token: t };
 }
