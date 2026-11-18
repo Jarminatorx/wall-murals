@@ -1,10 +1,28 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.8 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.9 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.9 (2026-11-18: Slow Doors' probe on a Slide door with murals 0.15.8)
+
+- **What Slow Doors saw:** `coversDoorSight` true throughout, and `doorPieces` live with one piece. Its a end is fixed at the wall end the leaf slides into, its b end slides toward a, and `u` is [open, 1]. Our diagnose followed the leaf's length.
+  - Yet when opening, the oval vanished at the click and a see-through square slid with the leaf.
+  - When closing, the oval showed at the shut position at once.
+- **Checked here:** the `u` mapping is right. A Slide leaf as Slow Doors hands it, half open, moves the disc's shadow to the wall end as it should (now a test).
+  - So the drawing is right when it's drawn. The fault must be when Foundry renders its vision mask compared with when our eye shadow is brought up to date. If Foundry renders the mask during its own vision refresh, after the door's edges change and before our update, it uses a stale eye shadow. If it has also rebuilt the mask's children, it has none.
+  - That can't be seen headless.
+- **Changes:**
+  - **Redrawn on `slowDoors.edgesChanged`** there and then, after murals.js marks the murals dirty, before Slow Doors' sight sweep and Foundry's vision redraw (Slow Doors' option 1). `stats.edgeRedraws` counts it.
+  - **Foundry's vision mask is hooked:** whenever Foundry renders it, our sprite is put in first, last and showing (`stats.reattached`). Nothing is painted there; the painter's nested renders stay outside Foundry's render.
+  - **`api.probeDoor(wallId, { seconds })`:** a row per change, frame by frame, just before the render. Each row has what `doorPieces` says, the leaves drawn (a, b, u), whether the drawing is current, `coversDoorSight`, whether our sprite is in the vision mask, and how often Foundry rendered the mask (and with our sprite).
+- **Tests:** mock 279:
+  - the leaf redrawn on `edgesChanged`;
+  - the shadow sliding with `u` = [open, 1];
+  - the vision mask rendered with our sprite after its children are rebuilt;
+  - the probe's rows.
 
 ## 0.15.8 (2026-11-17: Slow Doors 1.47.24's probe of a moving barred door)
 

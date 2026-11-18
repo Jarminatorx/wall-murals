@@ -1222,7 +1222,7 @@ const result = await page.evaluate(async () => {
         const before = ES.state.key;
         renderer.render(new PIXI.Container());   // a frame to the screen: prerender brings the eye shadow up to date
         const leaf = ES.plan()?.items?.find(i => i.door && i.wall === "bars")?.mural;
-        check("moving door: drawn for the leaf where it is now, before the frame renders", ES.state.key !== before && ES.state.key === ES.plan()?.key && Math.round(leaf?.bx) === 1800, JSON.stringify([leaf?.ax, leaf?.bx]));
+        check("moving door: drawn for the leaf where it is now, before the frame renders", ES.state.key === ES.plan()?.key && Math.round(leaf?.bx) === 1800, JSON.stringify([leaf?.ax, leaf?.bx]));
         // Foundry rebuilds its vision mask mid-frame (our sprite out of it): back before the render.
         vmask.removeChild(ES.state.sprite);
         renderer.render(new PIXI.Container());
@@ -1231,6 +1231,37 @@ const result = await page.evaluate(async () => {
         const seen = [];
         for (const x of [1710, 1705, 1702]) { seg = [1700, 1200, x, 1200]; Hooks.callAll("slowDoors.edgesChanged", bars); seen.push(api.coversDoorSight("bars", viewer)); }
         check("moving door: no flicker while it opens", seen.every(Boolean), JSON.stringify(seen));
+        // 0.15.9 (Slow Doors' probe): a Slide leaf as Slow Doors hands it: a at the wall end it slides into, b sliding
+        // toward a, u = [open, 1]. The disc (the picture's middle) slides with the leaf: half open, it's at the wall end.
+        {
+          let open = 0, live = false;
+          mods["slow-doors"].api.doorPieces = d => (d.id === "bars" ? { state: live ? "moving" : "closed", open, live, pieces: [{ segment: [1900, 1200, 1900 - 200 * (1 - open), 1200], u: [open, 1], bottom: 0, top: 10 }] } : null);
+          viewer.vision.data.x = 1800; viewer.center.x = 1800;   // in front of the door (the mock scene ends at x 2000)
+          const at = () => { Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container()); };
+          const row = () => Array.from({ length: 15 }, (_, i) => 1640 + 25 * i).map(x => shade(x, 1000));
+          at(); const shut = row();
+          live = true; open = 0.5;
+          Hooks.callAll("slowDoors.edgesChanged", bars);
+          check("sliding leaf: redrawn there and then on edgesChanged (before Slow Doors' sweep and Foundry's vision redraw)", ES.state.key === ES.plan()?.key);
+          renderer.render(new PIXI.Container());
+          const half = row();
+          // Shut: the disc's shadow straight behind the door's middle (x 1715–1865 here); half open: u [0.5, 1] from the
+          // wall end, so the disc's right half sits at the wall end and its shadow moves with it (x 1890 on).
+          const dark = r => r.map((v, i) => (v < 40 ? 1640 + 25 * i : null)).filter(v => v !== null);
+          const ds = dark(shut), dh = dark(half);
+          check("sliding leaf: the shadow slides with the leaf (u = [open, 1] from the wall end)", ds.length >= 4 && ds[0] < 1760 && dh.length >= 2 && dh[0] >= 1880 && !dh.some(x => x < 1880), JSON.stringify({ ds, dh }));
+          // Foundry renders its vision mask with our sprite taken out: the mask's render puts it back first.
+          vmask.removeChild(ES.state.sprite);
+          vmask.render(renderer);
+          check("vision mask: rendered with our sprite in it, last, even after its children were rebuilt", vmask.children.at(-1) === ES.state.sprite);
+          // The probe for Slow Doors: a row per change, frame by frame.
+          const pr = api.probeDoor("bars", { seconds: 0.3 });
+          for (const o of [0.6, 0.7]) { open = o; Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container()); await new Promise(r => setTimeout(r, 30)); }
+          const rep2 = await pr;
+          check("probe: rows with what Slow Doors said, what was drawn, current, covers, sprite", rep2.rows.length >= 2 && rep2.rows.every(r => r.current && r.covers && r.sprite && r.drawn.length === 1) && rep2.rows.at(-1).drawn[0][4] === 0.7, JSON.stringify(rep2.rows.slice(-2)));
+          live = false;
+          viewer.vision.data.x = 1400; viewer.center.x = 1400;
+        }
         mods["slow-doors"].api.doorPieces = sdPieces;
         Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();
       }

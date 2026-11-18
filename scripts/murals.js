@@ -32,7 +32,7 @@ import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-moti
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -997,7 +997,7 @@ Hooks.once("init", () => {
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
   });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, coversDoorSight, castsDoorLight, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, coversDoorSight, castsDoorLight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */

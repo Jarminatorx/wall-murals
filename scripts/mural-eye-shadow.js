@@ -42,7 +42,7 @@ const VIEW_MARGIN = 0.3, VIEW_SNAP = 512;
 
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null };
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, prerender: 0, error: null };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
@@ -327,6 +327,73 @@ function sameToken(viewer, t) {
   return !!a && d?.id != null && a.id === d.id;
 }
 
+/**
+ * Foundry's vision mask, hooked (0.15.9): whenever Foundry renders it (in the frame's render or on its own during a
+ * vision refresh), our sprite is in it, last and showing. No drawing here (the eye shadow is drawn before: on the
+ * ticker, on edgesChanged and on prerender); this only makes sure a rebuild of the mask's children can't leave it out.
+ */
+function hookMask() {
+  const mask = visionMask();
+  if (!mask || mask._pwmHooked || typeof mask.render !== "function") return;
+  const render = mask.render;
+  mask._pwmHooked = render;
+  mask.render = function (renderer, ...rest) {
+    try {
+      probe.maskRenders++;
+      const sp = state.sprite;
+      if (state.on && sp && !sp.destroyed) {
+        if (sp.parent !== this || this.children[this.children.length - 1] !== sp) { this.addChild(sp); stats.reattached++; }
+        sp.visible = true;
+        probe.maskWithSprite++;
+      }
+    } catch (err) { stats.error = String(err); }
+    return render.call(this, renderer, ...rest);
+  };
+}
+
+/* -------------------------------------------- */
+/*  A probe for moving doors (0.15.9)           */
+/* -------------------------------------------- */
+
+const probe = { on: false, id: null, rows: [], last: "", t0: 0, maskRenders: 0, maskWithSprite: 0, draws: 0 };
+
+/** One frame of the probe, just before the canvas renders: kept only when something in it changed. */
+function probeRow() {
+  const id = probe.id, doc = canvas?.scene?.walls?.get?.(id);
+  let got = null;
+  try { got = game.modules?.get?.("slow-doors")?.api?.doorPieces?.(doc) ?? null; } catch { got = null; }
+  const p = plan(), leaves = (p?.items ?? []).filter(i => i.door && i.wall === id).map(i => i.mural);
+  const r = v => Math.round(v);
+  const row = {
+    sd: got ? { state: got.state, open: Math.round((Number(got.open) || 0) * 100) / 100, live: !!got.live, pieces: (got.pieces ?? []).map(q => [...(q.segment ?? []).map(r), ...(q.u ?? [])]) } : null,
+    drawn: leaves.map(m => [r(m.ax), r(m.ay), r(m.bx), r(m.by), Math.round(m.u0 * 100) / 100, Math.round(m.u1 * 100) / 100]),
+    current: !!p?.key && p.key === state.key,
+    covers: coversDoorSight(id, eyeRig()?.token ?? null),
+    sprite: !!state.sprite && state.sprite.parent === visionMask() && state.sprite.visible,
+    maskRenders: probe.maskRenders, maskWithSprite: probe.maskWithSprite, draws: stats.draws - probe.draws
+  };
+  probe.maskRenders = probe.maskWithSprite = 0; probe.draws = stats.draws;
+  const k = JSON.stringify({ ...row, maskRenders: row.maskRenders > 0, maskWithSprite: row.maskWithSprite === row.maskRenders, draws: row.draws > 0 });
+  if (k === probe.last) return;
+  probe.last = k;
+  probe.rows.push({ ms: Math.round(performance.now() - probe.t0), ...row });
+}
+
+/**
+ * Probe a door while it moves (0.15.9, for Slow Doors): each frame just before the render, what Slow Doors' doorPieces
+ * says, the leaves the eye shadow drew, whether that drawing is current, coversDoorSight, whether our sprite is in
+ * Foundry's vision mask, and how often Foundry rendered that mask (and with our sprite in it). Rows only on change.
+ */
+export async function probeDoor(wallId, { seconds = 6 } = {}) {
+  Object.assign(probe, { on: true, id: wallId, rows: [], last: "", t0: performance.now(), maskRenders: 0, maskWithSprite: 0, draws: stats.draws });
+  hookMask();
+  await new Promise(res => setTimeout(res, seconds * 1000));
+  probe.on = false;
+  const out = { wall: wallId, rows: probe.rows, stats: { prerender: stats.prerender, edgeRedraws: stats.edgeRedraws, reattached: stats.reattached, error: stats.error } };
+  console.log(`${MODULE_ID} | door probe ${JSON.stringify(out)}`);
+  return out;
+}
+
 /** The mask's sprite, the last thing drawn in Foundry's vision mask, over its rect in the world. */
 function attach(mask) {
   const renderer = canvas.app.renderer;
@@ -335,6 +402,7 @@ function attach(mask) {
     state.sprite.name = `${MODULE_ID}.eyeShadow`;
     state.sprite.blendMode = multiplyBlend(renderer);
   }
+  hookMask();
   const sp = state.sprite, [x, y, w, h] = state.layout.rect;
   if (sp.texture !== state.rt) sp.texture = state.rt;
   sp.position.set(x, y);
@@ -548,6 +616,8 @@ function tearDown() {
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
   state.ticker = null;
   if (state.prerender) canvas?.app?.renderer?.off?.("prerender", state.prerender);
+  const vm = canvas?.masks?.vision;
+  if (vm?._pwmHooked) { vm.render = vm._pwmHooked; delete vm._pwmHooked; }
   state.prerender = null; state.failed = false;
   state.active = false;
 }
@@ -569,10 +639,20 @@ export function installEyeShadow(d) {
       state.prerender = () => {
         if (busy || renderer.objectRenderer?.renderingToScreen === false) return;
         busy = true;
-        try { stats.prerender++; update(); } finally { busy = false; }
+        try { stats.prerender++; update(); if (probe.on) probeRow(); } finally { busy = false; }
       };
       renderer.on("prerender", state.prerender);
     }
+    hookMask();
+  });
+  // 0.15.9 (Slow Doors' probe: a moving barred door showed its rest state, not the leaf): when Slow Doors places a
+  // door's pieces, the eye shadow is redrawn there and then (murals.js has marked the murals dirty, its hook coming
+  // first), before Slow Doors' sight sweep and Foundry's vision redraw that follow. Slow Doors' option 1.
+  Hooks.on("slowDoors.edgesChanged", door => {
+    const doc = door?.document ?? door;
+    if (!isDoor(doc) || !deps.muralFlags(doc)) return;
+    stats.edgeRedraws++;
+    update();
   });
   Hooks.on("canvasTearDown", tearDown);
   // Tokens: Foundry's own test first; a token it shows is hidden if the murals block every line to it.

@@ -1,6 +1,16 @@
 # Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3; built 0.15.5; @bars 0.15.7)
 
-## For Slow Doors 1.47.24's probe (murals 0.15.8)
+## For Slow Doors' Slide probe (murals 0.15.9)
+
+- **`u` is fine:** a Slide leaf as you hand it (a at the wall end, b sliding toward it, `u` [open, 1]) maps the picture's `u0..u1` from a to b, read again on each `edgesChanged`. Half open, the disc's shadow sits at the wall end, as it should. That's now a test.
+- **The likely fault is timing:** Foundry rendering its vision mask, during the vision refresh your edge change starts, before our eye shadow had caught up. Or the mask's children rebuilt, leaving our sprite out.
+- **Now:**
+  - We redraw on `slowDoors.edgesChanged` itself, before your sweep and Foundry's redraw. That's your option 1.
+  - Whenever Foundry renders its vision mask, our sprite is put back in it first.
+- **To see where it breaks if it still does:** run `await game.modules.get("penumbra-wall-murals").api.probeDoor("<wallId>", { seconds: 6 })` and open and close the door meanwhile.
+  - It logs and returns rows, one per change, frame by frame: `sd` (your `doorPieces`: state, open, live, pieces as a, b, u), `drawn` (the leaves we drew: a, b, u0, u1), `current` (drawn for this frame's pieces), `covers`, `sprite` (ours in the vision mask), `maskRenders` and `maskWithSprite` (how often Foundry rendered the mask that frame, and with our sprite).
+  - A row with `covers` true and `current` false, or `maskWithSprite` below `maskRenders`, shows the gap.
+
 
 Your option 1, the oval moving with the door:
 - **The see-through leaf while closing:** our eye shadow was brought up to date in the ticker only. A moving door's edge changes, and Foundry's vision rebuild, came after it in the frame and could knock our sprite out of the vision mask. Now the eye shadow is brought up to date again just before every screen render (the renderer's `prerender`), after that frame's edge changes. It draws the door's pieces as `doorPieces` gives them then, and our sprite goes back in the vision mask if it was taken out.
