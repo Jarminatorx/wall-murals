@@ -1,10 +1,20 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.17 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.18 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.18 (2026-11-18: the user: "great"; a visible step where the eye shadow runs on from Foundry's edge)
+
+- **The user:** at any zoom, a small step along a long shadow edge, where the mural's eye shadow joins Foundry's own sight edge (the lintel's wedge, from Slow Doors' flat edge crossing the eyes' height).
+- **The cause:** Foundry softens its vision shapes with its own vision blur (`canvas.blur`, `AlphaBlurFilter`) before they reach its vision mask. Our sprite, added to that mask afterwards, wasn't blurred. So ours was crisp beside a soft edge, its dark reaching a blur's width further: the step (and 0.15.17's "eroded" look, the other way round).
+- **The fix:** the eye shadow's sprite gets Foundry's own blur, `canvas.createBlurFilter(canvas.blur.strength)` (Foundry keeps it at its strength as the zoom changes), when Foundry's blur is on.
+  - It blurs what's hidden (1 − seen), so the filter's transparent padding hides nothing. A last pass then takes it out of the mask (blend `ZERO, ONE_MINUS_SRC_COLOR` / `ONE_MINUS_SRC_ALPHA`: mask × (1 − hidden)), as the multiply did.
+  - Without Foundry's blur (off, or no `createBlurFilter`), it's multiplied in as before.
+  - The fog's copy is unchanged.
+- **Tests:** mock 298 (Foundry's filter on the sprite; behind the disc hidden, beside it seen, outside the rect untouched; a ramp across the edge; without the blur, as before).
 
 ## 0.15.17 (2026-11-18: the user: Opacity 1 "looks great"; the edge a tiny bit blurry and eroded)
 

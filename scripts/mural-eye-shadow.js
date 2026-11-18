@@ -447,17 +447,57 @@ function attach(mask) {
   if (!state.sprite || state.sprite.destroyed) {
     state.sprite = new PIXI.Sprite(state.rt);
     state.sprite.name = `${MODULE_ID}.eyeShadow`;
-    state.sprite.blendMode = multiplyBlend(renderer);
   }
   hookMask();
   const sp = state.sprite, [x, y, w, h] = state.layout.rect;
   if (sp.texture !== state.rt) sp.texture = state.rt;
   sp.position.set(x, y);
   sp.width = w; sp.height = h;
+  // Foundry's own vision blur on it too (0.15.18), else multiplied in as it is.
+  const f = eyeFilters(renderer);
+  sp.filters = f;
+  sp.blendMode = f ? PIXI.BLEND_MODES.NORMAL : multiplyBlend(renderer);
   sp.visible = true;
   // Last child: Foundry may add or rebuild its own after ours.
   if (sp.parent !== mask || mask.children[mask.children.length - 1] !== sp) { mask.addChild(sp); stats.attached++; if ("renderDirty" in mask) mask.renderDirty = true; }
   state.on = true;
+}
+
+/*
+ * Foundry's vision blur (0.15.18, the user: "a visible transition point" where a mural's eye shadow runs on from
+ * Foundry's own sight edge, at any zoom). Foundry softens its vision shapes with canvas.blur's filter before they
+ * reach its vision mask; our sprite, added to that mask afterwards, wasn't: crisp beside soft, the dark reaching a
+ * blur's width further. Now it's blurred by the same filter (canvas.createBlurFilter, which Foundry keeps at its
+ * strength as the zoom changes). Blurred as what it hides (1 − seen), so the filter's transparent padding hides
+ * nothing; the last pass then darkens the mask by it: mask × (1 − hidden).
+ */
+const INVERT_FRAG = `
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+void main() { vec4 c = texture2D(uSampler, vTextureCoord); float h = c.a * (1.0 - c.r); gl_FragColor = vec4(h, h, h, h); }`;
+const blurState = { invert: null, blur: null, out: null, strength: null };
+
+function eyeFilters(renderer) {
+  const B = canvas?.blur;
+  if (!B?.enabled || typeof canvas.createBlurFilter !== "function" || !(Number(B.strength) > 0)) return null;
+  try {
+    blurState.invert ??= new PIXI.Filter(undefined, INVERT_FRAG);
+    if (!blurState.blur || blurState.blur.destroyed) blurState.blur = canvas.createBlurFilter(B.strength);
+    if (!blurState.out) { blurState.out = new PIXI.Filter(); blurState.out.blendMode = hiddenBlend(renderer); }
+    stats.blur = Number(B.strength);
+    return [blurState.invert, blurState.blur, blurState.out];
+  } catch (err) { stats.error = String(err); return null; }
+}
+
+/** dst × (1 − src), colour and alpha alike: what a sprite hides, taken out of the mask. */
+function hiddenBlend(renderer) {
+  if (renderer._penumbraMuralHidden != null) return renderer._penumbraMuralHidden;
+  const gl = renderer.gl, id = 7275;
+  renderer.state.blendModes[id] = [gl.ZERO, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA];
+  const pm = PIXI.utils?.premultiplyBlendMode;
+  if (pm) { pm[0][id] = id; pm[1][id] = id; }
+  renderer._penumbraMuralHidden = id;
+  return id;
 }
 
 function off() {
@@ -657,6 +697,7 @@ function tearDown() {
   off();
   state.sprite?.parent?.removeChild(state.sprite);
   state.sprite?.destroy();
+  blurState.invert?.destroy?.(); blurState.out?.destroy?.(); blurState.invert = blurState.out = blurState.blur = null;
   state.rt?.destroy(true);
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;

@@ -1086,6 +1086,31 @@ const result = await page.evaluate(async () => {
       check("eye shadow: zoomed out to 0.5, 2 world px (still one screen px)", ES.state.layout.texel === 2, ES.state.layout.texel);
       delete canvas.stage; ES.update();
     }
+    // 0.15.18 (the user: a step where the eye shadow runs on from Foundry's own, blurred, sight edge): Foundry's
+    // vision blur on our sprite too; what it hides blurred (so the filter's padding hides nothing), the mask darkened by it.
+    {
+      const made = [];
+      canvas.blur = { enabled: true, strength: 6 };
+      canvas.createBlurFilter = st => { const f = new PIXI.BlurFilter(st, 4); made.push(f); return f; };
+      ES.update();
+      const sp = ES.state.sprite;
+      check("blur: Foundry's vision blur on the eye shadow (canvas.createBlurFilter), then darkening the mask", sp.filters?.length === 3 && sp.filters[1] === made[0] && sp.blendMode === PIXI.BLEND_MODES.NORMAL && made.length === 1, JSON.stringify([sp.filters?.length, made.length]));
+      // Render the vision mask (white: all seen) with our sprite in it, and read it back.
+      const L = ES.state.layout, rt = PIXI.RenderTexture.create({ width: 2000, height: 1500 });
+      const c = new PIXI.Container(), white = c.addChild(new PIXI.Graphics().beginFill(0xffffff).drawRect(0, 0, 2000, 1500).endFill());
+      const host = c.addChild(new PIXI.Container());   // world px = the texture's px
+      const was = sp.parent; host.addChild(sp);
+      renderer.render(c, { renderTexture: rt, clear: true });
+      const px = renderer.extract.pixels(rt), v = (x, y) => { const o = (y * 2000 + x) * 4; return Math.round(px[o] * px[o + 3] / 255); };   // premultiplied, as the mask holds it
+      check("blur: behind the disc still hidden, beside it seen, outside the eye shadow's rect untouched", v(1400, 900) < 30 && v(1580, 900) > 225 && v(L.rect[0] - 2 > 950 ? L.rect[0] - 2 : 1840, 1300) > 245, `${v(1400, 900)} ${v(1580, 900)}`);
+      // Across the disc's shadow edge: a ramp of greys (blurred), not a step.
+      const row = []; for (let x = 1440; x <= 1600; x += 2) row.push(v(x, 900));
+      check("blur: its edges soft, as Foundry's", row.filter(g => g > 40 && g < 215).length >= 3, row.join(","));
+      (was ?? vmask).addChild(sp); white.destroy(); rt.destroy(true);
+      delete canvas.blur; delete canvas.createBlurFilter;
+      ES.update();
+      check("blur: without Foundry's blur, multiplied in as before", !sp.filters && sp.blendMode >= 7000);
+    }
     // 0.15.3 (the user: fog of war didn't follow it): while fog commits, Foundry's vision carries the eye mask, so
     // the floor the disc hides isn't recorded as explored; what was explored before stays explored.
     {
