@@ -365,8 +365,10 @@ function probeRow() {
   const p = plan(), leaves = (p?.items ?? []).filter(i => i.door && i.wall === id).map(i => i.mural);
   const r = v => Math.round(v);
   const row = {
-    sd: got ? { state: got.state, open: Math.round((Number(got.open) || 0) * 100) / 100, live: !!got.live, pieces: (got.pieces ?? []).map(q => [...(q.segment ?? []).map(r), ...(q.u ?? [])]) } : null,
-    drawn: leaves.map(m => [r(m.ax), r(m.ay), r(m.bx), r(m.by), Math.round(m.u0 * 100) / 100, Math.round(m.u1 * 100) / 100]),
+    sd: got ? { state: got.state, open: Math.round((Number(got.open) || 0) * 100) / 100, live: !!got.live, doorway: got.doorway ?? null, pieces: (got.pieces ?? []).map(q => [...(q.segment ?? []).map(r), ...(q.u ?? []), q.bottom ?? null, q.top ?? null]) } : null,
+    // Each drawn piece: a, b, u0, u1, its bottom and top (ft), and "solid" for the wall round the doorway (0.15.10).
+    drawn: leaves.map(m => [r(m.ax), r(m.ay), r(m.bx), r(m.by), Math.round(m.u0 * 100) / 100, Math.round(m.u1 * 100) / 100, Math.round(m.bottom / deps.pxPerUnit() * 10) / 10, Math.round(m.top / deps.pxPerUnit() * 10) / 10, ...(m.solid ? ["solid"] : [])]),
+    eye: (() => { const e = eyeRig(); return e ? [r(e.eye.x), r(e.eye.y), Math.round(e.eye.z / deps.pxPerUnit() * 10) / 10, Math.round(e.rig.floor / deps.pxPerUnit() * 10) / 10] : null; })(),
     current: !!p?.key && p.key === state.key,
     covers: coversDoorSight(id, eyeRig()?.token ?? null),
     sprite: !!state.sprite && state.sprite.parent === visionMask() && state.sprite.visible,

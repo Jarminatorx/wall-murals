@@ -1262,6 +1262,26 @@ const result = await page.evaluate(async () => {
           live = false;
           viewer.vision.data.x = 1400; viewer.center.x = 1400;
         }
+        // 0.15.10 (the user, a raised token at a swinging door): the wall above the doorway (the lintel) stays while the
+        // door moves, also when the moving answer leaves out the doorway; and its shadow is there at rest.
+        {
+          const wasH = bars.flags["wall-height"].top; bars.flags["wall-height"].top = 11;
+          let swing = 0, withDoorway = true;
+          mods["slow-doors"].api.doorPieces = d => {
+            if (d.id !== "bars") return null;
+            const ang = swing * Math.PI / 2, seg = [1700, 1200, 1700 + 200 * Math.cos(ang), 1200 + 200 * Math.sin(ang)];
+            return { state: swing ? "moving" : "closed", open: swing, live: !!swing, ...(withDoorway ? { doorway: { bottom: 0, top: 8 } } : {}), pieces: [{ segment: seg, u: [0, 1] }] };
+          };
+          viewer.vision.data.x = 1800; viewer.center.x = 1800; viewer.document.elevation = 10;
+          const lintel = () => ES.plan()?.items?.find(i => i.door && i.wall === "bars" && i.mural.solid)?.mural;
+          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
+          check("lintel: at rest, the wall above the doorway (8–11 ft) is in the eye shadow, and its shadow hides the floor beyond", !!lintel() && Math.round(lintel().bottom) === 160 && Math.round(lintel().top) === 220 && shade(1800, 980) < 60, `${lintel()?.bottom} ${lintel()?.top} ${shade(1800, 980)}`);
+          swing = 0.4; withDoorway = false;
+          Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
+          check("lintel: swinging, with no doorway in the moving answer, the lintel stays", !!lintel() && Math.round(lintel().bottom) === 160 && shade(1800, 980) < 60, `${lintel()?.bottom} ${shade(1800, 980)}`);
+          withDoorway = true; swing = 0;
+          viewer.vision.data.x = 1400; viewer.center.x = 1400; viewer.document.elevation = 0; bars.flags["wall-height"].top = wasH;
+        }
         mods["slow-doors"].api.doorPieces = sdPieces;
         Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();
       }

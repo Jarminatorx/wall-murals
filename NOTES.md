@@ -1,10 +1,26 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.9 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.10 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.10 (2026-11-18: the user: a raised token at a door with a mural)
+
+- **The user:** the raised-token fix (0.15.6) works on regular walls, with a small note on levels to come back to.
+  - At a Slow Doors door (Wall Top 11, Door Top 8, Door Bottom 0, `@bars` with a disc, Scale 1.05, Fill black at Opacity 0.9), with the token raised 10 ft:
+    - **at rest:** the lintels (the wall round the doorway) blend into the disc's oval and don't reach the door's edges;
+    - **swinging:** the lintels go missing, and the eye shadow flickers and shreds;
+    - **mid-open:** flashing in a triangle beyond the door.
+- **Headless, the same door is right at rest and mid-swing:** the lintel (8 to 11 ft, 90 % dark) casts a trapezoid out to the door's edges, and the disc's oval follows the leaf. So the difference lies in what Slow Doors or Foundry hand over live.
+  - The likely cause of the missing, flashing lintel: Slow Doors' moving answer without its doorway. With none, the whole wall counts as the door and the solid stretches drop out.
+- **Change:** a door's last doorway from Slow Doors is kept, and used when a moving answer (live, or state "moving") leaves it out (`stats.doorwayKept`).
+- **The probe** (`api.probeDoor`) now also shows:
+  - Slow Doors' doorway and each piece's bottom / top;
+  - each drawn piece's bottom and top in ft, marked "solid" for the wall round the doorway;
+  - the eyes (x, y, height, floor).
+- **Tests:** mock 281 (the lintel in the eye shadow at rest, hiding the floor beyond; swinging with no doorway in the answer, it stays).
 
 ## 0.15.9 (2026-11-18: Slow Doors' probe on a Slide door with murals 0.15.8)
 

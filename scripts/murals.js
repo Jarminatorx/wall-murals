@@ -378,6 +378,8 @@ function currentMurals() {
  * The wall below and above the doorway casts as Fill, solid by default on doors.
  */
 const isDoor = doc => Number(doc?.door) > 0;
+/** Each door's last doorway from Slow Doors (0.15.10), for a moving answer that leaves it out. */
+const lastDoorway = new Map();
 const OPEN_STATE = () => CONST.WALL_DOOR_STATES?.OPEN ?? 1;
 function doorPieces(doc, heights) {
   return doorOf(doc, heights).pieces;
@@ -396,7 +398,12 @@ function doorOf(doc, heights) {
   } catch (err) { console.warn(`${MODULE_ID} | slow-doors doorPieces failed for ${doc?.id}`, err); got = null; }
   if (got && typeof got === "object") {
     const pieces = Array.isArray(got.pieces) ? got.pieces.filter(p => Array.isArray(p?.segment) && p.segment.length >= 4 && carriesImage(p)) : [];
-    return { pieces, doorway: bandOf(got.doorway ?? got.band, heights), rawDoorway: got.doorway ?? got.band ?? null };
+    // 0.15.10 (the user: a raised token saw the lintel vanish and flash while a door swung): a moving door's answer
+    // without its doorway keeps the last doorway it had, so the wall above it (the lintel) doesn't drop out mid-swing.
+    let raw = got.doorway ?? got.band ?? null;
+    if (raw) lastDoorway.set(doc.id, raw);
+    else if (got.live || got.state === "moving") { raw = lastDoorway.get(doc.id) ?? null; if (raw) stats.doorwayKept++; }
+    return { pieces, doorway: bandOf(raw, heights), rawDoorway: raw };
   }
   const raised = heights ? coreDoorHeights(doc, heights.bottom, heights.top, OPEN_STATE()) : null;
   return { pieces: coreDoorLeaves(doc, OPEN_STATE()).filter(carriesImage).map(p => (raised ? { ...p, ...raised } : p)), doorway: null };
@@ -680,7 +687,7 @@ function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
 /* -------------------------------------------- */
 
 const pending = new Set();
-const stats = { draws: 0, kept: 0, paced: 0, deferred: 0, swayTicks: 0, culled: 0 };
+const stats = { draws: 0, kept: 0, paced: 0, deferred: 0, swayTicks: 0, culled: 0, doorwayKept: 0 };
 let tickerOn = false;
 
 function queue(source) {
