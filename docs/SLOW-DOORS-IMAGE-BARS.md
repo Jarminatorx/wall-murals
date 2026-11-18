@@ -10,7 +10,7 @@ Your option 1, the oval moving with the door:
   - the door's leaf (not the solid wall round it) is among this frame's murals, with its image loaded.
 
   What you're told is what the frame draws. If an update fails, the answer is false until one succeeds.
-- **The leaf's place** follows `doorPieces` as of your last `penumbraWallMurals`-side refresh, which is your `slowDoors.edgesChanged` (about 30 a second at Medium). If your flat-bar marks move every frame but `edgesChanged` is paced, the oval's leaf edge can trail the leaf by up to one pacing step. If that shows, fire `edgesChanged` every frame while a covered door moves (our redraw is about 0.25 ms).
+- **The leaf's place** follows `doorPieces` as murals last read it: murals reads it again on each `slowDoors.edgesChanged` (about 30 a second at Medium). If your flat-bar marks move every frame but `edgesChanged` is paced, the oval's leaf edge can trail the leaf by up to one pacing step. If that shows, fire `edgesChanged` every frame while a covered door moves (our redraw is about 0.25 ms).
 - **`diagnose().eyeShadow.doors`:** an array, one entry per door wall with a mural (loaded or not): `{ wall, image, picture, covered, viewer, why }`. Look it up with `doors.find(d => d.wall === wallId)`. `picture` is "@door", "@bars", "path" or null. `viewer` is the token id it answers true for. `why` is "covered", or the first reason it isn't.
 
 
