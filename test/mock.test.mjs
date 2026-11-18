@@ -1332,6 +1332,12 @@ const result = await page.evaluate(async () => {
           swing = 0.4; withDoorway = false;
           Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
           check("lintel: swinging, with no doorway in the moving answer, the lintel stays", !!lintel() && Math.round(lintel().bottom) === 160 && shade(1800, 980) < 60, `${lintel()?.bottom} ${shade(1800, 980)}`);
+          // 0.15.14: open, the leaf gone, the lintel still drawn: covered (EWH then leaves Slow Doors' lintel to us).
+          const sdOpen = mods["slow-doors"].api.doorPieces;
+          mods["slow-doors"].api.doorPieces = d => (d.id === "bars" ? { state: "open", open: 1, live: false, doorway: { bottom: 0, top: 8 }, pieces: [] } : null);
+          Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
+          check("lintel: open, no leaf, the lintel drawn: still covered (no second, crisp strip from EWH)", !!lintel() && api.coversDoorSight("bars", viewer) === true && api.castsDoorLight("bars") === false);
+          mods["slow-doors"].api.doorPieces = sdOpen;
           withDoorway = true; swing = 0;
           viewer.vision.data.x = 1400; viewer.center.x = 1400; viewer.document.elevation = 0; bars.flags["wall-height"].top = wasH;
         }

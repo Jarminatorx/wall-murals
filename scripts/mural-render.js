@@ -69,6 +69,8 @@ uniform float uAdd;        // 0.12.0: 1 = one piece of a line group: write what 
 uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall px per px from the wall); 0 with Glass off
 uniform vec3 uPane;        // 0.13.0: Glass's tint, mix(1, tint, Strength) (white: none)
 uniform vec2 uRipple;      // 0.13.0: Ripple (0 none), its phase (cycles)
+uniform float uSS;         // 0.15.15: 1 = four samples a texel (a rotated grid), averaged: the eye shadow's edges
+uniform float uTexel;      // the mask's texel (world px), for uSS
 uniform float uGrey;       // 0.14.0: the eye shadow's mask: seen (1) or not (0), from the brightest channel by SIGHT's thresholds (0.14.1)
 uniform float uSoft;       // 0.13.3: soft edges' width on the floor (px; 0 none)
 uniform float uSoftFront;  // 0.15.0: how far the fade at the wall's line reaches in front of it (px)
@@ -218,8 +220,8 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   // The fade across the wall's line (fl, above) is the caller's: the eye shadow fades after its threshold (0.14.2).
   return vec4(pow(max(least, vec3(0.0)), vec3(k)), solid);
 }
-void main() {
-  vec3 O = vec3(vWorld, uFloor);
+vec4 shadeAt(vec2 P) {
+  vec3 O = vec3(P, uFloor);
   float n = uBulb > 0.0 ? uLightN : 1.0;
   vec4 sum = vec4(0.0);
   float flSum = 0.0;
@@ -249,10 +251,19 @@ void main() {
   // Alpha: 1 − (the share Fill stopped) / 2 (mural-geometry.js solidAlpha), multiplied over murals. Stored
   // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
   // multiplying murals together keeps it so (colours and alphas multiply alike).
-  if (uAdd > 0.5) { gl_FragColor = vec4(vec3(1.0) - sum.rgb / n, sum.a / n); return; }
-  if (uGrey > 0.5) { float g = max(sum.r, max(sum.g, sum.b)) / n; g = 1.0 - flSum / n * (1.0 - g); gl_FragColor = vec4(vec3(g), 1.0); return; }
+  if (uAdd > 0.5) return vec4(vec3(1.0) - sum.rgb / n, sum.a / n);
+  if (uGrey > 0.5) { float g = max(sum.r, max(sum.g, sum.b)) / n; g = 1.0 - flSum / n * (1.0 - g); return vec4(vec3(g), 1.0); }
   float A = 1.0 - 0.5 * sum.a / n;
-  gl_FragColor = vec4(sum.rgb / n * A, A);
+  return vec4(sum.rgb / n * A, A);
+}
+void main() {
+  // 0.15.15 (the user: the eye shadow's edges "ropy" once zoomed out past a step in its texel): one sample a texel
+  // is seen or not, a staircase that the texture's smoothing turns to rope. Four, on a rotated grid, give its edge
+  // in-between greys. Colour and alpha average alike (premultiplied stays so).
+  if (uSS < 0.5) { gl_FragColor = shadeAt(vWorld); return; }
+  float t = uTexel;
+  gl_FragColor = 0.25 * (shadeAt(vWorld + t * vec2(0.125, 0.375)) + shadeAt(vWorld + t * vec2(-0.375, 0.125))
+    + shadeAt(vWorld + t * vec2(-0.125, -0.375)) + shadeAt(vWorld + t * vec2(0.375, -0.125)));
 }`;
 
 /**
@@ -330,7 +341,7 @@ export class MuralPainter {
    * (mural-geometry pointRig / directionalRig), from `items`: [{ mural,
    * texture (PIXI.Texture), footprint (flat polygon, or null = the whole rect) }].
    */
-  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false } = {}) {
+  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false } = {}) {
     const r = this.renderer;
     const base = rt.baseTexture;
     if (base.clear?.setValue) base.clear.setValue([1, 1, 1, 1]); else base.clearColor = [1, 1, 1, 1];
@@ -343,7 +354,7 @@ export class MuralPainter {
     for (const it of items) if (it.group != null) groups.set(it.group, [...(groups.get(it.group) ?? []), it]);
     for (const [k, g] of groups) if (g.length < 2) groups.delete(k);
     // An item may bring its own rig (0.15.12: the eye shadow, each mural over its own wall's floor).
-    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey });
+    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey, supersample });
     for (const it of items) if (!groups.has(it.group)) draw(it, rt, blend, false);
     for (const g of groups.values()) {
       const sum = this.scratchFor(layout.tw, layout.th);
@@ -360,7 +371,7 @@ export class MuralPainter {
   }
 
   /** One mural into `target`: multiplied into a mask, or (add) what it stops added into a line group's scratch. */
-  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false }) {
+  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false, supersample = false }) {
     const r = this.renderer;
     {
       if (!texture?.baseTexture || texture.baseTexture.destroyed) return;
@@ -381,7 +392,7 @@ export class MuralPainter {
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uOpacity: look.opacity, uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
-        uAdd: add ? 1 : 0, uGrey: grey ? 1 : 0, uFrost: look.glassOn ? (look.frost ?? 0) * FROST_TAN : 0,
+        uAdd: add ? 1 : 0, uGrey: grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: look.glassOn ? (look.frost ?? 0) * FROST_TAN : 0,
         uPane: new Float32Array(paneTint(look)), uRipple: new Float32Array([look.glassOn ? look.ripple ?? 0 : 0, look.ripplePhase ?? 0]),
         uSoft: m.soft ?? 0, uSoftFront: m.softFront > 0 ? m.softFront : (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)

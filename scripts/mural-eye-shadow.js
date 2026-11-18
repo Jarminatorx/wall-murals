@@ -36,7 +36,8 @@ import { pixelsFor } from "./card-preview.js";
 
 /** Fixed, whatever the Quality (shared rule 1): the image copy, the mask's finest texel and longest side. */
 export const EYE_IMAGE = 512;
-export const EYE_MASK = Object.freeze({ minTexel: 1, maxSide: 2048 });
+// 0.15.15: 3072 (was 2048): a wide screen zoomed out past ~0.9 had 4 px texels; now 2 (with 4 samples each, above).
+export const EYE_MASK = Object.freeze({ minTexel: 1, maxSide: 3072 });
 /** The drawn area: the view and this share of it round it, snapped out to this many world px (small pans keep it). */
 const VIEW_MARGIN = 0.3, VIEW_SNAP = 512;
 
@@ -251,7 +252,7 @@ export function update() {
       else if (state.rt.width !== layout.tw || state.rt.height !== layout.th) state.rt.resize(layout.tw, layout.th);
       state.painter ??= new MuralPainter(renderer);
       const prev = renderer.renderTexture?.current ?? null;
-      try { state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true }); }
+      try { state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true }); }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
       if (gl) gl.finish();
       if (timing.on) timing.paint.push(performance.now() - tp);
@@ -327,7 +328,10 @@ export function coversDoorSight(wall, viewer) {
  */
 function coveredNow(id) {
   for (const { e, src } of sightMurals()) {
-    if (!isDoor(e.doc) || (e.wall ?? e.doc?.id) !== id || e.mural?.solid) continue;
+    // 0.15.14 (the user: with the door open its lintel's shadow was darker and crisp, shut lighter and soft): the
+    // wall round the doorway counts too. Open, the leaf gone, murals still draws the lintel, so the answer stays
+    // true and EWH (0.5.2) leaves Slow Doors' lintel edges to it, instead of stacking its own strip on ours.
+    if (!isDoor(e.doc) || (e.wall ?? e.doc?.id) !== id) continue;
     if (deps.imageFor(src, EYE_IMAGE)?.texture) return true;
   }
   return false;
@@ -336,7 +340,7 @@ function coveredNow(id) {
 /** Every door coveredNow says yes to (for doorSightChanged). */
 function coveredIds() {
   const out = new Set();
-  for (const { e, src } of sightMurals()) if (isDoor(e.doc) && !e.mural?.solid && deps.imageFor(src, EYE_IMAGE)?.texture) out.add(e.wall ?? e.doc?.id);
+  for (const { e, src } of sightMurals()) if (isDoor(e.doc) && deps.imageFor(src, EYE_IMAGE)?.texture) out.add(e.wall ?? e.doc?.id);
   return out;
 }
 
@@ -510,7 +514,7 @@ function fogMask() {
     else if (fog.rt.width !== layout.tw || fog.rt.height !== layout.th) fog.rt.resize(layout.tw, layout.th);
     state.painter ??= new MuralPainter(renderer);
     const prev = renderer.renderTexture?.current ?? null;
-    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true }); }
+    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true }); }
     finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
     fog.key = p.key;
     fog.layout = layout;

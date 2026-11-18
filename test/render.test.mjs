@@ -196,6 +196,27 @@ const result = await page.evaluate(async havePenumbra => {
   const grazing = G.pointRig({ x: -200, y: 120, z: 220, floor: 0, radius: 1400 });
   compare("grazing a long thick wall, 6 steps, thickened copies", grazing, [longWall], stacked, [-600, -600, 2400, 2400], { maxSteps: 6 });
   compare("lamp, glass with every control set, thickened copies", lampHigh, [styled], stacked, bound, { maxSteps: 8 });
+  // 0.15.15: the eye shadow's four samples a texel. A coarse (4 px) grey mask of a thin opaque wall from a low eye:
+  // one sample gives a staircase (seen or not); four give its edge in-between greys, the inside unchanged.
+  {
+    const solidTex = PIXI.Texture.fromBuffer(new Uint8Array(8 * 8 * 4).map((_, i) => (i % 4 === 3 ? 255 : 0)), 8, 8, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
+    const wall = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 });
+    const eye = lampHigh;
+    const lay = G.maskLayout([null], [-400, -400, 1600, 1600], { minTexel: 4, maxSide: 4096 });
+    const grab = ss => {
+      const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 });
+      painter.paint(rt, lay, eye, [{ mural: wall, texture: solidTex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey: true, supersample: ss });
+      const px = read(rt); rt.destroy(true);
+      const g = []; for (let i = 0; i < px.length; i += 4) g.push(px[i]);
+      return g;
+    };
+    const one = grab(false), four = grab(true);
+    const mid = a => a.filter(v => v > 20 && v < 235).length;
+    let same = 0, both = 0;
+    for (let i = 0; i < one.length; i++) if ((one[i] < 5 || one[i] > 250) && (four[i] < 5 || four[i] > 250)) { both++; if (Math.abs(one[i] - four[i]) < 3) same++; }
+    check("eye shadow, four samples a texel: its edges have in-between greys", mid(four) > 2 * mid(one) + 50, `one ${mid(one)} four ${mid(four)}`);
+    check("eye shadow, four samples a texel: the inside unchanged", same / both > 0.995 && four.filter(v => v < 5).length > 1000, `${same}/${both}`);
+  }
   // A door piece: a thick leaf carrying the middle half of the image.
   const leaf = G.muralFrom({ ax: 150, ay: 220, bx: 330, by: 300, bottom: 0, top: 140, thickness: 10, u0: 0.25, u1: 0.75 });
   compare("lamp, a door piece (its slice of the image)", lampHigh, [leaf], npm, bound);

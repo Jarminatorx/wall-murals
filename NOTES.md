@@ -1,10 +1,37 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.13 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.15 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.15 (2026-11-18: the user: the eye shadow's edges "ropy" past a zoom level)
+
+- **The user** (on 0.15.13): an opening barred door's eye shadow had rope-like, stair-stepped edges, and zooming out a little past one point made the mural "suddenly" ropy.
+- **The cause:** the eye mask's texel steps in powers of two with what it covers (the view and 30 % round it, at most 2048 texels a side).
+  - On a 2576 px wide screen, zoomed out past about 0.9, that was 4 world px a texel.
+  - Each texel took one sample, seen or not: a staircase along every slanted edge, which the texture's smoothing turns to rope.
+- **The fix:**
+  - Four samples a texel, on a rotated grid, averaged (mural-render.js `supersample`, eye shadow and its fog copy only): edges get in-between greys at any texel size.
+  - At most 3072 texels a side (was 2048): that screen keeps 2 px texels down to about 0.6 zoom. Worst case 3072 × ~1700, about 20 MB, twice with the fog copy.
+  - The lights' masks are unchanged.
+- **Cost:** a redraw does four times the shader work (the user's 0.25 ms → about 1 ms), only when the eye shadow redraws.
+- **Includes 0.15.14** (below), which was never released on its own.
+- **Tests:** render 100 (four samples: in-between greys at the edges, the inside unchanged).
+
+## 0.15.14 (2026-11-18: the user: "much much better"; the lintel open against shut; released in 0.15.15)
+
+- **The user:** with EWH 0.5.2 the barred door is much better.
+  - The lintel's shadow (the wall above the doorway) looked different by the door's state: darker with crisp edges while the door was open, lighter with softer edges while shut.
+  - With Door 4.5 to 10 ft in a 19 ft wall, the blur and the shade didn't match.
+- **The cause:** `coversDoorSight` was true only while the door's leaf was in the eye shadow.
+  - Shut, EWH stepped aside and murals drew the lintel, at the mural's Fill Opacity (0.9: lighter) and softened like the rest of the eye shadow.
+  - Open, the leaf gone, murals still drew the lintel but answered false, so EWH stacked its own strip from Slow Doors' lintel edge on top: fully solid, crisp.
+- **The fix:** `coversDoorSight` (and `doorSightChanged`) count every part of the door in the eye shadow: the leaves, and the wall round the doorway. Open, it stays true while the lintel is drawn, and the lintel is murals' alone, open or shut.
+  - Slow Doors has no image bars to drop then; EWH skips its lintel strips.
+- **Left to the user:** the wall round a doorway takes the mural's Fill and its Opacity (0.9.0's rule), so at Fill Opacity 0.9 the lintel lets 10 % of sight by.
+- **Tests:** mock 290 (open, no leaf, the lintel drawn: still covered; `castsDoorLight` false).
 
 ## 0.15.13 (2026-11-18: lined up with Enhanced Wall Height 0.5.2)
 

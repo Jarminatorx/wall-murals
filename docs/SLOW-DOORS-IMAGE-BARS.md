@@ -1,5 +1,12 @@
 # Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3; built 0.15.5; @bars 0.15.7)
 
+## A change in murals 0.15.14: `coversDoorSight` counts the lintel too
+
+- **Now true** while the eye shadow draws any part of the door: the leaves, and the wall round the doorway (the lintel, and the sill under a raised doorway). So it stays true while a door with a doorway is open: murals draws its lintel.
+- **For Slow Doors:** nothing to drop then (no image bars in the doorway).
+- **For Enhanced Wall Height 0.5.2:** it now leaves Slow Doors' lintel edges to murals, open or shut. Before, open, it stacked a fully solid, crisp strip on murals' lintel (the user saw the lintel's shadow change with the door's state).
+- **`castsDoorLight`** is unchanged: the leaves only.
+
 ## For Slow Doors' Slide probe (murals 0.15.9)
 
 - **`u` is fine:** a Slide leaf as you hand it (a at the wall end, b sliding toward it, `u` [open, 1]) maps the picture's `u0..u1` from a to b, read again on each `edgesChanged`. Half open, the disc's shadow sits at the wall end, as it should. That's now a test.
