@@ -26,6 +26,21 @@ export const kit = createKit({ prefix: "pwm", storeKey: `${MODULE_ID}.panel.coll
 
 const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
 
+/**
+ * A door's own pictures (0.15.7): "@door" is its Door Animation texture; "@bars" is Slow Doors' Bars Image for it
+ * (doorPieces' `barsImage`, 1.47.23: a front view across the whole doorway, see-through parts as gaps), while Bars
+ * from Image is on for it. Read live, never kept. "" when there's none.
+ */
+export function doorImageOf(doc, img) {
+  if (img === "@door") return String(doc?.animation?.texture ?? "").trim();
+  if (img !== "@bars") return img;
+  try {
+    const sd = game.modules?.get?.("slow-doors");
+    if (!sd || sd.active === false || typeof sd.api?.doorPieces !== "function") return "";
+    return String(sd.api.doorPieces(doc)?.barsImage ?? "").trim();
+  } catch { return ""; }
+}
+
 /** The image a mural starts with (0.13.3): the Mural box ticked with the Image slot empty fills it with this. */
 export const DEFAULT_IMAGE = `modules/${MODULE_ID}/assets/stained-glass.webp`;
 const field = k => `flags.${MODULE_ID}.mural.${k}`;
@@ -214,7 +229,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       <p class="pwm-note pwm-status" hidden></p>
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${sub("pwm:image", L("ImageLegend"), `
-        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctl(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button>` : ""}`))}
+        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctl(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`))}
         ${row(L("Thickness"), L("ThicknessHint"), kit.ui.number(field("thickness"), val(f.thickness), { min: 0, step: 0.5, placeholder: "0", unit: units }))}
         ${row(L("HeightFromImage"), L("HeightFromImageHint"), check("heightFromImage"))}
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
@@ -273,10 +288,11 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
 
     // The fallback browse button (no <file-picker> element).
     // A door: one click puts "@door" in the Image field (the door's own image, whatever it's changed to later).
-    form.querySelector(".pwm-door-image")?.addEventListener("click", ev => {
+    // 0.15.7: and "@bars", Slow Doors' Bars Image for the door (set once there; both modules read the same picture).
+    for (const [sel, token] of [[".pwm-door-image", "@door"], [".pwm-bars-image", "@bars"]]) form.querySelector(sel)?.addEventListener("click", ev => {
       ev.preventDefault();
       const input = form.querySelector(`[name="${field("image")}"]`);
-      input.value = "@door";
+      input.value = token;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
@@ -305,7 +321,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       if (!sightSel) return;
       const sd = game.modules?.get?.("slow-doors");
       const img = String(section.querySelector(`[name="${field("image")}"]`)?.value ?? "").trim();
-      const off = isDoorWall() && !(sd && sd.active !== false && typeof sd.api?.doorPieces === "function" && img === "@door");
+      const off = isDoorWall() && !(sd && sd.active !== false && typeof sd.api?.doorPieces === "function" && (img === "@door" || img === "@bars"));
       sightSel.disabled = false;
       const r = sightSel.closest(".pwm-row");
       r?.classList.toggle("pwm-na", off);
@@ -381,7 +397,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const showStatus = () => {
       const v = readValues(form);
       const img = String(v.image ?? "").trim();
-      const src = img === "@door" ? String(doc.animation?.texture ?? "").trim() : img;
+      const src = doorImageOf(doc, img);
       const light = form.querySelector('[name="light"]');
       const blocks = Number(light ? light.value : doc.light) !== NONE;
       const fo = v.fillOpacity ?? (isDoorWall() ? 1 : 0);
@@ -390,6 +406,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       if (!v.enabled) { msg = L("StatusOff"); warn = false; }
       else if (!img && !v.glassOn) msg = L("StatusNoImage");
       else if (img === "@door" && !src && !v.glassOn) msg = L("StatusNoDoorImage");
+      else if (img === "@bars" && !src && !v.glassOn) msg = L("StatusNoBarsImage");
       else if (src && imageState(src) === "error") msg = L("StatusImageError");
       else if (blocks) msg = L("LightNote");
       else if ((v.opacity ?? 1) <= 0 && (v.repeat || fo <= 0)) msg = L("StatusClear");
@@ -448,7 +465,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       if (warn && warn.textContent !== msg) { warn.textContent = msg; warn.hidden = !msg; }
       // "@door": the door's own image (core's door animation texture), as the shadows use it.
       const img = String(values.image ?? "").trim();
-      const pixels = pixelsFor(img === "@door" ? String(doc.animation?.texture ?? "").trim() : img, () => { drawCards(); showStatus(); });
+      const pixels = pixelsFor(doorImageOf(doc, img), () => { drawCards(); showStatus(); });
       // Height from the image (0.8.0): the card as tall as the image is for the wall's length.
       if (values.heightFromImage && pixels && !isDoorWall() && size.length > 0) size.height = size.length * pixels.h / pixels.w;
       const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};

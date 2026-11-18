@@ -1227,6 +1227,22 @@ const result = await page.evaluate(async () => {
       bars.flags["penumbra-wall-murals"].mural.image = disc;
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
       check("image bars: only with @door", api.coversDoorSight("bars", viewer) === false && !EM._test.doors.ids.has("bars"));
+      // 0.15.7: "@bars", Slow Doors' Bars Image (doorPieces' barsImage), or that image's own path: covered too.
+      const sdBars = mods["slow-doors"].api.doorPieces;
+      let barsImage = disc;
+      mods["slow-doors"].api.doorPieces = d => { const r = sdBars(d); return r ? { ...r, barsImage } : r; };
+      for (const [img, label] of [["@bars", "@bars"], [disc, "the Bars Image's own path"]]) {
+        bars.flags["penumbra-wall-murals"].mural.image = img;
+        Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
+        check(`image bars: ${label}, covered`, api.coversDoorSight("bars", viewer) === true && M.imageSrc(bars) === disc, M.imageSrc(bars));
+      }
+      const rep = api.diagnose().eyeShadow.doors.find(r => r.wall === "bars");
+      check("image bars: diagnose says it's covered and for whom", rep?.covered === true && rep.why === "covered", JSON.stringify(rep));
+      barsImage = null;
+      bars.flags["penumbra-wall-murals"].mural.image = "@bars";
+      Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
+      check("image bars: @bars with no Bars Image, none", api.coversDoorSight("bars", viewer) === false && api.castsDoorLight("bars") === false);
+      mods["slow-doors"].api.doorPieces = sdBars;
       // The mural off: castsDoorLight false.
       bars.flags["penumbra-wall-murals"].mural.image = "@door"; bars.flags["penumbra-wall-murals"].mural.enabled = false;
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();

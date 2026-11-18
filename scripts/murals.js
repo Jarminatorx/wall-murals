@@ -27,12 +27,12 @@
 
 import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
-import { addWallSection, kit } from "./wall-sheet.js";
+import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, timeEyeShadow, coversDoorSight, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -417,7 +417,8 @@ export function imageSrc(doc, f = muralFlags(doc)) {
   const img = String(f?.image ?? "").trim();
   // Glass on and no image (0.13.0): a plain pane, the whole wall glass.
   const pane = f && lookFrom(f).glassOn ? PLAIN_PANE : null;
-  if (img === DOOR_IMAGE) return String(doc?.animation?.texture ?? "").trim() || pane;
+  // 0.15.7: "@bars", Slow Doors' Bars Image for this door (doorPieces' barsImage).
+  if (img === DOOR_IMAGE || img === "@bars") return doorImageOf(doc, img) || pane;
   return img || pane;
 }
 
@@ -929,7 +930,7 @@ function diagnose(source) {
     light: source ? { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null, darkness: st?.darkness ?? null } : null,
     quality: { level: qualityLevel(), from: penumbraQuality() ? "penumbra" : "this module", ...quality() },
     swaying: currentMurals().filter(e => e.sway).map(e => e.id),
-    stats: { ...stats }, failures: { ...failures }, sight: { eye: eyeLevel(), ...sightStats }, glassView: { ...glassStats }, eyeShadow: { on: eyeTest.state.on, ...eyeStats }
+    stats: { ...stats }, failures: { ...failures }, sight: { eye: eyeLevel(), ...sightStats }, glassView: { ...glassStats }, eyeShadow: { on: eyeTest.state.on, ...eyeStats, doors: doorReport() }
   };
   console.log(`${MODULE_ID} | diagnose ${JSON.stringify(out)}`);
   return out;
@@ -981,7 +982,7 @@ Hooks.once("init", () => {
   // The view through glass (0.13.0): mural-glass-view.js.
   installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
-  installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, wrap, onActiveChange: () => sightAll(), enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
+  installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, wrap, onActiveChange: () => sightAll(), enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);

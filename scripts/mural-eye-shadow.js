@@ -105,9 +105,38 @@ function sightMurals() {
  * out of that viewer's sight sweep. Its edges stay Slow Doors': no flat pieces of ours on doors.
  */
 function barsDoor(doc, f) {
-  if (String(f?.image ?? "").trim() !== "@door") return false;
   const sd = game.modules?.get?.("slow-doors");
-  return !!sd && sd.active !== false && typeof sd.api?.doorPieces === "function";
+  if (!sd || sd.active === false || typeof sd.api?.doorPieces !== "function") return false;
+  return !!barsPicture(doc, f);
+}
+
+/**
+ * Which of the door's pictures the mural reads, if it's one Slow Doors' flat bars read too: "@door" (its own image),
+ * "@bars" (0.15.7: Slow Doors' Bars Image, doorPieces' barsImage), or a path that is the Bars Image itself. Else null.
+ */
+function barsPicture(doc, f) {
+  const img = String(f?.image ?? "").trim();
+  if (img === "@door" || img === "@bars") return img;
+  const bars = deps.doorImageOf?.(doc, "@bars");
+  return bars && img === bars ? "path" : null;
+}
+
+/**
+ * For diagnose (0.15.7): each door with a mural and Sight from the image, and why the eye shadow does or doesn't
+ * cover it (so coversDoorSight's answer can be told apart from Slow Doors' side).
+ */
+export function doorReport() {
+  if (!deps) return [];
+  const sd = game.modules?.get?.("slow-doors"), sdOn = !!sd && sd.active !== false && typeof sd.api?.doorPieces === "function";
+  const out = [], seen = new Set();
+  for (const e of deps.currentMurals()) {
+    if (!isDoor(e.doc) || seen.has(e.doc.id)) continue;
+    seen.add(e.doc.id);
+    const f = deps.muralFlags(e.doc);
+    const why = f?.sight !== "image" ? "Sight isn't From the image" : !sdOn ? "no Slow Doors doorPieces" : !barsPicture(e.doc, f) ? "Image isn't @door, @bars or the Bars Image" : !active() ? "eye shadow not running (setting, viewer or vision mask)" : !doors.ids.has(e.doc.id) ? "not in this frame's eye shadow (image loading, out of reach)" : "covered";
+    out.push({ wall: e.doc.id, image: f?.image ?? null, picture: barsPicture(e.doc, f), covered: doors.ids.has(e.doc.id), viewer: doors.viewer?.document?.id ?? doors.viewer?.id ?? null, why });
+  }
+  return out;
 }
 
 /** Foundry's vision mask, if this Foundry has one we can draw into. */

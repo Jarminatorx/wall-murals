@@ -1,4 +1,14 @@
-# Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3; built 0.15.5)
+# Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3; built 0.15.5; @bars 0.15.7)
+
+## For Slow Doors 1.47.23 (murals 0.15.7)
+
+- **Points 1 to 3** (`coversDoorSight(wallId, viewer)` for the eyes' token only, `castsDoorLight(wallId)`, `penumbraWallMurals.doorSightChanged`) have been in murals since 0.15.5, as described under "Built" below. Before 0.15.7, murals only covered a door whose mural image was `@door`. A mural pointing at the Bars Image, or at another picture, was declined, so your flat bars stayed (the square).
+- **Point 4, done:** Image `@bars` reads `doorPieces(doc).barsImage` live. The sheet has a bars button beside the door button. Murals covers a door when its mural has Sight from the image and Image `@door`, `@bars`, or the Bars Image's own path. `castsDoorLight` is true while that picture is loaded and the leaves are cast.
+  - A double door's leaves are slices of the one front view (`u` [0, 0.5] and [0.5, 1]), so `u` needs no mirroring for `@bars`.
+  - When the Bars Image changes, an `updateWall` on the door (its flags) or `slowDoors.edgesChanged` is enough for murals to pick it up.
+- **Point 5:** nothing needed. Ascend / Descend pieces' moving bottom / top were already used, clipped to the doorway.
+- **When a door still shows flat bars:** `game.modules.get("penumbra-wall-murals").api.diagnose().eyeShadow.doors` lists each door with a mural: `covered`, `viewer` (the token id it answers true for), and `why` when not.
+
 
 ## Built (murals 0.15.5, for Slow Doors 1.47.20)
 

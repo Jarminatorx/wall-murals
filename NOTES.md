@@ -1,10 +1,23 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.6 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.7 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.7 (2026-11-17: Slow Doors 1.47.23: "the door's bars")
+
+- **Slow Doors 1.47.23** reported that image bars work on Swing, Swivel and Slide, and our eye shadow shows on doors, but its flat bars still showed (a square through them, beside our oval).
+  - It asked again for `coversDoorSight`, `castsDoorLight` and `doorSightChanged`, which have been here since 0.15.5.
+  - The likely gap: 0.15.5 only took over a door whose mural image is `@door`, while Slow Doors' flat bars read its Bars Image.
+- **`@bars`:** a mural on a door can use Slow Doors' Bars Image for it (doorPieces' new `barsImage`: a front view across the whole doorway, see-through parts as gaps). The sheet has a bars button beside the door button. The status line says so when Slow Doors has no Bars Image for the door.
+  - `imageSrc` resolves it live (`doorImageOf` in wall-sheet.js), so the shadows, sight and card read the same picture as Slow Doors' flat bars.
+  - A double door's halves are slices of that one front view (`u` [0, 0.5] and [0.5, 1]), so nothing is mirrored.
+- **Which doors the eye shadow covers:** with Slow Doors and Sight from the image, the image `@door`, `@bars`, or a path that is the door's Bars Image itself.
+- **`diagnose().eyeShadow.doors`:** each door with a mural, its image, whether it's covered, for which viewer, and why not. The reasons: Sight isn't From the image, no Slow Doors, the wrong image, the eye shadow not running, or not in this frame's eye shadow.
+- **Ascend, Descend and Garage** (bars moving with the door, 1.47.23): nothing to change. Their pieces' moving bottom / top were already used and clipped to the doorway.
+- **Tests:** mock 270 (`@bars` and the Bars Image's own path covered; the diagnose report; `@bars` with no Bars Image, none).
 
 ## 0.15.6 (2026-11-17: the user: fog works; a raised token's window)
 
