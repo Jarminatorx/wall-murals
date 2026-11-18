@@ -60,7 +60,7 @@ function screenMask() {
 
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null };
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
@@ -697,6 +697,37 @@ export function hidesToken(token) {
   return true;
 }
 
+/**
+ * Is this door's control (its icon) hidden from the viewer by murals (0.15.20)? The user: with Glass on (Slow Doors'
+ * or the mural's) on a door the eyes look through, other doors' icons showed in the dark beyond it. Foundry shows a
+ * door's icon when its flat sight reaches the door (testVisibility on the door's points); glass lets that flat sight
+ * through, while what the mural's picture hides is only in our eye shadow. So a door Foundry would show is hidden
+ * when the murals block every line from the eyes to that point, at its foot, middle and top. Murals on the door's own
+ * wall don't count (its icon sits on them). False when it can't be told.
+ */
+export function hidesDoor(control, point) {
+  const wall = control?.wall?.document ?? control?.wall ?? null;
+  if (!deps || !active() || !wall || !point) return false;
+  const er = eyeRig();
+  if (!er) return false;
+  const k = deps.pxPerUnit(), wh = wall.flags?.["wall-height"] ?? {};
+  const b = Number(wh.bottom), t = Number(wh.top);
+  const bottom = (Number.isFinite(b) && wh.bottom !== null && wh.bottom !== "" ? b : deps.wallFloor?.(wall) ?? 0) * k;
+  const top = Number.isFinite(t) && wh.top !== null && wh.top !== "" ? t * k : bottom + 2 * gridDist() * k;
+  const list = [];
+  for (const { e, src } of sightMurals()) {
+    if ((e.wall ?? e.doc?.id) === wall.id) continue;
+    const px = pixelsFor(src);
+    if (!px) return false;
+    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px) });
+  }
+  if (!list.length) return false;
+  for (const f of [0.05, 0.5, 0.95]) {
+    if (sightBetween(er.eye, { x: point.x, y: point.y, z: bottom + f * (top - bottom) }, list) >= SIGHT.limited) return false;
+  }
+  return true;
+}
+
 function tearDown() {
   off();
   state.sprite?.parent?.removeChild(state.sprite);
@@ -763,6 +794,8 @@ export function installEyeShadow(d) {
     let hidden = false;
     try {
       if (obj?.document?.documentName === "Token" && hidesToken(obj)) { stats.tokensHidden++; hidden = true; }
+      // 0.15.20: a door's icon (DoorControl: its wall, no document of its own) seen only past a mural.
+      else if (obj?.wall?.document && obj.document?.documentName !== "Token" && hidesDoor(obj, point)) { stats.doorsHidden++; hidden = true; }
     } catch (err) { stats.error = String(err); }
     if (T && obj?.document?.documentName === "Token") { T.tokenCalls++; T.ours += performance.now() - t1; }
     return hidden ? false : seen;

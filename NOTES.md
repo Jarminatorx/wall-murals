@@ -1,10 +1,18 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.19 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.20 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.20 (2026-11-18: the user: glass on a door shows other doors through the fog)
+
+- **The user:** ticking Glass on an image-barred door, Slow Doors' or the mural's, made other doors' icons show in the dark beyond it.
+- **The likely cause:** glass lets Foundry's flat sight through the door, and Foundry shows a door's icon wherever its flat sight reaches (`testVisibility` on the door's points). What the door's picture hides is only in our eye shadow, which hid tokens (0.14.1) but not door icons.
+- **The fix:** the `testVisibility` wrapper also hides a door's icon (an object with a `wall`) that Foundry would show, when the murals block every line from the eyes to that point, at the door's foot, middle and top (`hidesDoor`). Murals on the door's own wall don't count. `diagnose().eyeShadow.doorsHidden` counts them.
+- **Also:** the "no Bars Image" status line no longer mentions Slow Doors' Bars from Image tick (gone in its next build).
+- **Tests:** mock 312 (an icon behind the disc hidden; beside it and on the viewer's side seen; a tall door's top clearing it seen; the mural's own wall not hiding its icon).
 
 ## 0.15.19 (2026-11-18: the user: "perfect in that scene"; a mural wall too fat in another; Slow Doors' glass notes)
 

@@ -108,7 +108,7 @@
       "StatusOff": "Off: this wall is a plain wall. Tick the box to cast its mural.",
       "StatusNoImage": "No image yet: pick one to cast a mural.",
       "StatusNoDoorImage": "@door, but this door has no image (Door Animation's texture).",
-      "StatusNoBarsImage": "@bars, but Slow Doors has no Bars Image for this door (turn on Bars from Image in its Bars group).",
+      "StatusNoBarsImage": "@bars, but Slow Doors has no Bars Image for this door (set one in its Bars group).",
       "StatusImageError": "The image couldn't be loaded. Check its path.",
       "StatusClear": "Opacity 0: the mural lets all light through, so it casts no shadow.",
       "StatusNoLight": "No light casts it yet: a light has to reach this wall (in range, on its level).",

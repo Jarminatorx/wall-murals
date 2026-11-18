@@ -1265,6 +1265,18 @@ const result = await page.evaluate(async () => {
       check("tokens: one beside it is seen", vis.testVisibility(beside.center, { object: beside }) === true);
       check("tokens: a tall one behind it is seen (its head over the disc)", vis.testVisibility(tall.center, { object: tall }) === true);
       check("tokens: one on the viewer's side is seen", vis.testVisibility(near.center, { object: near }) === true);
+      // 0.15.20 (the user: with glass on a door, other doors' icons showed in the dark beyond it): a door's icon
+      // (DoorControl: its wall) Foundry would show is hidden when the murals block every line to it.
+      {
+        const doorAt = (x, y, id = "dc") => ({ wall: { document: { id, c: [x - 50, y, x + 50, y], flags: { "wall-height": { bottom: 0, top: 6 } } } } });
+        const behindD = doorAt(1400, 900), besideD = doorAt(1150, 900), nearD = doorAt(1400, 1350);
+        check("doors: an icon behind the disc is hidden", vis.testVisibility({ x: 1400, y: 900 }, { object: behindD }) === false);
+        check("doors: one beside it, or on the viewer's side, is seen", vis.testVisibility({ x: 1150, y: 900 }, { object: besideD }) === true && vis.testVisibility({ x: 1400, y: 1350 }, { object: nearD }) === true);
+        const tall = doorAt(1400, 900, "dt"); tall.wall.document.flags["wall-height"].top = 60;
+        check("doors: a tall door behind it, its top clearing the disc, is seen", vis.testVisibility({ x: 1400, y: 900 }, { object: tall }) === true);
+        const own = doorAt(1400, 1200, "e1");
+        check("doors: the mural's own wall doesn't hide its icon", vis.testVisibility({ x: 1400, y: 1200 }, { object: own }) === true);
+      }
       check("tokens: the viewer itself, and things that aren't tokens, as Foundry says", vis.testVisibility(viewer.center, { object: viewer }) === true && vis.testVisibility({ x: 1400, y: 900 }, {}) === true);
       // 0.15.1: the timing probe (for Slow Doors' image bars) runs its four phases and the bench, and leaves things as they were.
       {

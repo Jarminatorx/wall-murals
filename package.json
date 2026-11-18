@@ -1,6 +1,6 @@
 {
   "name": "penumbra-wall-murals",
-  "version": "0.15.19",
+  "version": "0.15.20",
   "description": "Penumbra – Wall Murals (Foundry VTT module): test dependencies only",
   "scripts": { "test": "sh test/run-all.sh" },
   "type": "module",
