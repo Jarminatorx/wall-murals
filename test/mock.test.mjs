@@ -1211,6 +1211,29 @@ const result = await page.evaluate(async () => {
       check("image bars: a door it doesn't cover, false", api.coversDoorSight("d1", viewer) === false);
       check("image bars: Slow Doors told (doorSightChanged)", told.includes("bars"), JSON.stringify(told));
       check("image bars: castsDoorLight while its leaf is cast", api.castsDoorLight("bars") === true && api.castsDoorLight(bars) === true);
+      // 0.15.8 (Slow Doors' probe): a moving leaf. Its pieces change (edgesChanged) and Slow Doors' sweep asks before
+      // our next update: still true, worked out now; the frame's render then draws the leaf where it is now.
+      {
+        const sdPieces = mods["slow-doors"].api.doorPieces;
+        let seg = [1700, 1200, 1800, 1200];
+        mods["slow-doors"].api.doorPieces = d => (d.id === "bars" ? { state: "moving", open: 0.5, live: true, pieces: [{ segment: seg, u: [0, 0.5], bottom: 0, top: 10 }] } : null);
+        Hooks.callAll("slowDoors.edgesChanged", bars);
+        check("moving door: covered while its pieces change, before our next update", api.coversDoorSight("bars", viewer) === true);
+        const before = ES.state.key;
+        renderer.render(new PIXI.Container());   // a frame to the screen: prerender brings the eye shadow up to date
+        const leaf = ES.plan()?.items?.find(i => i.door && i.wall === "bars")?.mural;
+        check("moving door: drawn for the leaf where it is now, before the frame renders", ES.state.key !== before && ES.state.key === ES.plan()?.key && Math.round(leaf?.bx) === 1800, JSON.stringify([leaf?.ax, leaf?.bx]));
+        // Foundry rebuilds its vision mask mid-frame (our sprite out of it): back before the render.
+        vmask.removeChild(ES.state.sprite);
+        renderer.render(new PIXI.Container());
+        check("moving door: our sprite back in Foundry's vision mask, last, before the render", vmask.children.at(-1) === ES.state.sprite && ES.state.sprite.visible);
+        // Slid almost into the wall, then a frame later a little more: true each time it's asked (no flicker).
+        const seen = [];
+        for (const x of [1710, 1705, 1702]) { seg = [1700, 1200, x, 1200]; Hooks.callAll("slowDoors.edgesChanged", bars); seen.push(api.coversDoorSight("bars", viewer)); }
+        check("moving door: no flicker while it opens", seen.every(Boolean), JSON.stringify(seen));
+        mods["slow-doors"].api.doorPieces = sdPieces;
+        Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();
+      }
       check("image bars: no flat sight pieces of ours on the door", ![...(canvas.edges?.values?.() ?? [])].some(e => e._pwmPiece && String(e.id).includes(".bars.")));
       // The setting off: no longer covered, Slow Doors told (its flat bars back).
       told.length = 0;
@@ -1237,6 +1260,7 @@ const result = await page.evaluate(async () => {
         check(`image bars: ${label}, covered`, api.coversDoorSight("bars", viewer) === true && M.imageSrc(bars) === disc, M.imageSrc(bars));
       }
       const rep = api.diagnose().eyeShadow.doors.find(r => r.wall === "bars");
+      check("diagnose: doors is an array of { wall, image, picture, covered, viewer, why }", Array.isArray(api.diagnose().eyeShadow.doors) && rep && ["wall", "image", "picture", "covered", "viewer", "why"].every(k => k in rep));
       check("image bars: diagnose says it's covered and for whom", rep?.covered === true && rep.why === "covered", JSON.stringify(rep));
       barsImage = null;
       bars.flags["penumbra-wall-murals"].mural.image = "@bars";

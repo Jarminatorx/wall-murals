@@ -1,10 +1,32 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.7 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.8 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.8 (2026-11-17: Slow Doors 1.47.24's probe of a moving barred door)
+
+- **The probe** (a Slide door, `@bars`, Sight from the image, token selected, sampled every 50 ms):
+  - **Closing:** `coversDoorSight` true throughout, yet a leaf-sized see-through square moved with the leaf. The oval came back only once the door was shut.
+  - **Opening:** `coversDoorSight` flickered (false at 0.01, true at 0.62, false at 0.82…).
+  - Slow Doors' flat bars rightly stepped aside whenever we said true, so that was a leak: a player saw through the solid parts while the door moved.
+- **Causes:**
+  - **The eye shadow dropped out of the frame:** it was brought up to date only in the ticker (LOW + 1). A moving door changes edges after that, and Foundry's vision rebuild can take our sprite out of its vision mask, so the frame rendered without it.
+  - **The answer was read from a stored list:** `coversDoorSight` read a covered list filled by the last `update()`. A sweep could fall between updates.
+- **Fixes:**
+  - **Again before every screen render:** `update()` also runs on the renderer's `prerender` (screen renders only, never re-entered, `stats.prerender`). The frame's eye shadow is drawn for the door's pieces as they stand after that frame's edge changes, and our sprite is put back in the vision mask if Foundry took it out. When nothing changed, its key keeps it.
+  - **`coversDoorSight` worked out when asked:** the eye shadow running, the viewer's token, and the door's leaf (not the solid wall round it) among this frame's murals with its image loaded. If an `update()` failed (`state.failed`), the answer is false until one succeeds.
+  - **`doorSightChanged`** fires from the same answer.
+  - **The leaf's place:** the oval follows the leaf at Slow Doors' `edgesChanged` pace (about 30 a second at Medium), since that's when murals reads `doorPieces` again.
+- **`diagnose().eyeShadow.doors`:** an array of `{ wall, image, picture, covered, viewer, why }` (the wall id under `wall`), now for every door wall with a mural, loaded or not. `why` names the first reason it isn't covered, or says "covered".
+- **Tests:** mock 275:
+  - covered while a leaf's pieces change, before our next update;
+  - the frame drawn for the leaf where it is now;
+  - our sprite back in the vision mask before the render;
+  - no flicker while it opens;
+  - the diagnose shape.
 
 ## 0.15.7 (2026-11-17: Slow Doors 1.47.23: "the door's bars")
 

@@ -1,6 +1,18 @@
 # Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3; built 0.15.5; @bars 0.15.7)
 
-## For Slow Doors 1.47.23 (murals 0.15.7)
+## For Slow Doors 1.47.24's probe (murals 0.15.8)
+
+Your option 1, the oval moving with the door:
+- **The see-through leaf while closing:** our eye shadow was brought up to date in the ticker only. A moving door's edge changes, and Foundry's vision rebuild, came after it in the frame and could knock our sprite out of the vision mask. Now the eye shadow is brought up to date again just before every screen render (the renderer's `prerender`), after that frame's edge changes. It draws the door's pieces as `doorPieces` gives them then, and our sprite goes back in the vision mask if it was taken out.
+- **The flicker while opening:** `coversDoorSight(wallId, viewer)` read a list filled by the last update. It's now worked out when you ask:
+  - the eye shadow is running;
+  - `viewer` is the token the eye shadow is drawn from;
+  - the door's leaf (not the solid wall round it) is among this frame's murals, with its image loaded.
+
+  What you're told is what the frame draws. If an update fails, the answer is false until one succeeds.
+- **The leaf's place** follows `doorPieces` as of your last `penumbraWallMurals`-side refresh, which is your `slowDoors.edgesChanged` (about 30 a second at Medium). If your flat-bar marks move every frame but `edgesChanged` is paced, the oval's leaf edge can trail the leaf by up to one pacing step. If that shows, fire `edgesChanged` every frame while a covered door moves (our redraw is about 0.25 ms).
+- **`diagnose().eyeShadow.doors`:** an array, one entry per door wall with a mural (loaded or not): `{ wall, image, picture, covered, viewer, why }`. Look it up with `doors.find(d => d.wall === wallId)`. `picture` is "@door", "@bars", "path" or null. `viewer` is the token id it answers true for. `why` is "covered", or the first reason it isn't.
+
 
 - **Points 1 to 3** (`coversDoorSight(wallId, viewer)` for the eyes' token only, `castsDoorLight(wallId)`, `penumbraWallMurals.doorSightChanged`) have been in murals since 0.15.5, as described under "Built" below. Before 0.15.7, murals only covered a door whose mural image was `@door`. A mural pointing at the Bars Image, or at another picture, was declined, so your flat bars stayed (the square).
 - **Point 4, done:** Image `@bars` reads `doorPieces(doc).barsImage` live. The sheet has a bars button beside the door button. Murals covers a door when its mural has Sight from the image and Image `@door`, `@bars`, or the Bars Image's own path. `castsDoorLight` is true while that picture is loaded and the leaves are cast.

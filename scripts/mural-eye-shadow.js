@@ -41,8 +41,8 @@ export const EYE_MASK = Object.freeze({ minTexel: 1, maxSide: 2048 });
 const VIEW_MARGIN = 0.3, VIEW_SNAP = 512;
 
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
-const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false };
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, error: null };
+const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, prerender: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
@@ -128,13 +128,17 @@ function barsPicture(doc, f) {
 export function doorReport() {
   if (!deps) return [];
   const sd = game.modules?.get?.("slow-doors"), sdOn = !!sd && sd.active !== false && typeof sd.api?.doorPieces === "function";
-  const out = [], seen = new Set();
-  for (const e of deps.currentMurals()) {
-    if (!isDoor(e.doc) || seen.has(e.doc.id)) continue;
-    seen.add(e.doc.id);
-    const f = deps.muralFlags(e.doc);
-    const why = f?.sight !== "image" ? "Sight isn't From the image" : !sdOn ? "no Slow Doors doorPieces" : !barsPicture(e.doc, f) ? "Image isn't @door, @bars or the Bars Image" : !active() ? "eye shadow not running (setting, viewer or vision mask)" : !doors.ids.has(e.doc.id) ? "not in this frame's eye shadow (image loading, out of reach)" : "covered";
-    out.push({ wall: e.doc.id, image: f?.image ?? null, picture: barsPicture(e.doc, f), covered: doors.ids.has(e.doc.id), viewer: doors.viewer?.document?.id ?? doors.viewer?.id ?? null, why });
+  const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
+  const token = active() ? eyeRig()?.token ?? null : null;
+  const out = [];
+  for (const doc of walls) {
+    const f = isDoor(doc) ? deps.muralFlags(doc) : null;
+    if (!f) continue;
+    const covered = !!token && coversDoorSight(doc.id, token);
+    const why = covered ? "covered" : f.sight !== "image" ? "Sight isn't From the image" : !sdOn ? "no Slow Doors doorPieces" : !barsPicture(doc, f) ? "Image isn't @door, @bars or the Bars Image"
+      : state.failed ? `eye shadow failed: ${stats.error}` : !active() ? "eye shadow not running (setting, viewer or vision mask)"
+      : !deps.imageSrc(doc, f) ? "no picture (@door or @bars has none for this door)" : "not cast now (its image loading, or no leaf in the doorway)";
+    out.push({ wall: doc.id, image: f.image ?? null, picture: barsPicture(doc, f), covered, viewer: token?.document?.id ?? token?.id ?? null, why });
   }
   return out;
 }
@@ -211,7 +215,7 @@ export function update() {
     if (!p || !mask) {
       if (!mask && deps?.enabled?.() !== false && eyeRig()) stats.noMask++;
       if (timing.on) timing.update.push(performance.now() - tu);
-      setDoors(null, null);
+      setDoors(act ? coveredIds() : null, act ? eyeRig()?.token ?? null : null);
       return off();
     }
     let redraw = p.key !== state.key || !state.rt || state.rt.destroyed;
@@ -236,10 +240,12 @@ export function update() {
       if ("renderDirty" in mask) mask.renderDirty = true;
     } else stats.kept++;
     attach(mask);
-    setDoors(p.items.filter(i => i.door).map(i => i.wall), eyeRig()?.token ?? null);
+    state.failed = false;
+    setDoors(coveredIds(), eyeRig()?.token ?? null);
     if (timing.on) timing.update.push(performance.now() - tu);
   } catch (err) {
     stats.error = String(err);
+    state.failed = true;
     console.error(`${MODULE_ID} | eye shadow`, err);
     setDoors(null, null);
     off();
@@ -286,10 +292,36 @@ function tokenDocOf(v) {
  */
 export function coversDoorSight(wall, viewer) {
   const id = typeof wall === "string" ? wall : wall?.document?.id ?? wall?.id;
-  if (!id || !state.on || !doors.ids.has(id) || !doors.viewer) return false;
-  // The eyes' token itself, its vision source (.object) or its document; else the same token by id.
-  const t = doors.viewer, d = t.document ?? null;
-  if (!viewer) return false;
+  if (!id || !viewer || !deps || state.failed || !active()) return false;
+  const t = eyeRig()?.token;
+  if (!t || !sameToken(viewer, t)) return false;
+  return coveredNow(id);
+}
+
+/**
+ * Is this door in the eye shadow as it will be drawn for this frame (0.15.8)? Worked out when asked, from the door's
+ * murals as they stand now, not from a list filled by the last update (Slow Doors' probe: read between updates, the
+ * answer flickered while a door opened). The frame's drawing follows them: update() runs again just before the
+ * canvas renders (prerender), after every edge change of the frame.
+ */
+function coveredNow(id) {
+  for (const { e, src } of sightMurals()) {
+    if (!isDoor(e.doc) || (e.wall ?? e.doc?.id) !== id || e.mural?.solid) continue;
+    if (deps.imageFor(src, EYE_IMAGE)?.texture) return true;
+  }
+  return false;
+}
+
+/** Every door coveredNow says yes to (for doorSightChanged). */
+function coveredIds() {
+  const out = new Set();
+  for (const { e, src } of sightMurals()) if (isDoor(e.doc) && !e.mural?.solid && deps.imageFor(src, EYE_IMAGE)?.texture) out.add(e.wall ?? e.doc?.id);
+  return out;
+}
+
+/** The eyes' token itself, its vision source (.object) or its document; else the same token by id. */
+function sameToken(viewer, t) {
+  const d = t.document ?? null;
   if (viewer === t || viewer.object === t || (d && (viewer === d || viewer.document === d || viewer.object?.document === d))) return true;
   const a = tokenDocOf(viewer);
   return !!a && d?.id != null && a.id === d.id;
@@ -515,6 +547,8 @@ function tearDown() {
   state.sprite = state.rt = state.painter = null;
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
   state.ticker = null;
+  if (state.prerender) canvas?.app?.renderer?.off?.("prerender", state.prerender);
+  state.prerender = null; state.failed = false;
   state.active = false;
 }
 
@@ -526,6 +560,19 @@ export function installEyeShadow(d) {
     if (!ticker || state.ticker) return;
     state.ticker = update;
     ticker.add(update, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1);
+    // 0.15.8 (Slow Doors' probe: a see-through leaf while a barred door moved): once more just before the canvas
+    // renders to the screen, after the frame's edge changes and Foundry's vision rebuild (which can take our sprite
+    // out of its vision mask). Kept when nothing changed (its key); only renders to the screen, never re-entered.
+    const renderer = canvas?.app?.renderer;
+    if (renderer?.on && !state.prerender) {
+      let busy = false;
+      state.prerender = () => {
+        if (busy || renderer.objectRenderer?.renderingToScreen === false) return;
+        busy = true;
+        try { stats.prerender++; update(); } finally { busy = false; }
+      };
+      renderer.on("prerender", state.prerender);
+    }
   });
   Hooks.on("canvasTearDown", tearDown);
   // Tokens: Foundry's own test first; a token it shows is hidden if the murals block every line to it.
