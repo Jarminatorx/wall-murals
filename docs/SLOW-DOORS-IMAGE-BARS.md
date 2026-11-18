@@ -1,5 +1,13 @@
 # Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3; built 0.15.5; @bars 0.15.7)
 
+
+## For Slow Doors: glass and a simpler setup (murals 0.15.19)
+
+1. **Frost blurring the glass's edges:** murals' view never had a stencil mask (its regions are cut inside a filter), but the cut ran in the same filter stack as Frost's blur, and PIXI runs a stack at its lowest resolution: so the edge could come out at the blur's half resolution, and Ripple bent it. Now, as yours: the sprite carries the regions' mask and tint, Frost's blur and Ripple; a holder round it carries the cut (the same regions, dividing by the blurred mask), at full resolution, last. Blurred inside, the edge crisp, softened only as Foundry's vision edges are (2.5 × `canvas.blur.strength` screen px).
+2. **Chunky oval edges with the mural's Glass on (`@bars`):** the glass view only copies what's on screen, so the oval's edge is the eye shadow's. Since 0.15.15–0.15.18 the eye shadow is drawn at about one screen px a texel and carries Foundry's own vision blur, so the blocky edge (2 world px texels back then) should be gone. One thing that can still look rough: with Glass on, the picture's colours count, and a dark-tinted part that lets sight by close to Limited (15 %) sits on the eye shadow's cut (0.15.16: below Limited, none). If it still looks blocky, a screenshot with the mural's Colour and Glass values would tell which.
+3. **`api.drawsDoorSight(wallId)`** (or the WallDocument, or its placeable): true while the door's mural is on with Sight from the image, whatever its Glass box says. Read it live each time, as `tintsLight`. With it true, murals owns the door's glass: its Glass on, murals tints the view; off, plain see-through, tinted by neither. A change to it always comes with an `updateWall` (the mural's flags) or the sheet's live preview (`glassChanged`).
+4. **3D bars:** on a door whose `doorPieces(doc).barsImage` is set, the Mural section's Image group starts with a **3D bars** switch. Ticked, it turns the mural on, sets Image `@bars` and Sight from the image (and the wall's Light to None, as the mural's on box does). Unticked, the mural goes off. It shows ticked while all three hold. Without a Bars Image it's hidden. Nothing changes for murals when your Bars from Image tick goes: `@bars` reads `barsImage`, as now.
+
 ## A change in murals 0.15.14: `coversDoorSight` counts the lintel too
 
 - **Now true** while the eye shadow draws any part of the door: the leaves, and the wall round the doorway (the lintel, and the sill under a raised doorway). So it stays true while a door with a doorway is open: murals draws its lintel.

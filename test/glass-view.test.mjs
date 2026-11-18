@@ -113,11 +113,25 @@ const out = await page.evaluate(async () => {
   renderer.render(stage);
   at = readScreen();
   check("view: soft edge: just past the wall's line, partly tinted", at(60, 83)[2] > 5 && at(60, 83)[2] < 55 && near(at(60, 92), sceneAt(60, 92)), `${at(60, 83)} ${at(60, 92)}`);
+  // 0.15.19 (Slow Doors 1.47.24): the edge is cut after Frost's blur (at half resolution past 8 px) and Ripple, at
+  // full resolution: the same edge as hard glass, along the whole wall (blue is 60 everywhere there, the tint takes it).
+  {
+    const edge = () => { const a = readScreen(); const out = []; for (const x of [40, 61, 83, 117, 139]) for (let y = 74; y <= 90; y++) out.push(a(x, y)[2]); return out; };
+    const hard = edge();
+    for (const [nm, lk, tol] of [["Frost 0.5 (its blur at half resolution)", { frost: 0.5 }, 2], ["Ripple 0.6 (what it bends in from outside the pane is cut again)", { ripple: 0.6, ripplePhase: 0.3 }, 10]]) {
+      look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1, ...lk });
+      renderer.render(stage);
+      const e = edge(), worst = Math.max(...e.map((v, i) => Math.abs(v - hard[i])));
+      check(`view: ${nm}: the glass's edge as crisp as hard glass's (cut after it)`, worst <= tol, `worst ${worst}`);
+    }
+    look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+    renderer.render(stage);
+  }
   // A new Strength (a new tint) reuses the slot: no new sprite, no first-frame shred (the user).
   const slot0 = node.slots[0].sprite;
   look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 0.55 });
   renderer.render(stage);
-  check("view: a new tint reuses the slot (no new sprite)", node.slots.length === 1 && node.slots[0].sprite === slot0, node.slots.length);
+  check("view: a new tint reuses the slot (no new sprite)", node.slots.length === 1 && node.slots[0].sprite === slot0 && node.slots[0].holder?.children[0] === slot0 && node.slots[0].holder.filters?.[0] === node.slots[0].renorm, node.slots.length);
   // Frost blurs only what's seen through the glass: a bright band on this side doesn't bleed in, and no tinted halo
   // goes out past the pane.
   const band = new PIXI.Graphics().beginFill(0xffffff).drawRect(0, 84, W, 12).endFill();

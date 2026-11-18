@@ -229,6 +229,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       <p class="pwm-note pwm-status" hidden></p>
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${sub("pwm:image", L("ImageLegend"), `
+        ${door ? row(L("Bars3D"), L("Bars3DHint"), '<input type="checkbox" class="pwm-bars3d">', { cls: "pwm-bars3d-row" }) : ""}
         ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctl(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`))}
         ${row(L("Thickness"), L("ThicknessHint"), kit.ui.number(field("thickness"), val(f.thickness), { min: 0, step: 0.5, placeholder: "0", unit: units }))}
         ${row(L("HeightFromImage"), L("HeightFromImageHint"), check("heightFromImage"))}
@@ -329,7 +330,34 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
     lockFace();
     lockSight();
-    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); placeSection(form, section); kit.refit(app); });
+    // 3D bars (0.15.19, Slow Doors' simpler setup): on a door with a Bars Image in Slow Doors (doorPieces' barsImage),
+    // one switch for the three settings image bars need: the mural on, Image @bars, Sight from the image. Off: the
+    // mural off. It shows ticked while all three hold; not saved itself (the three fields are).
+    const bars3d = section.querySelector(".pwm-bars3d");
+    const enabledBox = () => section.querySelector(`:scope > legend [name="${field("enabled")}"]`) ?? section.querySelector(".pwm-legend-toggle");
+    const barsImageNow = () => { try { const sd = game.modules?.get?.("slow-doors"); return sd && sd.active !== false ? sd.api?.doorPieces?.(doc)?.barsImage ?? null : null; } catch { return null; } };
+    const sync3d = () => {
+      if (!bars3d) return;
+      const r = bars3d.closest(".pwm-row");
+      if (r) r.hidden = !(isDoorWall() && !!barsImageNow());
+      const img = String(section.querySelector(`[name="${field("image")}"]`)?.value ?? "").trim();
+      bars3d.checked = !!enabledBox()?.checked && img === "@bars" && sightSel?.value === "image";
+    };
+    bars3d?.addEventListener("change", () => {
+      const fire = (el, ...types) => types.forEach(t => el?.dispatchEvent(new Event(t, { bubbles: true })));
+      const en = enabledBox();
+      if (bars3d.checked) {
+        const input = section.querySelector(`[name="${field("image")}"]`);
+        if (input && input.value !== "@bars") { input.value = "@bars"; fire(input, "input", "change"); }
+        if (sightSel && sightSel.value !== "image") { sightSel.value = "image"; fire(sightSel, "change"); }
+        if (en && !en.checked) { en.checked = true; fire(en, "change"); }
+      } else if (en?.checked) { en.checked = false; fire(en, "change"); }
+      sync3d();
+    });
+    sync3d();
+    form.addEventListener("change", () => sync3d());
+    form.addEventListener("input", () => sync3d());
+    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); sync3d(); placeSection(form, section); kit.refit(app); });
 
     // On / off (0.11.0). On: the wall's Light restriction goes to None (the mural casts the shadow, so the wall must
     // let light by). Off: back to what it was before (Normal if it was saved on). The user can still set Light.

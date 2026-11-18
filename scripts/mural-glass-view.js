@@ -217,10 +217,16 @@ function makeNode() {
     }
     slot(i) {
       while (this.slots.length <= i) {
-        const S = { sprite: new PIXI.Sprite(this.rt ?? PIXI.Texture.EMPTY), blur: null, ripple: null,
+        // 0.15.19 (Slow Doors 1.47.24): the regions' edge is cut on a holder round the sprite, at full resolution,
+        // after the sprite's own filters (the regions' mask and tint, Frost's blur, Ripple). PIXI runs a stack of
+        // filters at its lowest resolution, so with a big Frost (its blur at half) the edge came out jaggy, and Ripple
+        // bent it. Now: blurred inside, the edge crisp (softened only as Foundry's vision edges are), as Slow Doors'.
+        const S = { sprite: new PIXI.Sprite(this.rt ?? PIXI.Texture.EMPTY), holder: new PIXI.Container(), blur: null, ripple: null,
           region: regionFilter(0), renorm: regionFilter(1) };
         S.sprite.visible = false;
-        this.addChild(S.sprite);
+        S.holder.addChild(S.sprite);
+        S.holder.filters = [S.renorm];
+        this.addChild(S.holder);
         this.slots.push(S);
       }
       return this.slots[i];
@@ -271,11 +277,11 @@ function makeNode() {
           S.blur.blur = px;
           S.blur.resolution = px > 8 ? 0.5 : 1;   // a big blur at half resolution: looks the same, costs less
           filters.push(S.blur);
-          // The masked blur's second half: the same regions, dividing by the blurred mask.
-          const v = S.renorm.uniforms;
-          v.uView.set(u.uView); v.uQ.set(u.uQ); v.uTint.set(u.uTint); v.uCount = u.uCount; v.uSoft = u.uSoft;
-          filters.push(S.renorm);
         }
+        // The masked blur's second half, on the holder (full resolution, after Ripple too): the same regions, dividing
+        // by the blurred mask, and the edge cut again. Without Frost it leaves the view as the regions drew it.
+        { const v = S.renorm.uniforms;
+          v.uView.set(u.uView); v.uQ.set(u.uQ); v.uTint.set(u.uTint); v.uCount = u.uCount; v.uSoft = u.uSoft; }
         if (r0.ripple > 0) {
           S.ripple ??= new PIXI.Filter(undefined, RIPPLE_FRAG, { uView: new Float32Array(3), uRip: new Float32Array(3) });
           S.ripple.uniforms.uView.set([t.a, t.tx, t.ty]);

@@ -1086,6 +1086,17 @@ const result = await page.evaluate(async () => {
       check("eye shadow: zoomed out to 0.5, 2 world px (still one screen px)", ES.state.layout.texel === 2, ES.state.layout.texel);
       delete canvas.stage; ES.update();
     }
+    // 0.15.19 (the user: a mural wall "bulging out" past the walls it joins, and fatter round a hole): no fade of the
+    // eye shadow's own onto the viewer's side or past its ends; it starts on the wall's line (Foundry's blur softens it).
+    {
+      const mf = ew.flags["penumbra-wall-murals"].mural;
+      Object.assign(mf, { scaleX: 0.5, scaleY: 0.5, fillOpacity: 1 });
+      Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+      check("eye shadow: a solid stretch hides right behind the wall's line", shade(1250, 1194) < 30, shade(1250, 1194));
+      check("eye shadow: nothing in front of the wall's line (no fade onto the viewer's side)", shade(1250, 1206) > 245 && shade(1250, 1203) > 245, `${shade(1250, 1206)} ${shade(1250, 1203)}`);
+      for (const k of ["scaleX", "scaleY", "fillOpacity"]) delete mf[k];
+      Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+    }
     // 0.15.18 (the user: a step where the eye shadow runs on from Foundry's own, blurred, sight edge): Foundry's
     // vision blur on our sprite too; what it hides blurred (so the filter's padding hides nothing), the mask darkened by it.
     {
@@ -1301,6 +1312,39 @@ const result = await page.evaluate(async () => {
       check("image bars: a door it doesn't cover, false", api.coversDoorSight("d1", viewer) === false);
       check("image bars: Slow Doors told (doorSightChanged)", told.includes("bars"), JSON.stringify(told));
       check("image bars: castsDoorLight while its leaf is cast", api.castsDoorLight("bars") === true && api.castsDoorLight(bars) === true);
+      // 0.15.19 (Slow Doors): drawsDoorSight: the door's mural on with Sight from the image, whatever its Glass.
+      check("drawsDoorSight: on, Sight from the image", api.drawsDoorSight("bars") === true && api.drawsDoorSight(bars) === true && api.drawsDoorSight("d1") === false);
+      bars.flags["penumbra-wall-murals"].mural.sight = "wall";
+      check("drawsDoorSight: Sight as the wall, false", api.drawsDoorSight("bars") === false);
+      bars.flags["penumbra-wall-murals"].mural.sight = "image"; bars.flags["penumbra-wall-murals"].mural.enabled = false;
+      check("drawsDoorSight: the mural off, false", api.drawsDoorSight("bars") === false);
+      delete bars.flags["penumbra-wall-murals"].mural.enabled;
+      // 0.15.19: the sheet's 3D bars switch, on a door with a Bars Image: the mural on, @bars, Sight from the image.
+      {
+        const sdp = mods["slow-doors"].api.doorPieces;
+        mods["slow-doors"].api.doorPieces = d => ({ ...(sdp(d) ?? {}), barsImage: disc });
+        const f3 = document.createElement("form");
+        f3.innerHTML = `<fieldset><select name="light"><option value="20" selected>Normal</option><option value="0">None</option></select><select name="door"><option value="1" selected>Door</option></select></fieldset><footer class="form-footer"></footer>`;
+        document.body.append(f3);
+        const d3 = { id: "b3", door: 1, c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image: "", enabled: false } } } };
+        Hooks.callAll("renderWallConfig", { document: d3, element: f3, setPosition() {} }, f3);
+        const sw = f3.querySelector(".pwm-bars3d"), q = k => f3.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
+        check("3D bars: shown on a door with a Bars Image, off", !!sw && !sw.closest(".pwm-row").hidden && sw.checked === false);
+        sw.checked = true; sw.dispatchEvent(new Event("change", { bubbles: true }));
+        check("3D bars: one tick turns the mural on, Image @bars, Sight from the image, Light None", q("enabled").checked && q("image").value === "@bars" && q("sight").value === "image" && f3.querySelector('[name="light"]').value === "0", `${q("enabled").checked} ${q("image").value} ${q("sight").value}`);
+        q("sight").value = "wall"; q("sight").dispatchEvent(new Event("change", { bubbles: true }));
+        check("3D bars: shows off once one of the three changes", sw.checked === false);
+        q("sight").value = "image"; q("sight").dispatchEvent(new Event("change", { bubbles: true }));
+        sw.checked = false; sw.dispatchEvent(new Event("change", { bubbles: true }));
+        check("3D bars: untick turns the mural off", q("enabled").checked === false);
+        Hooks.callAll("closeWallConfig", { document: d3 });
+        f3.remove();
+        mods["slow-doors"].api.doorPieces = sdp;
+        const f4 = document.createElement("form"); f4.innerHTML = `<footer class="form-footer"></footer>`; document.body.append(f4);
+        Hooks.callAll("renderWallConfig", { document: { ...d3, id: "b4" }, element: f4, setPosition() {} }, f4);
+        check("3D bars: hidden without a Bars Image", f4.querySelector(".pwm-bars3d")?.closest(".pwm-row")?.hidden === true);
+        Hooks.callAll("closeWallConfig", { document: { id: "b4" } }); f4.remove();
+      }
       // 0.15.8 (Slow Doors' probe): a moving leaf. Its pieces change (edgesChanged) and Slow Doors' sweep asks before
       // our next update: still true, worked out now; the frame's render then draws the leaf where it is now.
       {

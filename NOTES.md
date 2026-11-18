@@ -1,10 +1,22 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.18 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.19 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.19 (2026-11-18: the user: "perfect in that scene"; a mural wall too fat in another; Slow Doors' glass notes)
+
+- **The user, another test scene:** a mural wall joined to plain walls "bulging out" past them, on both sides, and the strip under a hole "fatter than it should be".
+  - **The cause:** the eye shadow's own fade (`EYE_SOFT`, 0.1 squares since 0.14.2): onto the viewer's side of the wall's line, and past its free ends. It hid the seam between our crisp edge and Foundry's blurred ones. Since 0.15.18 ours gets Foundry's own blur, so it only made the wall fatter by its width.
+  - **The fix:** `EYE_SOFT` 0: the eye shadow starts on the wall's line and stops at its ends, and Foundry's blur softens it as it does the walls beside it.
+- **Slow Doors (after 0.15.9), four points** (answers in `docs/SLOW-DOORS-IMAGE-BARS.md`):
+  1. **Frost blurring the glass's edges:** the view's regions are now cut on a holder round the sprite, at full resolution, after the sprite's own filters (the regions' mask and tint, Frost's blur, Ripple). PIXI runs a filter stack at its lowest resolution, so the edge could come out at a big blur's half resolution, and Ripple bent it. Blurred inside, the edge crisp, as Slow Doors 1.47.24's glass.
+  2. **Chunky oval edges with Glass on `@bars`:** the view copies the screen, so that edge is the eye shadow's; 0.15.15–0.15.18 should have smoothed it. Asked for a screenshot if not.
+  3. **`api.drawsDoorSight(wallId)`:** true while a door's mural is on with Sight from the image, whatever its Glass: Slow Doors hands that door's glass to murals.
+  4. **3D bars:** on a door with a Bars Image in Slow Doors (`doorPieces(doc).barsImage`), a switch at the top of the Image group: on turns the mural on with Image `@bars` and Sight from the image (Light None); off turns the mural off. Ticked while all three hold; hidden without a Bars Image.
+- **Tests:** glass view 23 (Frost's and Ripple's edge as crisp as hard glass's; the holder), mock 308 (nothing in front of the wall's line; `drawsDoorSight`; the 3D bars switch on, off, shown, hidden).
 
 ## 0.15.18 (2026-11-18: the user: "great"; a visible step where the eye shadow runs on from Foundry's edge)
 

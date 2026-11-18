@@ -105,7 +105,11 @@ function groundOf(t) {
  * squares: all hidden on the line and behind it, none this far onto the viewer's side (0.14.3: over the light's full
  * shadow there, so no half-seen strip). Its free ends fade out past themselves as far (0.14.3).
  */
-export const EYE_SOFT = 0.1;
+// 0.15.19 (the user: a mural wall "bulging out" past the walls it joins, both sides, and the strip under a hole
+// "fatter than it should be"): none. This fade (0.14.2) hid the seam between our crisp edge and Foundry's blurred
+// ones; since 0.15.18 ours gets Foundry's own blur, so the fade only made the wall fatter by its width (onto the
+// viewer's side, and past its free ends).
+export const EYE_SOFT = 0;
 
 /** A mural as sight sees it: its colours only with Glass on (sightProfile's rule); soft only across its line. */
 function forSight(m, soft = 0) {
