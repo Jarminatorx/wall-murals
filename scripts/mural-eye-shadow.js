@@ -37,9 +37,26 @@ import { pixelsFor } from "./card-preview.js";
 /** Fixed, whatever the Quality (shared rule 1): the image copy, the mask's finest texel and longest side. */
 export const EYE_IMAGE = 512;
 // 0.15.15: 3072 (was 2048): a wide screen zoomed out past ~0.9 had 4 px texels; now 2 (with 4 samples each, above).
+// The fog's copy (over the whole vision) keeps this; on screen, see screenMask.
 export const EYE_MASK = Object.freeze({ minTexel: 1, maxSide: 3072 });
+/**
+ * On screen (0.15.16, the user: the eye shadow's edge "a tiny bit blurry and eroded" beside a wall's): a texel of
+ * about one screen px (CSS), whatever the zoom, in quarter-octave steps (so a zoom changes it a little at a time), at
+ * most 4096 a side (or the GPU's limit). It was world px in powers of two: 2 world px at zoom 1.1 (2.2 screen px).
+ */
+export const EYE_SCREEN = Object.freeze({ minTexel: 0.25, maxSide: 4096, step: 2 ** 0.25 });
 /** The drawn area: the view and this share of it round it, snapped out to this many world px (small pans keep it). */
-const VIEW_MARGIN = 0.3, VIEW_SNAP = 512;
+const VIEW_MARGIN = 0.15, VIEW_SNAP = 256;
+
+/** The on-screen mask's layout options: its finest texel one screen px, its longest side what the GPU takes. */
+function screenMask() {
+  const zoom = canvas?.stage?.scale?.x, gl = canvas?.app?.renderer?.gl;
+  let maxSide = EYE_SCREEN.maxSide;
+  try { const m = gl?.getParameter?.(gl.MAX_TEXTURE_SIZE); if (m > 0) maxSide = Math.min(maxSide, m); } catch { /* the default */ }
+  if (!(zoom > 0)) return { ...EYE_MASK, maxSide: Math.min(EYE_MASK.maxSide, maxSide) };
+  const q = Math.floor(4 * Math.log2(1 / zoom) + 1e-6) / 4;
+  return { minTexel: Math.max(EYE_SCREEN.minTexel, 2 ** q), maxSide, step: EYE_SCREEN.step };
+}
 
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null };
@@ -217,9 +234,9 @@ export function plan({ bound: over = null } = {}) {
     if (!(x1 > x0 && y1 > y0)) return null;
     bound = [x0, y0, x1 - x0, y1 - y0];
   }
-  const layout = maskLayout(items.map(i => i.footprint), bound, EYE_MASK);
+  const layout = maskLayout(items.map(i => i.footprint), bound, over ? EYE_MASK : screenMask());
   if (!layout) return null;
-  const key = `${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|${sigs.join(";")}`;
+  const key = `${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}`;
   return { rig, items, layout, key, pending };
 }
 
@@ -252,7 +269,10 @@ export function update() {
       else if (state.rt.width !== layout.tw || state.rt.height !== layout.th) state.rt.resize(layout.tw, layout.th);
       state.painter ??= new MuralPainter(renderer);
       const prev = renderer.renderTexture?.current ?? null;
-      try { state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true }); }
+      // Four samples a texel (0.15.15) only where a texel is coarser than a screen px (the GPU's limit reached): at one
+      // screen px a texel's staircase is too fine to see, and four samples there would cost four times (0.15.16).
+      const ss = layout.texel * (canvas.stage?.scale?.x ?? 1) > 1.01;
+      try { state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss }); }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
       if (gl) gl.finish();
       if (timing.on) timing.paint.push(performance.now() - tp);

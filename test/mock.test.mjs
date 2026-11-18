@@ -1074,6 +1074,18 @@ const result = await page.evaluate(async () => {
       }
       check("eye shadow: matches the CPU (a lamp at the eyes, the eye texel)", worst < 40, worst);
     }
+    // 0.15.16 (the user: the edge "a tiny bit blurry and eroded" beside a wall's): on screen, a texel of about one
+    // screen px whatever the zoom (quarter-octave steps), and the floor behind the disc still hidden.
+    {
+      canvas.stage = { scale: { x: 1.12 }, pivot: { x: 1400, y: 950 } };
+      ES.update();
+      const L = ES.state.layout;
+      check("eye shadow: on screen, a texel of one screen px at most (zoom 1.12: 2^-¼ world px)", Math.abs(L.texel - 2 ** -0.25) < 1e-9 && L.texel * 1.12 <= 1.01, L.texel);
+      check("eye shadow: at that texel, the floor behind the disc hidden, beside it seen", shade(1400, 900) < 20 && shade(1580, 900) > 240, `${shade(1400, 900)} ${shade(1580, 900)}`);
+      canvas.stage.scale.x = 0.5; ES.update();
+      check("eye shadow: zoomed out to 0.5, 2 world px (still one screen px)", ES.state.layout.texel === 2, ES.state.layout.texel);
+      delete canvas.stage; ES.update();
+    }
     // 0.15.3 (the user: fog of war didn't follow it): while fog commits, Foundry's vision carries the eye mask, so
     // the floor the disc hides isn't recorded as explored; what was explored before stays explored.
     {

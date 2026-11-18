@@ -891,7 +891,7 @@ export function insideConvex(flat, x, y) {
  * minTexel, doubled until the longest side fits maxSide), so a light that
  * moves a little keeps its texels where they were. Null if nothing's inside.
  */
-export function maskLayout(footprints, bound, { minTexel = 2, maxSide = 1024 } = {}) {
+export function maskLayout(footprints, bound, { minTexel = 2, maxSide = 1024, step = 2 } = {}) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const f of footprints) {
     if (f === null) { x0 = bound[0]; y0 = bound[1]; x1 = bound[0] + bound[2]; y1 = bound[1] + bound[3]; break; }
@@ -901,7 +901,7 @@ export function maskLayout(footprints, bound, { minTexel = 2, maxSide = 1024 } =
   x1 = Math.min(x1, bound[0] + bound[2]); y1 = Math.min(y1, bound[1] + bound[3]);
   if (!(x1 > x0 && y1 > y0)) return null;
   let texel = minTexel;
-  while (Math.max(x1 - x0, y1 - y0) / texel > maxSide) texel *= 2;
+  while (Math.max(x1 - x0, y1 - y0) / texel > maxSide) texel *= step;
   const gx0 = Math.floor(x0 / texel) * texel, gy0 = Math.floor(y0 / texel) * texel;
   const tw = Math.max(1, Math.ceil((x1 - gx0) / texel)), th = Math.max(1, Math.ceil((y1 - gy0) / texel));
   return { rect: [gx0, gy0, tw * texel, th * texel], tw, th, texel };

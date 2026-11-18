@@ -1,10 +1,22 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.16 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.17 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.17 (2026-11-18: the user: Opacity 1 "looks great"; the edge a tiny bit blurry and eroded)
+
+- **The user:** 0.15.16's darker leaf was their Fill Opacity at 0.9; at 1.0 it looks great, and token hiding still works at 0.9. Left: the eye shadow's edge is a little blurrier and eaten in, beside the lintel above (Foundry's own flat sight there).
+- **The cause:** the on-screen mask's texel was in world px, doubling with the area drawn: 2 world px at zoom 1.1 on a 2576 px screen, over 2 screen px. Its smoothed edge read a touch soft, and its in-between greys show as seen, so the dark shape looked slightly eroded.
+- **The fix:** on screen the texel is about one screen px whatever the zoom (`EYE_SCREEN`, `screenMask`):
+  - in quarter-octave steps (2^(k/4) world px), so a zoom changes it a little at a time;
+  - at most 4096 a side, or the GPU's `MAX_TEXTURE_SIZE`; the margin round the view is 15 % (was 30 %), snapped to 256 world px (was 512);
+  - four samples a texel (0.15.15) only when the limit makes a texel coarser than a screen px. At one screen px they aren't needed, and a redraw is cheaper than 0.15.15's (about 2.2× the texels, a quarter of the samples each).
+  - The fog's copy keeps 0.15.15's layout (over the whole vision, four samples).
+  - `maskLayout` takes a `step` (default 2: the lights' masks unchanged).
+- **Tests:** mock 294 (zoom 1.12: 2^−¼ world px texels, the disc still hides; zoom 0.5: 2 world px).
 
 ## 0.15.16 (2026-11-18: the user: "the ropyness is gone"; a lintel and a leaf too light and soft)
 
