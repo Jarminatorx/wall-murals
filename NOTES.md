@@ -1,10 +1,24 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.11 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.12 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.12 (2026-11-18: the user's levels note: a mural wall on three levels vanished from Level 2)
+
+- **The case:** a wall (no Door Type, Wall Bottom −∞, Wall Top 15.5 ft, Sight from the image, a circle in a diamond) on Levels 1, 2 and 3 (floors 0, 20, 35 ft). The token climbed to 15 ft and the mural looked right. At 20 ft it went to Level 2, and the whole mural vanished: no shadow, no eye shadow, and the card said "14.1 × 0 ft" and "No light casts it yet".
+- **Cause 1, the wall's height:** a wall with no bottom stood on the viewed level's floor. On Level 2 that's 20 ft, above its 15.5 ft top, so it had no height left (`muralFrom` returned nothing).
+  - Now it stands on the floor of the lowest level the wall is on (`wallFloor`), or the scene's lowest floor when it lists no levels. That's the same whichever level is viewed. With no levels it's as before.
+  - It applies to `wallHeights` (the shadows, sight, the eye shadow) and the card.
+- **Cause 2, the eye shadow's floor:** it was the viewed level's floor (20 ft), so a wall standing from the ground hid nothing seen from Level 2.
+  - Each mural in the eye shadow now has its own floor: its wall's (`wallFloor`), always below the eyes. The painter takes a rig per item (`it.rig`).
+  - The fog's mask and the token test follow.
+  - Lights keep their own level's floor, as Penumbra's soft shadows have it.
+- **Tests:** mock 286:
+  - a wall with no bottom stands on its lowest level's floor whichever level is viewed (Levels 2 and 3 only: Level 2's; none listed: the scene's lowest);
+  - viewed from Level 2, the mural's floor is its wall's, and it still hides.
 
 ## 0.15.11 (2026-11-18: the probe of the Slide door, a token raised 10 ft)
 

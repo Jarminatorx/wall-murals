@@ -41,12 +41,15 @@ Next to EWH's strips on neighbouring walls, the two eyes put the shadows' edges 
 
 **Proposal:** murals uses `token.losHeight` when Wall Height gives one, and keeps 0.9 × height otherwise.
 
-### 4. The same floor (murals to change, small; maybe the user's levels note)
+### 4. The same floor (murals 0.15.12 changed its rule; the API ask stands)
 
 - **EWH's `floorAt`:** the base elevation of the level the token's sight is on (`visionSource.los.level`, `elevation.base ?? elevation.bottom`), else the viewed level's; 0 without levels. Heightmaps' terrain answers through it later.
 - **Murals' eye shadow (0.15.6):** the viewed level's `elevation.bottom`.
 
-**Proposal:** EWH adds `floorAt` to its API. Murals calls it when present (so Heightmaps' terrain comes for free later), else copies the same rule.
+- **Murals 0.15.12 (the user: a wall on three levels vanished from Level 2):** a wall with no bottom stands on the floor of the lowest level it's on, and each mural in the eye shadow uses that floor, not the viewed level's.
+- **The difference:** EWH's floor is the viewer's sight level. On a level whose floor is above a wall that's also on lower levels, EWH would put the floor at the upper level while murals uses the wall's own lowest floor. Worth deciding together which is right; the user expected the mural to show from every level it's on.
+
+**Proposal:** EWH adds `floorAt` to its API. Murals calls it when present (so Heightmaps' terrain comes for free later), else keeps its own rule.
 
 ### 5. Optional, later: token hiding per vision source
 

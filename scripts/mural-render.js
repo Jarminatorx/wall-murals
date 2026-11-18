@@ -342,7 +342,8 @@ export class MuralPainter {
     const groups = new Map();
     for (const it of items) if (it.group != null) groups.set(it.group, [...(groups.get(it.group) ?? []), it]);
     for (const [k, g] of groups) if (g.length < 2) groups.delete(k);
-    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey });
+    // An item may bring its own rig (0.15.12: the eye shadow, each mural over its own wall's floor).
+    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey });
     for (const it of items) if (!groups.has(it.group)) draw(it, rt, blend, false);
     for (const g of groups.values()) {
       const sum = this.scratchFor(layout.tw, layout.th);

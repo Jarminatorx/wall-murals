@@ -180,10 +180,15 @@ export function plan({ bound: over = null } = {}) {
   for (const { e, src } of sightMurals()) {
     const img = deps.imageFor(src, EYE_IMAGE);
     if (!img?.texture) { if (!img?.error) pending++; continue; }
-    const m = forSight(e.face ? faceLight(e.mural, rig) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
-    if (!m || !relevant(m, rig)) continue;
-    items.push({ mural: m, texture: img.texture, footprint: footprint(m, rig), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc) });
-    sigs.push(`${e.sig}|${src}`);
+    // The floor behind this mural (0.15.12): its wall's own floor (the lowest level it's on), not the viewed level's
+    // (the user: on Level 2, floor 20 ft, a wall on every level up to 15.5 ft hid nothing). Below the eyes always.
+    const wf = deps.wallFloor ? deps.wallFloor(e.doc) * deps.pxPerUnit() : rig.floor;
+    const fl = Math.min(Number.isFinite(wf) ? wf : rig.floor, rig.z - 1);
+    const r = fl === rig.floor ? rig : { ...rig, floor: fl };
+    const m = forSight(e.face ? faceLight(e.mural, r) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
+    if (!m || !relevant(m, r)) continue;
+    items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r });
+    sigs.push(`${e.sig}|${src}|f${fl.toFixed(1)}`);
   }
   if (!items.length) return pending ? { pending } : null;
   const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };

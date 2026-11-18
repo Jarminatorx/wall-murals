@@ -113,6 +113,23 @@ const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(
 const pxPerUnit = () => { const d = canvas.dimensions; return d.distancePixels ?? (d.size / (d.distance || 1)); };
 const levelBottom = (lvl = canvas.level) => Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? 0) || 0;
 
+/**
+ * Where a wall with no bottom of its own stands (0.15.12): the lowest floor among the levels it's on (every level
+ * when it lists none), not the level being viewed. The user: a mural wall on three levels (bottom −∞, top 15.5 ft)
+ * vanished when the token climbed to Level 2 (floor 20 ft): standing on the viewed level's floor, it had no height
+ * left. A wall's picture spans the same heights whichever level is viewed. No levels: the viewed level's floor (0).
+ */
+function wallFloor(doc) {
+  const all = [...(canvas?.scene?.levels ?? [])];
+  if (!all.length) return levelBottom();
+  const ids = doc?.levels;
+  const list = ids instanceof Set ? [...ids] : Array.isArray(ids) ? ids : ids && typeof ids[Symbol.iterator] === "function" && typeof ids !== "string" ? [...ids] : [];
+  const want = list.map(x => x?.id ?? x);
+  const mine = want.length ? all.filter(l => want.includes(l?.id ?? l?._id)) : all;
+  const floors = (mine.length ? mine : all).map(l => Number(l?.elevation?.bottom ?? l?.elevation?.base ?? l?.bottom)).filter(Number.isFinite);
+  return floors.length ? Math.min(...floors) : levelBottom();
+}
+
 /** Unsaved values from an open wall sheet (live preview), by wall id; dropped when the sheet closes. */
 const previews = new Map();
 
@@ -131,7 +148,7 @@ function cardSizeOf(doc, values = {}) {
   const length = c.length >= 4 ? Math.hypot(c[2] - c[0], c[3] - c[1]) / k : 0;
   // The wall's heights as the sheet has them now (its Wall Height fields before saving), else as saved.
   const wh = doc?.flags?.["wall-height"] ?? {}, lv = doc?.flags?.levels ?? {};
-  const bottom = num(values.wallBottom) ?? num(wh.bottom) ?? num(lv.rangeBottom) ?? levelBottom();
+  const bottom = num(values.wallBottom) ?? num(wh.bottom) ?? num(lv.rangeBottom) ?? wallFloor(doc);
   const ownTop = num(values.wallTop) ?? num(wh.top) ?? num(lv.rangeTop);
   const finiteTop = ownTop !== null && Number.isFinite(ownTop);
   const top = finiteTop ? ownTop : bottom + (Number(setting("defaultHeight")) || 20);
@@ -211,7 +228,7 @@ function glassChangedFor(test, paced = false) {
 /** A wall's bottom and top (scene units): Wall Height's flags, else the floor and the mural's own height. */
 export function wallHeights(doc, f = muralFlags(doc)) {
   const wh = doc?.flags?.["wall-height"] ?? {}, lv = doc?.flags?.levels ?? {};
-  const bottom = num(wh.bottom) ?? num(lv.rangeBottom) ?? levelBottom();
+  const bottom = num(wh.bottom) ?? num(lv.rangeBottom) ?? wallFloor(doc);
   // The wall's own heights only (0.9.0: the mural's Height field is gone); none: the world's Mural height.
   const top = num(wh.top) ?? num(lv.rangeTop) ?? bottom + (Number(setting("defaultHeight")) || 20);
   return { bottom, top };
@@ -989,7 +1006,7 @@ Hooks.once("init", () => {
   // The view through glass (0.13.0): mural-glass-view.js.
   installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
-  installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, wrap, onActiveChange: () => sightAll(), enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
+  installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);
@@ -1008,4 +1025,4 @@ Hooks.once("init", () => {
 });
 
 /** For tests. */
-export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };
+export const _test = { wallFloor, eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };

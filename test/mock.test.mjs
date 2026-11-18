@@ -753,6 +753,21 @@ const result = await page.evaluate(async () => {
     const onL1 = shade();
     canvas.level = L2; Hooks.callAll("lightingRefresh"); flushAll();
     check("levels: a light on every level sees the viewed level's murals", onL1 > 245 && shade() < 60, `${onL1} ${shade()}`);
+    // 0.15.12 (the user): a wall with no bottom on three levels (floors 0, 20, 35 ft), top 15.5 ft. Viewing Level 2
+    // (its floor above the wall's top) left the mural no height: it vanished. It stands on its lowest level's floor.
+    {
+      const L = [{ id: "A", elevation: { bottom: 0, top: 20 } }, { id: "B", elevation: { bottom: 20, top: 35 } }, { id: "C", elevation: { bottom: 35, top: 50 } }];
+      const wasLv = canvas.scene.levels; canvas.scene.levels = L;
+      const doc = { id: "lv", c: [0, 0, 280, 0], levels: new Set(["A", "B", "C"]), flags: { "wall-height": { top: 15.5 } } };
+      canvas.level = L[1];
+      const h = M.wallHeights(doc, {});
+      check("levels: a wall with no bottom stands on its lowest level's floor, whichever level is viewed", h.bottom === 0 && h.top === 15.5, JSON.stringify(h));
+      doc.levels = new Set(["B", "C"]);
+      check("levels: on Levels 2 and 3 only, it stands on Level 2's floor", M.wallHeights(doc, {}).bottom === 20);
+      doc.levels = new Set();
+      check("levels: on every level (none listed), the scene's lowest floor", M.wallHeights(doc, {}).bottom === 0);
+      canvas.scene.levels = wasLv;
+    }
     delete canvas.level; mural.levels = [];
     Hooks.callAll("updateWall", mural, { levels: [] }); Hooks.callAll("lightingRefresh"); flushAll();
   }
@@ -1122,6 +1137,19 @@ const result = await page.evaluate(async () => {
       check("eye shadow: the viewed level's floor", ES.eyeRig().rig.floor === 40, ES.eyeRig().rig.floor);
       delete canvas.level;
       viewer.document.elevation = 0;
+    }
+    // 0.15.12 (the user): on Level 2 (floor 20 ft) a wall on every level, standing from the ground, still hides what it
+    // hides: the floor behind it is its own lowest level's (0), not the viewed level's.
+    {
+      const L = [{ id: "A", elevation: { bottom: 0, top: 20 } }, { id: "B", elevation: { bottom: 20, top: 40 } }];
+      const wasLv = canvas.scene.levels; canvas.scene.levels = L; canvas.level = L[1];
+      viewer.document.elevation = 25;
+      ES.update();
+      const it = ES.plan()?.items?.find(i => i.mural.ax === 1200);
+      const px = renderer.extract.pixels(ES.state.rt);
+      let dark = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 40) dark++;
+      check("levels: viewed from Level 2, the mural's floor is its wall's (0), and it still hides floor", it?.rig?.floor === 0 && dark > 200 && ES.eyeRig().rig.floor === 400, JSON.stringify([it?.rig?.floor, dark, ES.eyeRig().rig.floor]));
+      canvas.scene.levels = wasLv; delete canvas.level; viewer.document.elevation = 0; ES.update();
     }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.
     const d0 = ES.state.key, n0 = M._test.eyeTest.state.key && (await import("http://t/scripts/mural-eye-shadow.js")).stats.draws;
