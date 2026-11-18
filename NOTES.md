@@ -1,10 +1,23 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.10 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.11 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.11 (2026-11-18: the probe of the Slide door, a token raised 10 ft)
+
+- **The probe's answer:** for the whole open / close:
+  - Slow Doors' doorway (0 to 8 ft) was always there, so 0.15.10's guess was wrong; its fallback stays, harmless.
+  - The lintel (8 to 11 ft, solid) was drawn throughout, and the leaf followed `u` = [open, 1] one placement behind.
+  - The drawing was current, our sprite was in Foundry's vision mask at every render, and there were no errors.
+- **Headless,** the same door (Scale 1.05, Fill black at Opacity 0.9, eyes at 14.5 ft) is right shut and mid-slide: the lintel's trapezoid reaches both door edges, and the leaf's half disc slides with it.
+- **The cause: fog adding up.** The lintel at Fill Opacity 0.9 lets 10 % of sight by, and the fog's mask carried that share.
+  - Each commit lands as src + dst × (1 − src). While a door moves, Foundry commits about 30 times a second, so within a few frames the lintel's shadow was fully explored.
+  - On the user's plain grey map, explored looks much like seen. So the lintel seemed to vanish mid-open, parts of it didn't reach the edges (explored earlier), and it flashed while the door moved.
+- **The fix:** what fog records is seen or not, by the same cut as a token's (SIGHT's Limited, 0.15, smoothstepped ±0.03), not the eye shadow's share. The on-screen eye shadow is unchanged: it still dims in proportion.
+- **Tests:** mock 282 (12 commits through 10 % sight leave the floor unexplored; beside it, explored).
 
 ## 0.15.10 (2026-11-18: the user: a raised token at a door with a mural)
 

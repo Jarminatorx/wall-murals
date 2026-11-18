@@ -444,10 +444,13 @@ attribute vec2 aVertexPosition; attribute vec2 aUvs;
 uniform mat3 projectionMatrix; uniform mat3 translationMatrix;
 varying vec2 vUv;
 void main() { vUv = aUvs; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`;
+// 0.15.11 (the user: a lintel at Fill Opacity 0.9 vanished from a raised token's view while a door moved): what fog
+// records is seen or not, by the same cut as a token (SIGHT.limited), not the eye shadow's share. A 10 % share added
+// up commit by commit (src + dst × (1 − src), 30 a second while a door moves) to fully explored within frames.
 const FOG_FRAG = `
 precision mediump float;
-varying vec2 vUv; uniform sampler2D uMask;
-void main() { gl_FragColor = vec4(texture2D(uMask, vUv).r); }`;
+varying vec2 vUv; uniform sampler2D uMask; uniform float uCut;
+void main() { float g = texture2D(uMask, vUv).r; gl_FragColor = vec4(smoothstep(uCut - 0.03, uCut + 0.03, g)); }`;
 
 /** A blend scaling everything drawn under it (colour and alpha) by the source's alpha. */
 function scaleBlend(renderer) {
@@ -500,7 +503,7 @@ function fogNode() {
   const renderer = canvas.app.renderer, [x, y, w, h] = fog.layout.rect;
   if (!fog.node || fog.node.destroyed) {
     const geom = new PIXI.Geometry().addAttribute("aVertexPosition", [0, 0, 1, 0, 1, 1, 0, 1], 2).addAttribute("aUvs", [0, 0, 1, 0, 1, 1, 0, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
-    const shader = PIXI.Shader.from(FOG_VERT, FOG_FRAG, { uMask: fog.rt });
+    const shader = PIXI.Shader.from(FOG_VERT, FOG_FRAG, { uMask: fog.rt, uCut: SIGHT.limited });
     fog.node = new PIXI.Mesh(geom, shader);
     fog.node.name = `${MODULE_ID}.eyeShadowFog`;
     fog.node.blendMode = scaleBlend(renderer);

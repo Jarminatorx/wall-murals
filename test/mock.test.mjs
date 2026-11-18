@@ -1091,6 +1091,19 @@ const result = await page.evaluate(async () => {
         check("fog: the commit's mask covers the vision's bounds", fr[0] <= 1100 && fr[1] <= 500 && fr[0] + fr[2] >= 1700 && fr[1] + fr[3] >= 1200, JSON.stringify(fr));
         viewer.vision.data.x = 1400; viewer.center.x = 1400;
       }
+      // 0.15.11: a mural that lets a little sight by (Opacity 0.9: 10 %) isn't explored commit by commit (30 a second
+      // while a door moves): fog records seen or not, by the token's cut (SIGHT's Limited).
+      {
+        ew.flags["penumbra-wall-murals"].mural.opacity = 0.9;
+        Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+        renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
+        for (let i = 0; i < 12; i++) new foundry.canvas.perception.FogManager().commit();
+        const px2 = renderer.extract.pixels(explored), e2 = (x, y) => px2[(y * 2000 + x) * 4];
+        const hid2 = [[1400, 800], [1400, 1000], [1300, 800], [1450, 700]].filter(([x, y]) => shade(x, y) < 40);
+        check("fog: 12 commits through 10 % sight leave it unexplored (no adding up)", hid2.length >= 2 && hid2.every(([x, y]) => e2(x, y) < 30) && e2(1580, 900) > 225, JSON.stringify(hid2.map(([x, y]) => [x, y, shade(x, y), e2(x, y)])));
+        delete ew.flags["penumbra-wall-murals"].mural.opacity;
+        Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+      }
       // No eye shadow drawing: the commit as Foundry has it.
       game.settings.set("penumbra-wall-murals", "eyeShadow", false);
       const ap = ES2.stats.fogApplied;
