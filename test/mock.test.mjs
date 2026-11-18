@@ -1329,6 +1329,13 @@ const result = await page.evaluate(async () => {
           const lintel = () => ES.plan()?.items?.find(i => i.door && i.wall === "bars" && i.mural.solid)?.mural;
           Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
           check("lintel: at rest, the wall above the doorway (8–11 ft) is in the eye shadow, and its shadow hides the floor beyond", !!lintel() && Math.round(lintel().bottom) === 160 && Math.round(lintel().top) === 220 && shade(1800, 980) < 60, `${lintel()?.bottom} ${lintel()?.top} ${shade(1800, 980)}`);
+          // 0.15.16 (the user: the lintel below the eyes, at Fill Opacity 0.9, lighter and softer than a wall): sight
+          // below Limited is none, so 10 % through hides fully, as Foundry's own walls do.
+          bars.flags["penumbra-wall-murals"].mural.fillOpacity = 0.9;
+          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
+          check("lintel: Fill Opacity 0.9 (10 % through, under Limited) hides fully, as a wall", shade(1800, 980) < 6, shade(1800, 980));
+          delete bars.flags["penumbra-wall-murals"].mural.fillOpacity;
+          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
           swing = 0.4; withDoorway = false;
           Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
           check("lintel: swinging, with no doorway in the moving answer, the lintel stays", !!lintel() && Math.round(lintel().bottom) === 160 && shade(1800, 980) < 60, `${lintel()?.bottom} ${shade(1800, 980)}`);

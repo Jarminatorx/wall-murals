@@ -14,6 +14,9 @@
 
 import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, RIPPLE_AMP, RIPPLE_SHIMMER, paneTint, bulbSamples, muralRig } from "./mural-geometry.js";
 
+/** 0.15.16: half the width of the eye shadow's ramp at SIGHT.limited (below it, no sight). */
+export const EYE_CUT_W = 0.05;
+
 const DRAW_VERT = `
 precision highp float;
 attribute vec2 aPos;
@@ -252,7 +255,14 @@ vec4 shadeAt(vec2 P) {
   // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
   // multiplying murals together keeps it so (colours and alphas multiply alike).
   if (uAdd > 0.5) return vec4(vec3(1.0) - sum.rgb / n, sum.a / n);
-  if (uGrey > 0.5) { float g = max(sum.r, max(sum.g, sum.b)) / n; g = 1.0 - flSum / n * (1.0 - g); return vec4(vec3(g), 1.0); }
+  if (uGrey > 0.5) {
+    float g = max(sum.r, max(sum.g, sum.b)) / n;
+    // 0.15.16 (the user: a lintel and a leaf at Fill Opacity 0.9 showed lighter and softer than a wall): sight below
+    // Limited is none, as the token test and fog have it (SIGHT.limited); above it, in proportion as before.
+    g *= smoothstep(${(SIGHT.limited - EYE_CUT_W).toFixed(3)}, ${(SIGHT.limited + EYE_CUT_W).toFixed(3)}, g);
+    g = 1.0 - flSum / n * (1.0 - g);
+    return vec4(vec3(g), 1.0);
+  }
   float A = 1.0 - 0.5 * sum.a / n;
   return vec4(sum.rgb / n * A, A);
 }

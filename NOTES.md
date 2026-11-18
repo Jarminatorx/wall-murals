@@ -1,10 +1,22 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.15 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.16 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.16 (2026-11-18: the user: "the ropyness is gone"; a lintel and a leaf too light and soft)
+
+- **The user** (a door in a 19 ft wall, Fill black at Opacity 0.9, the token raised 10 ft):
+  - The lintel above the doorway and the plain walls looked right: dark and crisp.
+  - The wall below the doorway and the door's leaf (round its disc) were too light and blurry.
+- **The cause:** the eye shadow hid in proportion (0.15.0), so Fill Opacity 0.9 let 10 % of sight by: a light, soft grey.
+  - The lintel above the doorway crosses the eyes' height, so Slow Doors' lintel edge also blocks there in Foundry's flat sight: fully dark. The wall below the doorway is under the eyes, so only the eye shadow hides it.
+- **The fix:** sight below Limited (SIGHT.limited, 0.15) is none in the eye shadow, ramped over ±0.05 (`EYE_CUT_W`), as the token test and fog of war already had it. Above that it still hides in proportion (half Opacity, half hidden).
+  - So a wall or leaf at Fill Opacity 0.9 hides fully, as a wall does.
+  - This also settles the question asked in 0.15.14: Fill Opacity stays the rule for the wall round a doorway, and 0.9 now reads as solid for sight.
+- **Tests:** mock 291 (the lintel at Fill Opacity 0.9 hides fully).
 
 ## 0.15.15 (2026-11-18: the user: the eye shadow's edges "ropy" past a zoom level)
 
