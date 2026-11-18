@@ -1,10 +1,23 @@
 # Penumbra – Wall Murals (prototype) — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.12 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.15.13 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.15.13 (2026-11-18: lined up with Enhanced Wall Height 0.5.2)
+
+- **EWH 0.5.2 (the user's module)** answered `docs/ENHANCED-WALL-HEIGHT.md`.
+  - It now skips Slow Doors' pieces and lintels while `coversDoorSight(wallId, visionSource)` is true. The wall id comes from `slowDoorsPieceBounds.wallId`, else the `slow-doors-<wallId>-` prefix.
+  - It added `api.floorAt({ source })`.
+- **The eye:** with Wall Height active, the viewer's `Token#losHeight` (elevation + Wall Height's token height), as EWH's and Slow Doors' eye is. Otherwise, as before: elevation + 0.9 × height.
+- **The viewer's ground:** EWH's `floorAt({ source: visionSource })` when EWH runs. Else EWH's rule copied: the base elevation (`elevation.base`, else `.bottom`) of the level the viewer's sight sweep is on (`vision.los.level`), else the viewed level's, else 0. It's never above the token's feet.
+- **Each mural's floor (0.15.12)** stays its wall's own: the lowest level it's on, now read as EWH reads a level (`base`, else `bottom`). That's what the user expected (a wall standing on the ground hides the ground from every level it's on). Noted for EWH: its strips on such a level use the sweep's level.
+- **Tests:** mock 289:
+  - the sweep's level's base without EWH;
+  - EWH's `floorAt` with the vision source;
+  - the eye at `losHeight` with Wall Height.
 
 ## 0.15.12 (2026-11-18: the user's levels note: a mural wall on three levels vanished from Level 2)
 

@@ -126,7 +126,8 @@ function wallFloor(doc) {
   const list = ids instanceof Set ? [...ids] : Array.isArray(ids) ? ids : ids && typeof ids[Symbol.iterator] === "function" && typeof ids !== "string" ? [...ids] : [];
   const want = list.map(x => x?.id ?? x);
   const mine = want.length ? all.filter(l => want.includes(l?.id ?? l?._id)) : all;
-  const floors = (mine.length ? mine : all).map(l => Number(l?.elevation?.bottom ?? l?.elevation?.base ?? l?.bottom)).filter(Number.isFinite);
+  // A level's floor as EWH reads it (0.15.13): its base elevation, else its bottom.
+  const floors = (mine.length ? mine : all).map(l => Number(l?.elevation?.base ?? l?.elevation?.bottom ?? l?.bottom)).filter(Number.isFinite);
   return floors.length ? Math.min(...floors) : levelBottom();
 }
 

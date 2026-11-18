@@ -48,7 +48,10 @@ export function viewer() {
 }
 
 export function eyeLevel() {
-  const d = viewer()?.document;
+  const t = viewer(), d = t?.document;
+  // 0.15.13 (EWH 0.5.2): with Wall Height active, the eye is its Token#losHeight (elevation + its token height), as
+  // Enhanced Wall Height's and Slow Doors' are, so their strips and our shadows meet at the same lines of sight.
+  if (t && game.modules?.get?.("wall-height")?.active && Number.isFinite(Number(t.losHeight))) return Number(t.losHeight);
   if (d) {
     const th = Number(d.flags?.["wall-height"]?.tokenHeight);
     const h = th > 0 ? th : Math.max(Number(d.width) || 1, Number(d.height) || 1) * gridDist();

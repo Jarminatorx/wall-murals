@@ -60,10 +60,26 @@ export function eyeRig() {
   // The floor the eyes look down on (0.15.6): the level's floor, not the token's own elevation. A token raised 5 ft
   // sees the same ground through a low window, from higher up (the user: with the floor at its elevation, a window
   // low on the wall sank under it and only its top corner let sight by). Never above the token's feet.
-  const lvl = canvas?.level, ground = Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? 0) || 0;
-  const floor = Math.min(ground, Number(d.elevation) || 0) * k, z = Math.max(eyeLevel() * k, floor + 1);
+  const floor = Math.min(groundOf(t), Number(d.elevation) || 0) * k, z = Math.max(eyeLevel() * k, floor + 1);
   const dims = canvas.dimensions ?? {}, reach = Math.hypot(dims.width ?? 4000, dims.height ?? 4000);
   return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z }, token: t };
+}
+
+/**
+ * The ground under the viewer's line of sight (0.15.13, EWH 0.5.2): Enhanced Wall Height's floorAt for its vision
+ * source when EWH runs (Heightmaps' terrain will answer through it); else EWH's rule copied: the base elevation of the
+ * level its sweep is on (elevation.base, else .bottom), else the viewed level's, else 0.
+ */
+function groundOf(t) {
+  const src = t?.vision ?? null;
+  try {
+    const ewh = game.modules?.get?.("enhanced-wall-height");
+    const f = ewh?.active ? ewh.api?.floorAt?.({ source: src }) : undefined;
+    if (Number.isFinite(Number(f)) && f !== null) return Number(f);
+  } catch { /* our own rule */ }
+  const lvl = src?.los?.level ?? canvas?.level;
+  const base = Number(lvl?.elevation?.base ?? lvl?.elevation?.bottom ?? lvl?.bottom);
+  return Number.isFinite(base) ? base : 0;
 }
 
 /**

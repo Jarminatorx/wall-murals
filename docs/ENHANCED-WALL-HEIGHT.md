@@ -1,4 +1,14 @@
-# Murals and Enhanced Wall Height (EWH 0.5.1, murals 0.15.11)
+# Murals and Enhanced Wall Height (EWH 0.5.1, murals 0.15.11; status at EWH 0.5.2, murals 0.15.13)
+
+## Status (2026-11-18)
+
+1. **Done in EWH 0.5.2:** Slow Doors' pieces and lintels are skipped while murals covers the door for that source.
+2. No change needed.
+3. **Done in murals 0.15.13:** the eye is `Token#losHeight` with Wall Height active, else 0.9 × height.
+4. **Done:** EWH's `api.floorAt({ source })`, and murals uses it for the viewer's ground (EWH's rule copied without EWH).
+   - Still open: each mural's floor in murals is its wall's lowest level's (the user's expectation), while EWH's strips use the sweep's level. They differ on an upper level for a wall that's also on lower ones.
+5. Later: murals' token test per vision source in `DetectionMode#_testLOS`.
+
 
 Notes for EWH's chat, from reading EWH 0.5.1's source. Both modules stay optional: everything below is "if the other is active".
 

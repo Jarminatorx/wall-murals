@@ -1135,7 +1135,19 @@ const result = await page.evaluate(async () => {
       check("eye shadow: a raised token's floor is the level's, its eyes raised", r.floor === 0 && Math.abs(r.z - (5 + 0.9 * 12) * 20) < 1e-6, JSON.stringify([r.floor, r.z]));
       canvas.level = { elevation: { bottom: 2 } };
       check("eye shadow: the viewed level's floor", ES.eyeRig().rig.floor === 40, ES.eyeRig().rig.floor);
+      // 0.15.13 (EWH 0.5.2): the floor from Enhanced Wall Height's floorAt for the viewer's vision source when it runs;
+      // else its rule: the sweep's level's base elevation.
       delete canvas.level;
+      viewer.vision.los = { level: { elevation: { base: 3, bottom: 1 } } };
+      check("eye shadow: without EWH, the sweep's level's base elevation (EWH's rule)", ES.eyeRig().rig.floor === 60, ES.eyeRig().rig.floor);
+      let asked = null;
+      mods["enhanced-wall-height"] = { active: true, api: { floorAt: o => { asked = o?.source; return 4; } } };
+      check("eye shadow: with EWH, its floorAt for the viewer's vision source", ES.eyeRig().rig.floor === 80 && asked === viewer.vision, ES.eyeRig().rig.floor);
+      delete mods["enhanced-wall-height"]; delete viewer.vision.los;
+      // With Wall Height active, the eye is its Token#losHeight (EWH's and Slow Doors' eye).
+      mods["wall-height"] = { active: true }; viewer.losHeight = 17;
+      check("eye shadow: with Wall Height, the eye at its losHeight", Math.abs(ES.eyeRig().rig.z - 17 * 20) < 1e-6, ES.eyeRig().rig.z);
+      delete mods["wall-height"]; delete viewer.losHeight;
       viewer.document.elevation = 0;
     }
     // 0.15.12 (the user): on Level 2 (floor 20 ft) a wall on every level, standing from the ground, still hides what it
