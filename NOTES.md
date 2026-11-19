@@ -1,10 +1,22 @@
-# Penumbra – Wall Murals (prototype) — notes
+# Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.15.20 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.16.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
-A side branch of Penumbra (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). It's prototyped as its own module, as agreed, and goes into Penumbra only once it earns its place.
+Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.16.0 (2026-11-18: the user: Murals stays its own module)
+
+- **The decision** (the user: "Murals has become such its own entity, especially now with sight blocking etc., that I think it should remain a separate module"): no longer a prototype to fold into Penumbra.
+  - It works without Penumbra (its own light masks on Foundry's lights). Penumbra adds spotlights, directional lights, soft edges and darkness through a handshake.
+  - Half of it is sight (the eye shadow, fog, tokens, door icons, image bars), Penumbra's job is light.
+  - It meets Penumbra, Slow Doors and EWH through handshakes read live, as the family's modules do.
+- **Changed:** the module's description (no "Prototype"; it says what it does with and without Penumbra and Slow Doors); these notes and the handoff.
+- **For Penumbra's chat:** `docs/PENUMBRA-SEPARATE.md`: what stays as it is (`shadowMaskFor`, `maskChanged`, Murals following Penumbra's Quality and soft shadows' bulb and darkness), and what no longer happens (folding in; the card into Penumbra's gobos, now at most shared code).
+- **Shared conventions:** revision 3 of `shared/edge-conventions.md` lists Murals' handshakes (`coversDoorSight`, `castsDoorLight`, `drawsDoorSight`, `tintsLight`, `glassOf`, `shadowMaskFor`) and hooks (`doorSightChanged`, `doorLightChanged`, `glassChanged`, `maskChanged`), and what Murals reads from the others.
+- **Toward 1.0:** the floor on upper levels with EWH, and several owned tokens (per vision source).
+- No code change. Tests as 0.15.20.
 
 ## 0.15.20 (2026-11-18: the user: glass on a door shows other doors through the fog)
 
