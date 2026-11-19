@@ -114,6 +114,22 @@ const pxPerUnit = () => { const d = canvas.dimensions; return d.distancePixels ?
 const levelBottom = (lvl = canvas.level) => Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? 0) || 0;
 
 /**
+ * The floor a light's shadows fall on (0.16.2, as Penumbra 0.50.1 has it): Enhanced Wall Height's
+ * `floorAt({ level })` for the light's level when EWH runs, else EWH's rule (the level's elevation.base, else
+ * .bottom), else 0. Before, the level's bottom only: on a level whose base differs, a mural's shadow fell on
+ * another floor than the walls' beside it.
+ */
+function lightFloor(lvl = canvas.level) {
+  try {
+    const ewh = game.modules?.get?.("enhanced-wall-height");
+    const f = ewh?.active && typeof ewh.api?.floorAt === "function" ? ewh.api.floorAt({ level: lvl ?? null }) : undefined;
+    if (f !== null && f !== undefined && Number.isFinite(Number(f))) return Number(f);
+  } catch { /* EWH's rule below */ }
+  const base = Number(lvl?.elevation?.base ?? lvl?.elevation?.bottom ?? lvl?.bottom);
+  return Number.isFinite(base) ? base : 0;
+}
+
+/**
  * Where a wall with no bottom of its own stands (0.15.12): the lowest floor among the levels it's on (every level
  * when it lists none), not the level being viewed. The user: a mural wall on three levels (bottom −∞, top 15.5 ft)
  * vanished when the token climbed to Level 2 (floor 20 ft): standing on the viewed level's floor, it had no height
@@ -460,7 +476,7 @@ export function rigFor(source) {
   if (!source || d.walls === false || d.disabled) return null;
   if (String(source.sourceId ?? "").startsWith("penumbra.bounce.")) return null;
   if (source.isGlobal || /global/i.test(source.constructor?.name ?? "")) return null;
-  const k = pxPerUnit(), base = levelBottom(source.level ?? canvas.level);
+  const k = pxPerUnit(), base = lightFloor(source.level ?? canvas.level);
   const dir = source.object?._penumbraDir;
   if (dir && isDirectional(source)) return withBulb(source, directionalRig({ toLight: Number(dir.toLight) || 0, altitude: Number(dir.altitude) || 45, floor: base * k }));
   const r = sourceRadius(source);
@@ -471,6 +487,10 @@ export function rigFor(source) {
     floor = Number(doc.elevation) || 0;
     const th = Number(doc.flags?.["wall-height"]?.tokenHeight), dist = Number(canvas.scene?.grid?.distance ?? canvas.dimensions?.distance) || 5;
     z = floor + (th > 0 ? th : Math.max(Number(doc.width) || 1, Number(doc.height) || 1) * dist);
+    // 0.16.2 (Penumbra 0.50.1): while Wall Height runs, a token's light sits at its eye (Token#losHeight), as
+    // Penumbra's Soft Shadows puts it, so a mural's shadow and the walls' beside it fall from the same point.
+    const los = Number(source.object?.losHeight);
+    if (game.modules?.get?.("wall-height")?.active && Number.isFinite(los) && los > floor) z = los;
   } else {
     z = Number(doc?.elevation ?? d.elevation ?? 0) || 0;
     const target = source.object?._penumbraSpot?.target;   // a Penumbra spotlight: its floor is its target's

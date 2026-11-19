@@ -1,10 +1,21 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.16.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.16.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.16.2 (2026-11-19: Penumbra 0.50.1's note; light heights as Penumbra's)
+
+- **Penumbra's note** (its chat, after `docs/PENUMBRA-SEPARATE.md`): it agrees Murals stays its own module. Its side of the mural mask in the soft-shadow overlay was built in 0.37.0 (`muralMaskFor`, `wakeOverlay`; not yet checked in Foundry). Every name Murals reads is unchanged in 0.50.1. It dropped its plan to read `edge.lightFilter` (coloured light through glass is the mural's mask). It proposes Volumetrics and Bounce reading the same mask, which needs nothing from Murals.
+- **Heights as Penumbra's** (0.50.1 matched EWH's), so a mural's shadow and the walls' beside it fall from the same point onto the same floor:
+  - a token's light sits at `Token#losHeight` while Wall Height runs (was its token height);
+  - a light's floor (`lightFloor`): EWH's `floorAt({ level })` for the light's level, else the level's `elevation.base`, else `.bottom` (was `.bottom` only).
+  - Unchanged: Murals' own Height of lights on the floor for a light not above its floor; the walls' own floors (`wallFloor`); the eye shadow's ground (EWH's `floorAt({ source })` since 0.15.13).
+- **Glass in daylight (the user's look at 0.16.1, `wall-mural/NEXT-GLASS-CHECK.md`):** the mask is right (red, frosted and rippled headless). A directional light's shadow in daylight shows only through Penumbra's overlay, which darkens by the mean and draws black: grey. The sharp grey stripes were likely the eye shadow (it ignores tint and Frost). Checks for the user listed there. Offered: a spec for a per-channel overlay; Frost on the card; Glass settings in `diagnose()`.
+- **Docs:** `docs/PENUMBRA-SEPARATE.md` (the overlay built, heights, the confirmed names, the overlay's colour, Volumetrics / Bounce).
+- **Tests:** mock 320 (a token's light at losHeight with Wall Height, not without; the floor from EWH's floorAt for the light's level, its rule without an answer, base, then bottom).
 
 ## 0.16.1 (2026-11-19: Slow Doors 1.47.27–1.47.29 hand bars and glass to Murals)
 

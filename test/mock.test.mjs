@@ -175,6 +175,27 @@ const result = await page.evaluate(async () => {
   check("on the floor: Height of lights on the floor (default 10)", M.rigFor(floorLamp).z === 10 * 20);
   const tok = make("tok", { x: 500, y: 300, dim: 800 }, { document: { documentName: "Token", elevation: 10, width: 2, height: 2, flags: {} } });
   check("token: floor at its elevation, light at its top", M.rigFor(tok).floor === 200 && M.rigFor(tok).z === (10 + 10) * 20);
+  // 0.16.2 (Penumbra 0.50.1): with Wall Height active, a token's light at its eye (Token#losHeight); without it, as before.
+  {
+    const eyed = make("eyed", { x: 500, y: 300, dim: 800 }, { document: { documentName: "Token", elevation: 10, width: 2, height: 2, flags: {} }, losHeight: 17 });
+    check("token: without Wall Height, losHeight ignored", M.rigFor(eyed).z === 20 * 20, M.rigFor(eyed).z);
+    mods["wall-height"] = { active: true };
+    check("token: with Wall Height, its light at losHeight", M.rigFor(eyed).z === 17 * 20 && M.rigFor(eyed).floor === 200, M.rigFor(eyed).z);
+    delete mods["wall-height"];
+    // The light's floor: EWH's floorAt({ level }) when it runs, else the level's elevation.base, else .bottom.
+    const lvl = { id: "L2", elevation: { base: 12, bottom: 9 } };
+    const up = make("up", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 30 } });
+    up.level = lvl;
+    check("floor: the level's elevation.base (EWH's rule)", M.rigFor(up).floor === 12 * 20, M.rigFor(up).floor);
+    let asked = null;
+    mods["enhanced-wall-height"] = { active: true, api: { floorAt: o => { asked = o?.level; return 14; } } };
+    check("floor: with EWH, its floorAt for the light's level", M.rigFor(up).floor === 14 * 20 && asked === lvl, M.rigFor(up).floor);
+    mods["enhanced-wall-height"].api.floorAt = () => null;
+    check("floor: EWH with no answer, its rule", M.rigFor(up).floor === 12 * 20);
+    delete mods["enhanced-wall-height"];
+    up.level = { id: "L3", elevation: { bottom: 9 } };
+    check("floor: no base, the level's bottom", M.rigFor(up).floor === 9 * 20);
+  }
   const spot = make("spot", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 30 }, _penumbraSpot: { target: { elevation: 5 } } });
   check("spotlight: floor at its target", M.rigFor(spot).floor === 100 && M.rigFor(spot).z === 600);
 
