@@ -322,7 +322,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       if (!sightSel) return;
       const sd = game.modules?.get?.("slow-doors");
       const img = String(section.querySelector(`[name="${field("image")}"]`)?.value ?? "").trim();
-      const off = isDoorWall() && !(sd && sd.active !== false && typeof sd.api?.doorPieces === "function" && (img === "@door" || img === "@bars"));
+      // 0.16.1: any picture of the mural's own (Slow Doors 1.47.28 reads no door pictures for bars any more).
+      const off = isDoorWall() && !(sd && sd.active !== false && typeof sd.api?.doorPieces === "function" && !!img);
       sightSel.disabled = false;
       const r = sightSel.closest(".pwm-row");
       r?.classList.toggle("pwm-na", off);
@@ -330,25 +331,30 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
     lockFace();
     lockSight();
-    // 3D bars (0.15.19, Slow Doors' simpler setup): on a door with a Bars Image in Slow Doors (doorPieces' barsImage),
-    // one switch for the three settings image bars need: the mural on, Image @bars, Sight from the image. Off: the
-    // mural off. It shows ticked while all three hold; not saved itself (the three fields are).
+    // 3D bars (0.15.19, Slow Doors' simpler setup; 0.16.1 for Slow Doors 1.47.28, which has no Bars Image any more):
+    // on a door with Slow Doors running, one switch for what 3D bars need: the mural on, Sight from the image, and a
+    // picture of its own (the Image field; empty, the door's own image, else the default). Off: the mural off. Ticked
+    // while all three hold; not saved itself (the fields are).
     const bars3d = section.querySelector(".pwm-bars3d");
     const enabledBox = () => section.querySelector(`:scope > legend [name="${field("enabled")}"]`) ?? section.querySelector(".pwm-legend-toggle");
-    const barsImageNow = () => { try { const sd = game.modules?.get?.("slow-doors"); return sd && sd.active !== false ? sd.api?.doorPieces?.(doc)?.barsImage ?? null : null; } catch { return null; } };
+    const sdRuns = () => { const sd = game.modules?.get?.("slow-doors"); return !!sd && sd.active !== false && typeof sd.api?.doorPieces === "function"; };
+    const barsImageNow = () => { try { return sdRuns() ? game.modules.get("slow-doors").api.doorPieces(doc)?.barsImage ?? null : null; } catch { return null; } };
+    const pictureNow = () => { const img = String(section.querySelector(`[name="${field("image")}"]`)?.value ?? "").trim(); return img ? doorImageOf(doc, img) : ""; };
     const sync3d = () => {
       if (!bars3d) return;
       const r = bars3d.closest(".pwm-row");
-      if (r) r.hidden = !(isDoorWall() && !!barsImageNow());
-      const img = String(section.querySelector(`[name="${field("image")}"]`)?.value ?? "").trim();
-      bars3d.checked = !!enabledBox()?.checked && img === "@bars" && sightSel?.value === "image";
+      if (r) r.hidden = !(isDoorWall() && sdRuns());
+      bars3d.checked = !!enabledBox()?.checked && !!pictureNow() && sightSel?.value === "image";
+      // @bars only while an older Slow Doors still has a Bars Image for the door.
+      const bb = section.querySelector(".pwm-bars-image");
+      if (bb) bb.hidden = !barsImageNow();
     };
     bars3d?.addEventListener("change", () => {
       const fire = (el, ...types) => types.forEach(t => el?.dispatchEvent(new Event(t, { bubbles: true })));
       const en = enabledBox();
       if (bars3d.checked) {
         const input = section.querySelector(`[name="${field("image")}"]`);
-        if (input && input.value !== "@bars") { input.value = "@bars"; fire(input, "input", "change"); }
+        if (input && !pictureNow()) { input.value = String(doc?.animation?.texture ?? "").trim() ? "@door" : DEFAULT_IMAGE; fire(input, "input", "change"); }
         if (sightSel && sightSel.value !== "image") { sightSel.value = "image"; fire(sightSel, "change"); }
         if (en && !en.checked) { en.checked = true; fire(en, "change"); }
       } else if (en?.checked) { en.checked = false; fire(en, "change"); }

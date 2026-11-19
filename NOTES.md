@@ -1,10 +1,24 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.16.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.16.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.16.1 (2026-11-19: Slow Doors 1.47.27–1.47.29 hand bars and glass to Murals)
+
+- **Slow Doors' note** (answers in `docs/SLOW-DOORS-IMAGE-BARS.md`):
+  - 1.47.27: while `coversDoorSight` is true for a token, it takes all of that door's pieces out of that token's sight sweep (leaves, classic bars, panes, the shut door's own edge), and a door with `drawsDoorSight` true is solid in its flat view while not covered.
+  - 1.47.28: no picture bars: no Bars Image, `doorPieces` without `barsImage`; it no longer calls `castsDoorLight`.
+  - 1.47.29: no glass look of its own; Glass is now See-through; `leavesGlassViewToMurals` for every door.
+- **The door's bars picture is the mural's own Image:** any picture, not only `@door` / `@bars` (`barsDoor`). `@bars` still reads `barsImage` from an older Slow Doors; with none, the status line says to pick a picture. Murals doesn't read Slow Doors' flags.
+- **The 3D bars switch** shows on every door while Slow Doors runs (no Bars Image needed). Ticking it fills an empty Image with `@door` (or the default picture when the door has no image). The `@bars` button shows only while Slow Doors still has a Bars Image for the door.
+- **`coversDoorSight` only when every piece is drawn:** false while any of Slow Doors' pieces for the door has no `u` slice (one murals can't draw), so Slow Doors never drops a piece the eye shadow doesn't darken (`piecesMapped`). Empty slices (a leaf slid into the wall) are fine. `diagnose().eyeShadow.doors` says so.
+- **Glass:** nothing to change: murals' view through glass already drew on Slow Doors' doors under its handshake.
+- **Shared conventions revision 4** (`shared/edge-conventions.md`), from Slow Doors' note for Penumbra's chat: no module writes `edge.lightFilter`; Frost and See-through as terms; `doorPieces` without `barsImage`; what Slow Doors still reads from Murals; `handlesLightFilters` not needed by Slow Doors.
+- **Texts:** the Sight hints on doors, the image hint, 3D bars, `@bars` and its status line.
+- **Tests:** mock 314 (any picture covers; a piece without `u` not covered; the 3D bars switch without a Bars Image, filling `@door`, hidden without Slow Doors; the `@bars` button hidden). The mock's page now answers 404 for a missing file.
 
 ## 0.16.0 (2026-11-18: the user: Murals stays its own module)
 

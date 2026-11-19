@@ -137,10 +137,11 @@ function sightMurals() {
 }
 
 /**
- * Image bars (0.15.5, with Slow Doors 1.47.20): a Slow Doors door whose mural has Sight from the image and Image
- * @door (the door's own picture, as Slow Doors' flat bars read it). Its pieces (doorPieces, each with its own bottom /
- * top) cast the eye shadow; while they do, coversDoorSight(wallId, viewer) tells Slow Doors to leave its flat bars
- * out of that viewer's sight sweep. Its edges stay Slow Doors': no flat pieces of ours on doors.
+ * 3D bars on Slow Doors' doors (0.15.5; 0.16.1 for Slow Doors 1.47.28): a door whose mural has Sight from the image,
+ * with Slow Doors running (doorPieces). Its pieces (each with its own bottom / top) cast the eye shadow; while they do,
+ * coversDoorSight(wallId, viewer) tells Slow Doors to take the door's pieces out of that viewer's sight sweep. Its
+ * edges stay Slow Doors': no flat pieces of ours on doors. Since Slow Doors 1.47.28 the bars picture is the mural's own
+ * Image (any picture, @door too); Slow Doors' Bars Image (`@bars`) is read only while an older Slow Doors still has it.
  */
 function barsDoor(doc, f) {
   const sd = game.modules?.get?.("slow-doors");
@@ -148,15 +149,25 @@ function barsDoor(doc, f) {
   return !!barsPicture(doc, f);
 }
 
-/**
- * Which of the door's pictures the mural reads, if it's one Slow Doors' flat bars read too: "@door" (its own image),
- * "@bars" (0.15.7: Slow Doors' Bars Image, doorPieces' barsImage), or a path that is the Bars Image itself. Else null.
- */
+/** The door mural's picture: "@door", "@bars", "image" (a path of its own), or null (none). */
 function barsPicture(doc, f) {
   const img = String(f?.image ?? "").trim();
   if (img === "@door" || img === "@bars") return img;
-  const bars = deps.doorImageOf?.(doc, "@bars");
-  return bars && img === bars ? "path" : null;
+  return img ? "image" : null;
+}
+
+/**
+ * Does the eye shadow draw every piece Slow Doors has for this door now (0.16.1, Slow Doors 1.47.27: while
+ * coversDoorSight is true it drops all of the door's pieces from the viewer's sweep, a swung leaf too)? Each piece
+ * must carry a slice of the picture (`u`, as Swing, Swivel, Slide, Ascend and Descend do); an empty slice is a leaf
+ * slid into the wall. A piece with no `u` (a door type murals can't map) means no: Slow Doors keeps its pieces.
+ */
+function piecesMapped(doc) {
+  try {
+    const got = game.modules?.get?.("slow-doors")?.api?.doorPieces?.(doc);
+    if (!got || typeof got !== "object") return true;   // core's door: murals' own leaves (coreDoorLeaves)
+    return (got.pieces ?? []).every(p => !Array.isArray(p?.segment) || (Array.isArray(p.u) && p.u.length >= 2 && p.u.every(Number.isFinite)));
+  } catch { return false; }
 }
 
 /**
@@ -173,9 +184,9 @@ export function doorReport() {
     const f = isDoor(doc) ? deps.muralFlags(doc) : null;
     if (!f) continue;
     const covered = !!token && coversDoorSight(doc.id, token);
-    const why = covered ? "covered" : f.sight !== "image" ? "Sight isn't From the image" : !sdOn ? "no Slow Doors doorPieces" : !barsPicture(doc, f) ? "Image isn't @door, @bars or the Bars Image"
+    const why = covered ? "covered" : f.sight !== "image" ? "Sight isn't From the image" : !sdOn ? "no Slow Doors doorPieces" : !barsPicture(doc, f) ? "no Image on the door's mural"
       : state.failed ? `eye shadow failed: ${stats.error}` : !active() ? "eye shadow not running (setting, viewer or vision mask)"
-      : !deps.imageSrc(doc, f) ? "no picture (@door or @bars has none for this door)" : "not cast now (its image loading, or no leaf in the doorway)";
+      : !deps.imageSrc(doc, f) ? "no picture (@door or @bars has none for this door)" : !piecesMapped(doc) ? "a piece Slow Doors gives no picture slice (u) for" : "not cast now (its image loading, or no leaf in the doorway)";
     out.push({ wall: doc.id, image: f.image ?? null, picture: barsPicture(doc, f), covered, viewer: token?.document?.id ?? token?.id ?? null, why });
   }
   return out;
@@ -356,7 +367,7 @@ function coveredNow(id) {
     // wall round the doorway counts too. Open, the leaf gone, murals still draws the lintel, so the answer stays
     // true and EWH (0.5.2) leaves Slow Doors' lintel edges to it, instead of stacking its own strip on ours.
     if (!isDoor(e.doc) || (e.wall ?? e.doc?.id) !== id) continue;
-    if (deps.imageFor(src, EYE_IMAGE)?.texture) return true;
+    if (deps.imageFor(src, EYE_IMAGE)?.texture) return piecesMapped(e.doc);
   }
   return false;
 }
@@ -364,7 +375,7 @@ function coveredNow(id) {
 /** Every door coveredNow says yes to (for doorSightChanged). */
 function coveredIds() {
   const out = new Set();
-  for (const { e, src } of sightMurals()) if (isDoor(e.doc) && deps.imageFor(src, EYE_IMAGE)?.texture) out.add(e.wall ?? e.doc?.id);
+  for (const { e, src } of sightMurals()) if (isDoor(e.doc) && deps.imageFor(src, EYE_IMAGE)?.texture && piecesMapped(e.doc)) out.add(e.wall ?? e.doc?.id);
   return out;
 }
 

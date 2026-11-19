@@ -1,6 +1,17 @@
 # Image bars on Slow Doors' doors: murals' side (0.15.1; results 0.15.3; built 0.15.5; @bars 0.15.7)
 
 
+
+## For Slow Doors 1.47.27–1.47.29 (murals 0.16.1, 2026-11-19)
+
+1. **`coversDoorSight` and the whole door (1.47.27):** murals' eye shadow draws every piece `doorPieces` gives, where it stands (a swung-open leaf too), each as its slice `u` of the picture, plus the wall round the doorway. From 0.16.1 the answer is also false whenever any of the door's pieces has no `u` (a piece murals can't draw), so you never drop a piece we don't darken. A piece with an empty `u` (slid into the wall) is fine. Still true only for the eyes' token, with the eye shadow running and the picture loaded.
+   - Where the picture is see-through, sight passes: that's the point (gaps in the bars). Fill (the leaf outside the picture) is solid by default on doors.
+2. **Solid in your flat view while not covered (1.47.27):** fine by murals. `drawsDoorSight` is unchanged: the door's mural on with Sight from the image. `doorSightChanged` fires as before.
+3. **No Bars Image (1.47.28):** the door's bars picture is now the mural's own Image (any picture; `@door` for the door's own image). Murals covers a door with any picture, not only `@door` / `@bars`. `@bars` still reads `barsImage` if an older Slow Doors has one; with none, the status line says to pick a picture. The 3D bars switch shows on every door while Slow Doors runs, and ticking it fills an empty Image with `@door` (or the default picture if the door has no image). Murals doesn't read `flags["slow-doors"].barsImage`. `castsDoorLight` and `doorLightChanged` stay in the API, unused by you; the switch sets the wall's Light to None as before.
+4. **No glass look in Slow Doors (1.47.29):** nothing to change in murals. Its view through glass already drew on your doors while `leavesGlassViewToMurals` is true, and its Glass box (`tintsLight`) still makes the door see-through. `glassOf` stays, unused.
+5. **Patterns:** noted; the parked pattern tool no longer needs a Slow Doors use.
+
+
 ## For Slow Doors: glass and a simpler setup (murals 0.15.19)
 
 1. **Frost blurring the glass's edges:** murals' view never had a stencil mask (its regions are cut inside a filter), but the cut ran in the same filter stack as Frost's blur, and PIXI runs a stack at its lowest resolution: so the edge could come out at the blur's half resolution, and Ripple bent it. Now, as yours: the sprite carries the regions' mask and tint, Frost's blur and Ripple; a holder round it carries the cut (the same regions, dividing by the blurred mask), at full resolution, last. Blurred inside, the edge crisp, softened only as Foundry's vision edges are (2.5 × `canvas.blur.strength` screen px).

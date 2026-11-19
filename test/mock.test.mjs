@@ -73,7 +73,9 @@ await page.route("http://t/**", route => {
   if (url.pathname === "/") return route.fulfill({ body: page_html, contentType: "text/html" });
   if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
   if (url.pathname === "/missing.png") return route.fulfill({ status: 404, body: "" });
-  return route.fulfill({ path: path.join(root, url.pathname), contentType: "text/javascript" });
+  const file = path.join(root, url.pathname);
+  if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: "" });
+  return route.fulfill({ path: file, contentType: "text/javascript" });
 });
 await page.goto("http://t/");
 
@@ -1331,31 +1333,33 @@ const result = await page.evaluate(async () => {
       bars.flags["penumbra-wall-murals"].mural.sight = "image"; bars.flags["penumbra-wall-murals"].mural.enabled = false;
       check("drawsDoorSight: the mural off, false", api.drawsDoorSight("bars") === false);
       delete bars.flags["penumbra-wall-murals"].mural.enabled;
-      // 0.15.19: the sheet's 3D bars switch, on a door with a Bars Image: the mural on, @bars, Sight from the image.
+      // 0.16.1 (Slow Doors 1.47.28: no Bars Image any more): the 3D bars switch on any door with Slow Doors: the mural
+      // on, Sight from the image, a picture of its own (empty: the door's own image).
       {
-        const sdp = mods["slow-doors"].api.doorPieces;
-        mods["slow-doors"].api.doorPieces = d => ({ ...(sdp(d) ?? {}), barsImage: disc });
         const f3 = document.createElement("form");
         f3.innerHTML = `<fieldset><select name="light"><option value="20" selected>Normal</option><option value="0">None</option></select><select name="door"><option value="1" selected>Door</option></select></fieldset><footer class="form-footer"></footer>`;
         document.body.append(f3);
-        const d3 = { id: "b3", door: 1, c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image: "", enabled: false } } } };
+        const d3 = { id: "b3", door: 1, c: [0, 0, 200, 0], animation: { texture: disc }, flags: { "penumbra-wall-murals": { mural: { image: "", enabled: false } } } };
         Hooks.callAll("renderWallConfig", { document: d3, element: f3, setPosition() {} }, f3);
         const sw = f3.querySelector(".pwm-bars3d"), q = k => f3.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
-        check("3D bars: shown on a door with a Bars Image, off", !!sw && !sw.closest(".pwm-row").hidden && sw.checked === false);
+        check("3D bars: shown on a Slow Doors door (no Bars Image needed), off; no @bars button", !!sw && !sw.closest(".pwm-row").hidden && sw.checked === false && f3.querySelector(".pwm-bars-image")?.hidden === true);
         sw.checked = true; sw.dispatchEvent(new Event("change", { bubbles: true }));
-        check("3D bars: one tick turns the mural on, Image @bars, Sight from the image, Light None", q("enabled").checked && q("image").value === "@bars" && q("sight").value === "image" && f3.querySelector('[name="light"]').value === "0", `${q("enabled").checked} ${q("image").value} ${q("sight").value}`);
+        check("3D bars: one tick turns the mural on, Image @door (empty before), Sight from the image, Light None", q("enabled").checked && q("image").value === "@door" && q("sight").value === "image" && f3.querySelector('[name="light"]').value === "0", `${q("enabled").checked} ${q("image").value} ${q("sight").value}`);
         q("sight").value = "wall"; q("sight").dispatchEvent(new Event("change", { bubbles: true }));
         check("3D bars: shows off once one of the three changes", sw.checked === false);
         q("sight").value = "image"; q("sight").dispatchEvent(new Event("change", { bubbles: true }));
+        q("image").value = disc; q("image").dispatchEvent(new Event("change", { bubbles: true }));
+        check("3D bars: any picture of its own keeps it ticked", sw.checked === true);
         sw.checked = false; sw.dispatchEvent(new Event("change", { bubbles: true }));
         check("3D bars: untick turns the mural off", q("enabled").checked === false);
         Hooks.callAll("closeWallConfig", { document: d3 });
         f3.remove();
-        mods["slow-doors"].api.doorPieces = sdp;
+        const sdWas3 = mods["slow-doors"]; delete mods["slow-doors"];
         const f4 = document.createElement("form"); f4.innerHTML = `<footer class="form-footer"></footer>`; document.body.append(f4);
         Hooks.callAll("renderWallConfig", { document: { ...d3, id: "b4" }, element: f4, setPosition() {} }, f4);
-        check("3D bars: hidden without a Bars Image", f4.querySelector(".pwm-bars3d")?.closest(".pwm-row")?.hidden === true);
+        check("3D bars: hidden without Slow Doors", f4.querySelector(".pwm-bars3d")?.closest(".pwm-row")?.hidden === true);
         Hooks.callAll("closeWallConfig", { document: { id: "b4" } }); f4.remove();
+        mods["slow-doors"] = sdWas3;
       }
       // 0.15.8 (Slow Doors' probe): a moving leaf. Its pieces change (edgesChanged) and Slow Doors' sweep asks before
       // our next update: still true, worked out now; the frame's render then draws the leaf where it is now.
@@ -1456,10 +1460,19 @@ const result = await page.evaluate(async () => {
       canvas.tokens.controlled = [second]; ES.update();
       check("image bars: another token's eyes: it alone, Slow Doors told", api.coversDoorSight("bars", second) === true && api.coversDoorSight("bars", viewer) === false && told.includes("bars"));
       canvas.tokens.controlled = [viewer]; ES.update();
-      // Not @door: Slow Doors' flat bars read the door's picture, so ours must too: none.
+      // 0.16.1 (Slow Doors 1.47.28): any picture of the mural's own is the door's bars.
       bars.flags["penumbra-wall-murals"].mural.image = disc;
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
-      check("image bars: only with @door", api.coversDoorSight("bars", viewer) === false && !EM._test.doors.ids.has("bars"));
+      check("image bars: a picture of its own (not @door) covers too", api.coversDoorSight("bars", viewer) === true && EM._test.doors.ids.has("bars"));
+      // Slow Doors 1.47.27 drops every piece while covered: a piece it gives no picture slice (u) for means not covered.
+      {
+        const sdp = mods["slow-doors"].api.doorPieces;
+        mods["slow-doors"].api.doorPieces = d => { const r = sdp(d); return r ? { ...r, pieces: [...r.pieces, { segment: [1700, 1200, 1750, 1250], u: null }] } : r; };
+        Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();
+        check("image bars: a piece with no u (not drawn), not covered", api.coversDoorSight("bars", viewer) === false && !EM._test.doors.ids.has("bars"));
+        mods["slow-doors"].api.doorPieces = sdp;
+        Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();
+      }
       // 0.15.7: "@bars", Slow Doors' Bars Image (doorPieces' barsImage), or that image's own path: covered too.
       const sdBars = mods["slow-doors"].api.doorPieces;
       let barsImage = disc;
