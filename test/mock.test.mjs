@@ -63,6 +63,36 @@ class PointLightSource {
 foundry.canvas = { sources: { PointLightSource }, groups: { CanvasVisibility: class { testVisibility(point, options = {}) { return true; } } },
   perception: { FogManager: class { commit() { return window.__fogCommit?.(); } } } };
 window.__PointLightSource = PointLightSource;
+// A small ApplicationV2 (0.17.0: the preview window): a frame with a title and a content section, the subclass's
+// _renderHTML / _replaceHTML / _onRender / _onPosition / _onClose called as v13+ does.
+foundry.applications = { api: { ApplicationV2: class {
+  constructor(options = {}) {
+    const D = this.constructor.DEFAULT_OPTIONS ?? {};
+    this.options = { ...D, ...options };
+    this.position = { ...(D.position ?? {}), ...(options.position ?? {}) };
+    this.rendered = false; this.minimized = false;
+  }
+  get title() { return this.options.window?.title ?? ""; }
+  async render(opts = {}) {
+    if (!this.element) {
+      const el = document.createElement("div");
+      el.className = ["application", ...(this.options.classes ?? [])].join(" ");
+      el.innerHTML = '<header class="window-header"><h1 class="window-title"></h1></header><section class="window-content" style="flex: 1; min-height: 0"></section>';
+      el.style.cssText = "position: fixed; left: 0; top: 0; width: 820px; height: 520px; display: flex; flex-direction: column";
+      document.body.append(el);
+      this.element = el;
+    }
+    this.element.querySelector(".window-title").textContent = this.title;
+    const r = await this._renderHTML({}, opts);
+    this._replaceHTML(r, this.element.querySelector(".window-content"), opts);
+    this.rendered = true;
+    await this._onRender({}, opts);
+    return this;
+  }
+  setPosition(p) { Object.assign(this.position, p); this._onPosition?.(this.position); return this.position; }
+  bringToFront() {}
+  async close() { this.element?.remove(); this.element = null; this.rendered = false; this._onClose?.({}); }
+} } };
 </script></body></html>`;
 
 const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -325,21 +355,145 @@ const result = await page.evaluate(async () => {
   check("card: a fixed box, a 20 ft wall's size", card.width === 260 && card.height === 260, `${card.width}x${card.height}`);
   check("card: its size", form.querySelector(".pwm-card-size").textContent === "20 × 10 ft", form.querySelector(".pwm-card-size").textContent);
   await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
+  const round3 = v => Math.round(v * 1000) / 1000;
   const cpx = (cv, x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
   // 0.6.0: the card is the wall lit from behind, a light checkerboard (0.9 / 0.72) seen through it.
   const isChecker = p => p[0] === p[1] && p[1] === p[2] && [229, 230, 183, 184].includes(p[0]);
   check("card: clear quarter shows the checkerboard", isChecker(cpx(card, 20, 190)), cpx(card, 20, 190));
   check("card: the opaque image (Colour 0) stops the light on the rest", cpx(card, 150, 190).every(v => v < 4) && cpx(card, 150, 60).every(v => v < 4), cpx(card, 150, 190));
+  // ---- 0.17.0: the preview window ----
+  const PW = await import("http://t/scripts/preview-window.js");
+  const CC = await import("http://t/scripts/card-control.js");
+  const frames = async (n = 2) => { for (let i = 0; i < n; i++) await new Promise(r => requestAnimationFrame(r)); };
   form.querySelector(".pwm-popout").click();
-  const win = document.querySelector(".pwm-card-window");
-  check("card: popped out, bigger", !!win && win.querySelector("canvas").width === 520 && win.querySelector("canvas").height === 520, win && `${win.querySelector("canvas").width}x${win.querySelector("canvas").height}`);
+  await new Promise(r => setTimeout(r, 30)); await frames(3);
+  const pv = PW.previewWindow();
+  const winEl = document.querySelector(".pwm-preview-app");
+  check("window: the pop-out opens a Foundry window (ApplicationV2) on this wall", !!pv?.rendered && !!winEl && pv.ctl === CC._test.controls.get(sheetApp) && !document.querySelector(".pwm-card-window"));
+  check("window: its title names the wall", winEl?.querySelector(".window-title")?.textContent.includes("PreviewTitle"), winEl?.querySelector(".window-title")?.textContent);
+  check("window: Image, Placement and Colour, named as the sheet's fields", ["image", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "opacity", "glass", "brightness", "saturation", "contrast"].every(k => winEl.querySelector(`.pwm-pv-panel [name="flags.penumbra-wall-murals.mural.${k}"]`)));
+  check("window: Colour starts folded", winEl.querySelector('[data-pwm-key="pwm:pv:colour"]')?.classList.contains("pwm-collapsed"));
+  const wcv = winEl.querySelector(".pwm-pv-canvas");
+  const at2 = (fu, fv) => { const d = pv.lastDraw; return cpx(wcv, Math.floor(d.inner.x + fu * d.inner.w), Math.floor(d.inner.y + fv * d.inner.h)); };
+  check("window: a bigger card, the wall fitted with a frame round it", pv.lastDraw && pv.lastDraw.inner.w > 260 && pv.lastDraw.inner.x > 0, JSON.stringify(pv.lastDraw?.inner));
+  check("window: the clear quarter shows the checkerboard, the rest stops the light", isChecker(at2(0.1, 0.5)) && at2(0.6, 0.5).every(v => v < 4), `${at2(0.1, 0.5)} ${at2(0.6, 0.5)}`);
   const sx = form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleX"]');
   sx.value = "-1"; sx.dispatchEvent(new Event("input", { bubbles: true }));
-  await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
+  await frames(3);
   check("card: follows the sheet (mirrored: the clear quarter moves right)", isChecker(cpx(card, 230, 190)) && !isChecker(cpx(card, 20, 190)), `${cpx(card, 230, 190)} ${cpx(card, 20, 190)}`);
-  check("card: the popped-out one too", isChecker(cpx(win.querySelector("canvas"), 480, 400)));
+  check("window: follows the sheet's card too", isChecker(at2(0.9, 0.5)) && !isChecker(at2(0.1, 0.5)), `${at2(0.9, 0.5)} ${at2(0.1, 0.5)}`);
+  check("window: its Scale X box follows the sheet", winEl.querySelector('.pwm-pv-panel [name="flags.penumbra-wall-murals.mural.scaleX"]').value === "-1");
   sx.value = ""; sx.dispatchEvent(new Event("input", { bubbles: true }));
-  await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
+  await frames(3);
+  // The window's controls write the sheet's fields (the sheet stays the one source of truth).
+  const wOx = winEl.querySelector('.pwm-pv-panel [name="flags.penumbra-wall-murals.mural.offsetX"]');
+  wOx.value = "0.2"; wOx.dispatchEvent(new Event("input", { bubbles: true }));
+  await frames(3);
+  const sOx = form.querySelector('[name="flags.penumbra-wall-murals.mural.offsetX"]');
+  check("window → sheet: Offset X set in the sheet's own field", sOx.value === "0.2");
+  M.flush();
+  check("window → sheet: the live preview has it", M._test.currentMurals().find(e => e.id === "w1")?.mural.look.offsetX === 0.2);
+  check("window: nothing saved", mural.flags["penumbra-wall-murals"].mural.offsetX === undefined);
+  // Scale's link from the window.
+  const link = form.querySelector(".pwm-link");
+  link.setAttribute("aria-pressed", "true");
+  const wSx = winEl.querySelector('.pwm-pv-panel [name="flags.penumbra-wall-murals.mural.scaleX"]');
+  wSx.value = "0.5"; wSx.dispatchEvent(new Event("input", { bubbles: true }));
+  await frames(2);
+  check("window: Scale's link keeps Y with X", form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleY"]').value === "0.5" && sx.value === "0.5");
+  // Image colours: the picture's own colour (#402010) where the lit view is black.
+  winEl.querySelectorAll(".pwm-pv-mode")[1].click();
+  sOx.value = ""; sOx.dispatchEvent(new Event("input", { bubbles: true }));
+  for (const k of ["scaleX", "scaleY"]) { const e = form.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`); e.value = ""; e.dispatchEvent(new Event("input", { bubbles: true })); }
+  await frames(3); pv.draw();
+  const ic = at2(0.6, 0.5);
+  check("window: Image colours shows the picture's colour", Math.abs(ic[0] - 64) <= 3 && Math.abs(ic[1] - 32) <= 3 && Math.abs(ic[2] - 16) <= 3, ic);
+  check("window: the view is remembered per client", JSON.parse(localStorage.getItem("penumbra-wall-murals.preview.view")).mode === "image");
+  // Outside: Scale 2 runs the image past the wall; the frame shows it faintly, or not at all with Outside off.
+  for (const k of ["scaleX", "scaleY"]) { const e = form.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`); e.value = "2"; e.dispatchEvent(new Event("input", { bubbles: true })); }
+  await frames(3); pv.draw();
+  const pastTop = () => { const d = pv.lastDraw; return cpx(wcv, Math.floor(d.inner.x + 0.6 * d.inner.w), d.inner.y - 4); };
+  const faint = pastTop();
+  check("window: Outside shows the image faintly past the wall", faint[0] > 8 && faint[0] < 40, faint);
+  out.shots = { "preview-outside": wcv.toDataURL() };
+  winEl.querySelector(".pwm-pv-outside").click(); pv.draw();
+  check("window: Outside off, the frame is black", pastTop().every(v => v === 0), pastTop());
+  winEl.querySelector(".pwm-pv-outside").click();
+  winEl.querySelectorAll(".pwm-pv-mode")[0].click();
+  for (const k of ["scaleX", "scaleY"]) { const e = form.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`); e.value = ""; e.dispatchEvent(new Event("input", { bubbles: true })); }
+  await frames(3); pv.draw();
+  // The handle: a short drag snaps Offset onto the middle (and says so), Alt drags freely; the drag draws drafts.
+  {
+    const r = wcv.getBoundingClientRect();
+    const k = wcv.width / r.width, w = pv.lastDraw.inner.w;
+    const drafts = pv.draws.draft;
+    const down = { bubbles: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1 };
+    wcv.dispatchEvent(new PointerEvent("pointerdown", down));
+    wcv.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: down.clientX + 3 }));
+    check("snap: a small drag lands Offset on the middle", Number(sOx.value) === 0 && pv.guides?.[0]?.axis === "x" && pv.snapText.includes("SnapMiddle"), `${sOx.value} ${pv.snapText}`);
+    pv.draw(null, true); out.shots["preview-snap"] = wcv.toDataURL();
+    wcv.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: down.clientX + 3, altKey: true }));
+    check("snap: Alt drags freely", Math.abs(Number(sOx.value) - round3(3 * k / w)) < 1e-3 && !pv.guides, sOx.value);
+    await frames(2);
+    check("snap: dragging draws drafts", pv.draws.draft > drafts && wcv.width <= PW.DRAFT_MAX + 1, `${pv.draws.draft} ${wcv.width}`);
+    wcv.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+    await new Promise(r => setTimeout(r, 220)); await frames(2);
+    check("snap: the full card once the drag ends", !pv.dragging && wcv.width > PW.DRAFT_MAX && !pv.guides, wcv.width);
+    // Keys: Right nudges 0.5 ft along the 20 ft wall; Shift a square (5 ft); ] turns 1°, Shift 15°.
+    sOx.value = ""; sOx.dispatchEvent(new Event("input", { bubbles: true }));
+    wcv.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    check("keys: Right nudges Offset 0.5 ft", Number(sOx.value) === 0.025, sOx.value);
+    wcv.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true, cancelable: true }));
+    check("keys: Shift + Right a grid square", Number(sOx.value) === 0.275, sOx.value);
+    const rot = form.querySelector('[name="flags.penumbra-wall-murals.mural.rotation"]');
+    wcv.dispatchEvent(new KeyboardEvent("keydown", { key: "]", bubbles: true, cancelable: true }));
+    wcv.dispatchEvent(new KeyboardEvent("keydown", { key: "}", shiftKey: true, bubbles: true, cancelable: true }));
+    check("keys: ] turns 1°, Shift 15° (onto the next 15)", Number(rot.value) === 15, rot.value);
+    // Scroll with Snap lands on 1 as Scale passes it.
+    const sy = form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleY"]');
+    sx.value = "0.97"; sy.value = "0.97"; sx.dispatchEvent(new Event("input", { bubbles: true }));
+    wcv.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 }));
+    check("snap: scrolling past Scale 1 lands on it", sx.value === "1" && sy.value === "1", `${sx.value} ${sy.value}`);
+    wcv.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, shiftKey: true }));
+    check("snap: Shift + scroll turns onto the next 15°", Number(rot.value) === 30, rot.value);
+    check("snap: the pure helpers", PW._test.snapAxis(0.31, 0.2, false, 0.02, ["m", "s", "e"])?.label === "e" && PW._test.snapAxis(0.1, 0.2, false, 0.02, ["m", "s", "e"]) === null && PW._test.snapAxis(-0.29, 0.2, true, 0.02, ["m", "s", "e"]) === null && PW._test.turn(178, 5, false) === -177);
+    for (const k of ["offsetX", "rotation", "scaleX", "scaleY"]) { const e = form.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`); e.value = ""; e.dispatchEvent(new Event("input", { bubbles: true })); }
+    await frames(2);
+  }
+  // Following: another wall's sheet takes the window; pinned, it stays; the pinned sheet closing moves it on.
+  {
+    const other = { id: "w9", c: [0, 0, 200, 0], light: 0, flags: { "penumbra-wall-murals": { mural: { image, enabled: true } } } };
+    const f9 = document.createElement("form"); f9.innerHTML = `<footer class="form-footer"></footer>`; document.body.append(f9);
+    const app9 = { document: other, setPosition() {} };
+    Hooks.callAll("renderWallConfig", app9, f9);
+    await frames(2);
+    check("follow: another wall's sheet opened, the window shows it", pv.ctl === CC._test.controls.get(app9) && winEl.querySelector(".pwm-pv-follow").textContent.includes("PreviewFollowing"));
+    form.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await frames(1);
+    check("follow: clicking into the first sheet takes it back", pv.ctl === CC._test.controls.get(sheetApp));
+    winEl.querySelector(".pwm-pv-pin").click();
+    await frames(1);
+    f9.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await frames(1);
+    check("follow: pinned, it stays on its wall", pv.pinned && pv.ctl === CC._test.controls.get(sheetApp) && winEl.querySelector(".pwm-pv-follow").textContent.includes("PreviewPinned"));
+    check("follow: the sheet's card doesn't play while the window shows its wall", PW.previewTarget() === CC._test.controls.get(sheetApp));
+    // A re-render (v14 replaces the form's content; the form stays): the same controller, each edit handled once.
+    const ctl1 = CC._test.controls.get(sheetApp);
+    form.querySelector("fieldset.pwm-mural").remove();
+    Hooks.callAll("renderWallConfig", sheetApp, form);
+    await frames(2);
+    const e0 = ctl1.edits;
+    const op1 = form.querySelector('[name="flags.penumbra-wall-murals.mural.opacity"]');
+    op1.value = "0.8"; op1.dispatchEvent(new Event("input", { bubbles: true }));
+    check("re-render: the same controller, the window still on it, an edit handled once", CC._test.controls.get(sheetApp) === ctl1 && pv.ctl === ctl1 && ctl1.edits === e0 + 1, `${ctl1.edits - e0}`);
+    await frames(2);
+    check("re-render: the window's fields bound to the new section", winEl.querySelector('.pwm-pv-panel [name="flags.penumbra-wall-murals.mural.opacity"]').value === "0.8");
+    op1.value = ""; op1.dispatchEvent(new Event("input", { bubbles: true }));
+    await frames(2);
+    Hooks.callAll("closeWallConfig", app9); f9.remove();
+    await frames(1);
+    check("follow: another sheet closing leaves the pinned window be", pv.pinned && pv.ctl === ctl1);
+  }
 
   // Live preview: a change shows on the canvas before saving; closing puts the wall's own values back.
   const frame = () => new Promise(r => requestAnimationFrame(() => r()));
@@ -362,7 +516,10 @@ const result = await page.evaluate(async () => {
   check("live: nothing saved", mural.flags["penumbra-wall-murals"].mural.opacity === undefined);
   Hooks.callAll("closeWallConfig", sheetApp);
   M.flush();
-  check("closed: the card window goes too", !document.querySelector(".pwm-card-window"));
+  await new Promise(r => requestAnimationFrame(r));
+  check("closed: the window stays, with no wall (and unpinned)", PW.previewWindow()?.rendered && !PW.previewWindow().ctl && !PW.previewWindow().pinned && !!document.querySelector(".pwm-preview-app .pwm-pv-empty"));
+  await PW.previewWindow().close();
+  check("closed: the window's place and size remembered", !!localStorage.getItem("penumbra-wall-murals.preview.position") && !PW.previewWindow());
   check("closed: the wall's own values again", M._test.currentMurals().find(e => e.id === "w1")?.mural.look.opacity === 1 && at(lamp, 560, 540)[0] < 10);
 
   // ---- Quality ----
@@ -1551,5 +1708,8 @@ const result = await page.evaluate(async () => {
 });
 
 await browser.close();
+// 0.17.0: the preview window's card, to look at (test/out/preview-*.png).
+fs.mkdirSync(path.join(root, "test/out"), { recursive: true });
+for (const [name, url] of Object.entries(result.shots ?? {})) fs.writeFileSync(path.join(root, `test/out/${name}.png`), Buffer.from(url.split(",")[1], "base64"));
 if (result.fails.length) { console.log(result.fails.join("\n")); console.log(`mock: ${result.passed} passed, ${result.fails.length} FAILED`); process.exit(1); }
 console.log(`mock: ${result.passed} passed`);

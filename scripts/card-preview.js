@@ -10,6 +10,7 @@
  * Spin, Drift and Sway move it when the sheet asks (0.11.0: `t`, `sway`). With Sight from the image (0.12.0, `sight`),
  * the eye line across it, coloured by what sight does there.
  * Low resolution on purpose (cheap enough to redraw on every slider step).
+ * 0.17.0: the preview window's view (image colours), the image past the wall, snap guides.
  */
 
 import { imageUv, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, rippleAt } from "./mural-geometry.js";
@@ -69,8 +70,16 @@ export function cardSize(length, height, width, maxHeight) {
 /**
  * Draw the card into `canvas`: { pixels ({ data, w, h }, straight RGBA), look (flags or a look), length,
  * height, width, maxHeight }. No pixels: the checkerboard only (loading, or no image).
+ * The preview window's extras (0.17.0), all off by default:
+ * - `mode: "image"`: the picture in its own colours (graded, its alpha × Opacity) over the checkerboard, Fill as its
+ *   colour at its Opacity, instead of the wall lit from behind;
+ * - `outside`: the image shown faintly in the frame round the wall, where it runs past the wall (not while it tiles);
+ * - `guides`: dashed lines across the frame, `{ axis: "x" | "y", at }` (`at`: a share of the wall's length, or of its
+ *   height from the top), with `snapText` in a chip beside them.
+ * Returns the canvas size, the wall's rect inside it (`inner`) and the placed look (`look`: Fit and the wall's shape
+ * applied, before Spin and Drift) and the doorway's shares (`b0`, `b1`).
  */
-export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0, box = null, t = null, sway = 0, gridUnits = 5, sight = null }) {
+export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0, box = null, t = null, sway = 0, gridUnits = 5, sight = null, mode = "lit", outside = false, guides = null, snapText = "" }) {
   const F = Math.max(0, Math.round(frame));
   // The card's own size (0.10.2): a fixed box (`box`: a wall `length` × `height`, the sheet's 20 ft) so it doesn't
   // jump as the wall's top changes; the wall drawn inside it to scale, standing on its bottom edge.
@@ -85,7 +94,8 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
   const b0 = band ? Math.max(0, Math.min(1, band.from)) : 0, b1 = band ? Math.max(b0, Math.min(1, band.to)) : 1;
   const bh = Math.max(1e-6, b1 - b0);
   // Fit / Cover (and Rotation's shape) against what the image is on: the wall, or its doorway.
-  let L = placeLook(lookFrom(look ?? {}), w / (h * bh), pixels ? pixels.w / pixels.h : 0);
+  const placed = placeLook(lookFrom(look ?? {}), w / (h * bh), pixels ? pixels.w / pixels.h : 0);
+  let L = placed;
   // Moving (0.11.0): Spin and Drift at time `t` (s), as the shadows have them; `sway` leans the top (a share of the wall).
   if (t !== null && length > 0) L = animatedLook(L, t, { lenPx: w, heightPx: h * bh, grid: (w / length) * gridUnits });
   const W = B.w + 2 * F, H = B.h + 2 * F;
@@ -93,30 +103,58 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
   if (canvas.height !== H) canvas.height = H;
   const g = canvas.getContext("2d");
   g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
-  const out = g.createImageData(w, h), d = out.data;
-  const outside = L.repeat ? [1, 1, 1] : fillTransmission(L), solid = fillTransmission({ ...L, repeat: false }), pane = paneTint(L);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const o = (j * w + i) * 4;
-    const check = ((i >> 3) + (j >> 3)) % 2 ? 0.9 : 0.72;
-    let T = [1, 1, 1];
+  const image = mode === "image";
+  const texel = (u, v) => {
+    const uv = pixels ? imageUv(L, u, v, sway) : null;
+    if (!uv) return null;
+    const x = Math.min(pixels.w - 1, Math.max(0, Math.floor(uv[0] * pixels.w))), y = Math.min(pixels.h - 1, Math.max(0, Math.floor(uv[1] * pixels.h)));
+    const p = (y * pixels.w + x) * 4;
+    return gradeTexel([pixels.data[p] / 255, pixels.data[p + 1] / 255, pixels.data[p + 2] / 255, pixels.data[p + 3] / 255], L);
+  };
+  const outsideT = L.repeat ? [1, 1, 1] : fillTransmission(L), solid = fillTransmission({ ...L, repeat: false }), pane = paneTint(L);
+  const fillRGB = [L.fillR ?? 0, L.fillG ?? 0, L.fillB ?? 0], fo = L.fillOpacity ?? 0;
+  const over = (check, rgb, a) => rgb.map(c => check * (1 - a) + c * a);
+  // Outside (0.17.0): the whole canvas is drawn, the frame faintly where the image runs past the wall.
+  const faint = outside && !L.repeat && !!pixels;
+  const ox = faint ? 0 : X, oy = faint ? 0 : Y, ow = faint ? W : w, oh = faint ? H : h;
+  const out = g.createImageData(ow, oh), d = out.data;
+  for (let jj = 0; jj < oh; jj++) for (let ii = 0; ii < ow; ii++) {
+    const o = (jj * ow + ii) * 4, i = ii + ox - X, j = jj + oy - Y;
+    let rgb;
     const vw = (j + 0.5) / h;
-    // Glass (0.13.0): Ripple bends where it reads the image; the pane's tint (and Ripple's shimmer) over all of it.
     let uw = (i + 0.5) / w, vb = (vw - b0) / bh;
-    const rip = rippleAt(L, uw, vb);
-    if (rip) { uw += rip.du; vb += rip.dv; }
-    if (band && (vw < b0 || vw > b1)) T = solid;
-    else if (pixels) {
-      const uv = imageUv(L, uw, vb, sway);
-      if (uv) {
-        const x = Math.min(pixels.w - 1, Math.max(0, Math.floor(uv[0] * pixels.w))), y = Math.min(pixels.h - 1, Math.max(0, Math.floor(uv[1] * pixels.h)));
-        const p = (y * pixels.w + x) * 4;
-        T = texelTransmission(gradeTexel([pixels.data[p] / 255, pixels.data[p + 1] / 255, pixels.data[p + 2] / 255, pixels.data[p + 3] / 255], L), L);
-      } else T = outside;
+    if (i < 0 || j < 0 || i >= w || j >= h) {
+      // The frame: black, or the image faintly (its own colours, by its alpha × Opacity).
+      const tx = texel(uw, vb);
+      const a = tx ? Math.min(1, tx[3] * L.opacity) * 0.32 : 0;
+      rgb = tx ? tx.slice(0, 3).map(c => c * a) : [0, 0, 0];
+    } else {
+      const check = ((i >> 3) + (j >> 3)) % 2 ? 0.9 : 0.72;
+      const inBand = !(band && (vw < b0 || vw > b1));
+      if (image) {
+        // The picture as it is: graded, its alpha × Opacity over the checkerboard; Fill as its colour at its Opacity.
+        if (!inBand) rgb = over(check, fillRGB, fo);
+        else {
+          const tx = texel(uw, vb);
+          rgb = tx ? over(check, tx.slice(0, 3), Math.min(1, tx[3] * L.opacity)) : L.repeat ? [check, check, check] : over(check, fillRGB, fo);
+        }
+      } else {
+        let T = [1, 1, 1];
+        // Glass (0.13.0): Ripple bends where it reads the image; the pane's tint (and Ripple's shimmer) over all of it.
+        const rip = rippleAt(L, uw, vb);
+        if (rip) { uw += rip.du; vb += rip.dv; }
+        if (!inBand) T = solid;
+        else if (pixels) {
+          const tx = texel(uw, vb);
+          T = tx ? texelTransmission(tx, L) : outsideT;
+        }
+        if (inBand) T = T.map((c, k) => c * pane[k] * (rip ? rip.k : 1));
+        rgb = T.map(c => check * c);
+      }
     }
-    if (!(band && (vw < b0 || vw > b1))) T = T.map((c, k) => c * pane[k] * (rip ? rip.k : 1));
-    d[o] = check * T[0] * 255; d[o + 1] = check * T[1] * 255; d[o + 2] = check * T[2] * 255; d[o + 3] = 255;
+    d[o] = rgb[0] * 255; d[o + 1] = rgb[1] * 255; d[o + 2] = rgb[2] * 255; d[o + 3] = 255;
   }
-  g.putImageData(out, X, Y);
+  g.putImageData(out, ox, oy);
   // The wall's outline, dotted (and the doorway's, on a door).
   if (F > 0) {
     g.save();
@@ -136,8 +174,31 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     }
     g.restore();
   }
-  return { w: W, h: H, inner: { x: X, y: Y, w, h } };
+  // Snap guides (0.17.0): dashed lines across the whole card where a drag snapped, and what it snapped to.
+  if (guides?.length) {
+    g.save();
+    g.lineWidth = 1; g.setLineDash([5, 3]);
+    for (const gd of guides) {
+      g.strokeStyle = gd.axis === "x" ? GUIDE_COLOURS.x : GUIDE_COLOURS.y;
+      g.beginPath();
+      if (gd.axis === "x") { const x = Math.round(X + gd.at * w) + 0.5; g.moveTo(x, 0); g.lineTo(x, H); }
+      else { const y = Math.round(Y + gd.at * h) + 0.5; g.moveTo(0, y); g.lineTo(W, y); }
+      g.stroke();
+    }
+    if (snapText) {
+      g.setLineDash([]);
+      g.font = "11px Signika, sans-serif";
+      const tw = Math.ceil(g.measureText(snapText).width) + 10;
+      g.fillStyle = "rgba(0,0,0,0.78)"; g.fillRect(4, 4, tw, 16);
+      g.fillStyle = "#fff"; g.fillText(snapText, 9, 16);
+    }
+    g.restore();
+  }
+  return { w: W, h: H, inner: { x: X, y: Y, w, h }, look: placed, b0, b1 };
 }
+
+/** Snap guides (0.17.0): along the wall (x) and up it (y). */
+export const GUIDE_COLOURS = Object.freeze({ x: "#34d3ff", y: "#ff7ad9" });
 
 /** The card's eye line (0.12.0): sight passes, Limited, blocked. */
 export const SIGHT_COLOURS = Object.freeze({ open: "#3ddc84", limited: "#f5b400", block: "#ff4d4d" });

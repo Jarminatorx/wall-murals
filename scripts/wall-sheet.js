@@ -11,6 +11,8 @@
  * - Placement: the card (two columns: card | Fit, Tile, Scale, Offset, Rotation, Fill + Opacity);
  * - Motion: Sway, Speed, Gust, Spin, Drift, Direction (the card moves with them).
  * A status line under the legend says why there's no shadow when there isn't one.
+ * The pop-out button opens the preview window (0.17.0, preview-window.js), which works through this sheet's card
+ * controller (card-control.js): the sheet stays the one source of truth.
  * Where: on a door, straight after Slow Doors' section (else after core's Door Animation); elsewhere after core's
  * restrictions. Every change shows on the canvas at once (the live preview); closing without saving puts the
  * wall's own values back. Turning the mural on sets the wall's Light restriction to None (a mural casts its own
@@ -21,6 +23,8 @@ import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, lookFrom } from "./mural-
 import { drawCard, pixelsFor, imageState } from "./card-preview.js";
 import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
 import { createKit } from "../kit/kit.js";
+import { controlFor, touchControl, dropControl } from "./card-control.js";
+import { openPreview, previewTarget } from "./preview-window.js";
 
 export const kit = createKit({ prefix: "pwm", storeKey: `${MODULE_ID}.panel.collapsed` });
 
@@ -203,6 +207,12 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const root = element instanceof HTMLElement ? element : element?.[0] ?? app.element;
     if (!root || root.querySelector("fieldset.pwm-mural")) return;
     const form = root.tagName === "FORM" ? root : root.querySelector("form") ?? root;
+    // 0.17.0: one controller per sheet, kept across its re-renders (the preview window works through it). A
+    // re-render rebuilt the form's content, so the last render's listeners and hooks go first: on v14's sheets the
+    // window element (and so `win` below) stays, and they would pile up, each edit handled once per render.
+    const ctl = controlFor(app);
+    try { app._pwmCleanup?.(); } catch { /* the last render's own */ }
+    const ac = new AbortController(), sig = { signal: ac.signal };
     const saved = doc.flags?.[MODULE_ID]?.mural ?? {};
     // An older mural: Opacity, Colour, Saturation and Contrast shown as 0.10.0 reads them (saving keeps the same light).
     const f = Number(saved.blend) >= LOOK_VERSION ? saved : (() => {
@@ -217,7 +227,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const on = enabledOf(saved);
     injectCSS();
     const row = kit.ui.row;
-    const ctl = html => `<div class="pwm-ctl">${html}</div>`;
+    const ctlBox = html => `<div class="pwm-ctl">${html}</div>`;
     const check = (k, extra = "") => `<input type="checkbox" name="${field(k)}" ${f[k] === true ? "checked" : ""} ${extra}>`;
     // Kit 1.6: sub-heads are the kit's (ui.sub; the same keys, so remembered state carries over).
     const sub = (key, title, rows, opts) => kit.ui.sub(key, title, rows, opts);
@@ -230,7 +240,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${sub("pwm:image", L("ImageLegend"), `
         ${door ? row(L("Bars3D"), L("Bars3DHint"), '<input type="checkbox" class="pwm-bars3d">', { cls: "pwm-bars3d-row" }) : ""}
-        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctl(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`))}
+        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`))}
         ${row(L("Thickness"), L("ThicknessHint"), kit.ui.number(field("thickness"), val(f.thickness), { min: 0, step: 0.5, placeholder: "0", unit: units }))}
         ${row(L("HeightFromImage"), L("HeightFromImageHint"), check("heightFromImage"))}
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
@@ -361,9 +371,9 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       sync3d();
     });
     sync3d();
-    form.addEventListener("change", () => sync3d());
-    form.addEventListener("input", () => sync3d());
-    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); sync3d(); placeSection(form, section); kit.refit(app); });
+    form.addEventListener("change", () => sync3d(), sig);
+    form.addEventListener("input", () => sync3d(), sig);
+    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); sync3d(); placeSection(form, section); kit.refit(app); }, sig);
 
     // On / off (0.11.0). On: the wall's Light restriction goes to None (the mural casts the shadow, so the wall must
     // let light by). Off: back to what it was before (Normal if it was saved on). The user can still set Light.
@@ -460,7 +470,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
 
     // The card: the mural as it stands on its wall (in Placement, and a bigger one popped out).
     const card = section.querySelector(".pwm-card-canvas"), sizeLabel = section.querySelector(".pwm-card-size");
-    let pop = null, lastDraw = null;
+    let lastDraw = null;
     // The wall's heights as the sheet has them (0.10.1): Wall Height's top / bottom fields, found by name anywhere in
     // the window, used only once edited (a field that hasn't changed since the sheet opened may be a stand-in a
     // compact layout keeps; the saved heights are the truth until then). "" or a word: no top (endless).
@@ -489,14 +499,15 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       const spin = Number(v.spin) || 0, drift = Number(v.drift) || 0;
       return { sway, on: swaying(sway) || !!spin || (!!drift && !!v.repeat) || (!!v.glassOn && Number(v.ripple) > 0) };
     };
-    const drawCards = (now = null) => {
+    const playing = () => play.getAttribute("aria-pressed") === "true";
+    /**
+     * What the card shows now (0.17.0: shared with the preview window, through the controller): drawCard's options
+     * without the sheet's box and size, the wall's size, whether it moves. `now`: an animation frame's time.
+     */
+    const cardOpts = (now = null) => {
       const values = readValues(form);
       // The wall's heights as the sheet has them now (Wall Height's fields, before saving).
       const size = sizeOf?.(doc, { ...values, ...editedHeights(), door: isDoorWall() }) ?? { length: 0, height: 0, units: "" };
-      // No top (an endless wall or doorway): the world's Mural height stands in. Say so.
-      const warn = section.querySelector(".pwm-height-warning");
-      const msg = size.endless === "door" ? L("DoorEndless") : size.endless === "wall" ? game.i18n.format("PENUMBRA_MURALS.Sheet.WallEndless", { height: size.height }) : "";
-      if (warn && warn.textContent !== msg) { warn.textContent = msg; warn.hidden = !msg; }
       // "@door": the door's own image (core's door animation texture), as the shadows use it.
       const img = String(values.image ?? "").trim();
       const pixels = pixelsFor(doorImageOf(doc, img), () => { drawCards(); showStatus(); });
@@ -505,27 +516,35 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};
       const look = { ...values, ...fillDefault };
       const m = motionNow(values);
-      moving = m.on;
-      const t = moving && play.getAttribute("aria-pressed") === "true" ? (now ?? performance.now()) / 1000 : null;
+      const t = m.on && playing() ? (now ?? performance.now()) / 1000 : null;
       const sway = t !== null && size.length > 0 ? swayOffset(m.sway, t * 1000, phase) / size.length : 0;
       const gridUnits = Number(canvas?.scene?.grid?.distance) || 5;
       // Sight from the image (0.12.0): the eye line and what sight does along the wall, under the card.
       const sight = values.sight === "image" && !isDoorWall() ? sightOf?.(doc, { ...values, ...editedHeights() }) ?? null : null;
-      const opts = { pixels, look, length: size.length, height: size.height, band: size.band, box: { length: size.length, height: CARD_BOX_HEIGHT }, t, sway, gridUnits, sight };
+      return { opts: { pixels, look, length: size.length, height: size.height, band: size.band, t, sway, gridUnits, sight }, size, moving: m.on, values };
+    };
+    const drawCards = (now = null) => {
+      const { opts, size, moving: m } = cardOpts(now);
+      moving = m;
+      // No top (an endless wall or doorway): the world's Mural height stands in. Say so.
+      const warn = section.querySelector(".pwm-height-warning");
+      const msg = size.endless === "door" ? L("DoorEndless") : size.endless === "wall" ? game.i18n.format("PENUMBRA_MURALS.Sheet.WallEndless", { height: size.height }) : "";
+      if (warn && warn.textContent !== msg) { warn.textContent = msg; warn.hidden = !msg; }
       // A fixed box (0.10.2): the card is the size a 20 ft wall of this length would be; the wall drawn in it to scale.
-      lastDraw = { ...drawCard(card, { ...opts, width: 260, maxHeight: 320, frame: 6 }), band: size.band };
+      lastDraw = { ...drawCard(card, { ...opts, box: { length: size.length, height: CARD_BOX_HEIGHT }, width: 260, maxHeight: 320, frame: 6 }), band: size.band };
       const r = v => Math.round(v * 10) / 10;
       const text = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";
       if (sizeLabel.textContent !== text) sizeLabel.textContent = text;
-      if (pop?.isConnected) drawCard(pop.querySelector("canvas"), { ...opts, width: 560, maxHeight: 520, frame: 10 });
       play.hidden = !moving;
       if (moving && !anim) anim = requestAnimationFrame(tick);
+      // The preview window follows any change (not the card's own animation frames: it plays its own).
+      if (now === null) ctl.notify("values");
     };
     const tick = now => {
       anim = 0;
-      if (!section.isConnected || !moving || play.getAttribute("aria-pressed") !== "true") return;
-      // Only while someone can see it: the sheet's card or the popped-out one.
-      const seen = (card.offsetParent !== null && !section.classList.contains("pwm-collapsed")) || pop?.isConnected;
+      if (!section.isConnected || !moving || !playing()) return;
+      // Only while someone can see it, and not while the preview window shows this wall (0.17.0: it plays it).
+      const seen = card.offsetParent !== null && !section.classList.contains("pwm-collapsed") && previewTarget() !== ctl;
       if (seen && now - lastFrame >= 66) { lastFrame = now; drawCards(now); return; }
       anim = requestAnimationFrame(tick);
     };
@@ -535,16 +554,10 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       drawCards();
     });
     // Reset Placement: Fit, Tile, Scale, Offset and Rotation back to the image as it is, on the whole wall.
-    section.querySelector(".pwm-reset")?.addEventListener("click", ev => {
-      ev.preventDefault();
-      confirmReset().then(ok => { if (ok) setFields(form, { fit: "stretch", repeat: false, scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: "" }); });
-    });
-    section.querySelector(".pwm-popout")?.addEventListener("click", ev => {
-      ev.preventDefault();
-      if (pop?.isConnected) { pop.remove(); pop = null; return; }
-      pop = popOut(`${L("CardTitle")}${doc.id ? ` (${doc.id})` : ""}`);
-      drawCards();
-    });
+    const resetPlacement = () => confirmReset().then(ok => { if (ok) setFields(form, { fit: "stretch", repeat: false, scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: "" }); return ok; });
+    section.querySelector(".pwm-reset")?.addEventListener("click", ev => { ev.preventDefault(); resetPlacement(); });
+    // 0.17.0: the preview window (a Foundry window of its own), showing this wall.
+    section.querySelector(".pwm-popout")?.addEventListener("click", ev => { ev.preventDefault(); touchControl(ctl); openPreview(ctl); });
     // The wall itself changed (its heights saved, Slow Doors' door fields, which save at once): the card again.
     let closed = false;
     const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) requestAnimationFrame(() => { drawCards(); statusSoon(); }); });
@@ -552,24 +565,34 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // to look only once, 300 ms after an edit, so a new image still loading left "No light casts it" standing.
     const maskHook = Hooks.on("penumbraWallMurals.maskChanged", () => { if (section.isConnected) statusSoon(); });
     // The card window goes with the sheet.
-    const hookId = Hooks.on("closeWallConfig", closing => {
-      if (closing !== app) return;
+    // This render's listeners, hooks and timers, gone on the next render or the close (0.17.0).
+    const cleanup = () => {
       // 0.13.1: an edit's preview still waiting for its frame is dropped (it landed after the close had cleared the
       // preview, and stuck to the wall).
       closed = true;
       cancelAnimationFrame(frame); frame = 0;
-      pop?.remove(); pop = null;
       cancelAnimationFrame(anim); anim = 0; moving = false;
       clearTimeout(statusTimer);
+      ac.abort();
+      section._pwmObserver?.disconnect();
       Hooks.off("closeWallConfig", hookId);
       Hooks.off("updateWall", wallHook);
       Hooks.off("penumbraWallMurals.maskChanged", maskHook);
+      if (app._pwmCleanup === cleanup) app._pwmCleanup = null;
+    };
+    app._pwmCleanup = cleanup;
+    // The preview window follows the sheet used before this one.
+    const hookId = Hooks.on("closeWallConfig", closing => {
+      if (closing !== app) return;
+      cleanup();
+      dropControl(app);
     });
 
     // Live: every change to the mural's fields shows at once (at most once a frame), on the canvas and the card.
     let frame = 0;
     const onEdit = ev => {
       if (ev?.target?.name === field("image") || ev?.target?.closest?.("file-picker")) { imageEdited(); lockSight(); }
+      ctl.edits++;
       sync();
       statusSoon();
       // Any field of the sheet (the wall's heights, its door type, its Light…): the card follows at once.
@@ -578,9 +601,23 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       frame = requestAnimationFrame(() => { frame = 0; if (closed) return; preview?.(doc.id, readValues(form)); drawCards(); });
     };
     const win = app.element && app.element !== form && app.element.contains?.(form) ? app.element : form;
-    win.addEventListener("change", onEdit);
-    win.addEventListener("input", onEdit);
+    win.addEventListener("change", onEdit, sig);
+    win.addEventListener("input", onEdit, sig);
+    // The preview window follows the sheet used last (0.17.0).
+    win.addEventListener("pointerdown", () => touchControl(ctl), { ...sig, capture: true });
+    win.addEventListener("focusin", () => touchControl(ctl), sig);
     wireCard(form, card, () => lastDraw);
+    const link = section.querySelector(".pwm-link");
+    ctl.bind({
+      section, form, values: () => readValues(form), opts: cardOpts, isDoor: isDoorWall,
+      field: k => form.querySelector(`[name="${k.includes(".") ? k : field(k)}"]`),
+      num: k => numOf(form, k),
+      setFields: patch => setFields(form, patch),
+      link: { get: () => link?.getAttribute("aria-pressed") === "true", set: v => link?.setAttribute("aria-pressed", String(v)) },
+      play: { get: playing, set: v => { play.setAttribute("aria-pressed", String(v)); drawCards(); } },
+      reset: resetPlacement
+    });
+    touchControl(ctl);
     sync();
     drawCards();
     showStatus();
@@ -664,33 +701,5 @@ function wireCard(form, card, size) {
   }
 }
 
-/**
- * A small floating window for the bigger card (plain DOM: no Foundry window API needed): a title bar to drag
- * it by and a close button. Returns its element (removed to close it).
- */
-function popOut(title) {
-  const el = document.createElement("div");
-  el.className = "pwm-card-window";
-  Object.assign(el.style, {
-    position: "fixed", left: "120px", top: "120px", zIndex: 1000, padding: "0 8px 8px", background: "var(--color-cool-5, #1f1f24)",
-    border: "1px solid var(--color-border-dark, #000)", borderRadius: "6px", boxShadow: "0 4px 18px rgba(0,0,0,0.6)", color: "var(--color-text-light-1, #eee)"
-  });
-  el.innerHTML = `<header style="display:flex;align-items:center;gap:8px;cursor:move;padding:6px 0;user-select:none">
-      <span style="flex:1;font-weight:bold">${esc(title)}</span>
-      <a class="pwm-card-close" style="cursor:pointer" aria-label="Close"><i class="fa-solid fa-xmark"></i></a>
-    </header><canvas style="display:block;image-rendering:pixelated"></canvas>`;
-  el.querySelector(".pwm-card-close").addEventListener("click", () => el.remove());
-  const head = el.querySelector("header");
-  head.addEventListener("pointerdown", ev => {
-    if (ev.target.closest(".pwm-card-close")) return;
-    const sx = ev.clientX - el.offsetLeft, sy = ev.clientY - el.offsetTop;
-    const move = e => { el.style.left = `${e.clientX - sx}px`; el.style.top = `${e.clientY - sy}px`; };
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  });
-  document.body.append(el);
-  return el;
-}
-
 export const _test = { readValues, KEYS, placeSection, DEFAULT_IMAGE };
+export { L as localize, field as fieldName, esc, val };
