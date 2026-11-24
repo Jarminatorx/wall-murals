@@ -1,10 +1,20 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.17.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.17.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.17.1 (2026-11-24: a directional light's mural shadows, sharp on a big scene)
+
+- **The user's report:** with a directional light on the 48-square test scene, the lattice's shadow came out chunky (blocky edges, the bars smeared).
+- **Why:** a directional light had one mask over every mural in the scene (its footprints, clamped to the scene), held to Quality's `maxSide`. On 4800 px that was 8 world px a texel at Quality 3 and 4 at Quality 4, against 2 for a lamp's mask; the lattice (200 px wide) was 25 texels across.
+- **Now:** a directional light's mask covers the view (`viewRect(0.15)`), snapped outward to steps of an eighth of the view's long side (a power of two: `viewBound` in mural-geometry.js), within the scene, so a small pan keeps the same rect and nothing is drawn again. Its own size cap, `viewSide` in QUALITY_LEVELS (1024 / 1536 / 2048 / 2560 / 3072 for Quality 1–5; one such mask a scene, so it can be larger than a lamp's). At zoom 1 on a 1080p screen that's 2 px a texel at Quality 3 and 4 (was 8 and 4). Zoomed out it gets coarser, but so do the screen's pixels.
+  - **Panning:** `canvasPan` queues every directional light; it is drawn again only when its snapped rect changed (the key holds the rect), at Quality's motion pace with the trailing draw. Panned off every mural, its mask goes off; back, on again.
+  - **Penumbra:** `shadowMaskFor` hands over the same mask, now the view's rect (the format and the hook are unchanged; outside the rect there is no mural shadow, as before outside the murals' footprints).
+  - Lamps unchanged.
+- **Tests:** geometry +5 (`viewBound` holds the view, a small pan keeps it, clamped to the scene, none off the scene; Quality 3 on the 48-square scene, 2 px a texel, was 8); mock 356 (+4: the directional mask within the view and not the scene, a small pan keeps it, off when panned away, back on). The geometry test's three comparisons with Penumbra's maths weren't run (no Penumbra checkout here); its other 207 pass.
 
 ## 0.17.0 (2026-11-20: the preview window)
 

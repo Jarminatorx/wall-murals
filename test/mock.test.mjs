@@ -788,6 +788,24 @@ const result = await page.evaluate(async () => {
     const c1 = M._test.stats.culled;
     M._test.run.last = 0; M._test.swayTick();
     check("cull: in view, redrawn", M._test.stats.culled === c1);
+    // 0.17.1: a directional light's mask covers the view (snapped), not the scene; a pan draws it again.
+    {
+      const dirSrc = canvas.effects.lightSources.get("dir");
+      canvas.app = { ...realApp, renderer: Object.create(realApp.renderer, { screen: { value: { width: 400, height: 400 } } }) };
+      Hooks.callAll("canvasPan"); flushAll();
+      const st = M._test.stateOf(dirSrc), r0 = st?.layout?.rect;
+      check("directional: the mask within the view (snapped), not the whole scene", st?.on && r0[0] >= 256 && r0[0] + r0[2] <= 768 && r0[1] + r0[3] <= 768, String(r0));
+      canvas.stage.pivot = { x: 505, y: 495 };   // within one snap step (64 px here)
+      Hooks.callAll("canvasPan"); flushAll();
+      check("directional: a small pan keeps the mask", String(M._test.stateOf(dirSrc).layout.rect) === String(r0), `${M._test.stateOf(dirSrc).layout.rect} ${M._test.viewRect(0.15)}`);
+      canvas.stage.pivot = { x: 1800, y: 1300 };
+      Hooks.callAll("canvasPan"); flushAll();
+      check("directional: panned away from the murals, off", !M._test.stateOf(dirSrc).on);
+      canvas.stage.pivot = { x: 500, y: 500 };
+      Hooks.callAll("canvasPan"); flushAll();
+      check("directional: back, on again", M._test.stateOf(dirSrc).on && String(M._test.stateOf(dirSrc).layout.rect) === String(r0));
+      canvas.app = viewApp;
+    }
     canvas.app = realApp; delete canvas.stage;
     delete mural.flags["penumbra-wall-murals"].mural.spin;
     Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();

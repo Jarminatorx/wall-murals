@@ -907,6 +907,20 @@ export function maskLayout(footprints, bound, { minTexel = 2, maxSide = 1024, st
   return { rect: [gx0, gy0, tw * texel, th * texel], tw, th, texel };
 }
 
+/**
+ * A directional light's mask bound (0.17.1): the view (world px, [x, y, w, h]), snapped outward to steps of an
+ * eighth of its long side (a power of two), so a small pan keeps the same rect (and the mask isn't drawn
+ * again), within the scene. No view: the scene. Nothing of the scene in view: null.
+ */
+export function viewBound(view, scene) {
+  if (!view || !(view[2] > 0) || !(view[3] > 0)) return scene;
+  const cell = 2 ** Math.ceil(Math.log2(Math.max(view[2], view[3]) / 8));
+  const x0 = Math.max(scene[0], Math.floor(view[0] / cell) * cell), y0 = Math.max(scene[1], Math.floor(view[1] / cell) * cell);
+  const x1 = Math.min(scene[0] + scene[2], Math.ceil((view[0] + view[2]) / cell) * cell);
+  const y1 = Math.min(scene[1] + scene[3], Math.ceil((view[1] + view[3]) / cell) * cell);
+  return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
+
 /** Distance from (px, py) to the segment a–b. */
 export function segDist(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;

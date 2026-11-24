@@ -25,7 +25,7 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight }.
  */
 
-import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout } from "./mural-geometry.js";
+import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -45,6 +45,7 @@ const setting = k => game.settings.get(MODULE_ID, k);
  * both); this module's is hidden then. Each level (written as a QUALITY_LEVELS entry would be in Penumbra's
  * shared.js, to fold in as its `murals` key later):
  * - minTexel / maxSide: a mask's coarsest grid (world px per texel at least, texels a side at most);
+ * - viewSide: a directional light's mask, texels a side at most (0.17.1: it covers the view, not the scene);
  * - maxSteps: steps through a thick mural at most (thin murals take one);
  * - image: the longest side of the image copy a mural reads;
  * - motionMs: how often a swaying mural's shadows move (Penumbra's motion pace);
@@ -52,11 +53,11 @@ const setting = k => game.settings.get(MODULE_ID, k);
  * Visual only (shared rule 1): lower quality is coarser and slower, never hiding or showing anything.
  */
 export const QUALITY_LEVELS = {
-  1: { minTexel: 4, maxSide: 512, maxSteps: 6, image: 256, motionMs: 100, lightSamples: 4 },
-  2: { minTexel: 3, maxSide: 768, maxSteps: 8, image: 256, motionMs: 66, lightSamples: 6 },
-  3: { minTexel: 2, maxSide: 1024, maxSteps: 12, image: 512, motionMs: 50, lightSamples: 8 },
-  4: { minTexel: 2, maxSide: 1536, maxSteps: 16, image: 512, motionMs: 33, lightSamples: 12 },
-  5: { minTexel: 1, maxSide: 2048, maxSteps: 24, image: 1024, motionMs: 16, lightSamples: 16 }
+  1: { minTexel: 4, maxSide: 512, viewSide: 1024, maxSteps: 6, image: 256, motionMs: 100, lightSamples: 4 },
+  2: { minTexel: 3, maxSide: 768, viewSide: 1536, maxSteps: 8, image: 256, motionMs: 66, lightSamples: 6 },
+  3: { minTexel: 2, maxSide: 1024, viewSide: 2048, maxSteps: 12, image: 512, motionMs: 50, lightSamples: 8 },
+  4: { minTexel: 2, maxSide: 1536, viewSide: 2560, maxSteps: 16, image: 512, motionMs: 33, lightSamples: 12 },
+  5: { minTexel: 1, maxSide: 2048, viewSide: 3072, maxSteps: 24, image: 1024, motionMs: 16, lightSamples: 16 }
 };
 const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
 /** Does Penumbra's Quality setting decide (Penumbra running, its setting registered)? */
@@ -572,10 +573,18 @@ function updateMask(source) {
   if (!list.length) return setOff(source);
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
   let bound = [sx, sy, 2 * r, 2 * r];
-  if (rig.kind === "directional") { const s = canvas.dimensions.sceneRect; bound = [s.x, s.y, s.width, s.height]; }
-  const items = list.map(({ e, m }) => ({ mural: m, texture: e.texture, footprint: footprint(m, rig), sig: e.sig, group: e.group ?? null }));
   const q = quality();
-  const layout = maskLayout(items.map(i => i.footprint), bound, { minTexel: q.minTexel, maxSide: q.maxSide });
+  let maxSide = q.maxSide;
+  // A directional light (0.17.1): one mask for every mural in the scene made it coarse on a big scene (4–8 px a
+  // texel on the 48-square test scene, the lattice chunky: the user). It covers the view now (snapped: small
+  // pans keep it), at its own size cap; panning draws it again (canvasPan).
+  if (rig.kind === "directional") {
+    const s = canvas.dimensions.sceneRect;
+    bound = viewBound(viewRect(0.15), [s.x, s.y, s.width, s.height]);
+    maxSide = q.viewSide ?? q.maxSide;
+  }
+  const items = list.map(({ e, m }) => ({ mural: m, texture: e.texture, footprint: footprint(m, rig), sig: e.sig, group: e.group ?? null }));
+  const layout = bound && maskLayout(items.map(i => i.footprint), bound, { minTexel: q.minTexel, maxSide });
   if (!layout) return setOff(source);
   const rk = [...(rig.kind === "point" ? [rig.x, rig.y, rig.z, rig.floor, rig.radius] : [rig.dx, rig.dy, rig.dz, rig.floor]), rig.bulb ?? 0];
   const base = `${qualityLevel()}|${rk.map(v => v.toFixed(4)).join(",")}|${layout.rect.join(",")}|${items.map(i => i.sig).join(";")}`;
@@ -1001,7 +1010,11 @@ Hooks.once("init", () => {
   // The scene's images start loading as soon as it's drawn (each light is drawn again once they're in).
   Hooks.on("canvasReady", () => { deletedWalls.clear(); murals.dirty = true; currentMurals(); queueAll(); });
   // Swaying lights skipped while off screen (0.11.0) catch up as soon as the view comes to them.
-  Hooks.on("canvasPan", () => { if (run.ticker) run.last = 0; });
+  // A directional light's mask covers the view (0.17.1): look again (drawn only if its snapped rect moved).
+  Hooks.on("canvasPan", () => {
+    if (run.ticker) run.last = 0;
+    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY] && isDirectional(src)) queue(src);
+  });
   Hooks.on("canvasTearDown", () => {
     stopSway();
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) release(src);
