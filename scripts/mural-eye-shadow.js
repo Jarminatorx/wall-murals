@@ -616,37 +616,48 @@ function fogNode() {
   return fog.node;
 }
 
-/** FogManager#commit, wrapped: Foundry's vision with the eye mask in it, for this commit only. */
+/**
+ * FogManager#commit, wrapped: Foundry's vision with the eye mask in it, for this commit only.
+ * 0.17.2 (EWH's report): Foundry's commit is called exactly once on every path, never skipped. 0.15.4 returned
+ * without it while an image loaded, and libWrapper unregistered the wrapper (from inside EWH's own wrapper on
+ * refreshVisibility, which then failed). The setup and the clean-up can fail on their own; the commit runs anyway.
+ */
 function commitWithEye(wrapped, ...args) {
   const vision = canvas?.visibility?.vision;
-  let node = null, before;
+  let node = null, before, set = false;
   try {
-    if (!active() || typeof vision?.addChild !== "function") return wrapped(...args);
-    const p = fogMask();
-    // A mural that should hide part of this vision has its image still loading: no commit yet (Foundry commits again
-    // as vision changes), rather than recording what it will hide.
-    if (p?.pending && !p.items) { stats.fogHeld++; return; }
-    if (!p?.items) return wrapped(...args);
-    node = fogNode();
+    const p = active() && typeof vision?.addChild === "function" ? fogMask() : null;
     const F = PIXI.AlphaFilter ?? PIXI.filters?.AlphaFilter;
-    fog.filter ??= F ? new F(1) : null;
-    if (!fog.filter) return wrapped(...args);
-    before = vision.filters;
-    vision.filters = [...(before ?? []), fog.filter];
-    vision.addChild(node);
-    fog.drawn = false;
-    stats.fogCommits++;
+    // A mural that should hide part of this vision has its image still loading: this commit records nothing (the
+    // vision faded out for it), rather than what the mural will hide; Foundry commits again as vision changes.
+    if (p?.pending && !p.items && F) {
+      fog.hold ??= new F(0);
+      before = vision.filters;
+      vision.filters = [...(before ?? []), fog.hold];
+      set = true;
+      stats.fogHeld++;
+    } else if (p?.items && F) {
+      node = fogNode();
+      fog.filter ??= new F(1);
+      before = vision.filters;
+      vision.filters = [...(before ?? []), fog.filter];
+      set = true;
+      vision.addChild(node);
+      fog.drawn = false;
+      stats.fogCommits++;
+    }
   } catch (err) {
     stats.error = String(err);
-    node?.parent?.removeChild(node);
-    if (before !== undefined) vision.filters = before ?? null;
-    return wrapped(...args);
+    try { node?.parent?.removeChild(node); if (set) vision.filters = before ?? null; } catch { /* as it is */ }
+    node = null; set = false;
   }
   try { return wrapped(...args); }
   finally {
-    node.parent?.removeChild(node);
-    vision.filters = before ?? null;
-    if (fog.drawn) stats.fogApplied++;
+    try {
+      node?.parent?.removeChild(node);
+      if (set) vision.filters = before ?? null;
+      if (node && fog.drawn) stats.fogApplied++;
+    } catch (err) { stats.error = String(err); }
   }
 }
 

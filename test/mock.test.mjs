@@ -103,6 +103,7 @@ await page.route("http://t/**", route => {
   if (url.pathname === "/") return route.fulfill({ body: page_html, contentType: "text/html" });
   if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
   if (url.pathname === "/missing.png") return route.fulfill({ status: 404, body: "" });
+  if (url.pathname === "/slow.png") return;   // never answered: an image still loading (0.17.2)
   const file = path.join(root, url.pathname);
   if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: "" });
   return route.fulfill({ path: file, contentType: "text/javascript" });
@@ -1371,6 +1372,37 @@ const result = await page.evaluate(async () => {
       new foundry.canvas.perception.FogManager().commit();
       check("fog: without the eye shadow, Foundry's own commit", ES2.stats.fogApplied === ap && vision.children.length === 1);
       game.settings.set("penumbra-wall-murals", "eyeShadow", true);
+      // 0.17.2 (EWH's report: libWrapper unregistered the wrapper): Foundry's commit is called once on every path.
+      {
+        let calls = 0;
+        window.__fogCommit = () => { calls++; renderer.render(vision, { renderTexture: explored, clear: false }); };
+        const mf = ew.flags["penumbra-wall-murals"].mural, img0 = mf.image;
+        // The light's copy loaded, the eye shadow's own copy (EYE_IMAGE px) still loading: a pending mural.
+        game.settings.set("penumbra-wall-murals", "quality", "1");   // the light's copy 256 px, the eye's 512: two copies
+        const slow = img0 + "#slow";
+        M._test.images.set(`${slow}|${ES2.EYE_IMAGE}`, { src: slow, max: ES2.EYE_IMAGE, texture: null, error: null, promise: new Promise(() => {}) });
+        mf.image = slow;
+        Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
+        await Promise.all([...M._test.images.values()].filter(e => e.src === slow && e.texture === null && e.max !== ES2.EYE_IMAGE).map(e => e.promise));
+        Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
+        renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
+        const h0 = ES2.stats.fogHeld;
+        new foundry.canvas.perception.FogManager().commit();
+        const px3 = renderer.extract.pixels(explored);
+        check("fog: an image still loading: Foundry's commit still called (once), recording nothing", calls === 1 && ES2.stats.fogHeld === h0 + 1 && px3[(900 * 2000 + 1580) * 4] < 30 && !vision.filters && vision.children.length === 1, `${calls} ${px3[(900 * 2000 + 1580) * 4]} held ${ES2.stats.fogHeld - h0} ${JSON.stringify(ES.plan({ bound: [0, 0, 2000, 2000] }) && Object.keys(ES.plan({ bound: [0, 0, 2000, 2000] })))} ${ES.plan()?.items?.map(i => i.wall)}`);
+        mf.image = img0;
+        game.settings.set("penumbra-wall-murals", "quality", "auto");
+        Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+        calls = 0;
+        const add = vision.addChild; vision.addChild = () => { throw new Error("boom"); };
+        new foundry.canvas.perception.FogManager().commit();
+        vision.addChild = add; ES2.stats.error = null;
+        check("fog: our setup failing, Foundry's commit still called once, the vision as it was", calls === 1 && !vision.filters && vision.children.length === 1, calls);
+        let thrown = 0; window.__fogCommit = () => { calls++; throw new Error("theirs"); };
+        calls = 0;
+        try { new foundry.canvas.perception.FogManager().commit(); } catch { thrown++; }
+        check("fog: Foundry's commit throwing: called once, its error passed on, cleaned up", calls === 1 && thrown === 1 && !vision.filters && vision.children.length === 1, `${calls} ${thrown}`);
+      }
       window.__fogCommit = null; canvas.visibility = was; explored.destroy(true);
     }
     // 0.15.6 (the user): a raised token looks down on the level's floor, not a floor at its own elevation. A window low

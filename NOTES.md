@@ -1,10 +1,18 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.17.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.17.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.17.2 (2026-11-24: the fog commit wrapper always calls Foundry's commit; EWH's report)
+
+- **EWH's report** (clicking a token in the Slow Doors scene): libWrapper said Murals' `FogManager#commit` WRAPPER returned without calling `wrapped`, and unregistered it. The unregister then failed ("enhanced-wall-height is not allowed to call libWrapper with package_id='penumbra-wall-murals'") only because EWH's `refreshVisibility` wrapper was higher on the stack (core's `refreshVisibility` calls `fog.commit()`).
+- **The cause:** since 0.15.4 a commit was skipped (`stats.fogHeld`) while a mural the eye shadow should draw had its eye-shadow image copy (512 px) still loading. That happens when Quality's light copy is another size (Quality 1–2: 256; 5: 1024), so the mural is cast but its eye copy isn't in yet.
+- **Now:** `commitWithEye` calls Foundry's commit exactly once on every path. While an image loads, that commit gets an `AlphaFilter(0)` on the vision: it records nothing, as the skip did. Our setup and clean-up each sit in their own try, so an error in either still lets the commit run once, and an error from Foundry's own commit passes on after we clean up. The other wrappers (testVisibility, initializeEdge, the light source's five) already always chain; checked.
+- **Tests:** mock 359 (+3: an image loading, Foundry's commit called once and nothing recorded; our setup throwing, called once, the vision as it was; Foundry's commit throwing, called once, its error passed on, cleaned up).
+- **Penumbra's note** (`wall-mural/NEXT-STEPS-EDGES.md`, stair-stepped lattice under a 19° directional light at Quality 5): the same report as 0.17.1's; its suspected cause (one mask over the scene for a directional light) is what 0.17.1 fixed. Its other idea (four samples a texel, as the eye shadow's `supersample`) is held unless the edges still step.
 
 ## 0.17.1 (2026-11-24: a directional light's mural shadows, sharp on a big scene)
 
