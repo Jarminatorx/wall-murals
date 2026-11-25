@@ -50,7 +50,10 @@ export function viewer() {
   return { x: Number.isFinite(v?.x) ? v.x : c.x, y: Number.isFinite(v?.y) ? v.y : c.y, z: (deps?.eyeLevel?.() ?? 0) * k };
 }
 
-/** The panes now: [{ segment, bottom, top (px), tint, frost, ripple, phase }] (Glass on, not solid). */
+/**
+ * The panes now: [{ segment, bottom, top (px), tint, frost, ripple, phase }]. 0.19.0 (no Glass box): murals with a Tint,
+ * Frost or Ripple (the view through them is tinted, blurred or bent), not the solid wall round a doorway.
+ */
 export function panes(eye = viewer()) {
   if (!deps || !eye) return [];
   const out = [], sightCache = new Map();
@@ -61,7 +64,8 @@ export function panes(eye = viewer()) {
   const sdDraws = !!sd?.active && sd.api?.leavesGlassViewToMurals !== true;
   for (const e of deps.currentMurals()) {
     const m = e.mural, L = m?.look;
-    if (!L?.glassOn || m.solid) continue;
+    const tinted = L && (L.tintR < 0.999 || L.tintG < 0.999 || L.tintB < 0.999);
+    if (!L || m.solid || !(tinted || L.frost > 0 || L.ripple > 0)) continue;
     if (sdDraws && Number(e.doc?.door) > 0) continue;
     const band = { bottom: castBottom(m), top: castTop(m) };
     const base = { tint: paneTint(L), frost: L.frost ?? 0, ripple: L.ripple ?? 0, phase: L.ripplePhase ?? 0, bottom: band.bottom, top: band.top };

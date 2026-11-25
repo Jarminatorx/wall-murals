@@ -3,8 +3,9 @@ The default mural image (0.13.3): assets/stained-glass.webp, 512 x 512, put in t
 box is first ticked with no image.
 
 A simple leaded window: a border of small squares, a field of irregular "cathedral" panes, and a round medallion
-of eight petals in the middle. Jewel colours bright enough to light a room (with Colour 1, light through a pane is
-its colour), grey-black lead between. Every pane is opaque: a painting for sight unless Glass is ticked.
+of eight petals in the middle. Jewel colours bright enough to light a room, grey-black lead between.
+0.19.0 (the pixel model): the lead is solid (alpha 1); each pane is glass, at its own alpha between PANE_ALPHA's
+ends (how dense the glass is): light through it takes its colour, and sight through it is dimmed by its alpha.
 Seeded: the same image every run. Run: python3 tools/make-stained-glass.py
 """
 import math, random, os
@@ -20,6 +21,7 @@ PALETTE = [  # ruby, sapphire, emerald, amber, amethyst, rose, teal, pale gold, 
     (220, 96, 130), (40, 160, 168), (240, 214, 120), (200, 222, 236),
 ]
 LEAD = np.array([30, 30, 34], np.float32)
+PANE_ALPHA = (0.35, 0.65)   # 0.19.0: each pane's density (a seeded pick per pane)
 LEAD_W = 3.2          # half the lead's width (px)
 BORDER = S / 12       # the border band's width (px): twelve squares a side
 yy, xx = np.mgrid[0:S, 0:S].astype(np.float32) + 0.5
@@ -83,7 +85,10 @@ for k in ids:
     colour_of[k] = c
 lut_keys = np.array(sorted(colour_of), np.int32)
 lut = np.array([colour_of[int(k)] for k in lut_keys], np.float32)
+alpha_rnd = random.Random(77)
+alut = np.array([alpha_rnd.uniform(*PANE_ALPHA) for _ in lut_keys], np.float32)
 rgb = lut[np.searchsorted(lut_keys, cell)]
+pane_a = alut[np.searchsorted(lut_keys, cell)]
 
 # Glass texture: a gentle light-to-dark sweep in each pane and fine streaks (hand-made glass isn't even).
 noise = np.array(Image.effect_noise((S, S), 40).filter(ImageFilter.GaussianBlur(2.2)), np.float32) / 255 - 0.5
@@ -94,7 +99,8 @@ rgb = np.clip(rgb * shade[..., None], 0, 255)
 # The lead: antialiased by its distance.
 lead = np.clip(LEAD_W + 0.5 - edge, 0, 1)[..., None]
 rgb = rgb * (1 - lead) + LEAD * lead
+alpha = pane_a * (1 - lead[..., 0]) + lead[..., 0]
 
-img = Image.fromarray(np.dstack([rgb, np.full((S, S), 255, np.float32)]).astype(np.uint8), "RGBA")
+img = Image.fromarray(np.dstack([rgb, alpha * 255]).astype(np.uint8), "RGBA")
 img.save(out, "WEBP", quality=92, method=6)
 print(out, img.size)

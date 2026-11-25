@@ -13,7 +13,7 @@
  * 0.17.0: the preview window's view (image colours), the image past the wall, snap guides.
  */
 
-import { imageUv, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, rippleAt } from "./mural-geometry.js";
+import { imageUv, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, rippleAt, alphaGrade } from "./mural-geometry.js";
 
 /** Longest side of the image copy the preview reads. */
 const READ_MAX = 192;
@@ -71,7 +71,7 @@ export function cardSize(length, height, width, maxHeight) {
  * Draw the card into `canvas`: { pixels ({ data, w, h }, straight RGBA), look (flags or a look), length,
  * height, width, maxHeight }. No pixels: the checkerboard only (loading, or no image).
  * The preview window's extras (0.17.0), all off by default:
- * - `mode: "image"`: the picture in its own colours (graded, its alpha × Opacity) over the checkerboard, Fill as its
+ * - `mode: "image"`: the picture in its own colours (graded, × Tint, at its density: the alpha grade) over the checkerboard, Fill as its
  *   colour at its Opacity, instead of the wall lit from behind;
  * - `outside`: the image shown faintly in the frame round the wall, where it runs past the wall (not while it tiles);
  * - `guides`: dashed lines across the frame, `{ axis: "x" | "y", at }` (`at`: a share of the wall's length, or of its
@@ -112,6 +112,9 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     return gradeTexel([pixels.data[p] / 255, pixels.data[p + 1] / 255, pixels.data[p + 2] / 255, pixels.data[p + 3] / 255], L);
   };
   const outsideT = L.repeat ? [1, 1, 1] : fillTransmission(L), solid = fillTransmission({ ...L, repeat: false }), pane = paneTint(L);
+  // 0.19.0: what's there of a texel is its density (the alpha grade), shown in its colour × Tint (the picture as it is).
+  const dens = tx => alphaGrade(tx[3], L);
+  const tinted = tx => tx.slice(0, 3).map((c, i) => c * pane[i]);
   const fillRGB = [L.fillR ?? 0, L.fillG ?? 0, L.fillB ?? 0], fo = L.fillOpacity ?? 0;
   const over = (check, rgb, a) => rgb.map(c => check * (1 - a) + c * a);
   // Outside (0.17.0): the whole canvas is drawn, the frame faintly where the image runs past the wall.
@@ -124,23 +127,23 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     const vw = (j + 0.5) / h;
     let uw = (i + 0.5) / w, vb = (vw - b0) / bh;
     if (i < 0 || j < 0 || i >= w || j >= h) {
-      // The frame: black, or the image faintly (its own colours, by its alpha × Opacity).
+      // The frame: black, or the image faintly (its own colours, by its density).
       const tx = texel(uw, vb);
-      const a = tx ? Math.min(1, tx[3] * L.opacity) * 0.32 : 0;
-      rgb = tx ? tx.slice(0, 3).map(c => c * a) : [0, 0, 0];
+      const a = tx ? dens(tx).d * 0.32 : 0;
+      rgb = tx ? tinted(tx).map(c => c * a) : [0, 0, 0];
     } else {
       const check = ((i >> 3) + (j >> 3)) % 2 ? 0.9 : 0.72;
       const inBand = !(band && (vw < b0 || vw > b1));
       if (image) {
-        // The picture as it is: graded, its alpha × Opacity over the checkerboard; Fill as its colour at its Opacity.
+        // The picture as it is: graded (Tint too), its density over the checkerboard; Fill as its colour at its Opacity.
         if (!inBand) rgb = over(check, fillRGB, fo);
         else {
           const tx = texel(uw, vb);
-          rgb = tx ? over(check, tx.slice(0, 3), Math.min(1, tx[3] * L.opacity)) : L.repeat ? [check, check, check] : over(check, fillRGB, fo);
+          rgb = tx ? over(check, tinted(tx), dens(tx).d) : L.repeat ? [check, check, check] : over(check, fillRGB, fo);
         }
       } else {
         let T = [1, 1, 1];
-        // Glass (0.13.0): Ripple bends where it reads the image; the pane's tint (and Ripple's shimmer) over all of it.
+        // Ripple bends where it reads the image and shimmers; Tint is in the texel (0.19.0).
         const rip = rippleAt(L, uw, vb);
         if (rip) { uw += rip.du; vb += rip.dv; }
         if (!inBand) T = solid;
@@ -148,7 +151,7 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
           const tx = texel(uw, vb);
           T = tx ? texelTransmission(tx, L) : outsideT;
         }
-        if (inBand) T = T.map((c, k) => c * pane[k] * (rip ? rip.k : 1));
+        if (inBand && rip) T = T.map(c => c * rip.k);
         rgb = T.map(c => check * c);
       }
     }

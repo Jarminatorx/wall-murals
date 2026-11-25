@@ -10,13 +10,13 @@ const check = (name, ok, extra = "") => { if (ok) passed++; else fails.push(`${n
 const near = (a, b, tol = 1e-3) => Math.abs(a - b) <= tol;
 
 const solid = () => [0, 0, 0, 1];
-const grey = (u, v) => [0.5, 0.5, 0.5, 0.5];   // half see-through
+const grey = (u, v) => [1, 1, 1, 0.5];   // half see-through, uncoloured
 // A smooth image: alpha and colour vary across it (no edges, so independent sums agree closely).
 const smooth = (u, v) => [0.5 + 0.4 * Math.sin(5 * u), 0.5 + 0.4 * Math.cos(3 * v), 0.5, 0.25 + 0.7 * (0.5 + 0.5 * Math.sin(7 * u + 4 * v))];
 
 // A wall along x from (0, 0) to (400, 0), 100 px tall (floor 0).
-// Colour 0 unless a test says otherwise (0.13.1 made 1 the default; these tests are about shape, not colour).
-const wall = (extra = {}) => G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, glass: 0, ...extra });
+// Vivid 0 unless a test says otherwise (these tests are about shape, not colour).
+const wall = (extra = {}) => G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, vivid: 0, ...extra });
 
 // ---- Directional: shadow length = height ÷ tan(altitude) ---------------------
 for (const alt of [45, 30, 60]) {
@@ -48,7 +48,7 @@ for (const alt of [45, 30, 60]) {
 
 // ---- Thin murals against an independent ray march ---------------------------------------
 {
-  const m = G.muralFrom({ ax: 50, ay: 30, bx: 330, by: 170, bottom: 10, top: 140, glass: 0 });
+  const m = G.muralFrom({ ax: 50, ay: 30, bx: 330, by: 170, bottom: 10, top: 140, vivid: 0 });
   const rigs = [G.pointRig({ x: 120, y: -150, z: 220, floor: 0, radius: 3000 }), G.directionalRig({ toLight: 250, altitude: 40, floor: 0 })];
   let worst = 0;
   for (const rig of rigs) {
@@ -67,7 +67,7 @@ for (const alt of [45, 30, 60]) {
         const x = O[0] + t * V[0], y = O[1] + t * V[1], z = O[2] + t * V[2];
         const u = ((x - m.ax) * m.ex + (y - m.ay) * m.ey) / m.len;
         if (u < 0 || u > 1 || z < m.bottom || z > m.top) break;
-        want = G.texelTransmission(smooth(u, (m.top - z) / (m.top - m.bottom)), m.glass);
+        want = G.texelTransmission(smooth(u, (m.top - z) / (m.top - m.bottom)), m.look);
         break;
       }
       worst = Math.max(worst, ...got.map((g, c) => Math.abs(g - want[c])));
@@ -114,37 +114,27 @@ for (const alt of [45, 30, 60]) {
   check("steps: a finer image or Scale below 1 needs more", G.steps(m1, G.lookFrom({ scaleY: 0.25 }), 0.05, 10, 200, 64, 64) > G.steps(m1, L, 0.05, 10, 200, 64, 64));
 }
 
-// ---- Glass -------------------------------------------------------------------------------
+// ---- The pixel model (0.19.0): density from the alpha grade, colour where it isn't a clear hole ---------------
 {
-  const red = () => [1, 0, 0, 1];
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
-  // 0.10.0: Opacity (0–1) is how much of the image is there; Colour (glass) what it does with the light.
-  const T = (glass, opacity = 1) => G.transmissionAt(wall({ glass, opacity }), rig, 200, 50, red);
-  check("colour 1, opacity 1: stained glass, red passes red", near(T(1)[0], 1) && near(T(1)[1], 0) && near(T(1)[2], 0), T(1));
-  check("colour 0, opacity 1: a solid shadow", T(0).every(v => near(v, 0)), T(0));
-  check("colour 0.5: red half, the rest stopped", near(T(0.5)[0], 0.5) && near(T(0.5)[1], 0), T(0.5));
-  check("colour 1, opacity 0.5: half there (red, and half the rest)", near(T(1, 0.5)[0], 1) && near(T(1, 0.5)[1], 0.5), T(1, 0.5));
-  check("opacity 0: no wall at all, whatever the colour", T(1, 0).every(v => near(v, 1)) && T(0, 0).every(v => near(v, 1)));
-  check("a clear texel: neither stops nor tints", G.transmissionAt(wall({ glass: 1, opacity: 1 }), rig, 200, 50, () => [1, 0, 0, 0]).every(v => near(v, 1)));
-  check("opacity at most 1", G.lookFrom({ opacity: 2, blend: 3 }).opacity === 1);
-  // Older murals read as they cast. 0.6.0–0.9.x (blend 2): the same light through an opaque texel.
-  const b2 = (o, g) => G.blendFrom({ opacity: o, glass: g, blend: 2 });
-  const was2 = ([r, g, b, a], o, gl) => [r, g, b].map(c => (1 - o * a) * (1 - gl * a + gl * a * c));
-  for (const [o, gl] of [[1, 0], [0, 1], [0.6, 1], [0.3, 0.5]]) {
-    const now = G.texelTransmission([0.8, 0.3, 0.1, 1], b2(o, gl)), then = was2([0.8, 0.3, 0.1, 1], o, gl);
-    check(`0.6.0–0.9.x: opacity ${o} glass ${gl} casts the same light (opaque texel)`, now.every((v, i) => near(v, then[i], 1e-6)), [now, then]);
-  }
-  check("0.6.0–0.9.x: stained glass (Opacity 0, Colour 1) reads as Opacity 1, Colour 1", near(b2(0, 1).opacity, 1) && near(b2(0, 1).glass, 1));
-  // Before 0.6.0 (no blend): the same model as now.
-  const was = ([r, g, b, a], o, gl) => [r, g, b].map(c => Math.min(1, 1 - o * a + gl * o * a * c));
-  for (const [o, gl] of [[1, 0], [1, 1], [0.5, 1], [0.6, 0]]) {
-    const now = G.texelTransmission([0.8, 0.3, 0.1, 0.9], G.blendFrom({ opacity: o, glass: gl })), then = was([0.8, 0.3, 0.1, 0.9], o, gl);
-    check(`before 0.6.0: opacity ${o} glass ${gl} casts the same light`, now.every((v, i) => near(v, then[i], 1e-6)), [now, then]);
-  }
-  const half = G.transmissionAt(wall(), rig, 200, 50, () => [0.2, 0.9, 0.3, 0.5]);
-  check("alpha 0.5, glass 0: half the light", half.every(v => near(v, 0.5)), half);
-  const clear = G.transmissionAt(wall({ glass: 1 }), rig, 200, 50, () => [0, 0, 0, 0]);
-  check("alpha 0: clear", clear.every(v => near(v, 1)));
+  const T = (px, o = {}) => G.transmissionAt(wall(o), rig, 200, 50, () => px);
+  check("lead (black, alpha 1): solid", T([0, 0, 0, 1]).every(v => near(v, 0)), T([0, 0, 0, 1]));
+  check("a painting (alpha 1, any colour): solid", T([0.9, 0.5, 0.2, 1]).every(v => near(v, 0)));
+  check("a clear hole (alpha 0): neither stops nor tints, whatever its colour", T([1, 0, 0, 0]).every(v => near(v, 1)) && T([0, 0, 0, 0]).every(v => near(v, 1)));
+  const pane = T([1, 0, 0, 0.3]);
+  check("a red pane at alpha 0.3: red passes at 0.7, the rest stopped", near(pane[0], 0.7) && near(pane[1], 0) && near(pane[2], 0), pane);
+  check("a white pane at alpha 0.5: half the light, uncoloured", T([1, 1, 1, 0.5]).every(v => near(v, 0.5)));
+  check("Gain 0: even lead lets all through, uncoloured; a pane passes its colour unstopped", T([0, 0, 0, 1], { alphaGain: 0 }).every(v => near(v, 1)) && (t => near(t[0], 1) && near(t[1], 0))(T([1, 0, 0, 0.3], { alphaGain: 0 })));
+  check("Gain 0.5: lead half there, grey", T([0, 0, 0, 1], { alphaGain: 0.5 }).every(v => near(v, 0.5)) && T([0.9, 0.1, 0.1, 1], { alphaGain: 0.5 }).every(v => near(v, 0.5)));
+  check("Lift 1: even holes are solid", T([0, 0, 0, 0], { alphaLift: 1 }).every(v => near(v, 0)));
+  check("Lift 0.4: a hole dims, uncoloured", T([1, 0, 0, 0], { alphaLift: 0.4 }).every(v => near(v, 0.6)));
+  check("Invert: bars ↔ gaps (lead clear, holes solid)", T([0, 0, 0, 1], { alphaInvert: true }).every(v => near(v, 1)) && T([0, 0, 0, 0], { alphaInvert: true }).every(v => near(v, 0)));
+  const inv = T([1, 0, 0, 0.7], { alphaInvert: true });
+  check("Invert: a pane at 0.7 reads as one at 0.3", near(inv[0], 0.7) && near(inv[1], 0), inv);
+  check("alpha grade: Lift and Gain 0–1, Invert a box", G.lookFrom({ alphaLift: 2, alphaGain: -1 }).alphaLift === 1 && G.lookFrom({ alphaGain: -1 }).alphaGain === 0 && G.lookFrom({ alphaInvert: "true" }).alphaInvert === true && G.lookFrom({}).alphaInvert === false);
+  check("colour counts on panes only: in over HOLE_ALPHA from a hole, out over SOLID_EDGE to a solid", G.alphaGrade(G.HOLE_ALPHA, G.LOOK_DEFAULTS).k === 1 && near(G.alphaGrade(G.HOLE_ALPHA / 2, G.LOOK_DEFAULTS).k, 0.5) && G.alphaGrade(1 - G.SOLID_EDGE, G.LOOK_DEFAULTS).k > 0.999 && G.alphaGrade(0, G.LOOK_DEFAULTS).k === 0 && G.alphaGrade(1, G.LOOK_DEFAULTS).k === 0);
+  check("tint: on the pane, not the hole", (t => near(t[0], 0.5) && near(t[1], 0) && near(t[2], 0))(T([1, 1, 1, 0.5], { tint: "#ff0000" })) && T([1, 1, 1, 0], { tint: "#ff0000" }).every(v => near(v, 1)));
+  check("sight: 1 − the density, whatever the colour", near(G.texelSight(0.3, G.LOOK_DEFAULTS), 0.7) && G.texelSight(1, G.LOOK_DEFAULTS) === 0 && near(G.texelSight(1, G.lookFrom({ alphaInvert: true })), 1));
 }
 
 // ---- Footprints hold the whole shadow ---------------------------------------------------
@@ -200,18 +190,16 @@ for (const alt of [45, 30, 60]) {
   const grey = g({ saturation: -1 }, [1, 0, 0, 1]);
   check("grade: saturation −1 is grey", near(grey[0], grey[1]) && near(grey[1], grey[2]) && near(grey[0], 0.2126));
   check("grade: brightness", near(g({ brightness: 0.5 }, [0.8, 0.4, 0.2, 1])[0], 0.4) && near(g({ brightness: 2 }, [0.8, 0.4, 0.2, 1])[0], 1));
-  check("grade: contrast", near(g({ contrast: 1 }, [0.75, 0.5, 0.25, 1])[0], 1) && near(g({ contrast: -1 }, [0.75, 0.5, 0.25, 1])[0], 0.5));
-  // 0.10.0: Saturation and Contrast 0–2, 1 as it is (older murals' −1…1 read as 0…2).
-  const g3 = (o, t) => G.gradeTexel(t, G.lookFrom({ blend: 3, vivid: 0, ...o }));
+  check("grade: contrast", near(g({ contrast: 2 }, [0.75, 0.5, 0.25, 1])[0], 1) && near(g({ contrast: 0 }, [0.75, 0.5, 0.25, 1])[0], 0.5));
+  // 0.10.0: Saturation and Contrast 0–2, 1 as it is.
+  const g3 = (o, t) => G.gradeTexel(t, G.lookFrom({ vivid: 0, ...o }));
   check("grade 0.10.0: saturation 0 is grey, 1 as it is", near(g3({ saturation: 0 }, [1, 0, 0, 1])[1], 0.2126) && JSON.stringify(g3({}, [0.2, 0.4, 0.6, 1])) === JSON.stringify([0.2, 0.4, 0.6, 1]));
   check("grade 0.10.0: contrast 0 flat, 2 doubled", near(g3({ contrast: 0 }, [0.75, 0.5, 0.25, 1])[0], 0.5) && near(g3({ contrast: 2 }, [0.75, 0.5, 0.25, 1])[0], 1));
-  check("grade 0.10.0: no negatives", G.lookFrom({ blend: 3, saturation: -1, contrast: -1 }).saturation === 0 && G.lookFrom({ blend: 3, contrast: -1 }).contrast === 0);
-  check("grade: older murals (−1…1) read on the new scale", G.lookFrom({ saturation: -1, contrast: 0.5 }).saturation === 0 && G.lookFrom({ contrast: 0.5 }).contrast === 1.5);
-  check("a look read twice stays the same", JSON.stringify(G.lookFrom(G.lookFrom({ saturation: 0.5, opacity: 0.4, glass: 1, blend: 2 }))) === JSON.stringify(G.lookFrom({ saturation: 0.5, opacity: 0.4, glass: 1, blend: 2 })));
-  check("grade: the alpha as it is (Opacity applies when it casts)", near(g({ opacity: 0.5 }, [0, 0, 0, 0.4])[3], 0.4));
-  check("opacity 2 thickens a see-through texel", near(G.texelTransmission([0, 0, 0, 0.3], { opacity: 2 })[0], 0.4));
+  check("grade 0.10.0: no negatives", G.lookFrom({ saturation: -1, contrast: -1 }).saturation === 0 && G.lookFrom({ contrast: -1 }).contrast === 0);
+  check("a look read twice stays the same", JSON.stringify(G.lookFrom(G.lookFrom({ saturation: 0.5, alphaLift: 0.4, alphaInvert: true, tint: "#336699" }))) === JSON.stringify(G.lookFrom({ saturation: 0.5, alphaLift: 0.4, alphaInvert: true, tint: "#336699" })));
+  check("grade: the alpha as it is (the alpha grade applies when it casts)", near(g({ alphaGain: 0.5 }, [0, 0, 0, 0.4])[3], 0.4));
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
-  check("opacity 0.5 on an opaque image: half the light", near(G.transmissionAt(wall({ opacity: 0.5 }), rig, 200, 50, solid)[0], 0.5));
+  check("Gain 0.5 on an opaque image: half the light", near(G.transmissionAt(wall({ alphaGain: 0.5 }), rig, 200, 50, solid)[0], 0.5));
   check("scale 0.5, no repeat: the middle casts, the ends don't", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 200, 50, solid)[0] < 1e-3 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 50, 50, solid)[0] > 0.999 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 350, 50, solid)[0] > 0.999);
   // Fill: the rest of the wall, like Slow Doors' glass (colour × (1 − opacity)).
   const filled = o => G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff8000", ...o }), rig, 350, 50, solid);
@@ -226,7 +214,6 @@ for (const alt of [45, 30, 60]) {
   check("fill: the image itself unchanged", G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillOpacity: 0.3 }), rig, 200, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
   check("a look read twice keeps its fill", near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillR, 0) && near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillG, 1));
   check("scale 0.5, repeat: both halves", G.transmissionAt(wall({ scaleX: 0.5, repeat: true }), rig, 300, 50, solid)[0] < 1e-3);
-  check("defaults: no change from before (Colour 0 pinned)", G.transmissionAt(wall({}), rig, 200, 50, smooth).every((v, c) => near(v, G.transmissionAt(G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, glass: 0 }), rig, 200, 50, smooth)[c], 1e-9)));
 }
 
 // ---- Sway (mural-motion.js) and the step cap -------------------------------------------------
@@ -282,8 +269,8 @@ for (const alt of [45, 30, 60]) {
 {
   // A closed double door: two leaves side by side carrying [0, 0.5] and [0.5, 1] cast exactly what one whole wall does.
   const whole = wall({ thickness: 0 });
-  const left = G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100, u0: 0, u1: 0.5, glass: 0 });
-  const right = G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, u0: 0.5, u1: 1, glass: 0 });
+  const left = G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100, u0: 0, u1: 0.5, vivid: 0 });
+  const right = G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, u0: 0.5, u1: 1, vivid: 0 });
   const rig = G.directionalRig({ toLight: 250, altitude: 40, floor: 0 });
   let worst = 0;
   for (let k = 0; k < 80; k++) {
@@ -380,21 +367,21 @@ for (const alt of [45, 30, 60]) {
 // ---- 0.8.0: turning to face the light, height from the image; 0.10.0: rotation ----
 {
   // 0.10.0: rotation, about the image's middle, keeping its shape on a wall that isn't square.
-  const L2 = G.placeLook(G.lookFrom({ blend: 3, scaleX: 0.25, scaleY: 0.5, rotation: 90 }), 2, 1);
-  check("rotation 0: as before", JSON.stringify(G.imageQ(G.lookFrom({ blend: 3 }), 0.3, 0.7)) === JSON.stringify([0.3, 0.7].map(v => +(v).toFixed(15))) || near(G.imageQ(G.lookFrom({ blend: 3 }), 0.3, 0.7)[0], 0.3));
+  const L2 = G.placeLook(G.lookFrom({ scaleX: 0.25, scaleY: 0.5, rotation: 90 }), 2, 1);
+  check("rotation 0: as before", JSON.stringify(G.imageQ(G.lookFrom({}), 0.3, 0.7)) === JSON.stringify([0.3, 0.7].map(v => +(v).toFixed(15))) || near(G.imageQ(G.lookFrom({}), 0.3, 0.7)[0], 0.3));
   // A 2:1 wall, a square window (Scale 0.25 × 0.5) turned 90°: a point right of the middle on the wall is above
   // the middle of the image (clockwise turn), the same distance in the wall's own units.
   const qr = G.imageQ(L2, 0.5 + 0.0625, 0.5);
   check("rotation 90°: right of the middle on the wall is up the image, its shape kept", near(qr[0], 0.5) && near(qr[1], 0.25), qr);
   check("rotation: the middle stays put", G.imageQ(L2, 0.5, 0.5).every(v => near(v, 0.5)));
   // 0.10.2: Spin and Drift, as Penumbra's gobos.
-  const base = G.lookFrom({ blend: 3, repeat: true, scaleX: 0.25, scaleY: 0.5, spin: 30, drift: 1, driftAngle: 0 });
+  const base = G.lookFrom({ repeat: true, scaleX: 0.25, scaleY: 0.5, spin: 30, drift: 1, driftAngle: 0 });
   const at2 = G.animatedLook(base, 2, { lenPx: 400, heightPx: 100, grid: 100 });
   check("spin: 30°/s turns it 60° in 2 s", near(at2.rotation, 60));
   check("drift: 1 square/s along the image, wrapped to one copy (100 px wide on a 400 px wall)", near(at2.offsetX, (200 % 100) / 400) && near(at2.offsetY, 0) && near(G.animatedLook(base, 0.5, { lenPx: 400, heightPx: 100, grid: 100 }).offsetX, 50 / 400));
   check("drift: only when it tiles", G.animatedLook({ ...base, repeat: false, spin: 0 }, 2, { lenPx: 400, heightPx: 100 }) .offsetX === 0);
   check("drift: down the image at 90°", near(G.animatedLook({ ...base, spin: 0, driftAngle: 90 }, 0.2, { lenPx: 400, heightPx: 100, grid: 100 }).offsetY, 20 / 100));
-  check("still: the look as it is", G.animatedLook(G.lookFrom({ blend: 3 }), 5, { lenPx: 400, heightPx: 100 }) !== undefined);
+  check("still: the look as it is", G.animatedLook(G.lookFrom({}), 5, { lenPx: 400, heightPx: 100 }) !== undefined);
   // An east–west card 200 px long; a lamp due east, level with it: edge on, it casts nothing; turned, a full shadow.
   const card = G.muralFrom({ ax: 100, ay: 0, bx: 300, by: 0, bottom: 0, top: 150 });
   const east = G.pointRig({ x: 700, y: 0, z: 200, floor: 0, radius: 2000 });
@@ -434,11 +421,11 @@ for (const alt of [45, 30, 60]) {
   const sol = y => G.groupTransmission(pieces, { ...lamp, bulb: 40 }, 200, y, solidAll, { lightSamples: 16 }).solid;
   check("seam: Fill's share adds (1 well inside the wall's shadow, never past 1)", sol(250) > 0.99 && sol(100) <= 1, [sol(100), sol(250)].map(v => v.toFixed(2)).join());
   // A double door's closed leaves of glass: the same light as one pane of it.
-  const glass = () => [1, 0.6, 0.2, 1];
-  const whole = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, glass: 0.8 });
+  const glass = () => [1, 0.6, 0.2, 0.4];
+  const whole = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200 });
   const leaves = [
-    G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 200, glass: 0.8, u0: 0, u1: 0.5 }),
-    G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, glass: 0.8, u0: 0.5, u1: 1 })
+    G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 200, u0: 0, u1: 0.5 }),
+    G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, u0: 0.5, u1: 1 })
   ];
   const rig = { ...lamp, bulb: 40 };
   let diff = 0, diffMul = 0;
@@ -462,7 +449,7 @@ for (const alt of [45, 30, 60]) {
   // A 20 × 10 ft wall (4 × 2 squares) of solid stone with a diamond window: centre (0.5, 0.5), half-width 0.15 of
   // the wall at its middle, half-height 0.3 of it.
   const diamond = (u, v) => (Math.abs(u - 0.5) / 0.15 + Math.abs(v - 0.5) / 0.3 <= 1 ? [0, 0, 0, 0] : [0.4, 0.4, 0.4, 1]);
-  const look = G.lookFrom({ blend: 3 });
+  const look = G.lookFrom({});
   const runsAt = (v, read = diamond, L = look, len = 4, vBand = 0) => G.sightRuns(G.sightProfile(L, read, { columns: 128, v, vBand }), len);
   const mid = runsAt(0.5);
   const win = mid.find(r => r.kind === "open");
@@ -483,13 +470,11 @@ for (const alt of [45, 30, 60]) {
   const dense = (u, v) => ((Math.floor(u * 256 / 2) % 2) && (Math.floor(v * 128 / 2) % 2) ? [0, 0, 0, 0] : [0.3, 0.3, 0.3, 1]);
   const m2 = runsAt(0.5, dense, look, 4, 0.05);
   check("sight: a denser mesh is Limited", m2.length === 1 && m2[0].kind === "limited", JSON.stringify(m2));
-  // Stained glass (Opacity 1, Colour 1): deep red still sees through; the opaque look (Colour 0) doesn't.
-  const red = () => [0.85, 0.1, 0.1, 1];
-  check("sight: red stained glass (Glass on) is see-through", runsAt(0.5, red, G.lookFrom({ blend: 3, glass: 1, glassOn: true }))[0].kind === "open");
-  check("sight: the same image, Colour 0, blocks", runsAt(0.5, red, G.lookFrom({ blend: 3, glass: 0, glassOn: true }))[0].kind === "block");
-  // 0.13.1: Colour 1 is the default now; without the Glass box an opaque image (a painting) blocks, whatever its colours.
-  check("defaults: Colour is 1 (0.13.1)", G.lookFrom({}).glass === 1 && G.lookFrom({ blend: 2 }).glass === 0);
-  check("sight: Colour 1 without Glass (a painting) blocks", runsAt(0.5, red, G.lookFrom({ blend: 3, glass: 1 }))[0].kind === "block" && runsAt(0.5, () => [1, 1, 1, 1], G.lookFrom({ blend: 3 }))[0].kind === "block");
+  // 0.19.0: sight is by the density. Deep red glass at alpha 0.3 sees through; the same red at alpha 1 (a painting) blocks.
+  const red = () => [0.85, 0.1, 0.1, 0.3];
+  check("sight: red stained glass (alpha 0.3) is see-through", runsAt(0.5, red, look)[0].kind === "open");
+  check("sight: a painting (alpha 1) blocks, whatever its colours", runsAt(0.5, () => [0.85, 0.1, 0.1, 1], look)[0].kind === "block" && runsAt(0.5, () => [1, 1, 1, 1], look)[0].kind === "block");
+  check("sight: Invert turns the painting see-through", runsAt(0.5, () => [1, 1, 1, 1], G.lookFrom({ alphaInvert: true }))[0].kind === "open");
   // Thin mullions (0.1 square) in a long window don't cut it up; a post 0.5 square wide does.
   const mullions = (u, v) => ((u * 40) % 10 < 0.1 * 10 / 4 ? [0.2, 0.2, 0.2, 1] : [0, 0, 0, 0]);
   check("sight: thin mullions vanish", runsAt(0.5, mullions, look, 10).length === 1);
@@ -497,21 +482,21 @@ for (const alt of [45, 30, 60]) {
   check("sight: a half-square post blocks", runsAt(0.5, post, look, 10).map(r => r.kind).join() === "open,block,open");
   // Fill round a window counts: a window (Scale 0.3) in a solid Fill is a window; in a clear Fill the wall is open.
   const pane = () => [0, 0, 0, 0];
-  const inSolid = runsAt(0.5, pane, G.lookFrom({ blend: 3, scaleX: 0.3, scaleY: 0.3, fillOpacity: 1 }));
+  const inSolid = runsAt(0.5, pane, G.lookFrom({ scaleX: 0.3, scaleY: 0.3, fillOpacity: 1 }));
   check("sight: a window in solid Fill", inSolid.map(r => r.kind).join() === "block,open,block" && near(inSolid[1].from, 0.35, 0.02), JSON.stringify(inSolid));
-  check("sight: a clear Fill round it: all open", runsAt(0.5, pane, G.lookFrom({ blend: 3, scaleX: 0.3, scaleY: 0.3 })).length === 1);
+  check("sight: a clear Fill round it: all open", runsAt(0.5, pane, G.lookFrom({ scaleX: 0.3, scaleY: 0.3 })).length === 1);
 }
 
 // ---- Frost (0.12.0): frosted glass blurs what it casts, more the further from the wall ------------------
 {
   // Half the image red glass, half clear (the edge at x = 200); a tall wall, a lamp 300 px north and 300 px up.
-  const half = (u, v) => (u < 0.5 ? [1, 0.1, 0.1, 1] : [0, 0, 0, 0]);
+  const half = (u, v) => (u < 0.5 ? [1, 0.1, 0.1, 0.5] : [0, 0, 0, 0]);
   const lampN = G.pointRig({ x: 200, y: -300, z: 300, floor: 0, radius: 6000 });
   // How wide the red-to-white edge is on the floor at row y: the stretch where green is between 0.2 and 0.9.
   const blurOf = (frost, y) => {
-    const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 4000, glass: 1, frost, glassOn: true });
+    const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 4000, frost });
     // A box-blurred image to read, as the module's blurred copies (enough to see a soft edge).
-    const blur = (u, v, k) => { const w = Math.pow(2, k) / 64; const t = Math.min(1, Math.max(0, (0.5 - u) / w + 0.5)); return [1, 0.1, 0.1, t]; };
+    const blur = (u, v, k) => { const w = Math.pow(2, k) / 64; const t = Math.min(1, Math.max(0, (0.5 - u) / w + 0.5)); return [1, 0.1, 0.1, 0.5 * t]; };
     let n = 0;
     for (let x = 100; x <= 300; x += 0.5) { const v = G.transmissionAt(m, lampN, x, y, half, { texW: 64, texH: 32, blur, blurLevels: 6 })[1]; if (v > 0.2 && v < 0.9) n++; }
     return n * 0.5;
@@ -521,36 +506,32 @@ for (const alt of [45, 30, 60]) {
   check("frost: 0 leaves a crisp edge near and far", near0 < 3 && far0 < 3, `${near0} ${far0}`);
   check("frost: near the wall still fairly crisp, further out much softer", nearF < farF / 3 && farF > 30, `${nearF} ${farF}`);
   check("frost: half as much, about half as soft", Math.abs(blurOf(0.5, 200) / farF - 0.5) < 0.2, `${blurOf(0.5, 200)} ${farF}`);
-  check("frost: in the look (0–1), default 0; only with Glass on (0.13.0)", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1 && G.frostWidth(G.lookFrom({ frost: 1, glassOn: true }), 100) === 50 && G.frostWidth(G.lookFrom({ frost: 1 }), 100) === 0);
+  check("frost: in the look (0–1), default 0; on any mural (0.19.0)", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1 && G.frostWidth(G.lookFrom({ frost: 1 }), 100) === 50 && G.frostWidth(G.lookFrom({}), 100) === 0);
   // The footprint holds the softened edge: a shadow edge past the hard one is still drawn.
-  const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, frost: 1, glassOn: true });
+  const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, frost: 1 });
   const fp = G.footprint(m, G.pointRig({ x: 200, y: -200, z: 300, floor: 0, radius: 1200 }));
   check("frost: the footprint reaches past the hard shadow's end", G.insideConvex(fp, 200, 120) && G.insideConvex(fp, 430, 60), "");
 }
 
-// ---- Glass (0.13.0): Tint × Strength, Ripple, the view through glass ----------------------------------
+// ---- Effects (0.19.0, as Glass 0.13.0): Tint on the panes, Ripple ----------------------------------
 {
-  const clear = () => [0, 0, 0, 0];
-  const on = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 0.5 });
-  const off = G.lookFrom({ tint: "#ff8000", tintStrength: 0.5 });
-  const T = L => G.wallTexel(L, 0.5, 0.5, 0, 0, 0, clear);
-  check("glass: off, no tint", JSON.stringify(T(off)) === "[1,1,1]");
-  check("glass: on, the light × mix(1, tint, Strength)", near(T(on)[0], 1) && near(T(on)[1], 0.5 + 0.5 * 128 / 255, 1e-3) && near(T(on)[2], 0.5), T(on).map(v => v.toFixed(3)).join());
-  // Over Fill too (a window in tinted Fill): Fill × the tint.
-  const wf = G.lookFrom({ glassOn: true, tint: "#0000ff", tintStrength: 1, scaleX: 0.3, scaleY: 0.3, fillColor: "#ffffff", fillOpacity: 0.5 });
-  check("glass: Fill tinted too", near(G.wallTexel(wf, 0.05, 0.5, 0, 0, 0, clear)[0], 0) && near(G.wallTexel(wf, 0.05, 0.5, 0, 0, 0, clear)[2], 1));
-  // Not the solid wall round a doorway.
-  check("glass: the solid wall round a doorway isn't glass", JSON.stringify(G.wallTexel({ ...on, fillOpacity: 1 }, 0.5, 0.5, 0, 0, 0, clear, { solid: true })) === "[0,0,0]");
-  // Thick glass deepens at a slant (Beer–Lambert through Thickness): pale green glass, 1 ft thick, a lamp straight
+  const clear = () => [0, 0, 0, 0], whitePane = () => [1, 1, 1, 0.5];
+  const on = G.lookFrom({ tint: "#ff8000" });
+  const T = (L, read = whitePane) => G.wallTexel(L, 0.5, 0.5, 0, 0, 0, read);
+  check("tint: white (the default) none", T(G.lookFrom({})).every(v => near(v, 0.5)));
+  check("tint: the pane's light × the tint", near(T(on)[0], 0.5) && near(T(on)[1], 0.5 * 128 / 255, 1e-3) && near(T(on)[2], 0), T(on).map(v => v.toFixed(3)).join());
+  check("tint: not a clear hole", JSON.stringify(T(on, clear)) === "[1,1,1]");
+  check("tint: not the solid wall round a doorway", JSON.stringify(G.wallTexel({ ...on, fillOpacity: 1 }, 0.5, 0.5, 0, 0, 0, clear, { solid: true })) === "[0,0,0]");
+  // Thick glass deepens at a slant (Beer–Lambert through Thickness): a pale green pane, 1 ft thick, a lamp straight
   // in front vs. one far along the wall.
-  const pale = { glassOn: true, tint: "#40ff40", tintStrength: 0.3 };
-  const thick = G.muralFrom({ ax: 0, ay: 0, bx: 2000, by: 0, bottom: 0, top: 400, thickness: 20, ...pale });
-  const front = G.transmissionAt(thick, G.pointRig({ x: 1000, y: -200, z: 300, floor: 0, radius: 9000 }), 1000, 100, clear);
-  const slant = G.transmissionAt(thick, G.pointRig({ x: 100, y: -30, z: 300, floor: 0, radius: 9000 }), 1500, 30, clear);
-  check("glass: thick glass is deeper at a slant (red, light crossing more glass)", slant[0] < front[0] - 0.2 && near(front[0], 1 - 0.3 * (1 - 64 / 255), 0.01) && near(slant[1], 1, 1e-6), `${front.map(v => v.toFixed(2))} ${slant.map(v => v.toFixed(2))}`);
-  // Ripple: only with Glass on; moves with time; shimmer between 1 − 0.25·r and 1.
-  const r1 = G.lookFrom({ glassOn: true, ripple: 1 });
-  check("ripple: none with Glass off", G.rippleAt(G.lookFrom({ ripple: 1 }), 0.3, 0.3) === null && G.animatedLook(G.lookFrom({ ripple: 1 }), 5, {}) .ripplePhase === 0);
+  const paleRead = () => [0.25, 1, 0.25, 0.3];
+  const thick = G.muralFrom({ ax: 0, ay: 0, bx: 2000, by: 0, bottom: 0, top: 400, thickness: 20, vivid: 0 });
+  const front = G.transmissionAt(thick, G.pointRig({ x: 1000, y: -200, z: 300, floor: 0, radius: 9000 }), 1000, 100, paleRead);
+  const slant = G.transmissionAt(thick, G.pointRig({ x: 100, y: -30, z: 300, floor: 0, radius: 9000 }), 1500, 30, paleRead);
+  check("glass: thick glass is deeper at a slant (light crossing more glass)", slant[0] < front[0] - 0.05 && slant[1] < front[1] && near(front[1], 0.7, 0.01), `${front.map(v => v.toFixed(2))} ${slant.map(v => v.toFixed(2))}`);
+  // Ripple: moves with time; shimmer between 1 − 0.25·r and 1.
+  const r1 = G.lookFrom({ ripple: 1 });
+  check("ripple: none at 0", G.rippleAt(G.lookFrom({}), 0.3, 0.3) === null && G.animatedLook(G.lookFrom({}), 5, {}).ripplePhase === 0);
   const a0 = G.rippleAt(G.animatedLook(r1, 0, {}), 0.3, 0.4), a1 = G.rippleAt(G.animatedLook(r1, 2, {}), 0.3, 0.4);
   check("ripple: it moves with time", Math.abs(a0.du - a1.du) > 1e-3 && Math.abs(a0.du) <= G.RIPPLE_AMP + 1e-9, `${a0.du} ${a1.du}`);
   let lo = 1, hi = 0;
@@ -558,11 +539,11 @@ for (const alt of [45, 30, 60]) {
   check("ripple: shimmer between 0.75 and 1", lo >= 0.75 - 1e-9 && hi <= 1 && hi - lo > 0.15, `${lo} ${hi}`);
   // A stripe image under Ripple: the light pattern bends (a texel near a stripe's edge reads the other side).
   const stripes = (u, v) => (Math.floor(u * 10) % 2 ? [0, 0, 0, 1] : [0, 0, 0, 0]);
-  const sl = G.lookFrom({ glassOn: true, ripple: 1 }), flat = G.lookFrom({ glassOn: true });
+  const sl = G.lookFrom({ ripple: 1 }), flat = G.lookFrom({});
   let differ = 0;
   for (let i = 0; i < 100; i++) if (Math.abs(G.wallTexel(sl, i / 100 + 0.005, 0.37, 0, 0, 0, stripes)[0] - G.wallTexel(flat, i / 100 + 0.005, 0.37, 0, 0, 0, stripes)[0]) > 0.5) differ++;
   check("ripple: it bends the light pattern", differ > 3 && differ < 40, differ);
-  check("glass: a plain pane image exists (Glass on, no image)", G.PLAIN_PANE.startsWith("data:image/png;base64,"));
+  check("ripple: not sight (the eye texel reads it flat)", G.wallTexel(sl, 0.305, 0.37, 0, 0, 0, stripes, { eye: true })[0] === G.wallTexel(flat, 0.305, 0.37, 0, 0, 0, stripes, { eye: true })[0]);
   // The view through glass: what's seen past a pane, from the eye.
   const eye = { x: 0, y: 200, z: 100 };
   const reg = G.throughRegion(eye, [-100, 0, 100, 0], { bottom: 0, top: 200 }, 1000);
@@ -602,28 +583,26 @@ for (const alt of [45, 30, 60]) {
   check("soft: the width in squares", G.EDGE_SOFT > 0 && G.EDGE_SOFT <= 0.2);
 }
 
-// ---- The eye texel (0.15.0): the outline from the alpha, crisp; the inside by its colours and Opacity, in proportion ----
+// ---- The eye texel (0.19.0): 1 − the density, whatever the colour --------------------------------------
 {
-  const eyeT = (look, a, rgb = [0.4, 0, 0]) => G.wallTexel(G.lookFrom({ blend: 3, ...look }), 0.5, 0.5, 0, 0, 0, () => [...rgb, a], { eye: true })[0];
-  check("eye: an opaque painting hides all (Glass off: its colours dropped, as the eye shadow reads it)", eyeT({ glass: 0 }, 1) === 0);
-  check("eye: Opacity 0.5 hides half, 0.6 hides 0.6 (no cut-off at 0.6: the user)", Math.abs(eyeT({ glass: 0, opacity: 0.5 }, 1) - 0.5) < 1e-9 && Math.abs(eyeT({ glass: 0, opacity: 0.6 }, 1) - 0.4) < 1e-9);
-  check("eye: the outline is the alpha's, crisp: clear below 0.35, all there above 0.65", eyeT({ glass: 0 }, 0.3) === 1 && eyeT({ glass: 0 }, 0.7) === 0 && Math.abs(eyeT({ glass: 0 }, 0.5) - 0.5) < 1e-9);
-  check("eye: Glass on, dark red glass lets its brightest channel by, the same up to its edge", Math.abs(eyeT({ glassOn: true, tintStrength: 0 }, 1) - 0.4) < 1e-9 && Math.abs(eyeT({ glassOn: true, tintStrength: 0 }, 0.7) - 0.4) < 1e-9);
-  check("eye: Glass's tint counts (the brightest channel through it)", Math.abs(eyeT({ glassOn: true, tint: "#ff0000", tintStrength: 1 }, 1) - 0.4) < 1e-9 && eyeT({ glassOn: true, tint: "#0000ff", tintStrength: 1 }, 1) === 0);
+  const eyeT = (look, a, rgb = [0.4, 0, 0]) => G.wallTexel(G.lookFrom(look), 0.5, 0.5, 0, 0, 0, () => [...rgb, a], { eye: true })[0];
+  check("eye: lead (alpha 1) hides all", eyeT({}, 1) === 0);
+  check("eye: a pane at alpha 0.3 shows 0.7, whatever its colour", near(eyeT({}, 0.3), 0.7) && near(eyeT({}, 0.3, [0, 0, 0]), 0.7));
+  check("eye: Tint doesn't hide (it colours)", near(eyeT({ tint: "#0000ff" }, 0.3), 0.7));
+  check("eye: Gain and Lift and Invert count", near(eyeT({ alphaGain: 0.5 }, 1), 0.5) && eyeT({ alphaLift: 1 }, 0) === 0 && eyeT({ alphaInvert: true }, 1) === 1);
+  check("eye: matches the sight profile", near(G.sightProfile(G.lookFrom({}), () => [0.3, 0.3, 0.3, 0.4], { columns: 4 })[0], 0.6));
 }
 
 // ---- Glass glow (0.18.0): Vivid and the light shader's gain ----------------------------------------
 {
-  const red06 = () => [0.6, 0, 0, 1];
+  const red06 = () => [0.6, 0, 0, 0.5];
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
-  const T = o => G.transmissionAt(wall({ glass: 1, opacity: 1, ...o }), rig, 200, 50, red06);
-  check("vivid: red 0.6 passes red at 1 (the default)", near(T({})[0], 1) && near(T({})[1], 0), T({}));
-  check("vivid 0: as the image", near(T({ vivid: 0 })[0], 0.6), T({ vivid: 0 }));
-  check("vivid 0.5: halfway", near(T({ vivid: 0.5 })[0], 0.8), T({ vivid: 0.5 }));
-  check("vivid: a black lead line stays black", G.transmissionAt(wall({ glass: 1 }), rig, 200, 50, () => [0, 0, 0, 1]).every(v => near(v, 0)));
-  check("vivid: Colour 0 (a plain shadow) unchanged", G.transmissionAt(wall({ glass: 0 }), rig, 200, 50, red06).every(v => near(v, 0)));
-  check("vivid: sight reads the image as it is", G.sightProfile(G.lookFrom({ blend: 3, glass: 1, glassOn: true, tintStrength: 0 }), () => [0.3, 0.3, 0.3, 1], { columns: 4 })[0] < 0.31);
-  check("vivid: the eye shadow too", near(G.wallTexel(G.lookFrom({ blend: 3, glass: 1, glassOn: true, tintStrength: 0 }), 0.5, 0.5, 0, 0, 0, () => [0.3, 0, 0, 1], { eye: true })[0], 0.3));
+  const T = o => G.transmissionAt(wall({ vivid: 1, ...o }), rig, 200, 50, red06);
+  check("vivid: red 0.6 passes red at full (the default; × 0.5, the pane's density)", near(T({})[0], 0.5) && near(T({})[1], 0), T({}));
+  check("vivid 0: as the image", near(T({ vivid: 0 })[0], 0.3), T({ vivid: 0 }));
+  check("vivid 0.5: halfway", near(T({ vivid: 0.5 })[0], 0.4), T({ vivid: 0.5 }));
+  check("vivid: a black lead line stays black", G.transmissionAt(wall({ vivid: 1 }), rig, 200, 50, () => [0, 0, 0, 1]).every(v => near(v, 0)));
+  check("vivid: sight doesn't change", near(G.sightProfile(G.lookFrom({ vivid: 1 }), () => [0.3, 0.3, 0.3, 0.5], { columns: 4 })[0], 0.5));
   check("gain: Glow ÷ how bright the light shows, from 0.15, at most 4", near(G.glassGain(0.3, 1), 1 / 0.3) && G.glassGain(0, 1) === 4 && near(G.glassGain(0.5, 2), 4) && G.glassGain(1, 1) === 1 && G.glassGain(0.3, 0) === 0 && G.glassGain(undefined, 1) === 1);
   const g = G.glowLight([0.3, 0.1, 0.1], 3), k = 1 + 2 * (1 - 0.1 / 0.3);
   check("glow: the coloured part raised, grey and clear kept", near(g[0], 0.3 * k) && near(g[1], 0.1 * k) && G.glowLight([0.2, 0.2, 0.2], 3).every(v => near(v, 0.2)) && G.glowLight([1, 1, 1], 3).every(v => near(v, 1)));

@@ -119,8 +119,8 @@ function forSight(m, soft = 0) {
   // 0.14.4 / 0.15.0: Frost and Ripple change what's seen beyond the glass, not the image on it: neither here (Frost
   // spread the image's sight shadow like light and wore it away: the user, at 5 %). The user: it "should sit on top
   // of the glass and not be affected by frost or ripples".
-  out.look = look.glassOn ? { ...look, frost: 0, ripple: 0 } : { ...look, glass: 0 };
-  if (!look.glassOn) out.glass = 0;
+  // 0.19.0: sight reads the density only (wallTexel's eye texel); Frost and Ripple not on it.
+  out.look = { ...look, frost: 0, ripple: 0 };
   return out;
 }
 

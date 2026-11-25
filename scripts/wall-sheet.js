@@ -5,9 +5,9 @@
  * the word "Mural", 0.12.0; flag `enabled`) and collapses it; inside, four collapsible sub-heads, each remembered per client:
  * - Image: Image (empty = no mural), Thickness, Height from image, Turn to face each light, Sight (0.12.0: as the
  *   wall, or from the image; the card shows the eye line and what sight does along the wall);
- * - Colour: Opacity (what the alpha stops), Colour (flag `glass`: how much the RGB tints), Brightness, Saturation,
- *   Contrast; Glass (0.13.0; laid out as Slow Doors' Glass, 0.13.1: a Glass box row, Tint, Strength %, Frost %, then
- *   Ripple %; only with Glass ticked does the mural take a door's glass over from Slow Doors) (a hidden `blend` marks the look's version; older murals show as lookFrom reads them);
+ * - Colour (0.19.0, the colour grade): Brightness, Saturation, Contrast, Vivid, Tint, Glow;
+ * - Alpha (0.19.0, the alpha grade): Invert (bars ↔ gaps), Lift, Gain: how dense each pixel is, for light and sight;
+ * - Effects: Frost %, Ripple % (a hidden `blend` marks the look's version);
  * - Placement: the card (two columns: card | Fit, Tile, Scale, Offset, Rotation, Fill + Opacity);
  * - Motion: Sway, Speed, Gust, Spin, Drift, Direction (the card moves with them).
  * A status line under the legend says why there's no shadow when there isn't one.
@@ -19,7 +19,7 @@
  * shadow, so the wall must let light by); off puts back what it was. Either stays the user's to change.
  */
 
-import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, lookFrom } from "./mural-geometry.js";
+import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION } from "./mural-geometry.js";
 import { drawCard, pixelsFor, imageState } from "./card-preview.js";
 import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
 import { createKit } from "../kit/kit.js";
@@ -51,9 +51,9 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "vivid", "glow", "glassOn", "tint", "tintStrength", "frost", "ripple", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
+const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "frost", "ripple", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
 const TEXT = new Set(["image", "sight", "fit", "fillColor", "tint"]);
-const BOOL = new Set(["enabled", "repeat", "heightFromImage", "face", "glassOn"]);
+const BOOL = new Set(["enabled", "repeat", "heightFromImage", "face", "alphaInvert"]);
 
 /**
  * A Placement row (0.10.1): the label (its hint behind a (?)) and the controls, in Placement's own two-column
@@ -68,7 +68,6 @@ const CARD_BOX_HEIGHT = 20;
 
 /** Only what the kit doesn't have (kit 1.6 has the sub-heads, the legend's box and % rows): the card and Placement's two columns. */
 const CSS = `
-.pwm-section .pwm-glass.pwm-glass-off .pwm-glass-row { opacity: 0.45; }
 .pwm-section .pwm-row > .pwm-ctl { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 .pwm-section .pwm-row > .pwm-ctl > :is(file-picker, input[type="text"]) { flex: 1 1 auto; min-width: 0; }
 .pwm-section .pwm-row > .pwm-ctl :is(input, button) { height: var(--pwm-ctl-h); }
@@ -214,12 +213,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     try { app._pwmCleanup?.(); } catch { /* the last render's own */ }
     const ac = new AbortController(), sig = { signal: ac.signal };
     const saved = doc.flags?.[MODULE_ID]?.mural ?? {};
-    // An older mural: Opacity, Colour, Saturation and Contrast shown as 0.10.0 reads them (saving keeps the same light).
-    const f = Number(saved.blend) >= LOOK_VERSION ? saved : (() => {
-      const L = lookFrom(saved), r = v => Math.round(v * 1000) / 1000, out = { ...saved };
-      for (const k of ["opacity", "glass", "saturation", "contrast"]) if (saved[k] != null && saved[k] !== "") out[k] = r(L[k]);
-      return out;
-    })();
+    // 0.19.0: the flags as saved (no reading of older looks).
+    const f = saved;
     const isDoorWall = () => Number(form.querySelector('select[name="door"]')?.value ?? doc.door) > 0;
     const sw = doc.flags?.[MODULE_ID]?.motion?.sway ?? {};
     const units = esc(canvas?.scene?.grid?.units || "ft");
@@ -247,21 +242,22 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "wall") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
       `)}
       ${sub("pwm:colour", L("ColourLegend"), `
-        ${row(L("Opacity"), L("OpacityHint"), lookRange("opacity", f, 0, 1, 0.05))}
-        ${row(L("Glass"), L("GlassHint"), lookRange("glass", f, 0, 1, 0.05))}
         ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
         ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
         ${row(L("Contrast"), L("ContrastHint"), lookRange("contrast", f, 0, 2, 0.05))}
         ${row(L("Vivid"), L("VividHint"), pctRange("vivid", f))}
+        ${row(L("Tint"), L("TintHint"), colourControl(val(f.tint) || LOOK_DEFAULTS.tint, "tint"))}
         ${row(L("Glow"), L("GlowHint"), lookRange("glow", f, 0, 2, 0.05))}
+      `, { hint: L("ColourSectionHint") })}
+      ${sub("pwm:alpha", L("AlphaLegend"), `
+        ${row(L("AlphaInvert"), L("AlphaInvertHint"), check("alphaInvert"))}
+        ${row(L("AlphaLift"), L("AlphaLiftHint"), lookRange("alphaLift", f, 0, 1, 0.05))}
+        ${row(L("AlphaGain"), L("AlphaGainHint"), lookRange("alphaGain", f, 0, 1, 0.05))}
+      `, { hint: L("AlphaSectionHint") })}
+      ${sub("pwm:effects", L("EffectsLegend"), `
+        ${row(L("Frost"), L("FrostHint"), pctRange("frost", f))}
+        ${row(L("Ripple"), L("RippleHint"), pctRange("ripple", f))}
       `)}
-      ${sub("pwm:glass", L("GlassLegend"), `
-        ${row(L("GlassOn"), L("GlassOnHint"), `<input type="checkbox" class="pwm-glass-on" name="${field("glassOn")}" ${f.glassOn === true ? "checked" : ""}>`, { cls: "pwm-glass-on-row" })}
-        ${row(L("Tint"), L("TintHint"), colourControl(val(f.tint) || LOOK_DEFAULTS.tint, "tint"), { cls: "pwm-glass-row" })}
-        ${row(L("TintStrength"), L("TintStrengthHint"), pctRange("tintStrength", f), { cls: "pwm-glass-row" })}
-        ${row(L("Frost"), L("FrostHint"), pctRange("frost", f), { cls: "pwm-glass-row" })}
-        ${row(L("Ripple"), L("RippleHint"), pctRange("ripple", f), { cls: "pwm-glass-row" })}
-      `, { hint: L("GlassSectionHint"), cls: `pwm-glass${f.glassOn === true ? "" : " pwm-glass-off"}` })}
       ${sub("pwm:placement", L("PlacementLegend"), `<div class="pwm-place">
         <div class="pwm-card">
           <canvas class="pwm-card-canvas"></canvas>
@@ -390,10 +386,9 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
     enable.addEventListener("change", () => {
       const sel = form.querySelector('[name="light"]');
-      // 0.13.3 (the user): an empty Image slot gets the default stained glass, not "No image yet". Not when Glass
-      // turned the mural on (Glass with no image is a plain pane).
+      // 0.13.3 (the user): an empty Image slot gets the default stained glass, not "No image yet".
       const img = imageInput();
-      if (enable.checked && img && !String(img.value ?? "").trim() && !section.querySelector(".pwm-glass-on")?.checked) {
+      if (enable.checked && img && !String(img.value ?? "").trim()) {
         img.value = DEFAULT_IMAGE;
         hadImage = true;
         img.dispatchEvent(new Event("change", { bubbles: true }));
@@ -415,15 +410,6 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       if (has && !hadImage && !enable.checked) { enable.checked = true; enable.dispatchEvent(new Event("change", { bubbles: true })); }
       hadImage = has;
     };
-
-    // Glass (0.13.0): its own on box. Off, its rows dim (and Slow Doors keeps the door's glass); on, the mural is
-    // on too (glass needs the mural).
-    const glassBox = section.querySelector(".pwm-glass-on");
-    glassBox?.addEventListener("change", () => {
-      section.querySelector(".pwm-glass")?.classList.toggle("pwm-glass-off", !glassBox.checked);
-      const en = section.querySelector(".pwm-legend-toggle");
-      if (glassBox.checked && en && !en.checked) { en.checked = true; en.dispatchEvent(new Event("change", { bubbles: true })); }
-    });
 
     const status = section.querySelector(".pwm-status");
     const fillRows = [...section.querySelectorAll(".pwm-fill")], repeatBox = section.querySelector(`[name="${field("repeat")}"]`);
@@ -450,12 +436,12 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       const n = castersOf?.(doc.id);
       let msg = "", warn = true, icon = "fa-circle-info";
       if (!v.enabled) { msg = L("StatusOff"); warn = false; }
-      else if (!img && !v.glassOn) msg = L("StatusNoImage");
-      else if (img === "@door" && !src && !v.glassOn) msg = L("StatusNoDoorImage");
-      else if (img === "@bars" && !src && !v.glassOn) msg = L("StatusNoBarsImage");
+      else if (!img) msg = L("StatusNoImage");
+      else if (img === "@door" && !src) msg = L("StatusNoDoorImage");
+      else if (img === "@bars" && !src) msg = L("StatusNoBarsImage");
       else if (src && imageState(src) === "error") msg = L("StatusImageError");
       else if (blocks) msg = L("LightNote");
-      else if ((v.opacity ?? 1) <= 0 && (v.repeat || fo <= 0)) msg = L("StatusClear");
+      else if ((v.alphaGain ?? 1) <= 0 && (v.alphaLift ?? 0) <= 0 && (v.repeat || fo <= 0)) msg = L("StatusClear");
       else if (n === 0) msg = L("StatusNoLight");
       else if (n > 0) { msg = game.i18n.format("PENUMBRA_MURALS.Sheet.StatusCasting", { n }); warn = false; icon = "fa-circle-check"; }
       if (warn && msg) icon = "fa-triangle-exclamation";
@@ -499,7 +485,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const motionNow = v => {
       const sway = v.motion?.sway ?? {};
       const spin = Number(v.spin) || 0, drift = Number(v.drift) || 0;
-      return { sway, on: swaying(sway) || !!spin || (!!drift && !!v.repeat) || (!!v.glassOn && Number(v.ripple) > 0) };
+      return { sway, on: swaying(sway) || !!spin || (!!drift && !!v.repeat) || Number(v.ripple) > 0 };
     };
     const playing = () => play.getAttribute("aria-pressed") === "true";
     /**

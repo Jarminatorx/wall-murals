@@ -48,6 +48,7 @@ const result = await page.evaluate(async havePenumbra => {
     let px = [80, 50, 20, 255];
     if (((i >> 3) + (j >> 3)) % 3 === 0) px = [0, 0, 0, 0];
     if (i >= 40 && i < 56 && j >= 8 && j < 24) px = [220, 40, 40, 200];
+    if (i >= 4 && i < 20 && j >= 10 && j < 22) px = [40, 90, 230, 50 + 12 * (i - 4)];   // 0.19.0: a blue pane, alpha 50–230 (through the hole ramp)
     data.set(px, o);
   }
   // Bilinear with clamp to edge, as the GPU samples (LINEAR, CLAMP). A premultiplied texture is filtered
@@ -167,7 +168,7 @@ const result = await page.evaluate(async havePenumbra => {
   const mf = o => G.muralFrom({ vivid: 0, ...o });
   const bound = [-600, -600, 1600, 1600];
   const thin = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 });
-  const glass = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1 });
+  const glass = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150 });
   const thick = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30 });
   const second = mf({ ax: 150, ay: 420, bx: 380, by: 380, bottom: 0, top: 90 });
   const lampHigh = G.pointRig({ x: 250, y: 0, z: 260, floor: 0, radius: 800 });
@@ -181,11 +182,11 @@ const result = await page.evaluate(async havePenumbra => {
   compare("directional, thick at a slant", slant, [thick], npm, bound);
   compare("directional, thick end on", along, [thick], npm, bound);
   compare("lamp, two murals multiply", lampHigh, [thin, second], npm, bound);
-  // Every control set: opacity, grading, repeat, scale (mirrored), offset.
-  const styled = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1, opacity: 0.8, brightness: 1.4, saturation: 0.6, contrast: 0.3, repeat: true, scaleX: -0.4, scaleY: 0.7, offsetX: 0.13, offsetY: -0.2 });
+  // Every control set: the alpha grade, grading, repeat, scale (mirrored), offset.
+  const styled = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, alphaGain: 0.8, alphaLift: 0.1, brightness: 1.4, saturation: 0.6, contrast: 0.3, repeat: true, scaleX: -0.4, scaleY: 0.7, offsetX: 0.13, offsetY: -0.2 });
   compare("lamp, glass with every control set", lampHigh, [styled], npm, bound);
   compare("lamp, every control set, premultiplied", lampHigh, [styled], pma, bound);
-  const once = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, scaleX: 0.5, offsetX: 0.3, saturation: -1, glass: 0.5 });
+  const once = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, scaleX: 0.5, offsetX: 0.3, saturation: 0, alphaInvert: true });
   compare("directional, thick, one copy offset", slant, [once], npm, bound);
   // The user's case: a 1 ft deep mural (20 px at 20 px a foot), 15 ft tall, a spotlight-like lamp 22 ft up off to the side.
   const deep = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 300, thickness: 20 });
@@ -199,8 +200,8 @@ const result = await page.evaluate(async havePenumbra => {
   compare("grazing a long thick wall, 6 steps, thickened copies", grazing, [longWall], stacked, [-600, -600, 2400, 2400], { maxSteps: 6 });
   compare("lamp, glass with every control set, thickened copies", lampHigh, [styled], stacked, bound, { maxSteps: 8 });
   // 0.18.0: Vivid (the colour at full strength), GPU against CPU, thin and thick, with grading.
-  compare("lamp, glass, Vivid", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, glass: 1, opacity: 1 })], npm, bound, { shadow: false });   // red light, not a shadow
-  compare("lamp, graded glass, Vivid half, thick", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, glass: 1, vivid: 0.5, saturation: 0.6, contrast: 0.8 })], npm, bound);
+  compare("lamp, glass, Vivid", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 })], npm, bound, { shadow: false });   // red light, not a shadow
+  compare("lamp, graded glass, Vivid half, thick", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, vivid: 0.5, saturation: 0.6, contrast: 0.8 })], npm, bound);
   // 0.15.15: the eye shadow's four samples a texel. A coarse (4 px) grey mask of a thin opaque wall from a low eye:
   // one sample gives a staircase (seen or not); four give its edge in-between greys, the inside unchanged.
   {
@@ -228,7 +229,7 @@ const result = await page.evaluate(async havePenumbra => {
   // A leaf risen into the lintel: casts only up to the wall's top, its image fixed to the leaf.
   const risen = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 50, top: 190, clipBottom: 0, clipTop: 140, thickness: 8 });
   // 0.6.0: a window in the middle (Scale about the middle), Fill around it, Opacity and Glass on their own.
-  const window_ = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, thickness: 8, scaleX: 0.55, scaleY: 0.5, offsetX: 0.08, opacity: 0.45, glass: 0.8, fillColor: "#3080ff", fillOpacity: 0.35 });
+  const window_ = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, thickness: 8, scaleX: 0.55, scaleY: 0.5, offsetX: 0.08, opacity: 0.45, fillColor: "#3080ff", fillOpacity: 0.35 });
   compare("lamp, a window with Fill, Opacity and Glass apart", lampHigh, [window_], npm, bound);
   // 0.7.0: a bulb, as Penumbra's Soft Shadows has it: averaged over its points, the image blurred between them.
   const soft = { ...lampHigh, bulb: 45 };
@@ -240,33 +241,33 @@ const result = await page.evaluate(async havePenumbra => {
   // 0.13.3: soft edges (free ends, top and bottom fading out past themselves; fading in behind the wall).
   const softOn = { soft: 12, softA: true, softB: true, softZ: true };
   compare("lamp, soft edges, thin", lampHigh, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], npm, bound);
-  compare("lamp below the top, soft edges, one end shared", lampLow, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1, ...softOn, softB: false })], npm, bound);
+  compare("lamp below the top, soft edges, one end shared", lampLow, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, ...softOn, softB: false })], npm, bound);
   compare("directional, soft edges, thick", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, ...softOn })], npm, bound);
   compare("lamp with a bulb, soft edges (the wider wins)", soft, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], stacked, bound, { lightSamples: 16 });
   // 0.8.0: shadow tint (an opaque image's shade takes some of its colour) and a card turned to face the lamp.
   // 0.10.0: rotation on a wall that isn't square, with graded colour and part-opaque glass.
-  const turned = mf({ ...G.placeLook(G.lookFrom({ blend: 3, scaleX: 0.5, scaleY: 0.8, rotation: 30, opacity: 0.8, glass: 0.7, saturation: 1.6, contrast: 0.5, fillColor: "#40a0ff", fillOpacity: 0.4 }), 300 / 150, 2), ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 });
+  const turned = mf({ ...G.placeLook(G.lookFrom({ blend: 3, scaleX: 0.5, scaleY: 0.8, rotation: 30, opacity: 0.8, saturation: 1.6, contrast: 0.5, fillColor: "#40a0ff", fillOpacity: 0.4 }), 300 / 150, 2), ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 });
   compare("lamp, rotated 30° with grading and a tinted Fill", lampHigh, [turned], stacked, bound);
   compare("lamp with a bulb, a card turned to face it", { ...lampLow, bulb: 25 }, [G.faceLight(mf({ ax: 250, ay: 150, bx: 250, by: 350, bottom: 0, top: 80 }), lampLow)], stacked, bound, { lightSamples: 8 });
   compare("lamp, a risen leaf clipped at the lintel", lampHigh, [risen], npm, bound);
   // 0.12.0: a doorway and the solid wall above it (Wall Top 20, Door Top 10), one line group: no strip at the seam.
-  const doorway = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 100, fillOpacity: 1, glass: 0.6 });
+  const doorway = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 100, fillOpacity: 1 });
   const above = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 100, top: 200, fillOpacity: 1, solid: true });
   compare("lamp with a bulb, a doorway and the wall above, added up", soft, [doorway, above, second], stacked, bound, { lightSamples: 16, groups: [[0, 1]] });
-  const leafA = mf({ ax: 100, ay: 200, bx: 250, by: 200, bottom: 0, top: 120, glass: 0.8, u0: 0, u1: 0.5, thickness: 6 });
-  const leafB = mf({ ax: 250, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, glass: 0.8, u0: 0.5, u1: 1, thickness: 6 });
+  const leafA = mf({ ax: 100, ay: 200, bx: 250, by: 200, bottom: 0, top: 120, u0: 0, u1: 0.5, thickness: 6 });
+  const leafB = mf({ ax: 250, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, u0: 0.5, u1: 1, thickness: 6 });
   compare("directional with a bulb, a closed double door, added up", { ...slant, bulb: Math.tan(3 * Math.PI / 180) }, [leafA, leafB], stacked, bound, { lightSamples: 12, groups: [[0, 1]] });
   // 0.12.0: Frost: a frosted stained-glass window in a tinted Fill, hard light and with a bulb; thick at a slant.
-  const frosted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#4060c0", fillOpacity: 0.6, frost: 0.6, glassOn: true });
+  const frosted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, fillColor: "#4060c0", fillOpacity: 0.6, frost: 0.6 });
   compare("lamp, a frosted window (hard light)", lampHigh, [frosted], stacked, bound);
   compare("lamp with a bulb, a frosted window", soft, [frosted], stacked, bound, { lightSamples: 12 });
-  compare("directional, thick and frosted", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, glass: 0.7, frost: 0.4, glassOn: true })], stacked, bound, { maxSteps: 12 });
+  compare("directional, thick and frosted", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, frost: 0.4 })], stacked, bound, { maxSteps: 12 });
   // 0.13.0: Glass: tint over a window in Fill, Ripple (a fixed phase), thick tinted glass at a slant.
-  const tinted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#ffffff", fillOpacity: 0.3, glassOn: true, tint: "#60a0ff", tintStrength: 0.7 });
+  const tinted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, fillColor: "#ffffff", fillOpacity: 0.3, tint: "#60a0ff", tintStrength: 0.7 });
   compare("lamp, a tinted glass window in Fill", lampHigh, [tinted], stacked, bound);
-  const rippled = mf({ ax: 100, ay: 220, bx: 400, by: 220, bottom: 0, top: 140, glass: 0.8, glassOn: true, ripple: 1, ripplePhase: 0.37, tint: "#ffe0a0", tintStrength: 0.5 });
+  const rippled = mf({ ax: 100, ay: 220, bx: 400, by: 220, bottom: 0, top: 140, ripple: 1, ripplePhase: 0.37, tint: "#ffe0a0" });
   compare("lamp with a bulb, rippled glass", soft, [rippled], stacked, bound, { lightSamples: 8 });
-  compare("directional, thick tinted glass at a slant", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, thickness: 24, glass: 0.6, glassOn: true, tint: "#40ff40", tintStrength: 0.4 })], stacked, bound, { maxSteps: 12 });
+  compare("directional, thick tinted glass at a slant", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, thickness: 24, tint: "#40ff40" })], stacked, bound, { maxSteps: 12 });
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 
   // ---- The light-shader patch ----

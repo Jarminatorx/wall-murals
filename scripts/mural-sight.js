@@ -80,11 +80,11 @@ export function sightFor(doc, f, pixels, heights, eye = eyeLevel()) {
   let runs = sightRuns(profile, lenUnits / g);
   // Frosted glass (0.13.0): from FROST_LIMITS up, shapes but no detail: what would be open is Limited.
   const L0 = lookFrom(f);
-  if (L0.glassOn && L0.frost >= FROST_LIMITS) {
+  if (L0.frost >= FROST_LIMITS) {
     runs = runs.map(r => (r.kind === "open" ? { ...r, kind: "limited" } : r))
       .reduce((a, r) => { if (a.length && a.at(-1).kind === r.kind) a.at(-1).to = r.to; else a.push({ ...r }); return a; }, []);
   }
-  return { eye, v, bottom, top, lengthUnits: lenUnits, runs, frosted: L0.glassOn && L0.frost >= FROST_LIMITS };
+  return { eye, v, bottom, top, lengthUnits: lenUnits, runs, frosted: L0.frost >= FROST_LIMITS };
 }
 
 /**

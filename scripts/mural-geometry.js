@@ -13,9 +13,10 @@
  * as the GPU's fragment shader in mural-render.js): the ray from the floor
  * point to the light, clipped to the mural's box (along the wall, its height,
  * its thickness), sampled n times along the part inside:
- * - each sample gives T = (1 − Opacity × a) × mix(1, rgb, Glass × a) (0.6.0:
- *   Opacity is what the alpha stops, Glass how much the colour tints what's
- *   left: Opacity 1 Glass 0 a solid object; Opacity 0 Glass 1 stained glass);
+ * - each sample gives T = (1 − d) × (rgb × Tint where the texel isn't a clear
+ *   hole) (0.19.0, alphaGrade: d the alpha graded by Invert, Lift and Gain;
+ *   alpha 1 black lead stops it, a part-alpha pane passes its colour, alpha 0
+ *   is a clear hole);
  *   outside the image (Repeat off), Fill: Fill's colour × (1 − its Opacity);
  * - no thickness: one sample where the ray crosses the wall;
  * - with thickness (0.3.0): a solid, the image pushed straight through it.
@@ -196,7 +197,7 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
     bottom, top, castBottom: lo, castTop: hi,
     // A piece of a door (0.5.0): the slice of the image it carries, from its end a (u0) to its end b (u1).
     u0: Number.isFinite(u0) ? u0 : 0, u1: Number.isFinite(u1) ? u1 : 1,
-    look: L, glass: L.glass,
+    look: L,
     // A solid stretch of wall (0.9.0: a door wall outside its doorway): all Fill, no image.
     solid: !!solid,
     // Soft edges (0.13.3, EDGE_SOFT): the width on the floor (px), and which edges fade out past themselves.
@@ -205,21 +206,40 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
 }
 
 /**
- * How the image is used (0.2.0), defaults = the image as it is, once across the whole wall:
- * - opacity (0–2): × the image's alpha, how much light it stops (past 1 thickens see-through parts);
- * - glass (0–1): × the image's alpha, how much its colour tints the light that gets past (0.6.0: on its own,
- *   not tied to opacity; blendFrom reads older murals);
- * - brightness (0–2, ×), saturation (−1 grey … 1 boosted), contrast (−1 … 1): the colour (shows with Glass);
+ * How the image is used, defaults = the image as it is, once across the whole wall.
+ * 0.19.0 (the user: one pixel model, as a compositor reads it; no Glass box): the image's ALPHA is the density, how
+ * much light (and sight) a texel stops: 1 solid (the lead), 0 a clear hole, light grey a pane that lets most by. Its
+ * RGB is the colour of what gets through (alphaTransmission). Two grades, as two Nuke grade nodes:
+ * - the colour grade: brightness (0–2, ×), saturation, contrast (0–2, 1 as is), vivid (0.18.0), tint (a multiply);
+ * - the alpha grade: alphaInvert (swap solid and clear: Slow Doors' old "bars are glass / gaps are glass"), then
+ *   alphaLift (raise the clear end: holes less clear) and alphaGain (lower the solid end: solid parts let some by).
  * - fit (stretch / fit / cover; placeLook), repeat, scaleX / scaleY (the share of the wall one copy covers,
  *   about the wall's middle; negative mirrors), offsetX / offsetY (a share of the wall): where the image sits;
  * - fillColor, fillOpacity: the rest of the wall (no repeat), like Slow Doors' glass (fillTransmission).
  */
 export const LOOK_DEFAULTS = Object.freeze({
-  opacity: 1, glass: 1, brightness: 1, saturation: 1, contrast: 1, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
-  rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0, frost: 0,
-  glassOn: false, tint: "#7fc8ff", tintStrength: 0.35, ripple: 0,   // Tint and Strength: Slow Doors' glass defaults
-  vivid: 1, glow: 1   // 0.18.0: glass glow (VIVID_GLOW below)
+  brightness: 1, saturation: 1, contrast: 1, vivid: 1, tint: "#ffffff", glow: 1,   // the colour grade (0.19.0)
+  alphaLift: 0, alphaGain: 1, alphaInvert: false,                                  // the alpha grade (0.19.0)
+  fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
+  rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0, frost: 0, ripple: 0
 });
+
+/** A clear hole (0.19.0, the user: "yes to clear holes"): colour fades in from alpha 0 to HOLE_ALPHA, out over the last SOLID_EDGE to a solid. */
+export const HOLE_ALPHA = 0.25, SOLID_EDGE = 0.02;
+
+/**
+ * The alpha grade (0.19.0): { d: the density (how much this texel stops, 0–1), k: how much its colour counts } for an
+ * image alpha `a`. Invert first, then Lift and Gain: d = lift + (gain − lift) × a. The colour is the glass's: it
+ * counts on the panes, fading in from a clear hole over HOLE_ALPHA (so a blurred or soft edge between hole and pane
+ * stays soft in colour too) and out to a solid over SOLID_EDGE (lead, a painting): Lift dims a hole and Gain thins a
+ * solid without colouring either.
+ */
+export function alphaGrade(a, look = LOOK_DEFAULTS) {
+  const a0 = look.alphaInvert ? 1 - a : a;
+  const lift = look.alphaLift ?? 0, gain = look.alphaGain ?? 1;
+  const k = Math.min(1, Math.max(0, a0 / HOLE_ALPHA), Math.max(0, (1 - a0) / SOLID_EDGE));
+  return { d: Math.min(1, Math.max(0, lift + (gain - lift) * a0)), k };
+}
 
 /*
  * Glass glow (0.18.0, the user, from Penumbra 0.50.15: wall-mural/NEXT-GLASS-GLOW.md). Penumbra's Lighting Multiplier
@@ -243,30 +263,25 @@ export function glowLight(T, gain) {
 }
 
 /*
- * Glass (0.13.0): the mural as a pane of glass, with its own on box (flag `glassOn`). Only while it's on does the
- * mural take over a door's glass from Slow Doors (api.tintsLight). Its settings, as Slow Doors' glass has them:
- * - Tint (colour) and Strength (0–1): the pane's own colour, the light × mix(1, tint, Strength) everywhere on it
- *   (image and Fill; not the solid wall round a doorway). Inside the texel, so Thickness deepens it at a slant
- *   (light crossing more glass: T^(path ÷ thickness), Beer–Lambert): pale glass seen edge on goes deep.
+ * Effects (0.13.0 as Glass; 0.19.0 on every mural, no Glass box):
+ * - Tint (the colour grade's multiply): the colour of the glass, on the image's coloured texels (not clear holes, not
+ *   Fill). Inside the texel, so Thickness deepens it at a slant (T^(path ÷ thickness), Beer–Lambert).
  * - Frost (0–1): the light through it spreads (FROST_TAN, 0.12.0), and the view through it blurs, FROST_VIEW
- *   squares at 1 (Slow Doors' 0.32 at 100%; mural-glass-view.js). From FROST_LIMITS up, sight through it is Limited.
+ *   squares at 1 (mural-glass-view.js). From FROST_LIMITS up, sight through it is Limited.
  * - Ripple (0–1): old crown glass. The light pattern wobbles slowly (RIPPLE_*) and the view through it bends.
- * With Glass on and no image the whole wall is a plain pane (PLAIN_PANE).
  */
 export const FROST_VIEW = 0.32;
 export const FROST_LIMITS = 0.6;
 export const RIPPLE_AMP = 0.02;      // shares of the image, at Ripple 1
 export const RIPPLE_SPEED = 0.12;    // cycles a second
 export const RIPPLE_SHIMMER = 0.25;  // how much the light dims in its troughs, at Ripple 1
-/** A clear 2 × 2 image: the plain pane (Glass on, no image). */
-export const PLAIN_PANE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGP4//8/AwgzwBgAcaAL9QtmZ7cAAAAASUVORK5CYII=";
 
-/** The pane's own colour: the light × this (0.13.0; white with Glass off). */
-export const paneTint = look => (look?.glassOn ? [look.tintR, look.tintG, look.tintB].map(c => 1 - look.tintStrength + look.tintStrength * c) : [1, 1, 1]);
+/** The glass's own colour, the colour grade's Tint (0.19.0; white: none). */
+export const paneTint = look => [look?.tintR ?? 1, look?.tintG ?? 1, look?.tintB ?? 1];
 
 /** Ripple's bend (shares of the image) and shimmer (×) at (u, v) on the wall, at phase `ph` (cycles). */
 export function rippleAt(look, u, v) {
-  const r = look?.glassOn ? look.ripple : 0;
+  const r = look?.ripple ?? 0;
   if (!(r > 0)) return null;
   const ph = (look.ripplePhase ?? 0) * 2 * Math.PI, T = 2 * Math.PI;
   return {
@@ -295,8 +310,8 @@ export const FROST_TAN = 0.5;
  * Visual only, the same at every Quality.
  */
 export const EDGE_SOFT = 0.08;
-/** The look's version this module writes (the sheet saves it as `blend`): 3 since 0.10.0. */
-export const LOOK_VERSION = 3;
+/** The look's version this module writes (the sheet saves it as `blend`): 4 since 0.19.0 (alpha as density). */
+export const LOOK_VERSION = 4;
 /** How the image meets its wall: stretched to it, fitted inside it keeping its shape, or covering it keeping its shape. */
 export const FITS = Object.freeze(["stretch", "fit", "cover"]);
 
@@ -308,50 +323,25 @@ export function rgbOf(hex) {
   return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 }
 
-/**
- * Opacity and Colour (flag `glass`) as they cast (0.10.0, `blend: 3`). Opacity (0–1) × the image's alpha is how
- * much of the image is there at all: 0 is no wall. Colour (0–1) is what that part does with the light: 0 stops it
- * (a shadow), 1 lets it through in the image's colour (stained glass). Each texel: 1 − Opacity·a·(1 − Colour·rgb).
- * Read from older murals:
- * - 0.6.0–0.9.x (`blend: 2`, Opacity and Colour each on their own, (1 − o·a)·mix(1, rgb, g·a)): the same light
- *   for an opaque texel: Opacity 1 − (1 − o)(1 − g), Colour (1 − o)·g ÷ that.
- * - Before 0.6.0 (no `blend`, (1 − o·a) + g·o·a·rgb): the same model, as it is.
- */
-export function blendFrom(o = {}) {
-  const n = (v, d) => { const x = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(x) ? x : d; };
-  const c01 = x => Math.min(1, Math.max(0, x));
-  // Colour's default is 1 (0.13.1, the user: the image's colours tint the light as soon as it's picked); 0.6's model
-  // (blend 2) kept 0 as its default.
-  let opacity = n(o.opacity, 1), glass = n(o.glass, Number(o.blend) === 2 ? 0 : 1);
-  if (Number(o.blend) === 2) {
-    const op = c01(opacity), g = c01(glass);
-    opacity = 1 - (1 - op) * (1 - g);
-    glass = opacity > 1e-6 ? (1 - op) * g / opacity : 0;
-  }
-  return { opacity: c01(opacity), glass: c01(glass) };
-}
-
 export function lookFrom(o = {}) {
   const n = (v, d, lo, hi) => { const x = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
   const scale = v => { const x = n(v, 1, -100, 100); return Math.abs(x) < 1e-3 ? (x < 0 ? -1e-3 : 1e-3) : x; };
   // A look already read (fillR / fillG / fillB) reads back as it is. No colour: black (0.10.2; a solid wall at 1).
   const fill = [o.fillR, o.fillG, o.fillB].every(Number.isFinite) ? [o.fillR, o.fillG, o.fillB].map(c => Math.min(1, Math.max(0, c)))
     : o.fillColor ? rgbOf(o.fillColor) : [0, 0, 0];
-  // Saturation and Contrast: 0–2, 1 as the image is (0.10.0; before, −1…1 with 0 as it is).
-  const old = !(Number(o.blend) >= LOOK_VERSION) && !o.read;
-  const grade = v => (old ? n(v, 0, -1, 1) + 1 : n(v, 1, 0, 2));
+  // 0.19.0: no reading of older looks (the user: no backward compatibility); 0–2, 1 as the image is.
+  const grade = v => n(v, 1, 0, 2);
   return {
-    ...blendFrom(o), brightness: n(o.brightness, 1, 0, 2), saturation: grade(o.saturation), contrast: grade(o.contrast),
+    brightness: n(o.brightness, 1, 0, 2), saturation: grade(o.saturation), contrast: grade(o.contrast),
+    alphaLift: n(o.alphaLift, 0, 0, 1), alphaGain: n(o.alphaGain, 1, 0, 1), alphaInvert: o.alphaInvert === true || o.alphaInvert === "true",
     fit: FITS.includes(o.fit) ? o.fit : "stretch",
     repeat: o.repeat === true || o.repeat === "true", scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
     rotation: n(o.rotation, 0, -360, 360), aspect: n(o.aspect, 1, 1e-3, 1e3),
     // Spin (°/s) and Drift (grid squares/s, towards driftAngle °), as Penumbra's gobos (0.10.2; animatedLook).
     spin: n(o.spin, 0, -360, 360), drift: n(o.drift, 0, 0, 10), driftAngle: n(o.driftAngle, 0, -360, 360),
-    // Glass (0.13.0): its own on box; Tint × Strength, Frost (0.12.0: the light spreads, FROST_TAN × Frost squares a
-    // square), Ripple. Frost and Ripple act only with Glass on.
-    glassOn: o.glassOn === true || o.glassOn === "true",
+    // Tint (the colour grade's multiply), Frost (0.12.0: the light spreads, FROST_TAN × Frost squares a square),
+    // Ripple: on every mural (0.19.0).
     ...(() => { const t = [o.tintR, o.tintG, o.tintB].every(Number.isFinite) ? [o.tintR, o.tintG, o.tintB] : rgbOf(o.tint || LOOK_DEFAULTS.tint); return { tintR: t[0], tintG: t[1], tintB: t[2] }; })(),
-    tintStrength: n(o.tintStrength, LOOK_DEFAULTS.tintStrength, 0, 1),
     vivid: n(o.vivid, LOOK_DEFAULTS.vivid, 0, 1), glow: n(o.glow, LOOK_DEFAULTS.glow, 0, 2),
     frost: n(o.frost, 0, 0, 1), ripple: n(o.ripple, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
@@ -440,7 +430,7 @@ export function fillTransmission(look) {
  * way, so numbers stay small. `lenPx` / `heightPx`: what the image is on (the wall, or a door's doorway).
  */
 export function animatedLook(look, t, { lenPx, heightPx, grid = 100 } = {}) {
-  const ripples = look.glassOn && look.ripple > 0;
+  const ripples = look.ripple > 0;
   if (!look.spin && !(look.drift && look.repeat) && !ripples) return look;
   const out = { ...look };
   // Ripple (0.13.0): its phase, in cycles (wrapped, so numbers stay small).
@@ -529,13 +519,17 @@ function clipLinear(f0, fv, a, b, r) {
   r.hi = Math.min(r.hi, Math.max(t1, t2));
 }
 
-/** One sample's transmission from an image texel [r, g, b, a] (not premultiplied). */
-export function texelTransmission([r, g, b, a], { opacity = 1, glass = 0 } = {}) {
-  // 0.10.0: Opacity × alpha is how much of the image is there; Colour what it does with the light (0 stops it,
-  // 1 passes it in its colour). Opacity 0: nothing, whatever the Colour.
-  const there = Math.min(1, a * opacity);
-  return [r, g, b].map(c => Math.min(1, Math.max(0, 1 - there * (1 - glass * c))));
+/**
+ * One sample's transmission from an image texel [r, g, b, a] (not premultiplied; its colour already graded):
+ * 0.19.0: (1 − density) × the colour of the glass (rgb × Tint), the colour counting only outside clear holes.
+ */
+export function texelTransmission([r, g, b, a], look = LOOK_DEFAULTS) {
+  const { d, k } = alphaGrade(a, look), t = paneTint(look);
+  return [r, g, b].map((c, i) => Math.min(1, Math.max(0, (1 - d) * (1 - k + k * c * t[i]))));
 }
+
+/** How much sight gets by a texel (0.19.0): 1 − its density, whatever its colour (the eye shadow, sight runs). */
+export const texelSight = (a, look = LOOK_DEFAULTS) => 1 - alphaGrade(a, look).d;
 
 /**
  * How much light reaches floor point (px, py) past this mural: [r, g, b], 0–1.
@@ -715,9 +709,9 @@ export const edgeSoft = (free, es, gap) => (free && es > gap ? [es, (es - gap) /
 export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, out = null, eye = false } = {}) {
   const fill = look.repeat && !solid ? [1, 1, 1] : fillTransmission(look);
   if (solid) { if (out) out.fill = 1; return eye ? Array(3).fill(Math.max(...fill)) : fill; }
-  // Glass (0.13.0): the pane's tint on everything the light crosses here; Ripple bends where it reads the image.
-  const pane = paneTint(look), rip = rippleAt(look, u, v);
-  const glassy = T => (rip ? T.map((c, i) => c * pane[i] * rip.k) : pane[0] < 1 || pane[1] < 1 || pane[2] < 1 ? T.map((c, i) => c * pane[i]) : T);
+  // Ripple bends where it reads the image and shimmers the light (not sight). Tint is in the texel (0.19.0).
+  const rip = eye ? null : rippleAt(look, u, v);
+  const glassy = T => (rip ? T.map(c => c * rip.k) : T);
   if (rip) { u += rip.du; v += rip.dv; }
   const q = imageQ(look, u, v, sway);
   let cov = 1;
@@ -734,16 +728,11 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, o
   if (look.scaleX < 0) q[0] = 1 - q[0];
   if (look.scaleY < 0) q[1] = 1 - q[1];
   if (eye) {
-    // The eye shadow (0.15.0): how much sight gets by, the brightest channel. Its edge is the image's outline (its
-    // alpha, crisp: EYE_EDGE), its colours and Opacity decide how much the inside hides, in proportion. Thresholding
-    // the light let through (0.14.1) made dark glass near the cut-off ragged (a "crown"), and hid all or nothing.
-    const bright = T => Math.max(...glassy(T));
-    const fg = bright(fill);
+    // Sight (0.19.0): 1 − the density, whatever the colour (the glass's colour tints what's seen, it doesn't hide it).
+    // Fill: its brightest channel.
+    const fg = Math.max(...fill);
     if (!(cov > 0)) return [fg, fg, fg];
-    const [r, g, b, a] = gradeTexel(read(q[0], q[1]), { ...look, vivid: 0 });
-    const inside = bright(texelTransmission([r, g, b, 1], look)), clear = bright([1, 1, 1]);
-    const t = Math.min(1, Math.max(0, (a - EYE_EDGE[0]) / (EYE_EDGE[1] - EYE_EDGE[0]))), aS = t * t * (3 - 2 * t);
-    const gi = clear + (inside - clear) * aS, gv = cov >= 1 ? gi : fg + (gi - fg) * cov;
+    const gi = texelSight(read(q[0], q[1])[3], look), gv = cov >= 1 ? gi : fg + (gi - fg) * cov;
     return [gv, gv, gv];
   }
   if (!(cov > 0)) return glassy(fill);
@@ -765,7 +754,7 @@ export function bulbGap(rig, n, t, vLen) {
 }
 
 /** Frost's softening on the wall (px) for light landing `dist` px from where it crossed it (0.12.0). */
-export const frostWidth = (look, dist) => (look?.glassOn && look.frost > 0 ? FROST_TAN * look.frost * dist : 0);
+export const frostWidth = (look, dist) => (look?.frost > 0 ? FROST_TAN * look.frost * dist : 0);
 
 /** Which blurred copy fills that gap (0 = the image): the gap in image texels, as a power of 2. */
 export function gapLod(m, look, gap, texW, texH) {
@@ -809,7 +798,7 @@ export function footprint(m, rig) {
   // longer and taller (a lamp: spread over its reach; directional: over the shadow's length).
   {
     let pad = 0;
-    if (m?.look?.glassOn && m.look.frost > 0) {
+    if (m?.look?.frost > 0) {
       const reach = rig.kind === "point" ? rig.radius : (castTop(m) - rig.floor) / Math.max(rig.dz ?? 1, 0.05);
       pad = frostWidth(m.look, reach) / 2;
     }
@@ -1022,8 +1011,8 @@ export const carriesImage = p => Array.isArray(p?.u) && p.u.length >= 2 && p.u.e
  * decides, never Quality (shared rule 1). Small details are evened out first, so a fine mesh reads as one
  * see-through-ish screen and a lead line or a thin mullion doesn't cut a window in two:
  * - the row is averaged over ±eyeBand grid squares up and down (eyes aren't a point), and along over `smooth`;
- * - what's seen through a texel is its brightest channel (tinted glass is still see-through), its colours counting
- *   only with the Glass box on (0.13.1; otherwise only what's there: Opacity × alpha, and Fill);
+ * - what's seen through a texel is 1 − its density (0.19.0: the alpha grade; its colours tint the view, they don't
+ *   hide it), and through Fill its brightest channel;
  * - open from SIGHT.open, Limited from SIGHT.limited;
  * - a run (opening or solid stretch) narrower than minRun grid squares joins its neighbours.
  * Eye level above the wall's top or below its bottom: the whole wall is open (seen over or under).
@@ -1033,16 +1022,13 @@ export const SIGHT = Object.freeze({ open: 0.4, limited: 0.15, eyeBand: 0.15, sm
 /** How much the wall lets sight through along row `v` (0 top – 1 bottom of the image's band): one value per column. */
 export function sightProfile(look, read, { columns = 64, v = 0.5, vBand = 0, solid = false } = {}) {
   const out = new Float32Array(columns);
-  // 0.13.1: the image's colours count for sight only on glass (the Glass box): elsewhere what's there (Opacity ×
-  // alpha) decides, whatever Colour does to the light (a painting at Colour 1 tints light, it isn't a window).
-  if (!look.glassOn) look = { ...look, glass: 0 };
-  look = { ...look, vivid: 0 };   // 0.18.0: Vivid is for light, not for what's seen
+  // 0.19.0: sight is 1 − the density (the eye texel), whatever the colour.
   if (!(v >= 0 && v <= 1)) return out.fill(1);
   const rows = vBand > 0 ? [-1, -0.5, 0, 0.5, 1].map(k => Math.min(1, Math.max(0, v + k * vBand))) : [v];
   for (let i = 0; i < columns; i++) {
     const u = (i + 0.5) / columns;
     let s = 0;
-    for (const vv of rows) s += Math.max(...wallTexel(look, u, vv, 0, 0, 0, read, { solid }));
+    for (const vv of rows) s += wallTexel(look, u, vv, 0, 0, 0, read, { solid, eye: true })[0];
     out[i] = s / rows.length;
   }
   return out;

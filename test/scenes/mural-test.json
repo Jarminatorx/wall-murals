@@ -31,8 +31,7 @@
         "top": 25,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 0,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/tree.webp",
           "motion": {
             "sway": {
@@ -54,7 +53,7 @@
     },
     {
       "title": "2 · Stained glass",
-      "about": "Opacity 1, Colour 1: coloured light, dark lead. 2–12 ft up, lamp 14 ft, Bulb 0.5.",
+      "about": "Panes at alpha 0.35–0.65: coloured light, dark lead. 2–12 ft up, lamp 14 ft, Bulb 0.5.",
       "label": [
         12.4,
         0.3
@@ -70,10 +69,8 @@
         "top": 12,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 1,
-          "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
-          "opacity": 1
+          "blend": 4,
+          "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp"
         }
       },
       "lamp": {
@@ -87,7 +84,7 @@
     },
     {
       "title": "3 · Smoked glass",
-      "about": "Colour 0.4: dim, coloured light. Lamp 14 ft, Bulb 1.",
+      "about": "Tint grey: dim, coloured light. Lamp 14 ft, Bulb 1.",
       "label": [
         24.4,
         0.3
@@ -103,10 +100,9 @@
         "top": 12,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 0.4,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
-          "opacity": 1
+          "tint": "#707070"
         }
       },
       "lamp": {
@@ -137,10 +133,8 @@
         "door": null,
         "sight": "normal",
         "mural": {
-          "blend": 3,
-          "glass": 1,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
-          "opacity": 1,
           "fit": "fit",
           "scaleX": 0.5,
           "scaleY": 0.5,
@@ -177,10 +171,8 @@
         "door": null,
         "sight": "normal",
         "mural": {
-          "blend": 3,
-          "glass": 1,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
-          "opacity": 1,
           "fit": "fit",
           "scaleX": 0.5,
           "scaleY": 0.5,
@@ -221,10 +213,8 @@
         "top": 12,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 1,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
-          "opacity": 1,
           "repeat": true,
           "scaleX": 0.25,
           "scaleY": 0.5
@@ -257,8 +247,7 @@
         "top": 6,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 0,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/fence.webp"
         }
       },
@@ -289,8 +278,7 @@
         "top": 6,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 0,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/hedge.webp",
           "thickness": 3
         }
@@ -322,8 +310,7 @@
         "top": 8,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 0,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/fence.webp",
           "thickness": 1
         }
@@ -359,8 +346,7 @@
           "texture": "modules/penumbra-wall-murals/assets/test/lattice.webp"
         },
         "mural": {
-          "blend": 3,
-          "glass": 0,
+          "blend": 4,
           "image": "@door"
         }
       },
@@ -391,8 +377,7 @@
         "top": 9,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 0,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/lattice.webp"
         }
       },
@@ -423,8 +408,7 @@
         "top": 9,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 0,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/lattice.webp"
         }
       },
@@ -455,8 +439,7 @@
         "top": 10,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 0,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/tree.webp",
           "face": true,
           "heightFromImage": true
@@ -489,10 +472,8 @@
         "top": 10,
         "door": null,
         "mural": {
-          "blend": 3,
-          "glass": 1,
+          "blend": 4,
           "image": "modules/penumbra-wall-murals/assets/test/stained-glass.webp",
-          "opacity": 1,
           "fit": "fit",
           "scaleX": 0.5,
           "scaleY": 0.5,
@@ -529,8 +510,7 @@
       "top": 8,
       "door": null,
       "mural": {
-        "blend": 3,
-        "glass": 0,
+        "blend": 4,
         "image": "modules/penumbra-wall-murals/assets/broken-stone-wall.webp",
         "thickness": 1.5
       }

@@ -51,7 +51,7 @@ const out = await page.evaluate(async () => {
   const sceneAt = (x, y) => { const o = (y * W + x) * 4; return [img.data[o], img.data[o + 1], img.data[o + 2]]; };
 
   // A glass wall along y = 80 from x 20 to 180; the eye below it at (100, 150): the region is above the wall.
-  let look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+  let look = G.lookFrom({ tint: "#ff8000" });
   const entry = () => ({ id: "w", wall: "w", doc: { flags: {} }, mural: { ax: 20, ay: 80, bx: 180, by: 80, bottom: 0, top: 100, solid: false, look } });
   let tokens = [{ vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } }];
   window.canvas = { stage, environment, dimensions: { size: 100, width: W, height: H }, get tokens() { return { controlled: tokens, placeables: [] }; } };
@@ -74,7 +74,7 @@ const out = await page.evaluate(async () => {
   check("view: one region drawn", V.stats.regions === 1 && V.stats.frames >= 1, JSON.stringify(V.stats));
 
   // 2. Frost: the sharp bar blurs inside the region (0.32 squares = 32 px at 1; here Frost 0.25, 8 px), not outside.
-  look = G.lookFrom({ glassOn: true, tint: "#ffffff", tintStrength: 0, frost: 0.25 });
+  look = G.lookFrom({ frost: 0.25 });
   renderer.render(stage);
   at = readScreen();
   const barIn = at(102, 40), sideIn = at(108, 40), barOut = at(102, 120), sideOut = at(108, 120);
@@ -84,7 +84,7 @@ const out = await page.evaluate(async () => {
   check("view: a smooth part stays as it was", near(at(60, 40), sceneAt(60, 40), 8), `${at(60, 40)} ${sceneAt(60, 40)}`);
 
   // 3. Panned and zoomed: the region stays in world place. Scale 2 about the origin, moved by (−100, −40).
-  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+  look = G.lookFrom({ tint: "#ff8000" });
   stage.scale.set(2); stage.position.set(-100, -40);
   renderer.render(stage);
   at = readScreen();
@@ -109,7 +109,7 @@ const out = await page.evaluate(async () => {
   check("view: to a render texture, outside untouched", outP.every(([x, y]) => near(rAt(x, y), sceneAt(x, y))));
 
   // 0.15.0: soft edges (as Foundry's vision edges, ~10 px here), not a hard line.
-  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+  look = G.lookFrom({ tint: "#ff8000" });
   renderer.render(stage);
   at = readScreen();
   check("view: soft edge: just past the wall's line, partly tinted", at(60, 83)[2] > 5 && at(60, 83)[2] < 55 && near(at(60, 92), sceneAt(60, 92)), `${at(60, 83)} ${at(60, 92)}`);
@@ -119,35 +119,35 @@ const out = await page.evaluate(async () => {
     const edge = () => { const a = readScreen(); const out = []; for (const x of [40, 61, 83, 117, 139]) for (let y = 74; y <= 90; y++) out.push(a(x, y)[2]); return out; };
     const hard = edge();
     for (const [nm, lk, tol] of [["Frost 0.5 (its blur at half resolution)", { frost: 0.5 }, 2], ["Ripple 0.6 (what it bends in from outside the pane is cut again)", { ripple: 0.6, ripplePhase: 0.3 }, 10]]) {
-      look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1, ...lk });
+      look = G.lookFrom({ tint: "#ff8000", ...lk });
       renderer.render(stage);
       const e = edge(), worst = Math.max(...e.map((v, i) => Math.abs(v - hard[i])));
       check(`view: ${nm}: the glass's edge as crisp as hard glass's (cut after it)`, worst <= tol, `worst ${worst}`);
     }
-    look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+    look = G.lookFrom({ tint: "#ff8000" });
     renderer.render(stage);
   }
-  // A new Strength (a new tint) reuses the slot: no new sprite, no first-frame shred (the user).
+  // A new tint reuses the slot: no new sprite, no first-frame shred (the user).
   const slot0 = node.slots[0].sprite;
-  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 0.55 });
+  look = G.lookFrom({ tint: "#ffb060" });
   renderer.render(stage);
   check("view: a new tint reuses the slot (no new sprite)", node.slots.length === 1 && node.slots[0].sprite === slot0 && node.slots[0].holder?.children[0] === slot0 && node.slots[0].holder.filters?.[0] === node.slots[0].renorm, node.slots.length);
   // Frost blurs only what's seen through the glass: a bright band on this side doesn't bleed in, and no tinted halo
   // goes out past the pane.
   const band = new PIXI.Graphics().beginFill(0xffffff).drawRect(0, 84, W, 12).endFill();
   environment.addChild(band);
-  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1, frost: 0.5 });
+  look = G.lookFrom({ tint: "#ff8000", frost: 0.5 });
   renderer.render(stage);
   at = readScreen();
   check("view: Frost: the bright floor on this side doesn't bleed in", at(60, 72)[1] < 60 && at(60, 72)[2] < 4, `${at(60, 72)}`);
   check("view: Frost: no tinted halo past the pane", near(at(60, 94), [255, 255, 255]), `${at(60, 94)}`);
   environment.removeChild(band); band.destroy();
   // Ripple: its filter compiles and draws (0.15.0: it didn't link before; no test drew it).
-  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1, ripple: 0.5 });
+  look = G.lookFrom({ tint: "#ff8000", ripple: 0.5 });
   const f0 = V.stats.frames;
   renderer.render(stage);
   check("view: Ripple draws, no error", V.stats.frames > f0 && !V.stats.lastError && node.slots.some(S => S.sprite.visible && S.sprite.filters?.includes(S.ripple)), V.stats.lastError);
-  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+  look = G.lookFrom({ tint: "#ff8000" });
 
   // 5. No viewer (a GM with nothing selected): plain, nothing drawn. Glass off: nothing either.
   tokens = [];
@@ -155,12 +155,12 @@ const out = await page.evaluate(async () => {
   at = readScreen();
   check("view: no viewer, nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
   tokens = [{ vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } }];
-  look = G.lookFrom({ tint: "#ff8000", tintStrength: 1 });
+  look = G.lookFrom({});
   renderer.render(stage);
   at = readScreen();
-  check("view: Glass off, nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
+  check("view: no Tint, Frost or Ripple (0.19.0), nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
   // Eyes over the glass (eye level 150 on a 0–100 pane): nothing.
-  look = G.lookFrom({ glassOn: true, tint: "#ff8000", tintStrength: 1 });
+  look = G.lookFrom({ tint: "#ff8000" });
   V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, eyeLevel: () => 150 });
   renderer.render(stage);
   check("view: eyes over the glass, nothing drawn", V.stats.regions === 0);

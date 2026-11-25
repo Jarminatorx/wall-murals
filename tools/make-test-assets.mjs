@@ -30,7 +30,7 @@ const images = await page.evaluate(() => {
   });
   const glass = canvasOf(128, 128, (g, w, h) => {
     const cols = ["#d22b2b", "#2b5bd2", "#e8c230", "#2ba84a", "#9b2bd2", "#e8782b"];
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { g.fillStyle = cols[(i * 3 + j * 5) % cols.length]; g.globalAlpha = 0.9; g.fillRect(i * 32, j * 32, 32, 32); }
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { g.fillStyle = cols[(i * 3 + j * 5) % cols.length]; g.globalAlpha = 0.35 + 0.1 * ((i + 2 * j) % 4); g.fillRect(i * 32, j * 32, 32, 32); }
     g.globalAlpha = 1; g.strokeStyle = "#111"; g.lineWidth = 5;
     for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, h); g.moveTo(0, k * 32); g.lineTo(w, k * 32); g.stroke(); }
     g.beginPath(); g.arc(64, 64, 30, 0, 6.283); g.stroke();

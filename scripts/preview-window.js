@@ -180,13 +180,17 @@ function contentFor(app) {
           ${row(L("FillOpacity"), L("FillOpacityHint"), range("fillOpacity", 0, 1, 0.05, door ? 1 : 0), "pwm-pv-fill")}
         `)}
         ${kit.ui.sub("pwm:pv:colour", L("ColourLegend"), `
-          ${row(L("Opacity"), L("OpacityHint"), range("opacity", 0, 1, 0.05, LOOK_DEFAULTS.opacity))}
-          ${row(L("Glass"), L("GlassHint"), range("glass", 0, 1, 0.05, LOOK_DEFAULTS.glass))}
           ${row(L("Brightness"), L("BrightnessHint"), range("brightness", 0, 2, 0.05, LOOK_DEFAULTS.brightness))}
           ${row(L("Saturation"), L("SaturationHint"), range("saturation", 0, 2, 0.05, LOOK_DEFAULTS.saturation))}
           ${row(L("Contrast"), L("ContrastHint"), range("contrast", 0, 2, 0.05, LOOK_DEFAULTS.contrast))}
           ${row(L("Vivid"), L("VividHint"), range("vivid", 0, 1, 0.05, LOOK_DEFAULTS.vivid))}
+          ${row(L("Tint"), L("TintHint"), colour("tint", LOOK_DEFAULTS.tint))}
           ${row(L("Glow"), L("GlowHint"), range("glow", 0, 2, 0.05, LOOK_DEFAULTS.glow))}
+        `, { note: " " })}
+        ${kit.ui.sub("pwm:pv:alpha", L("AlphaLegend"), `
+          ${row(L("AlphaInvert"), L("AlphaInvertHint"), `<input type="checkbox" name="${F("alphaInvert")}" ${on("alphaInvert") ? "checked" : ""}>`)}
+          ${row(L("AlphaLift"), L("AlphaLiftHint"), range("alphaLift", 0, 1, 0.05, LOOK_DEFAULTS.alphaLift))}
+          ${row(L("AlphaGain"), L("AlphaGainHint"), range("alphaGain", 0, 1, 0.05, LOOK_DEFAULTS.alphaGain))}
         `, { note: " " })}
         <p class="pwm-pv-note">${esc(L("PreviewNote"))}</p>
       </div>
@@ -383,10 +387,12 @@ function previewClass() {
         const link = panel.querySelector(".pwm-pv-link");
         link?.setAttribute("aria-pressed", String(ctl.linked));
         this.element.querySelector(".pwm-pv-play")?.setAttribute("aria-pressed", String(ctl.playing));
-        // Colour's title line: its values, so it can stay folded.
+        // Colour's and Alpha's title lines: their values, so they can stay folded.
         const v = ctl.values();
         const note = this.element.querySelector('[data-pwm-key="pwm:pv:colour"] .pwm-sub-note');
-        if (note) note.textContent = `${L("Opacity")} ${fmt(v.opacity ?? LOOK_DEFAULTS.opacity)} · ${L("Glass")} ${fmt(v.glass ?? LOOK_DEFAULTS.glass)}`;
+        if (note) note.textContent = `${L("Brightness")} ${fmt(v.brightness ?? LOOK_DEFAULTS.brightness)} · ${L("Tint")} ${v.tint || LOOK_DEFAULTS.tint}`;
+        const an = this.element.querySelector('[data-pwm-key="pwm:pv:alpha"] .pwm-sub-note');
+        if (an) an.textContent = `${L("AlphaLift")} ${fmt(v.alphaLift ?? LOOK_DEFAULTS.alphaLift)} · ${L("AlphaGain")} ${fmt(v.alphaGain ?? LOOK_DEFAULTS.alphaGain)}${v.alphaInvert === true || v.alphaInvert === "true" ? ` · ${L("AlphaInvert")}` : ""}`;
       } finally { this._syncing = false; }
     }
 

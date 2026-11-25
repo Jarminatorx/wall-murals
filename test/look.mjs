@@ -47,7 +47,7 @@ const dataUrl = await page.evaluate(async () => {
   });
   const glass = canvasOf(128, 128, (g, w, h) => {
     const cols = ["#d22b2b", "#2b5bd2", "#e8c230", "#2ba84a", "#9b2bd2", "#e8782b"];
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { g.fillStyle = cols[(i * 3 + j * 5) % cols.length]; g.globalAlpha = 0.9; g.fillRect(i * 32, j * 32, 32, 32); }
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { g.fillStyle = cols[(i * 3 + j * 5) % cols.length]; g.globalAlpha = 0.35 + 0.1 * ((i + 2 * j) % 4); g.fillRect(i * 32, j * 32, 32, 32); }
     g.globalAlpha = 1; g.strokeStyle = "#111"; g.lineWidth = 5;
     for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, h); g.moveTo(0, k * 32); g.lineTo(w, k * 32); g.stroke(); }
     g.beginPath(); g.arc(64, 64, 30, 0, 6.283); g.stroke();
@@ -86,18 +86,20 @@ const dataUrl = await page.evaluate(async () => {
     return t;
   };
 
+  // 0.19.0: the glass lab's window (tools/make-glass-lab.py): lead solid, panes glass at alpha 0.55–0.85, a hole.
+  const lab = await (async () => { const b = await (await fetch("http://t/assets/test/glass-lab.webp")).blob(), bm = await createImageBitmap(b, { premultiplyAlpha: "none" }); return canvasOf(bm.width, bm.height, g => g.drawImage(bm, 0, 0)); })();
   // ---- Cases (1000 × 1000 world px, 100 px = 5 ft: 20 px a foot) ----
   const ft = 20;
   const cases = [
     { title: "Tree card (25 ft), lamp 20 ft up", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft }, lamp: { x: 500, y: 230, z: 20 * ft, r: 750 } },
     { title: "Same tree, lamp 40 ft up", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft }, lamp: { x: 500, y: 230, z: 40 * ft, r: 750 } },
-    { title: "Stained glass (Opacity 1, Colour 1), lamp behind", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 1, glass: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Stained glass (panes at alpha 0.35–0.65), lamp behind", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
     { title: "Fence, directional 35°, slanting", img: fence, m: { ax: 150, ay: 380, bx: 850, by: 380, bottom: 0, top: 6 * ft }, dir: { toLight: 235, altitude: 35 } },
     { title: "Hedge end on, no thickness", img: hedge, m: { ax: 500, ay: 250, bx: 500, by: 650, bottom: 0, top: 6 * ft }, dir: { toLight: 265, altitude: 30 } },
     { title: "Hedge end on, 3 ft thick", img: hedge, m: { ax: 500, ay: 250, bx: 500, by: 650, bottom: 0, top: 6 * ft, thickness: 3 * ft }, dir: { toLight: 265, altitude: 30 } },
-    { title: "Glass tiled: Repeat, Scale 0.25 × 0.5", img: glass, m: { ax: 200, ay: 420, bx: 800, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 1, glass: 1, repeat: true, scaleX: 0.25, scaleY: 0.5 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
-    { title: "Glass graded: Sat 1, Contrast 0.6, Bright 1.3", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 1, glass: 1, saturation: 1, contrast: 0.6, brightness: 1.3 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
-    { title: "Tree at Opacity 0.5, mirrored (Scale X −1)", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft, opacity: 0.5, scaleX: -1 }, lamp: { x: 500, y: 230, z: 40 * ft, r: 750 } },
+    { title: "Glass tiled: Repeat, Scale 0.25 × 0.5", img: glass, m: { ax: 200, ay: 420, bx: 800, by: 420, bottom: 2 * ft, top: 12 * ft, repeat: true, scaleX: 0.25, scaleY: 0.5 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Glass graded: Sat 1, Contrast 0.6, Bright 1.3", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, saturation: 1, contrast: 0.6, brightness: 1.3 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Tree at Gain 0.5, mirrored (Scale X −1)", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft, alphaGain: 0.5, scaleX: -1 }, lamp: { x: 500, y: 230, z: 40 * ft, r: 750 } },
     { title: "Railing 1 ft deep, lamp 22 ft up to the side", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 1 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000 } },
     { title: "Same railing, 3 ft deep", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 3 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000 } },
     ...[[0, "closed"], [40, "swinging (40°)"], [90, "open"]].map(([deg, what]) => {
@@ -108,24 +110,30 @@ const dataUrl = await page.evaluate(async () => {
       ];
       return { title: `Lattice gate (@door), ${what}`, img: lattice, ms: pieces.map(p => ({ ...p, bottom: 0, top: 9 * ft })), lamp: { x: 500, y: 330, z: 12 * ft, r: 750 } };
     }),
-    { title: "Smoked glass: Colour 0.4", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 1, glass: 0.4 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
-    { title: "Window: Scale 0.5, Fill blue glass at 0.3", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
-    { title: "Window in a solid wall: Fill opacity 1", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
-    { title: "Card: 20 × 10 ft wall, Fit, Scale 0.5, Fill", img: glass, card: { length: 20, height: 10, look: { blend: 3, opacity: 1, glass: 1, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
-    { title: "Card: same wall, Stretch (no Fit)", img: glass, card: { length: 20, height: 10, look: { blend: 3, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
+    { title: "Smoked glass: Tint grey", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, tint: "#707070" }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Window: Scale 0.5, Fill blue glass at 0.3", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Window in a solid wall: Fill opacity 1", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Card: 20 × 10 ft wall, Fit, Scale 0.5, Fill", img: glass, card: { length: 20, height: 10, look: { fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
+    { title: "Card: same wall, Stretch (no Fit)", img: glass, card: { length: 20, height: 10, look: { scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillOpacity: 0.3 } } },
     // 0.7.0: soft edges from Penumbra's bulb (Bulb size is a diameter in grid squares; 100 px a square here).
     { title: "Lattice gate closed, Bulb 1", img: lattice, ms: [{ ax: 400, ay: 520, bx: 600, by: 520, bottom: 0, top: 9 * ft }], lamp: { x: 500, y: 330, z: 12 * ft, r: 750, bulb: 50 } },
     { title: "Lattice gate closed, Bulb 2", img: lattice, ms: [{ ax: 400, ay: 520, bx: 600, by: 520, bottom: 0, top: 9 * ft }], lamp: { x: 500, y: 330, z: 12 * ft, r: 750, bulb: 100 } },
     { title: "Lattice gate closed, Bulb 4 (soft)", img: lattice, ms: [{ ax: 400, ay: 520, bx: 600, by: 520, bottom: 0, top: 9 * ft }], lamp: { x: 500, y: 330, z: 12 * ft, r: 750, bulb: 200 } },
-    { title: "Smoked glass, Bulb 4 (soft)", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, opacity: 1, glass: 0.4 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750, bulb: 200 } },
+    { title: "Smoked glass, Bulb 4 (soft)", img: glass, m: { ax: 400, ay: 420, bx: 600, by: 420, bottom: 2 * ft, top: 12 * ft, tint: "#707070" }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750, bulb: 200 } },
     { title: "Tree, lamp 20 ft up, Bulb 2", img: tree, m: { ax: 350, ay: 450, bx: 650, by: 450, bottom: 0, top: 25 * ft }, lamp: { x: 500, y: 230, z: 20 * ft, r: 750, bulb: 100 } },
     { title: "Fence, directional 35°, size 1.5°", img: fence, m: { ax: 150, ay: 380, bx: 850, by: 380, bottom: 0, top: 6 * ft }, dir: { toLight: 235, altitude: 35, size: 1.5 } },
-    { title: "Window with Fill, Bulb 3", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750, bulb: 150 } },
+    { title: "Window with Fill, Bulb 3", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillOpacity: 1 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750, bulb: 150 } },
     { title: "Railing 3 ft deep, Bulb 2", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 3 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000, bulb: 100 } },
-    { title: "Window turned 30° (Rotation), Fill 0.5 red", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, opacity: 1, glass: 1, scaleX: 0.3, scaleY: 0.6, rotation: 30, aspect: 2, fillColor: "#ff4040", fillOpacity: 0.5 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
-    { title: "Card: rotated window, red Fill 0.5, dotted wall", img: glass, card: { length: 20, height: 10, frame: 8, look: { blend: 3, opacity: 1, glass: 1, scaleX: 0.3, scaleY: 0.6, rotation: 30, fillColor: "#ff4040", fillOpacity: 0.5 } } },
-    { title: "Card: a door, doorway 0–7 of 10 ft, solid round it", img: lattice, card: { length: 6, height: 10, frame: 8, band: { from: 0.3, to: 1 }, look: { blend: 3, glass: 0, fillOpacity: 1 } } },
-    { title: "Card preview: tiled glass, 30 × 10 ft", img: glass, card: { length: 30, height: 10, look: { blend: 3, opacity: 1, glass: 1, repeat: true, scaleX: 0.25, scaleY: 0.5, offsetX: 0.1, saturation: 0.5 } } }
+    { title: "Window turned 30° (Rotation), Fill 0.5 red", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, scaleX: 0.3, scaleY: 0.6, rotation: 30, aspect: 2, fillColor: "#ff4040", fillOpacity: 0.5 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
+    { title: "Card: rotated window, red Fill 0.5, dotted wall", img: glass, card: { length: 20, height: 10, frame: 8, look: { scaleX: 0.3, scaleY: 0.6, rotation: 30, fillColor: "#ff4040", fillOpacity: 0.5 } } },
+    { title: "Card: a door, doorway 0–7 of 10 ft, solid round it", img: lattice, card: { length: 6, height: 10, frame: 8, band: { from: 0.3, to: 1 }, look: { fillOpacity: 1 } } },
+    { title: "Glass lab: the floor through the window", img: lab, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft }, lamp: { x: 500, y: 250, z: 14 * ft, r: 900 } },
+    { title: "Glass lab: what the eye sees past it", img: lab, grey: true, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft }, lamp: { x: 500, y: 250, z: 5 * ft, r: 900 } },
+    { title: "Glass lab: Invert (bars are glass)", img: lab, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft, alphaInvert: true }, lamp: { x: 500, y: 250, z: 14 * ft, r: 900 } },
+    { title: "Glass lab: Gain 0.5 (thin lead and panes)", img: lab, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft, alphaGain: 0.5 }, lamp: { x: 500, y: 250, z: 14 * ft, r: 900 } },
+    { title: "Glass lab: Lift 0.6 (the hole fills in)", img: lab, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft, alphaLift: 0.6 }, lamp: { x: 500, y: 250, z: 14 * ft, r: 900 } },
+    { title: "Card: the glass lab (Image colours)", img: lab, card: { length: 15, height: 10, mode: "image", look: {} } },
+    { title: "Card preview: tiled glass, 30 × 10 ft", img: glass, card: { length: 30, height: 10, look: { repeat: true, scaleX: 0.25, scaleY: 0.5, offsetX: 0.1, saturation: 0.5 } } }
   ];
   const P = 300, S = 1000 / P;   // panel px, world px per panel px
   const sheet = document.createElement("canvas");
@@ -137,19 +145,19 @@ const dataUrl = await page.evaluate(async () => {
       // The sheet's card, as drawn there (pop-out size).
       const g = cs.img.getContext("2d"), id = g.getImageData(0, 0, cs.img.width, cs.img.height);
       const cv = document.createElement("canvas");
-      C.drawCard(cv, { pixels: { data: id.data, w: cs.img.width, h: cs.img.height }, look: cs.card.look, length: cs.card.length, height: cs.card.height, band: cs.card.band ?? null, frame: cs.card.frame ?? 0, width: P - 20, maxHeight: P - 20 });
+      C.drawCard(cv, { pixels: { data: id.data, w: cs.img.width, h: cs.img.height }, look: cs.card.look, length: cs.card.length, height: cs.card.height, band: cs.card.band ?? null, frame: cs.card.frame ?? 0, mode: cs.card.mode, width: P - 20, maxHeight: P - 20 });
       const px = (k % 3) * P, py = Math.floor(k / 3) * (P + 26) + 26;
       sg.drawImage(cv, px + 10, py + (P - cv.height) / 2);
       sg.fillStyle = "#eee"; sg.font = "14px sans-serif"; sg.fillText(cs.title, px + 8, py - 8);
       continue;
     }
-    const ms = (cs.ms ?? [cs.m]).map(x => G.muralFrom({ glass: 0, ...x })), m = ms[0];   // Colour 0 unless a panel says (1 is the default since 0.13.1)
+    const ms = (cs.ms ?? [cs.m]).map(x => G.muralFrom(x)), m = ms[0];
     const rig0 = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
     const rig = cs.lamp?.bulb ? { ...rig0, bulb: cs.lamp.bulb } : cs.dir?.size ? { ...rig0, bulb: Math.tan(cs.dir.size * Math.PI / 180) } : rig0;
     const layout = { rect: [0, 0, 1000, 1000], tw: P, th: P, texel: S };
     const rt = PIXI.RenderTexture.create({ width: P, height: P });
     const t = tex(cs.img);
-    painter.paint(rt, layout, rig, ms.filter(x => G.relevant(x, rig)).map(x => ({ mural: x, texture: t, footprint: G.footprint(x, rig) })), { lightSamples: 16 });
+    painter.paint(rt, layout, rig, ms.filter(x => G.relevant(x, rig)).map(x => ({ mural: x, texture: t, footprint: G.footprint(x, rig) })), { lightSamples: 16, grey: !!cs.grey });
     const T = renderer.extract.pixels(rt);
     rt.destroy(true);
     const img = sg.createImageData(P, P);

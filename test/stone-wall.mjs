@@ -52,7 +52,7 @@ const dataUrl = await page.evaluate(async ([steps, thicken]) => {
   const sg = sheet.getContext("2d");
   sg.fillStyle = "#1b1b1b"; sg.fillRect(0, 0, sheet.width, sheet.height);
   for (const [k, cs] of cases.entries()) {
-    const m = G.muralFrom({ glass: 0, ...wall });   // stone: Colour 0 (1 is the default since 0.13.1)
+    const m = G.muralFrom(wall);   // stone: solid (alpha 1), so it casts a plain shadow
     const rig = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
     const rt = PIXI.RenderTexture.create({ width: PW, height: PH });
     painter.paint(rt, { rect: [0, 0, W, H], tw: PW, th: PH, texel: S }, rig, [{ mural: m, texture: tex, footprint: G.footprint(m, rig) }], { maxSteps: steps });
