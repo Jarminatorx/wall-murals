@@ -185,6 +185,8 @@ function contentFor(app) {
           ${row(L("Brightness"), L("BrightnessHint"), range("brightness", 0, 2, 0.05, LOOK_DEFAULTS.brightness))}
           ${row(L("Saturation"), L("SaturationHint"), range("saturation", 0, 2, 0.05, LOOK_DEFAULTS.saturation))}
           ${row(L("Contrast"), L("ContrastHint"), range("contrast", 0, 2, 0.05, LOOK_DEFAULTS.contrast))}
+          ${row(L("Vivid"), L("VividHint"), range("vivid", 0, 1, 0.05, LOOK_DEFAULTS.vivid))}
+          ${row(L("Glow"), L("GlowHint"), range("glow", 0, 2, 0.05, LOOK_DEFAULTS.glow))}
         `, { note: " " })}
         <p class="pwm-pv-note">${esc(L("PreviewNote"))}</p>
       </div>

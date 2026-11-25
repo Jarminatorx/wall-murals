@@ -105,7 +105,7 @@ const result = await page.evaluate(async havePenumbra => {
   const read = rt => renderer.extract.pixels(rt);
 
   /** Paint a mask for these murals and compare with the CPU, texel by texel. */
-  const compare = (name, rig, murals, texture, bound, { maxSteps = 24, lightSamples = 1, groups = [] } = {}) => {
+  const compare = (name, rig, murals, texture, bound, { maxSteps = 24, lightSamples = 1, groups = [], shadow = true } = {}) => {
     const sample = samplers.get(texture), levels = texture.penumbraLevels ?? 1;
     // 0.12.0: line groups (indices into murals) add up what they stop, then multiply in as one.
     const groupOf = m => { const k = groups.findIndex(g => g.some(i => murals[i] === m)); return k < 0 ? null : `g${k}`; };
@@ -160,14 +160,16 @@ const result = await page.evaluate(async havePenumbra => {
     }
     rt.destroy(true);
     check(`${name}: matches the CPU`, bad / n < 0.002 && flips / n < 0.05 && sum / n < 0.01, `bad ${bad}/${n} edge flips ${flips} mean ${(sum / n).toFixed(4)}`);
-    check(`${name}: has a shadow`, shaded > 20, `shaded ${shaded}`);
+    if (shadow) check(`${name}: has a shadow`, shaded > 20, `shaded ${shaded}`);
   };
 
+  // 0.18.0: these are about where shadows fall: Vivid off (its own cases below).
+  const mf = o => G.muralFrom({ vivid: 0, ...o });
   const bound = [-600, -600, 1600, 1600];
-  const thin = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 });
-  const glass = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1 });
-  const thick = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30 });
-  const second = G.muralFrom({ ax: 150, ay: 420, bx: 380, by: 380, bottom: 0, top: 90 });
+  const thin = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 });
+  const glass = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1 });
+  const thick = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30 });
+  const second = mf({ ax: 150, ay: 420, bx: 380, by: 380, bottom: 0, top: 90 });
   const lampHigh = G.pointRig({ x: 250, y: 0, z: 260, floor: 0, radius: 800 });
   const lampLow = G.pointRig({ x: 250, y: 20, z: 90, floor: 0, radius: 700 });
   const slant = G.directionalRig({ toLight: 230, altitude: 35, floor: 0 });
@@ -180,27 +182,30 @@ const result = await page.evaluate(async havePenumbra => {
   compare("directional, thick end on", along, [thick], npm, bound);
   compare("lamp, two murals multiply", lampHigh, [thin, second], npm, bound);
   // Every control set: opacity, grading, repeat, scale (mirrored), offset.
-  const styled = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1, opacity: 0.8, brightness: 1.4, saturation: 0.6, contrast: 0.3, repeat: true, scaleX: -0.4, scaleY: 0.7, offsetX: 0.13, offsetY: -0.2 });
+  const styled = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1, opacity: 0.8, brightness: 1.4, saturation: 0.6, contrast: 0.3, repeat: true, scaleX: -0.4, scaleY: 0.7, offsetX: 0.13, offsetY: -0.2 });
   compare("lamp, glass with every control set", lampHigh, [styled], npm, bound);
   compare("lamp, every control set, premultiplied", lampHigh, [styled], pma, bound);
-  const once = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, scaleX: 0.5, offsetX: 0.3, saturation: -1, glass: 0.5 });
+  const once = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, scaleX: 0.5, offsetX: 0.3, saturation: -1, glass: 0.5 });
   compare("directional, thick, one copy offset", slant, [once], npm, bound);
   // The user's case: a 1 ft deep mural (20 px at 20 px a foot), 15 ft tall, a spotlight-like lamp 22 ft up off to the side.
-  const deep = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 300, thickness: 20 });
+  const deep = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 300, thickness: 20 });
   // Swaying (leaned 6% of the wall at the top) and a Quality step cap, GPU against CPU.
-  const leaning = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, thickness: 12 });
+  const leaning = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, thickness: 12 });
   leaning.sway = 0.06;
   compare("lamp, a leaning (swaying) thick mural", lampHigh, [leaning], npm, bound);
   // Thickened copies (0.4.0): a long thick wall seen nearly end on, at Quality 1's 6 steps.
-  const longWall = G.muralFrom({ ax: 100, ay: 200, bx: 700, by: 200, bottom: 0, top: 120, thickness: 30 });
+  const longWall = mf({ ax: 100, ay: 200, bx: 700, by: 200, bottom: 0, top: 120, thickness: 30 });
   const grazing = G.pointRig({ x: -200, y: 120, z: 220, floor: 0, radius: 1400 });
   compare("grazing a long thick wall, 6 steps, thickened copies", grazing, [longWall], stacked, [-600, -600, 2400, 2400], { maxSteps: 6 });
   compare("lamp, glass with every control set, thickened copies", lampHigh, [styled], stacked, bound, { maxSteps: 8 });
+  // 0.18.0: Vivid (the colour at full strength), GPU against CPU, thin and thick, with grading.
+  compare("lamp, glass, Vivid", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, glass: 1, opacity: 1 })], npm, bound, { shadow: false });   // red light, not a shadow
+  compare("lamp, graded glass, Vivid half, thick", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, glass: 1, vivid: 0.5, saturation: 0.6, contrast: 0.8 })], npm, bound);
   // 0.15.15: the eye shadow's four samples a texel. A coarse (4 px) grey mask of a thin opaque wall from a low eye:
   // one sample gives a staircase (seen or not); four give its edge in-between greys, the inside unchanged.
   {
     const solidTex = PIXI.Texture.fromBuffer(new Uint8Array(8 * 8 * 4).map((_, i) => (i % 4 === 3 ? 255 : 0)), 8, 8, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
-    const wall = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 });
+    const wall = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 });
     const eye = lampHigh;
     const lay = G.maskLayout([null], [-400, -400, 1600, 1600], { minTexel: 4, maxSide: 4096 });
     const grab = ss => {
@@ -218,12 +223,12 @@ const result = await page.evaluate(async havePenumbra => {
     check("eye shadow, four samples a texel: the inside unchanged", same / both > 0.995 && four.filter(v => v < 5).length > 1000, `${same}/${both}`);
   }
   // A door piece: a thick leaf carrying the middle half of the image.
-  const leaf = G.muralFrom({ ax: 150, ay: 220, bx: 330, by: 300, bottom: 0, top: 140, thickness: 10, u0: 0.25, u1: 0.75 });
+  const leaf = mf({ ax: 150, ay: 220, bx: 330, by: 300, bottom: 0, top: 140, thickness: 10, u0: 0.25, u1: 0.75 });
   compare("lamp, a door piece (its slice of the image)", lampHigh, [leaf], npm, bound);
   // A leaf risen into the lintel: casts only up to the wall's top, its image fixed to the leaf.
-  const risen = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 50, top: 190, clipBottom: 0, clipTop: 140, thickness: 8 });
+  const risen = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 50, top: 190, clipBottom: 0, clipTop: 140, thickness: 8 });
   // 0.6.0: a window in the middle (Scale about the middle), Fill around it, Opacity and Glass on their own.
-  const window_ = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, thickness: 8, scaleX: 0.55, scaleY: 0.5, offsetX: 0.08, opacity: 0.45, glass: 0.8, fillColor: "#3080ff", fillOpacity: 0.35 });
+  const window_ = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, thickness: 8, scaleX: 0.55, scaleY: 0.5, offsetX: 0.08, opacity: 0.45, glass: 0.8, fillColor: "#3080ff", fillOpacity: 0.35 });
   compare("lamp, a window with Fill, Opacity and Glass apart", lampHigh, [window_], npm, bound);
   // 0.7.0: a bulb, as Penumbra's Soft Shadows has it: averaged over its points, the image blurred between them.
   const soft = { ...lampHigh, bulb: 45 };
@@ -234,34 +239,34 @@ const result = await page.evaluate(async havePenumbra => {
   compare("lamp with a bulb, a window with Fill", soft, [window_], stacked, bound, { lightSamples: 16 });
   // 0.13.3: soft edges (free ends, top and bottom fading out past themselves; fading in behind the wall).
   const softOn = { soft: 12, softA: true, softB: true, softZ: true };
-  compare("lamp, soft edges, thin", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], npm, bound);
-  compare("lamp below the top, soft edges, one end shared", lampLow, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1, ...softOn, softB: false })], npm, bound);
-  compare("directional, soft edges, thick", slant, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, ...softOn })], npm, bound);
-  compare("lamp with a bulb, soft edges (the wider wins)", soft, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], stacked, bound, { lightSamples: 16 });
+  compare("lamp, soft edges, thin", lampHigh, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], npm, bound);
+  compare("lamp below the top, soft edges, one end shared", lampLow, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, glass: 1, ...softOn, softB: false })], npm, bound);
+  compare("directional, soft edges, thick", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, ...softOn })], npm, bound);
+  compare("lamp with a bulb, soft edges (the wider wins)", soft, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], stacked, bound, { lightSamples: 16 });
   // 0.8.0: shadow tint (an opaque image's shade takes some of its colour) and a card turned to face the lamp.
   // 0.10.0: rotation on a wall that isn't square, with graded colour and part-opaque glass.
-  const turned = G.muralFrom({ ...G.placeLook(G.lookFrom({ blend: 3, scaleX: 0.5, scaleY: 0.8, rotation: 30, opacity: 0.8, glass: 0.7, saturation: 1.6, contrast: 0.5, fillColor: "#40a0ff", fillOpacity: 0.4 }), 300 / 150, 2), ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 });
+  const turned = mf({ ...G.placeLook(G.lookFrom({ blend: 3, scaleX: 0.5, scaleY: 0.8, rotation: 30, opacity: 0.8, glass: 0.7, saturation: 1.6, contrast: 0.5, fillColor: "#40a0ff", fillOpacity: 0.4 }), 300 / 150, 2), ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 });
   compare("lamp, rotated 30° with grading and a tinted Fill", lampHigh, [turned], stacked, bound);
-  compare("lamp with a bulb, a card turned to face it", { ...lampLow, bulb: 25 }, [G.faceLight(G.muralFrom({ ax: 250, ay: 150, bx: 250, by: 350, bottom: 0, top: 80 }), lampLow)], stacked, bound, { lightSamples: 8 });
+  compare("lamp with a bulb, a card turned to face it", { ...lampLow, bulb: 25 }, [G.faceLight(mf({ ax: 250, ay: 150, bx: 250, by: 350, bottom: 0, top: 80 }), lampLow)], stacked, bound, { lightSamples: 8 });
   compare("lamp, a risen leaf clipped at the lintel", lampHigh, [risen], npm, bound);
   // 0.12.0: a doorway and the solid wall above it (Wall Top 20, Door Top 10), one line group: no strip at the seam.
-  const doorway = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 100, fillOpacity: 1, glass: 0.6 });
-  const above = G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 100, top: 200, fillOpacity: 1, solid: true });
+  const doorway = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 100, fillOpacity: 1, glass: 0.6 });
+  const above = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 100, top: 200, fillOpacity: 1, solid: true });
   compare("lamp with a bulb, a doorway and the wall above, added up", soft, [doorway, above, second], stacked, bound, { lightSamples: 16, groups: [[0, 1]] });
-  const leafA = G.muralFrom({ ax: 100, ay: 200, bx: 250, by: 200, bottom: 0, top: 120, glass: 0.8, u0: 0, u1: 0.5, thickness: 6 });
-  const leafB = G.muralFrom({ ax: 250, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, glass: 0.8, u0: 0.5, u1: 1, thickness: 6 });
+  const leafA = mf({ ax: 100, ay: 200, bx: 250, by: 200, bottom: 0, top: 120, glass: 0.8, u0: 0, u1: 0.5, thickness: 6 });
+  const leafB = mf({ ax: 250, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, glass: 0.8, u0: 0.5, u1: 1, thickness: 6 });
   compare("directional with a bulb, a closed double door, added up", { ...slant, bulb: Math.tan(3 * Math.PI / 180) }, [leafA, leafB], stacked, bound, { lightSamples: 12, groups: [[0, 1]] });
   // 0.12.0: Frost: a frosted stained-glass window in a tinted Fill, hard light and with a bulb; thick at a slant.
-  const frosted = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#4060c0", fillOpacity: 0.6, frost: 0.6, glassOn: true });
+  const frosted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#4060c0", fillOpacity: 0.6, frost: 0.6, glassOn: true });
   compare("lamp, a frosted window (hard light)", lampHigh, [frosted], stacked, bound);
   compare("lamp with a bulb, a frosted window", soft, [frosted], stacked, bound, { lightSamples: 12 });
-  compare("directional, thick and frosted", slant, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, glass: 0.7, frost: 0.4, glassOn: true })], stacked, bound, { maxSteps: 12 });
+  compare("directional, thick and frosted", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, glass: 0.7, frost: 0.4, glassOn: true })], stacked, bound, { maxSteps: 12 });
   // 0.13.0: Glass: tint over a window in Fill, Ripple (a fixed phase), thick tinted glass at a slant.
-  const tinted = G.muralFrom({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#ffffff", fillOpacity: 0.3, glassOn: true, tint: "#60a0ff", tintStrength: 0.7 });
+  const tinted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, glass: 0.9, fillColor: "#ffffff", fillOpacity: 0.3, glassOn: true, tint: "#60a0ff", tintStrength: 0.7 });
   compare("lamp, a tinted glass window in Fill", lampHigh, [tinted], stacked, bound);
-  const rippled = G.muralFrom({ ax: 100, ay: 220, bx: 400, by: 220, bottom: 0, top: 140, glass: 0.8, glassOn: true, ripple: 1, ripplePhase: 0.37, tint: "#ffe0a0", tintStrength: 0.5 });
+  const rippled = mf({ ax: 100, ay: 220, bx: 400, by: 220, bottom: 0, top: 140, glass: 0.8, glassOn: true, ripple: 1, ripplePhase: 0.37, tint: "#ffe0a0", tintStrength: 0.5 });
   compare("lamp with a bulb, rippled glass", soft, [rippled], stacked, bound, { lightSamples: 8 });
-  compare("directional, thick tinted glass at a slant", slant, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, thickness: 24, glass: 0.6, glassOn: true, tint: "#40ff40", tintStrength: 0.4 })], stacked, bound, { maxSteps: 12 });
+  compare("directional, thick tinted glass at a slant", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, thickness: 24, glass: 0.6, glassOn: true, tint: "#40ff40", tintStrength: 0.4 })], stacked, bound, { maxSteps: 12 });
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 
   // ---- The light-shader patch ----
@@ -331,6 +336,21 @@ void main() {
     check(`${nm}: illumination: shadow at the darkness floor`, near(fl(20, 20), [77, 77, 77]), fl(20, 20));
     check(`${nm}: illumination: red glass towards the floor`, near(fl(40, 20), [255, 77, 77]), fl(40, 20));
     check(`${nm}: illumination: lit untouched`, near(fl(20, 40), [255, 255, 255]) && near(fl(4, 4), [255, 255, 255]));
+    // 0.18.0: glass glow. A mask of grey (0.2) and dim red (0.3, 0.1, 0.1): gain 3 raises only the coloured part,
+    // × (1 + 2 × (1 − 0.1 / 0.3)); the grey shadow stays. Background's level 0: the mask not used there.
+    const gdata = new Uint8Array(32 * 32 * 4);
+    for (let k = 0; k < 32 * 32; k++) gdata.set(k % 32 < 16 ? [51, 51, 51, 255] : [77, 26, 26, 255], k * 4);
+    const gmask = PIXI.Texture.fromBuffer(gdata, 32, 32, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+    const gl3 = renderLight(v, inj, { penumbraMuralMask: gmask, penumbraMuralGain: 3 });
+    const kr = 1 + 2 * (1 - 26 / 77);
+    check(`${nm}: glow: grey shadow kept, red glass raised`, near(gl3(20, 40), [51, 51, 51]) && near(gl3(40, 40), [Math.round(77 * kr), Math.round(26 * kr), Math.round(26 * kr)]), JSON.stringify([gl3(20, 40), gl3(40, 40)]));
+    const gl1 = renderLight(v, inj, { penumbraMuralMask: gmask });
+    check(`${nm}: glow: gain 1 (the default) as before`, near(gl1(40, 40), [77, 26, 26]), gl1(40, 40));
+    const gl9 = renderLight(v, inj, { penumbraMuralMask: gmask, penumbraMuralGain: 4, penumbraMuralFloorOn: 1, penumbraMuralFloor: new Float32Array([0.1, 0.1, 0.1]) });
+    const ki = 1 + 3 * (1 - 26 / 77), fi = c => Math.round(255 * Math.min(1, 0.1 + 0.9 * Math.min(1, c / 255 * ki)));
+    check(`${nm}: glow on illumination: the floor + the part above it × the raised glass`, near(gl9(40, 40), [fi(77), fi(26), fi(26)]), JSON.stringify([gl9(40, 40), [fi(77), fi(26), fi(26)]]));
+    const lv0 = renderLight(v, inj, { penumbraMuralMask: gmask, penumbraMuralLevel: 0 });
+    check(`${nm}: background level 0 (Brightness 0): the mask not used`, near(lv0(20, 40), [255, 255, 255]) && near(lv0(40, 40), [255, 255, 255]), JSON.stringify([lv0(20, 40), lv0(40, 40)]));
   }
 
   if (havePenumbra) {

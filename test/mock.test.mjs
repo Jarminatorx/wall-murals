@@ -300,7 +300,7 @@ const result = await page.evaluate(async () => {
   check("sheet: the sub-heads collapse (kit chevrons)", fs.querySelectorAll(".pwm-sub-head > .pwm-chev").length === 5 && !!fs.querySelector(":scope > legend > .pwm-chev"));
   check("sheet: sway's fields in the motion flag", ["amount", "speed", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
-  const keys = ["enabled", "image", "blend", "opacity", "thickness", "glass", "brightness", "saturation", "contrast", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity"];
+  const keys = ["enabled", "image", "blend", "opacity", "thickness", "glass", "brightness", "saturation", "contrast", "vivid", "glow", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
   check("sheet: one field per name (kit sliders: the number box saves)", new Set(names).size === names.length);
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
@@ -408,14 +408,15 @@ const result = await page.evaluate(async () => {
   for (const k of ["scaleX", "scaleY"]) { const e = form.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`); e.value = ""; e.dispatchEvent(new Event("input", { bubbles: true })); }
   await frames(3); pv.draw();
   const ic = at2(0.6, 0.5);
-  check("window: Image colours shows the picture's colour", Math.abs(ic[0] - 64) <= 3 && Math.abs(ic[1] - 32) <= 3 && Math.abs(ic[2] - 16) <= 3, ic);
+  // 0.18.0: graded, Vivid included (the picture's colour at full strength: #402010 → 255, 128, 64).
+  check("window: Image colours shows the picture's colour (graded, Vivid)", Math.abs(ic[0] - 255) <= 3 && Math.abs(ic[1] - 128) <= 3 && Math.abs(ic[2] - 64) <= 3, ic);
   check("window: the view is remembered per client", JSON.parse(localStorage.getItem("penumbra-wall-murals.preview.view")).mode === "image");
   // Outside: Scale 2 runs the image past the wall; the frame shows it faintly, or not at all with Outside off.
   for (const k of ["scaleX", "scaleY"]) { const e = form.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`); e.value = "2"; e.dispatchEvent(new Event("input", { bubbles: true })); }
   await frames(3); pv.draw();
   const pastTop = () => { const d = pv.lastDraw; return cpx(wcv, Math.floor(d.inner.x + 0.6 * d.inner.w), d.inner.y - 4); };
   const faint = pastTop();
-  check("window: Outside shows the image faintly past the wall", faint[0] > 8 && faint[0] < 40, faint);
+  check("window: Outside shows the image faintly past the wall (about a third)", faint[0] > 60 && faint[0] < 100, faint);
   out.shots = { "preview-outside": wcv.toDataURL() };
   winEl.querySelector(".pwm-pv-outside").click(); pv.draw();
   check("window: Outside off, the frame is black", pastTop().every(v => v === 0), pastTop());
@@ -1749,6 +1750,32 @@ const result = await page.evaluate(async () => {
     check("eye shadow: no vision mask (another Foundry), nothing, no error", !ES.state.on && !(await import("http://t/scripts/mural-eye-shadow.js")).stats.error);
     walls.splice(walls.findIndex(w => w.document === ew), 1);
     canvas.tokens.controlled = [];
+  }
+
+  // ---- 0.18.0: glass glow and the background's level, from Penumbra (lightAppears, filterLevel), read live ----
+  {
+    const pen = game.modules.get("penumbra"), was = pen.api;
+    flushAll();
+    let appears = 0.3, level = 0.25;
+    pen.api = { ...(was ?? {}), lightAppears: s => (s === lamp ? appears : 1), filterLevel: s => (s === lamp ? level : 1) };
+    game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
+    const U = k => lamp.layers[k].shader.uniforms;
+    check("glow: illumination and coloration take Glow ÷ how bright the light shows", Math.abs(U("illumination").penumbraMuralGain - 1 / 0.3) < 1e-6 && Math.abs(U("coloration").penumbraMuralGain - 1 / 0.3) < 1e-6, U("illumination").penumbraMuralGain);
+    check("glow: the background takes no gain, its level by Brightness instead", U("background").penumbraMuralGain === 1 && U("background").penumbraMuralLevel === 0.25 && U("illumination").penumbraMuralLevel === 1);
+    // The Lighting Multiplier changed: read again, nothing redrawn.
+    appears = 0.6; const d0 = M._test.stats.draws;
+    Hooks.callAll("clientSettingChanged", "penumbra.general.brightnessAt");
+    check("glow: Penumbra's Lighting Multiplier changing, read again (no redraw)", Math.abs(U("illumination").penumbraMuralGain - 1 / 0.6) < 1e-6 && M._test.stats.draws === d0);
+    // Glow on the mural: the light's gain follows its strongest.
+    mural.flags["penumbra-wall-murals"].mural.glow = 2;
+    Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
+    check("glow: the mural's Glow 2 doubles it (capped at 4)", Math.abs(U("illumination").penumbraMuralGain - 2 / 0.6) < 1e-6);
+    appears = 0; Hooks.callAll("clientSettingChanged", "penumbra.general.brightnessAt");
+    check("glow: never past 4", U("illumination").penumbraMuralGain === 4);
+    delete mural.flags["penumbra-wall-murals"].mural.glow;
+    pen.api = was;
+    Hooks.callAll("updateWall", mural, { flags: mural.flags }); game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
+    check("glow: without Penumbra's names, gain and level 1", U("illumination").penumbraMuralGain === 1 && U("background").penumbraMuralLevel === 1);
   }
 
   // Tear down: masks freed.

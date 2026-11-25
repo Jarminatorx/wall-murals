@@ -217,8 +217,30 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
 export const LOOK_DEFAULTS = Object.freeze({
   opacity: 1, glass: 1, brightness: 1, saturation: 1, contrast: 1, fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
   rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0, frost: 0,
-  glassOn: false, tint: "#7fc8ff", tintStrength: 0.35, ripple: 0   // Tint and Strength: Slow Doors' glass defaults
+  glassOn: false, tint: "#7fc8ff", tintStrength: 0.35, ripple: 0,   // Tint and Strength: Slow Doors' glass defaults
+  vivid: 1, glow: 1   // 0.18.0: glass glow (VIVID_GLOW below)
 });
+
+/*
+ * Glass glow (0.18.0, the user, from Penumbra 0.50.15: wall-mural/NEXT-GLASS-GLOW.md). Penumbra's Lighting Multiplier
+ * shows a light at Brightness 0.5 at 0.3 of full, so a red 0.6 pane landed at about 0.18: far dimmer than the art.
+ * The cheat, as film and game lighting does it: only the light through coloured glass is raised.
+ * - Vivid (0–1, 1): each texel's colour at full strength, rgb ÷ its brightest channel, mixed back by Vivid (red 0.6
+ *   passes red at 1). Light only: sight and the eye shadow read the image as it is.
+ * - Glow (0–2, 1): in the light's shader, the coloured part of what passes × gain, gain = Glow ÷ max(how bright the
+ *   light shows, 0.15), at most GLOW_CAP (Penumbra's api.lightAppears(source); 1 without it). The coloured part:
+ *   by how coloured the light let through is (1 − its dimmest ÷ brightest channel), so clear floor and grey
+ *   shadows stay at the light's own level.
+ */
+export const GLOW_CAP = 4, GLOW_FLOOR = 0.15;
+/** The light shader's gain for glass (glassGain(appears, glow)): Glow ÷ max(appears, 0.15), at most GLOW_CAP. */
+export const glassGain = (appears = 1, glow = 1) => Math.min(GLOW_CAP, Math.max(0, Number(glow) || 0) / Math.max(GLOW_FLOOR, Math.min(1, Number.isFinite(Number(appears)) ? Number(appears) : 1)));
+/** What the light shader does with what passes, T (0–1 each): its coloured part × gain (mirrors injectMural). */
+export function glowLight(T, gain) {
+  const hi = Math.max(T[0], T[1], T[2]), lo = Math.min(T[0], T[1], T[2]);
+  const s = hi > 1e-4 ? 1 - lo / hi : 0, k = 1 + (gain - 1) * s;
+  return T.map(c => c * k);
+}
 
 /*
  * Glass (0.13.0): the mural as a pane of glass, with its own on box (flag `glassOn`). Only while it's on does the
@@ -330,6 +352,7 @@ export function lookFrom(o = {}) {
     glassOn: o.glassOn === true || o.glassOn === "true",
     ...(() => { const t = [o.tintR, o.tintG, o.tintB].every(Number.isFinite) ? [o.tintR, o.tintG, o.tintB] : rgbOf(o.tint || LOOK_DEFAULTS.tint); return { tintR: t[0], tintG: t[1], tintB: t[2] }; })(),
     tintStrength: n(o.tintStrength, LOOK_DEFAULTS.tintStrength, 0, 1),
+    vivid: n(o.vivid, LOOK_DEFAULTS.vivid, 0, 1), glow: n(o.glow, LOOK_DEFAULTS.glow, 0, 2),
     frost: n(o.frost, 0, 0, 1), ripple: n(o.ripple, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
     blend: LOOK_VERSION, read: true
@@ -393,6 +416,9 @@ export function gradeTexel([r, g, b, a], look) {
   // Saturation and Contrast: 0–2, 1 as it is, 2 doubled (0.10.0).
   c = c.map(x => l + (x - l) * look.saturation);
   c = c.map(x => Math.min(1, Math.max(0, (x - 0.5) * look.contrast + 0.5)));
+  // Vivid (0.18.0): the colour at full strength (its brightest channel 1), mixed back by Vivid. Light only.
+  const vv = look.vivid ?? 0, hi = Math.max(...c);
+  if (vv > 0 && hi > 1e-4) c = c.map(x => x + (x / hi - x) * vv);
   return [...c, a];
 }
 
@@ -714,7 +740,7 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, o
     const bright = T => Math.max(...glassy(T));
     const fg = bright(fill);
     if (!(cov > 0)) return [fg, fg, fg];
-    const [r, g, b, a] = gradeTexel(read(q[0], q[1]), look);
+    const [r, g, b, a] = gradeTexel(read(q[0], q[1]), { ...look, vivid: 0 });
     const inside = bright(texelTransmission([r, g, b, 1], look)), clear = bright([1, 1, 1]);
     const t = Math.min(1, Math.max(0, (a - EYE_EDGE[0]) / (EYE_EDGE[1] - EYE_EDGE[0]))), aS = t * t * (3 - 2 * t);
     const gi = clear + (inside - clear) * aS, gv = cov >= 1 ? gi : fg + (gi - fg) * cov;
@@ -1010,6 +1036,7 @@ export function sightProfile(look, read, { columns = 64, v = 0.5, vBand = 0, sol
   // 0.13.1: the image's colours count for sight only on glass (the Glass box): elsewhere what's there (Opacity ×
   // alpha) decides, whatever Colour does to the light (a painting at Colour 1 tints light, it isn't a window).
   if (!look.glassOn) look = { ...look, glass: 0 };
+  look = { ...look, vivid: 0 };   // 0.18.0: Vivid is for light, not for what's seen
   if (!(v >= 0 && v <= 1)) return out.fill(1);
   const rows = vBand > 0 ? [-1, -0.5, 0, 0.5, 1].map(k => Math.min(1, Math.max(0, v + k * vBand))) : [v];
   for (let i = 0; i < columns; i++) {

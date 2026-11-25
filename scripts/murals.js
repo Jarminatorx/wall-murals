@@ -25,7 +25,7 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight }.
  */
 
-import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound } from "./mural-geometry.js";
+import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, PLAIN_PANE, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -517,6 +517,19 @@ function withBulb(source, rig) {
   } catch { return rig; }
 }
 
+/**
+ * From Penumbra, read live (0.18.0; Penumbra 0.50.13 / 0.50.15): how bright the light shows (api.lightAppears, for
+ * glass glow) and how much of an image filter its background layer shows (api.filterLevel: none at Brightness 0, so
+ * glass doesn't colour the map with no light to filter). 1 without Penumbra or without the name.
+ */
+function penumbraLevel(name, source) {
+  try {
+    const f = game.modules?.get?.("penumbra")?.api?.[name];
+    const v = typeof f === "function" ? Number(f(source)) : NaN;
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+  } catch { return 1; }
+}
+
 /** Penumbra's shadow darkness for this light (its mural shadows match its wall shadows); 1 without it. */
 function darknessOf(source) {
   try {
@@ -620,6 +633,8 @@ function updateMask(source) {
   st.walls = new Set(list.map(x => x.e.wall));
   st.on = true;
   st.darkness = darknessOf(source);
+  // Glass glow (0.18.0): one gain a light, so the strongest Glow of its murals (Glow lives on the mural).
+  st.glow = Math.max(0, ...list.filter(x => !x.e.mural.solid).map(x => x.e.mural.look?.glow ?? 1));
   applyUniforms(source);
   if (st.changed) { st.changed = false; maskChanged(source); }
 }
@@ -719,8 +734,12 @@ function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
     u.penumbraMuralMask = on ? st.rt : PIXI.Texture.WHITE;
     u.penumbraMuralRect = on ? st.uvRect : new Float32Array([0, 0, 1, 1]);
     u.penumbraMuralDarkness = on ? st.darkness ?? 1 : 1;
+    // 0.18.0: glass glow on the illumination and coloration layers; the background fades by Brightness instead.
+    const layer = layerId ?? layerOf(source, sh), bg = layer === "background";
+    if ("penumbraMuralGain" in u) u.penumbraMuralGain = on && !bg ? glassGain(penumbraLevel("lightAppears", source), st.glow ?? 1) : 1;
+    if ("penumbraMuralLevel" in u) u.penumbraMuralLevel = on && bg ? penumbraLevel("filterLevel", source) : 1;
     // The illumination layer (blended MAX over the darkness): the shadow scales the light towards the darkness.
-    const illum = (layerId ?? layerOf(source, sh)) === "illumination";
+    const illum = layer === "illumination";
     u.penumbraMuralFloorOn = illum ? 1 : 0;
     if (illum) {
       const f = floorColour();
@@ -1056,6 +1075,11 @@ Hooks.once("init", () => {
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);
+  // 0.18.0: Penumbra's Lighting Multiplier (general.brightnessAt) changes how bright lights show: glow and level again.
+  const reglow = key => { if (/general\.brightnessAt$/.test(String(key ?? "")) || key === null) for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src); };
+  Hooks.on("updateSetting", st => reglow(st?.key));
+  Hooks.on("clientSettingChanged", reglow);
+  Hooks.on("penumbraSettingsPreview", reglow);
   Hooks.on("clientSettingChanged", key => { if (key === "core.performanceMode" || key === "penumbra.general.quality") requality(); });
   // Closed (saved or not): the wall's own flags again (a save has already written them).
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));

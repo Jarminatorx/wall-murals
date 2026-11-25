@@ -51,7 +51,7 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "glassOn", "tint", "tintStrength", "frost", "ripple", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
+const KEYS = ["enabled", "image", "sight", "blend", "opacity", "thickness", "heightFromImage", "face", "glass", "brightness", "saturation", "contrast", "vivid", "glow", "glassOn", "tint", "tintStrength", "frost", "ripple", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
 const TEXT = new Set(["image", "sight", "fit", "fillColor", "tint"]);
 const BOOL = new Set(["enabled", "repeat", "heightFromImage", "face", "glassOn"]);
 
@@ -252,6 +252,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
         ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
         ${row(L("Contrast"), L("ContrastHint"), lookRange("contrast", f, 0, 2, 0.05))}
+        ${row(L("Vivid"), L("VividHint"), pctRange("vivid", f))}
+        ${row(L("Glow"), L("GlowHint"), lookRange("glow", f, 0, 2, 0.05))}
       `)}
       ${sub("pwm:glass", L("GlassLegend"), `
         ${row(L("GlassOn"), L("GlassOnHint"), `<input type="checkbox" class="pwm-glass-on" name="${field("glassOn")}" ${f.glassOn === true ? "checked" : ""}>`, { cls: "pwm-glass-on-row" })}

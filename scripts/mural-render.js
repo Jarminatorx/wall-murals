@@ -53,6 +53,7 @@ uniform vec2 uTexSize;     // the image's size in texels (how many steps a thick
 uniform float uOpacity;    // what the alpha stops
 uniform vec3 uRot;        // Rotation (0.10.0): cos, sin, the wall's length ÷ height
 uniform vec3 uGrade;      // brightness, saturation, contrast
+uniform float uVivid;     // 0.18.0: the colour at full strength (mural-geometry.js gradeTexel), 0 for the eye shadow
 uniform float uRepeat;
 uniform vec2 uScale;      // share of the wall one copy covers (negative: mirrored)
 uniform vec2 uOffset;
@@ -138,6 +139,8 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   rgb = l + (rgb - l) * uGrade.y;
   rgb = clamp((rgb - 0.5) * uGrade.z + 0.5, 0.0, 1.0);
+  float hiC = max(rgb.r, max(rgb.g, rgb.b));
+  if (uVivid > 0.0 && uGrey < 0.5 && hiC > 1e-4) rgb += (rgb / hiC - rgb) * uVivid;
   if (uGrey > 0.5) {
     // mural-geometry.js wallTexel (eye, 0.15.0): the outline from the alpha (crisp), the inside by its colours.
     vec3 fk = fill * glassK;
@@ -400,7 +403,7 @@ export class MuralPainter {
         uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
-        uOpacity: look.opacity, uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uRepeat: look.repeat ? 1 : 0,
+        uOpacity: look.opacity, uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uVivid: grey ? 0 : look.vivid ?? 0, uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         uAdd: add ? 1 : 0, uGrey: grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: look.glassOn ? (look.frost ?? 0) * FROST_TAN : 0,
         uPane: new Float32Array(paneTint(look)), uRipple: new Float32Array([look.glassOn ? look.ripple ?? 0 : 0, look.ripplePhase ?? 0]),
@@ -422,7 +425,9 @@ export class MuralPainter {
 /** The light-shader uniforms the patch adds (off until a mask is set). */
 export const MURAL_UNIFORMS = () => ({
   penumbraMuralMask: globalThis.PIXI?.Texture?.WHITE ?? null, penumbraMuralRect: new Float32Array([0, 0, 1, 1]), penumbraMuralOn: 0, penumbraMuralDarkness: 1,
-  penumbraMuralFloorOn: 0, penumbraMuralFloor: new Float32Array([0, 0, 0])
+  penumbraMuralFloorOn: 0, penumbraMuralFloor: new Float32Array([0, 0, 0]),
+  // 0.18.0: glass glow (illumination, coloration; 1: none) and the background's level by Brightness (1: whole).
+  penumbraMuralGain: 1, penumbraMuralLevel: 1
 });
 
 /**
@@ -455,6 +460,8 @@ uniform float penumbraMuralOn;
 uniform float penumbraMuralDarkness;   // how much of the shadow shows (Penumbra's shadow darkness; 1 without it); Fill's share: all of it
 uniform float penumbraMuralFloorOn;    // 1: the illumination layer (blended MAX over the scene's darkness)
 uniform vec3 penumbraMuralFloor;       // the scene's darkness colour there
+uniform float penumbraMuralGain;       // 0.18.0: glass glow, the coloured part of what passes × this (mural-geometry.js glowLight)
+uniform float penumbraMuralLevel;      // 0.18.0: the background layer's share of the mask, by Brightness (Penumbra's filterLevel)
 vec3 penumbraMural(vec2 uv) {
   if (penumbraMuralOn < 0.5) return vec3(1.0);
   vec2 q = (uv - penumbraMuralRect.xy) / penumbraMuralRect.zw;
@@ -463,7 +470,9 @@ vec3 penumbraMural(vec2 uv) {
   // Premultiplied (colour × alpha). The share stopped by Fill (alpha 1 − solid / 2) shows fully dark, as a wall.
   vec3 t = m.a > 1e-4 ? clamp(m.rgb / m.a, 0.0, 1.0) : vec3(0.0);
   float solid = clamp(2.0 * (1.0 - m.a), 0.0, 1.0);
-  return mix(vec3(1.0), t, mix(penumbraMuralDarkness, 1.0, solid));
+  float hi = max(t.r, max(t.g, t.b)), lo = min(t.r, min(t.g, t.b));
+  t *= 1.0 + (penumbraMuralGain - 1.0) * (hi > 1e-4 ? 1.0 - lo / hi : 0.0);
+  return mix(vec3(1.0), t, mix(penumbraMuralDarkness, 1.0, solid) * penumbraMuralLevel);
 }
 `;
   // Illumination: each light draws a brightness level and the brightest wins over the scene's darkness, so the
@@ -471,6 +480,6 @@ vec3 penumbraMural(vec2 uv) {
   // out from the lamp: creases at the hotspot's edge and where the dim light runs out). Other layers add, or
   // cover by their alpha: towards nothing.
   return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n  { vec3 pnMural = penumbraMural(vUvs);
-    if (penumbraMuralFloorOn > 0.5) ${out}.rgb = mix(penumbraMuralFloor * ${out}.a, ${out}.rgb, pnMural);
-    else { ${out}.rgb *= pnMural; ${out}.a *= max(pnMural.r, max(pnMural.g, pnMural.b)); } }\n${src.slice(close)}`;
+    if (penumbraMuralFloorOn > 0.5) ${out}.rgb = min(mix(penumbraMuralFloor * ${out}.a, ${out}.rgb, pnMural), vec3(${out}.a));
+    else { ${out}.rgb = min(${out}.rgb * pnMural, vec3(1.0)); ${out}.a *= min(1.0, max(pnMural.r, max(pnMural.g, pnMural.b))); } }\n${src.slice(close)}`;
 }

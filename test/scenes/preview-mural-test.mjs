@@ -92,7 +92,8 @@ const res = await page.evaluate(async L => {
       const X = Math.floor(x / Q), Y = Math.floor(y / Q);
       if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
       const k = d < l.bright / l.dim ? 1 : 1 - (d - l.bright / l.dim) / (1 - l.bright / l.dim), o = (j * tw + i) * 4;
-      if (px[o] < 128) shaded++;
+      // 0.18.0: any channel changed (Vivid glass passes bright colour, not a dark shadow).
+      if (Math.min(px[o], px[o + 1], px[o + 2]) < 128) shaded++;
       for (let c = 0; c < 3; c++) light[(Y * W + X) * 3 + c] += k * px[o + c] / 255;
     }
     report.push({ lamp: [l.x, l.y], murals: items.length, shaded });

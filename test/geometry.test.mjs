@@ -177,7 +177,7 @@ for (const alt of [45, 30, 60]) {
 
 // ---- The look: opacity, grading, placement --------------------------------------------------
 {
-  const L = o => G.lookFrom(o);
+  const L = o => G.lookFrom({ vivid: 0, ...o });
   const uv = (o, u, v) => G.imageUv(L(o), u, v);
   check("uv: defaults are the wall", JSON.stringify(uv({}, 0.3, 0.7)) === "[0.3,0.7]");
   // 0.6.0: Scale about the wall's middle.
@@ -202,7 +202,7 @@ for (const alt of [45, 30, 60]) {
   check("grade: brightness", near(g({ brightness: 0.5 }, [0.8, 0.4, 0.2, 1])[0], 0.4) && near(g({ brightness: 2 }, [0.8, 0.4, 0.2, 1])[0], 1));
   check("grade: contrast", near(g({ contrast: 1 }, [0.75, 0.5, 0.25, 1])[0], 1) && near(g({ contrast: -1 }, [0.75, 0.5, 0.25, 1])[0], 0.5));
   // 0.10.0: Saturation and Contrast 0–2, 1 as it is (older murals' −1…1 read as 0…2).
-  const g3 = (o, t) => G.gradeTexel(t, G.lookFrom({ blend: 3, ...o }));
+  const g3 = (o, t) => G.gradeTexel(t, G.lookFrom({ blend: 3, vivid: 0, ...o }));
   check("grade 0.10.0: saturation 0 is grey, 1 as it is", near(g3({ saturation: 0 }, [1, 0, 0, 1])[1], 0.2126) && JSON.stringify(g3({}, [0.2, 0.4, 0.6, 1])) === JSON.stringify([0.2, 0.4, 0.6, 1]));
   check("grade 0.10.0: contrast 0 flat, 2 doubled", near(g3({ contrast: 0 }, [0.75, 0.5, 0.25, 1])[0], 0.5) && near(g3({ contrast: 2 }, [0.75, 0.5, 0.25, 1])[0], 1));
   check("grade 0.10.0: no negatives", G.lookFrom({ blend: 3, saturation: -1, contrast: -1 }).saturation === 0 && G.lookFrom({ blend: 3, contrast: -1 }).contrast === 0);
@@ -610,6 +610,24 @@ for (const alt of [45, 30, 60]) {
   check("eye: the outline is the alpha's, crisp: clear below 0.35, all there above 0.65", eyeT({ glass: 0 }, 0.3) === 1 && eyeT({ glass: 0 }, 0.7) === 0 && Math.abs(eyeT({ glass: 0 }, 0.5) - 0.5) < 1e-9);
   check("eye: Glass on, dark red glass lets its brightest channel by, the same up to its edge", Math.abs(eyeT({ glassOn: true, tintStrength: 0 }, 1) - 0.4) < 1e-9 && Math.abs(eyeT({ glassOn: true, tintStrength: 0 }, 0.7) - 0.4) < 1e-9);
   check("eye: Glass's tint counts (the brightest channel through it)", Math.abs(eyeT({ glassOn: true, tint: "#ff0000", tintStrength: 1 }, 1) - 0.4) < 1e-9 && eyeT({ glassOn: true, tint: "#0000ff", tintStrength: 1 }, 1) === 0);
+}
+
+// ---- Glass glow (0.18.0): Vivid and the light shader's gain ----------------------------------------
+{
+  const red06 = () => [0.6, 0, 0, 1];
+  const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
+  const T = o => G.transmissionAt(wall({ glass: 1, opacity: 1, ...o }), rig, 200, 50, red06);
+  check("vivid: red 0.6 passes red at 1 (the default)", near(T({})[0], 1) && near(T({})[1], 0), T({}));
+  check("vivid 0: as the image", near(T({ vivid: 0 })[0], 0.6), T({ vivid: 0 }));
+  check("vivid 0.5: halfway", near(T({ vivid: 0.5 })[0], 0.8), T({ vivid: 0.5 }));
+  check("vivid: a black lead line stays black", G.transmissionAt(wall({ glass: 1 }), rig, 200, 50, () => [0, 0, 0, 1]).every(v => near(v, 0)));
+  check("vivid: Colour 0 (a plain shadow) unchanged", G.transmissionAt(wall({ glass: 0 }), rig, 200, 50, red06).every(v => near(v, 0)));
+  check("vivid: sight reads the image as it is", G.sightProfile(G.lookFrom({ blend: 3, glass: 1, glassOn: true, tintStrength: 0 }), () => [0.3, 0.3, 0.3, 1], { columns: 4 })[0] < 0.31);
+  check("vivid: the eye shadow too", near(G.wallTexel(G.lookFrom({ blend: 3, glass: 1, glassOn: true, tintStrength: 0 }), 0.5, 0.5, 0, 0, 0, () => [0.3, 0, 0, 1], { eye: true })[0], 0.3));
+  check("gain: Glow ÷ how bright the light shows, from 0.15, at most 4", near(G.glassGain(0.3, 1), 1 / 0.3) && G.glassGain(0, 1) === 4 && near(G.glassGain(0.5, 2), 4) && G.glassGain(1, 1) === 1 && G.glassGain(0.3, 0) === 0 && G.glassGain(undefined, 1) === 1);
+  const g = G.glowLight([0.3, 0.1, 0.1], 3), k = 1 + 2 * (1 - 0.1 / 0.3);
+  check("glow: the coloured part raised, grey and clear kept", near(g[0], 0.3 * k) && near(g[1], 0.1 * k) && G.glowLight([0.2, 0.2, 0.2], 3).every(v => near(v, 0.2)) && G.glowLight([1, 1, 1], 3).every(v => near(v, 1)));
+  check("glow: the note's case, red at 1 × gain at Brightness 0.5 (appears 0.3) lands at 1 after the light's 0.3", near(G.glowLight([1, 0, 0], G.glassGain(0.3, 1))[0] * 0.3, 1, 1e-6));
 }
 
 // ---- Mask layout ------------------------------------------------------------------------
