@@ -212,6 +212,7 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  * RGB is the colour of what gets through (alphaTransmission). Two grades, as two Nuke grade nodes:
  * - the colour grade: brightness (0–2, ×), saturation, contrast (0–2, 1 as is), vivid (0.18.0), tint (a multiply);
  * - the alpha grade: alphaInvert (swap solid and clear: Slow Doors' old "bars are glass / gaps are glass"), then
+ *   alphaGamma (0.20.0: a^(1 / gamma): under 1 the greys thin towards clear, over 1 they thicken; 0 and 1 stay),
  *   alphaLift (raise the clear end: holes less clear) and alphaGain (lower the solid end: solid parts let some by).
  * - fit (stretch / fit / cover; placeLook), repeat, scaleX / scaleY (the share of the wall one copy covers,
  *   about the wall's middle; negative mirrors), offsetX / offsetY (a share of the wall): where the image sits;
@@ -219,7 +220,7 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  */
 export const LOOK_DEFAULTS = Object.freeze({
   brightness: 1, saturation: 1, contrast: 1, vivid: 1, tint: "#ffffff", glow: 1,   // the colour grade (0.19.0)
-  alphaLift: 0, alphaGain: 1, alphaInvert: false,                                  // the alpha grade (0.19.0)
+  alphaLift: 0, alphaGain: 1, alphaGamma: 1, alphaInvert: false,                   // the alpha grade (0.19.0; Gamma 0.20.0)
   fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
   rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0, frost: 0, ripple: 0
 });
@@ -227,18 +228,25 @@ export const LOOK_DEFAULTS = Object.freeze({
 /** A clear hole (0.19.0, the user: "yes to clear holes"): colour fades in from alpha 0 to HOLE_ALPHA, out over the last SOLID_EDGE to a solid. */
 export const HOLE_ALPHA = 0.25, SOLID_EDGE = 0.02;
 
+/** The alpha grade's Gamma (0.20.0): its range (the sheet's slider and lookFrom's clamp). */
+export const ALPHA_GAMMA = Object.freeze([0.1, 3]);
+
 /**
  * The alpha grade (0.19.0): { d: the density (how much this texel stops, 0–1), k: how much its colour counts } for an
- * image alpha `a`. Invert first, then Lift and Gain: d = lift + (gain − lift) × a. The colour is the glass's: it
+ * image alpha `a`. Invert first, then Gamma (0.20.0, the user: "the alpha (1) should be able to reduce the grey levels more
+ * towards transparent": a^(1 / gamma), so Gamma 0.3 takes a 0.63 pane to about 0.21 and leaves lead at 1 and a hole at
+ * 0), then Lift and Gain: d = lift + (gain − lift) × a. Whether the colour counts is read before Gamma (a pane Gamma
+ * thins stays coloured glass, not a hole). The colour is the glass's: it
  * counts on the panes, fading in from a clear hole over HOLE_ALPHA (so a blurred or soft edge between hole and pane
  * stays soft in colour too) and out to a solid over SOLID_EDGE (lead, a painting): Lift dims a hole and Gain thins a
  * solid without colouring either.
  */
 export function alphaGrade(a, look = LOOK_DEFAULTS) {
   const a0 = look.alphaInvert ? 1 - a : a;
-  const lift = look.alphaLift ?? 0, gain = look.alphaGain ?? 1;
+  const lift = look.alphaLift ?? 0, gain = look.alphaGain ?? 1, gamma = look.alphaGamma ?? 1;
   const k = Math.min(1, Math.max(0, a0 / HOLE_ALPHA), Math.max(0, (1 - a0) / SOLID_EDGE));
-  return { d: Math.min(1, Math.max(0, lift + (gain - lift) * a0)), k };
+  const ag = gamma === 1 ? a0 : Math.pow(Math.min(1, Math.max(0, a0)), 1 / gamma);
+  return { d: Math.min(1, Math.max(0, lift + (gain - lift) * ag)), k };
 }
 
 /*
@@ -333,7 +341,7 @@ export function lookFrom(o = {}) {
   const grade = v => n(v, 1, 0, 2);
   return {
     brightness: n(o.brightness, 1, 0, 2), saturation: grade(o.saturation), contrast: grade(o.contrast),
-    alphaLift: n(o.alphaLift, 0, 0, 1), alphaGain: n(o.alphaGain, 1, 0, 1), alphaInvert: o.alphaInvert === true || o.alphaInvert === "true",
+    alphaLift: n(o.alphaLift, 0, 0, 1), alphaGain: n(o.alphaGain, 1, 0, 1), alphaGamma: n(o.alphaGamma, 1, ALPHA_GAMMA[0], ALPHA_GAMMA[1]), alphaInvert: o.alphaInvert === true || o.alphaInvert === "true",
     fit: FITS.includes(o.fit) ? o.fit : "stretch",
     repeat: o.repeat === true || o.repeat === "true", scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
     rotation: n(o.rotation, 0, -360, 360), aspect: n(o.aspect, 1, 1e-3, 1e3),

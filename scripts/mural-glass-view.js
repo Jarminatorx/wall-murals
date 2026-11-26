@@ -67,8 +67,11 @@ export function panes(eye = viewer()) {
     const tinted = L && (L.tintR < 0.999 || L.tintG < 0.999 || L.tintB < 0.999);
     if (!L || m.solid || !(tinted || L.frost > 0 || L.ripple > 0)) continue;
     if (sdDraws && Number(e.doc?.door) > 0) continue;
+    // 0.20.0: the eye shadow's overlay tints this view already (pane by pane): only Frost and Ripple here.
+    const eyeTints = !!deps.eyeTints?.(e.doc);
+    if (eyeTints && !(L.frost > 0 || L.ripple > 0)) continue;
     const band = { bottom: castBottom(m), top: castTop(m) };
-    const base = { tint: paneTint(L), frost: L.frost ?? 0, ripple: L.ripple ?? 0, phase: L.ripplePhase ?? 0, bottom: band.bottom, top: band.top };
+    const base = { tint: eyeTints ? [1, 1, 1] : paneTint(L), frost: L.frost ?? 0, ripple: L.ripple ?? 0, phase: L.ripplePhase ?? 0, bottom: band.bottom, top: band.top };
     // A wall with Sight from the image: only its see-through stretches at eye level, but not while the eye shadow
     // runs (0.14.4): then what the image hides is Foundry's fog, in 3D, and the floor seen through any of the glass
     // is tinted (eye-level spans left floor seen past them untinted: a "hole" in the glass).

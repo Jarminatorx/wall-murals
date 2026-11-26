@@ -32,7 +32,7 @@ import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-moti
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -955,7 +955,7 @@ export function tintsLight(wall) {
   if (framed && look.fillOpacity < SEE_THROUGH) return true;
   const px = imageFor(src).pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
   if (!px) return false;
-  const key = `${src}|${look.alphaInvert}|${look.alphaLift}|${look.alphaGain}`;
+  const key = `${src}|${look.alphaInvert}|${look.alphaLift}|${look.alphaGain}|${look.alphaGamma}`;
   if (!seeThroughCache.has(key)) {
     let any = false;
     for (let i = 3; i < px.data.length && !any; i += 4) if (alphaGrade(px.data[i] / 255, look).d <= SEE_THROUGH) any = true;
@@ -1082,7 +1082,7 @@ Hooks.once("init", () => {
   // Sight from the image (0.12.0): mural-sight.js.
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers });
   // The view through glass (0.13.0): mural-glass-view.js.
-  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers });
+  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
   installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).

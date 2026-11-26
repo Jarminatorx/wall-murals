@@ -44,7 +44,7 @@ uniform float uLen;
 uniform float uHalf;      // half the thickness (px)
 uniform float uBottom;
 uniform float uTop;
-uniform vec3 uAlpha;       // 0.19.0: the alpha grade: lift, gain, invert (mural-geometry.js alphaGrade)
+uniform vec4 uAlpha;       // 0.19.0: the alpha grade: lift, gain, invert, gamma (0.20.0) (mural-geometry.js alphaGrade)
 uniform vec3 uTint;        // 0.19.0: the colour grade's Tint (the glass's colour)
 uniform vec4 uFill;        // the rest of the wall (no repeat): colour, opacity
 uniform float uSolid;      // 1: a solid stretch of wall (a door wall outside its doorway): all Fill (0.9.0)
@@ -74,7 +74,9 @@ uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall p
 uniform vec2 uRipple;      // 0.13.0: Ripple (0 none), its phase (cycles)
 uniform float uSS;         // 0.15.15: 1 = four samples a texel (a rotated grid), averaged: the eye shadow's edges
 uniform float uTexel;      // the mask's texel (world px), for uSS
-uniform float uGrey;       // 0.14.0: the eye shadow's mask: seen (1) or not (0), from the brightest channel by SIGHT's thresholds (0.14.1)
+uniform float uGrey;       // 0.14.0: the eye shadow: 0 light; 1 its mask for Foundry's vision (0.20.0: seen or not, by
+                           // SIGHT.limited); 2 its overlay (0.20.0): what each pane lets by, in its colour, 1 where hidden
+float gMode;               // 0.20.0: what wallT reads now: 1 the density (sight), 0 the colour (light, the overlay)
 uniform float uSoft;       // 0.13.3: soft edges' width on the floor (px; 0 none)
 uniform float uSoftFront;  // 0.15.0: how far the fade at the wall's line reaches in front of it (px)
 uniform vec3 uSoftFree;    // 0.13.3: end a, end b, top and bottom: fade out past the edge (1) or not (0)
@@ -95,7 +97,7 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   // mural-geometry.js fillTransmission: mix(1, colour, o).
   vec3 fill = uRepeat > 0.5 && uSolid < 0.5 ? vec3(1.0) : mix(vec3(1.0), uFill.rgb, uFill.a);
   float fg = max(fill.r, max(fill.g, fill.b));
-  if (uSolid > 0.5) { fillW = 1.0; return uGrey > 0.5 ? vec3(fg) : fill; }
+  if (uSolid > 0.5) { fillW = 1.0; return gMode > 0.5 ? vec3(fg) : fill; }
   // mural-geometry.js rippleAt: Ripple's bend and shimmer (light only, 0.19.0).
   float shim = 1.0;
   if (uRipple.x > 0.0 && uGrey < 0.5) {
@@ -118,7 +120,7 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
     q = clamp(q, 0.0, 1.0);
   }
   fillW = uRepeat > 0.5 ? 0.0 : 1.0 - cov;
-  if (uGrey > 0.5 && !(cov > 0.0)) return vec3(fg);
+  if (gMode > 0.5 && !(cov > 0.0)) return vec3(fg);
   if (!(cov > 0.0)) return fill * shim;
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
@@ -137,8 +139,9 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   }
   // mural-geometry.js alphaGrade (0.19.0): the density, and whether the colour counts (not in a clear hole).
   float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
-  float dens = clamp(uAlpha.x + (uAlpha.y - uAlpha.x) * a0, 0.0, 1.0);
-  if (uGrey > 0.5) {
+  float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
+  float dens = clamp(uAlpha.x + (uAlpha.y - uAlpha.x) * ag, 0.0, 1.0);
+  if (gMode > 0.5) {
     // mural-geometry.js wallTexel (eye): sight is 1 − the density, whatever the colour.
     float gi = 1.0 - dens;
     return vec3(cov >= 1.0 ? gi : mix(fg, gi, cov));
@@ -229,6 +232,7 @@ vec4 shadeAt(vec2 P) {
   vec3 O = vec3(P, uFloor);
   float n = uBulb > 0.0 ? uLightN : 1.0;
   vec4 sum = vec4(0.0);
+  vec3 sumC = vec3(0.0);
   float flSum = 0.0;
   for (int i = 0; i < ${MAX_LIGHT_SAMPLES}; i++) {
     if (float(i) >= n) break;
@@ -248,10 +252,13 @@ vec4 shadeAt(vec2 P) {
       V = d * ((uTop - uFloor + 1.0) / max(d.z, 1e-3));
     }
     float fl;
+    gMode = uGrey > 0.5 ? 1.0 : 0.0;
     vec4 r = throughRay(O, V, n, fl);
     flSum += fl;
     if (uGrey < 0.5) r = vec4(vec3(1.0) - fl * (vec3(1.0) - r.rgb), r.a * fl);
     sum += r;
+    // 0.20.0: the overlay also needs the pane's colour along the same ray (Vivid, Frost and Ripple are off for it).
+    if (uGrey > 1.5) { gMode = 0.0; sumC += throughRay(O, V, n, fl).rgb; }
   }
   // Alpha: 1 − (the share Fill stopped) / 2 (mural-geometry.js solidAlpha), multiplied over murals. Stored
   // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
@@ -259,10 +266,16 @@ vec4 shadeAt(vec2 P) {
   if (uAdd > 0.5) return vec4(vec3(1.0) - sum.rgb / n, sum.a / n);
   if (uGrey > 0.5) {
     float g = max(sum.r, max(sum.g, sum.b)) / n;
-    // 0.15.16 (the user: a lintel and a leaf at Fill Opacity 0.9 showed lighter and softer than a wall): sight below
-    // Limited is none, as the token test and fog have it (SIGHT.limited); above it, in proportion as before.
-    g *= smoothstep(${(SIGHT.limited - EYE_CUT_W).toFixed(3)}, ${(SIGHT.limited + EYE_CUT_W).toFixed(3)}, g);
-    g = 1.0 - flSum / n * (1.0 - g);
+    // 0.15.16: sight below Limited is none, as the token test and fog have it (SIGHT.limited). 0.20.0 (the user: a
+    // pane letting a third by came out near black, and darker the darker the scene): Foundry's vision mask is read by
+    // its lighting and its fog both, so a grey there isn't a share of the view. The mask now says only seen or not
+    // (cut at Limited); how much a pane lets by, and its colour, is the overlay's (uGrey 2), on the finished picture.
+    float s = smoothstep(${(SIGHT.limited - EYE_CUT_W).toFixed(3)}, ${(SIGHT.limited + EYE_CUT_W).toFixed(3)}, g);
+    if (uGrey > 1.5) {
+      vec3 o = mix(vec3(1.0), clamp(sumC / n, 0.0, 1.0), s);
+      return vec4(vec3(1.0) - flSum / n * (vec3(1.0) - o), 1.0);
+    }
+    g = 1.0 - flSum / n * (1.0 - s);
     return vec4(vec3(g), 1.0);
   }
   float A = 1.0 - 0.5 * sum.a / n;
@@ -398,13 +411,13 @@ export class MuralPainter {
         uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]),
         uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
-        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uAlpha: new Float32Array([look.alphaLift ?? 0, look.alphaGain ?? 1, look.alphaInvert ? 1 : 0]), uTint: new Float32Array(paneTint(look)), uSolid: m.solid ? 1 : 0,
+        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uAlpha: new Float32Array([look.alphaLift ?? 0, look.alphaGain ?? 1, look.alphaInvert ? 1 : 0, look.alphaGamma ?? 1]), uTint: new Float32Array(paneTint(look)), uSolid: m.solid ? 1 : 0,
         uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uVivid: grey ? 0 : look.vivid ?? 0, uRepeat: look.repeat ? 1 : 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
-        uAdd: add ? 1 : 0, uGrey: grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
+        uAdd: add ? 1 : 0, uGrey: grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
         uRipple: new Float32Array([look.ripple ?? 0, look.ripplePhase ?? 0]),
         uSoft: m.soft ?? 0, uSoftFront: m.softFront > 0 ? m.softFront : (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)

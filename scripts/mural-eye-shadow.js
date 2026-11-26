@@ -59,7 +59,8 @@ function screenMask() {
 }
 
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
-const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null };
+const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null,
+  ort: null, overlay: null };   // 0.20.0: the overlay (what each pane lets by, in its colour) and its sprite
 export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
@@ -205,6 +206,17 @@ export function covers(doc) {
   return !isDoor(doc) && active();
 }
 
+/**
+ * Does the eye shadow's overlay tint the view through this wall's mural now (0.20.0)? Then the glass view leaves its
+ * Tint out there (keeping Frost and Ripple), or it would tint twice. Walls: Sight from the image while the eye shadow
+ * runs; doors: the doors it draws this frame.
+ */
+export function tintsView(doc) {
+  if (!deps || state.failed || !doc || !active()) return false;
+  if (isDoor(doc)) return coveredIds().has(doc.id);
+  return deps.muralFlags(doc)?.sight === "image";
+}
+
 /** What's on screen in world px, with a margin, snapped out to VIEW_SNAP; null when it can't be told. */
 function viewBound() {
   const stage = canvas?.stage, screen = canvas?.app?.renderer?.screen, zoom = stage?.scale?.x;
@@ -287,7 +299,13 @@ export function update() {
       // Four samples a texel (0.15.15) only where a texel is coarser than a screen px (the GPU's limit reached): at one
       // screen px a texel's staircase is too fine to see, and four samples there would cost four times (0.15.16).
       const ss = layout.texel * (canvas.stage?.scale?.x ?? 1) > 1.01;
-      try { state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss }); }
+      // 0.20.0: the overlay, over the same rect (same layout and samples, so its edges meet the mask's).
+      if (!state.ort || state.ort.destroyed) state.ort = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
+      else if (state.ort.width !== layout.tw || state.ort.height !== layout.th) state.ort.resize(layout.tw, layout.th);
+      try {
+        state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss });
+        state.painter.paint(state.ort, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "overlay", supersample: ss });
+      }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
       if (gl) gl.finish();
       if (timing.on) timing.paint.push(performance.now() - tp);
@@ -475,7 +493,55 @@ function attach(mask) {
   sp.visible = true;
   // Last child: Foundry may add or rebuild its own after ours.
   if (sp.parent !== mask || mask.children[mask.children.length - 1] !== sp) { mask.addChild(sp); stats.attached++; if ("renderDirty" in mask) mask.renderDirty = true; }
+  attachOverlay(renderer);
   state.on = true;
+}
+
+/*
+ * The overlay (0.20.0, the user: "there should be more levels of transparency"; "it should be irrelevant to the light in
+ * the scene since it is sight"). Foundry's vision mask is read by its lighting and by its fog, so a grey in it was no
+ * share of the view: a pane letting a third by came out near black, and darker the darker the scene. Foundry's mask
+ * now gets only seen or not (the Limited cut); this sprite multiplies the finished picture, beyond the murals, by what
+ * each pane lets by in its colour (step 2: the view through stained glass is tinted pane by pane), and is 1 where the
+ * mask hides (Foundry's fog shows there as it would). Above the canvas groups, below Foundry's interface (walls,
+ * borders, rulers stay as they are). Explored fog beyond a pane is dimmed by it too (a limit: it can't tell the two).
+ */
+function overlayPlace() {
+  const iface = canvas?.interface, parent = iface?.parent ?? canvas?.stage;
+  if (!Array.isArray(parent?.children) || typeof parent.addChildAt !== "function") return null;
+  const at = iface?.parent === parent ? parent.getChildIndex(iface) : (() => {
+    const ia = parent.children.findIndex(c => c?.constructor?.name === "TransitionContainer");
+    return ia >= 0 ? ia : parent.children.length;
+  })();
+  return { parent, at, z: Number.isFinite(iface?.zIndex) ? iface.zIndex : null };
+}
+
+function attachOverlay(renderer) {
+  if (!state.ort || state.ort.destroyed) return;
+  if (!state.overlay || state.overlay.destroyed) {
+    state.overlay = new PIXI.Sprite(state.ort);
+    state.overlay.name = `${MODULE_ID}.eyeOverlay`;
+    state.overlay.eventMode = "none";
+  }
+  const o = state.overlay, [x, y, w, h] = state.layout.rect;
+  if (o.texture !== state.ort) o.texture = state.ort;
+  o.position.set(x, y);
+  o.width = w; o.height = h;
+  o.blendMode = multiplyBlend(renderer);
+  o.visible = true;
+  const place = overlayPlace();
+  if (!place) return;
+  const { parent, z } = place;
+  if (z !== null) o.zIndex = z - 1e-3;   // a parent sorting by zIndex: just under the interface
+  // Right before the interface (or the transition overlay): reinsert only when it isn't there already.
+  const before = parent.children[place.at] ?? null;
+  const i = o.parent === parent ? parent.getChildIndex(o) : -1;
+  if (i < 0 || (before !== null && parent.children[i + 1] !== before && before !== o)) {
+    if (i >= 0) parent.removeChild(o);
+    const at = before ? parent.getChildIndex(before) : parent.children.length;
+    parent.addChildAt(o, at);
+    stats.overlayAttached = (stats.overlayAttached ?? 0) + 1;
+  }
 }
 
 /*
@@ -516,6 +582,7 @@ function hiddenBlend(renderer) {
 }
 
 function off() {
+  if (state.overlay && !state.overlay.destroyed) state.overlay.visible = false;
   if (state.sprite && !state.sprite.destroyed && state.sprite.visible) {
     state.sprite.visible = false;
     const m = state.sprite.parent;
@@ -756,6 +823,10 @@ function tearDown() {
   state.sprite?.destroy();
   blurState.invert?.destroy?.(); blurState.out?.destroy?.(); blurState.invert = blurState.out = blurState.blur = null;
   state.rt?.destroy(true);
+  state.overlay?.parent?.removeChild(state.overlay);
+  state.overlay?.destroy();
+  state.ort?.destroy(true);
+  state.overlay = state.ort = null;
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;
   fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;

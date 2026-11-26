@@ -1,11 +1,13 @@
-// Penumbra – Wall Murals glass lab (0.19.0, the user's test). Paste into a Script macro and run it as GM.
+// Penumbra – Wall Murals glass lab (0.19.0, the user's test; 0.20.0: Sight from the image). Paste into a Script macro and run it as GM.
 // One Penumbra light and three short walls across the room. The middle one carries the glass lab's window
 // (assets/test/glass-lab.webp): black lead at alpha 1 (solid), multicoloured panes at light-grey alphas (glass), one
 // clear hole, one white pane.
 // What to look for:
 // - the floor south of the window: the pattern in the panes' colours, black at the lead, plain light through the hole;
-// - a token south of it (Eye shadow on): the lead blocks the view, each pane dims it by its alpha;
-// - in the wall's sheet: Alpha's Invert (bars are glass), Lift (the hole fills in), Gain (lead and panes thin out).
+// - a token south of it (Eye shadow on): the lead blocks the view, each pane dims and tints it (0.20.0: its colour,
+//   whatever the scene's darkness); raise the token (eyes above 6 ft) to see the floor through the clear hole;
+// - in the wall's sheet: Alpha's Invert (bars are glass), Lift (the hole fills in), Gain (lead and panes thin out),
+//   Gamma (0.20.0: under 1 the panes thin towards clear, lead and the hole stay).
 // Wants Wall Height (heights) and Penumbra (the light's bulb). Run it again for a fresh copy.
 (async () => {
   const MOD = "penumbra-wall-murals";
@@ -29,7 +31,7 @@
   const plain = (a, b) => ({ c: [a, 5, b, 5].map(px), move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, flags: heights });
   const windowWall = {
     c: [5.5, 5, 9.5, 5].map(px), move: M.NORMAL, sight: S.NONE, light: S.NONE, sound: S.NONE,
-    flags: { ...heights, [MOD]: { mural: { enabled: true, image: `modules/${MOD}/assets/test/glass-lab.webp`, blend: 4 } } }
+    flags: { ...heights, [MOD]: { mural: { enabled: true, image: `modules/${MOD}/assets/test/glass-lab.webp`, blend: 4, sight: "image" } } }
   };
   windowWall.flags["wall-height"] = { bottom: 1, top: 11 };
   await scene.createEmbeddedDocuments("Wall", [plain(2, 5.5), windowWall, plain(9.5, 13)]);

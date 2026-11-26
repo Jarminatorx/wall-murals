@@ -223,6 +223,26 @@ const result = await page.evaluate(async havePenumbra => {
     check("eye shadow, four samples a texel: its edges have in-between greys", mid(four) > 2 * mid(one) + 50, `one ${mid(one)} four ${mid(four)}`);
     check("eye shadow, four samples a texel: the inside unchanged", same / both > 0.995 && four.filter(v => v < 5).length > 1000, `${same}/${both}`);
   }
+  // 0.20.0: the eye shadow's two passes over one pane (a single colour at alpha 0.6, Gamma 0.5 → density 0.36):
+  // Foundry's mask says seen; the overlay holds 1 − density × the pane's colour × Tint (no Vivid), as the CPU's.
+  {
+    const rgba = [200, 60, 30, 153];
+    const paneTex = PIXI.Texture.fromBuffer(new Uint8Array(8 * 8 * 4).map((_, i) => rgba[i % 4]), 8, 8, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
+    const look = { alphaGamma: 0.5, tint: "#e0ffff", vivid: 1 };
+    const wall = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150, ...look });
+    const eye = G.pointRig({ x: 250, y: 40, z: 60, floor: 0, radius: 2000 });
+    const lay = G.maskLayout([null], [0, 0, 600, 600], { minTexel: 4, maxSide: 4096 });
+    const at = (px, x, y, c = 0) => px[(Math.floor((y - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4 + c];
+    const pass = grey => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eye, [{ mural: wall, texture: paneTex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey }); const px = read(rt); rt.destroy(true); return px; };
+    const m = pass(true), o = pass("overlay");
+    const L = G.lookFrom(look), T = G.texelTransmission(G.gradeTexel(rgba.map(v => v / 255), { ...L, vivid: 0 }), L);
+    const d = G.alphaGrade(0.6, L).d;
+    check("eye shadow (0.20.0): Gamma 0.5 takes alpha 0.6 to a density of 0.36", Math.abs(d - 0.36) < 0.005, d.toFixed(3));
+    check("eye shadow (0.20.0): a pane above Limited is seen in Foundry's mask", at(m, 250, 300) > 250, at(m, 250, 300));
+    const got = [0, 1, 2].map(c => at(o, 250, 300, c) / 255);
+    check("eye shadow overlay (0.20.0): the pane's colour × (1 − density), Vivid off, as the CPU's", got.every((v, c) => Math.abs(v - T[c]) < 0.03), `${got.map(v => v.toFixed(3))} vs ${T.map(v => v.toFixed(3))}`);
+    check("eye shadow overlay (0.20.0): 1 where nothing's in the way", [0, 1, 2].every(c => at(o, 250, 100, c) > 250 && at(o, 590, 230, c) > 250), `${[0, 1, 2].map(c => at(o, 250, 100, c))} ${[0, 1, 2].map(c => at(o, 590, 230, c))}`);
+  }
   // A door piece: a thick leaf carrying the middle half of the image.
   const leaf = mf({ ax: 150, ay: 220, bx: 330, by: 300, bottom: 0, top: 140, thickness: 10, u0: 0.25, u1: 0.75 });
   compare("lamp, a door piece (its slice of the image)", lampHigh, [leaf], npm, bound);

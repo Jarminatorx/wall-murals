@@ -21,7 +21,7 @@
  * then once at full size 150 ms after. Nothing is drawn while the window is minimised.
  */
 
-import { MODULE_ID, FITS, LOOK_DEFAULTS } from "./mural-geometry.js";
+import { MODULE_ID, FITS, LOOK_DEFAULTS, ALPHA_GAMMA } from "./mural-geometry.js";
 import { drawCard } from "./card-preview.js";
 import { kit, localize as L, fieldName, esc, val } from "./wall-sheet.js";
 import { activeControl, onActiveControl } from "./card-control.js";
@@ -191,6 +191,7 @@ function contentFor(app) {
           ${row(L("AlphaInvert"), L("AlphaInvertHint"), `<input type="checkbox" name="${F("alphaInvert")}" ${on("alphaInvert") ? "checked" : ""}>`)}
           ${row(L("AlphaLift"), L("AlphaLiftHint"), range("alphaLift", 0, 1, 0.05, LOOK_DEFAULTS.alphaLift))}
           ${row(L("AlphaGain"), L("AlphaGainHint"), range("alphaGain", 0, 1, 0.05, LOOK_DEFAULTS.alphaGain))}
+          ${row(L("AlphaGamma"), L("AlphaGammaHint"), range("alphaGamma", ALPHA_GAMMA[0], ALPHA_GAMMA[1], 0.05, LOOK_DEFAULTS.alphaGamma))}
         `, { note: " " })}
         <p class="pwm-pv-note">${esc(L("PreviewNote"))}</p>
       </div>
@@ -392,7 +393,7 @@ function previewClass() {
         const note = this.element.querySelector('[data-pwm-key="pwm:pv:colour"] .pwm-sub-note');
         if (note) note.textContent = `${L("Brightness")} ${fmt(v.brightness ?? LOOK_DEFAULTS.brightness)} · ${L("Tint")} ${v.tint || LOOK_DEFAULTS.tint}`;
         const an = this.element.querySelector('[data-pwm-key="pwm:pv:alpha"] .pwm-sub-note');
-        if (an) an.textContent = `${L("AlphaLift")} ${fmt(v.alphaLift ?? LOOK_DEFAULTS.alphaLift)} · ${L("AlphaGain")} ${fmt(v.alphaGain ?? LOOK_DEFAULTS.alphaGain)}${v.alphaInvert === true || v.alphaInvert === "true" ? ` · ${L("AlphaInvert")}` : ""}`;
+        if (an) an.textContent = `${L("AlphaLift")} ${fmt(v.alphaLift ?? LOOK_DEFAULTS.alphaLift)} · ${L("AlphaGain")} ${fmt(v.alphaGain ?? LOOK_DEFAULTS.alphaGain)}${Number(v.alphaGamma ?? 1) !== 1 ? ` · ${L("AlphaGamma")} ${fmt(v.alphaGamma)}` : ""}${v.alphaInvert === true || v.alphaInvert === "true" ? ` · ${L("AlphaInvert")}` : ""}`;
       } finally { this._syncing = false; }
     }
 

@@ -19,7 +19,7 @@
  * shadow, so the wall must let light by); off puts back what it was. Either stays the user's to change.
  */
 
-import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION } from "./mural-geometry.js";
+import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA } from "./mural-geometry.js";
 import { drawCard, pixelsFor, imageState } from "./card-preview.js";
 import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
 import { createKit } from "../kit/kit.js";
@@ -51,7 +51,7 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "frost", "ripple", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
+const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "frost", "ripple", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
 const TEXT = new Set(["image", "sight", "fit", "fillColor", "tint"]);
 const BOOL = new Set(["enabled", "repeat", "heightFromImage", "face", "alphaInvert"]);
 
@@ -253,6 +253,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("AlphaInvert"), L("AlphaInvertHint"), check("alphaInvert"))}
         ${row(L("AlphaLift"), L("AlphaLiftHint"), lookRange("alphaLift", f, 0, 1, 0.05))}
         ${row(L("AlphaGain"), L("AlphaGainHint"), lookRange("alphaGain", f, 0, 1, 0.05))}
+        ${row(L("AlphaGamma"), L("AlphaGammaHint"), lookRange("alphaGamma", f, ALPHA_GAMMA[0], ALPHA_GAMMA[1], 0.05))}
       `, { hint: L("AlphaSectionHint") })}
       ${sub("pwm:effects", L("EffectsLegend"), `
         ${row(L("Frost"), L("FrostHint"), pctRange("frost", f))}

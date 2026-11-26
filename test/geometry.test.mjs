@@ -132,6 +132,12 @@ for (const alt of [45, 30, 60]) {
   const inv = T([1, 0, 0, 0.7], { alphaInvert: true });
   check("Invert: a pane at 0.7 reads as one at 0.3", near(inv[0], 0.7) && near(inv[1], 0), inv);
   check("alpha grade: Lift and Gain 0–1, Invert a box", G.lookFrom({ alphaLift: 2, alphaGain: -1 }).alphaLift === 1 && G.lookFrom({ alphaGain: -1 }).alphaGain === 0 && G.lookFrom({ alphaInvert: "true" }).alphaInvert === true && G.lookFrom({}).alphaInvert === false);
+  // 0.20.0: Gamma bends the greys (a^(1/γ)); lead (1) and holes (0) don't move, nor whether the colour counts.
+  { const g = x => G.alphaGrade(x, G.lookFrom({ alphaGamma: 0.3 }));
+    check("alpha Gamma 0.3: 0.63 → about 0.21, 0.88 → about 0.65; 0 and 1 stay", near(g(0.63).d, 0.214, 0.01) && near(g(0.88).d, 0.653, 0.01) && g(0).d === 0 && g(1).d === 1, `${g(0.63).d} ${g(0.88).d}`);
+    check("alpha Gamma: the colour still counts on a thinned pane (read before Gamma)", g(0.63).k === 1 && g(1).k === 0);
+    check("alpha Gamma: Gain and Lift after it", near(G.alphaGrade(0.5, G.lookFrom({ alphaGamma: 2, alphaGain: 0.5 })).d, 0.5 * Math.SQRT1_2, 1e-6));
+    check("alpha Gamma: clamped to its range, 1 by default", G.lookFrom({ alphaGamma: 0 }).alphaGamma === G.ALPHA_GAMMA[0] && G.lookFrom({ alphaGamma: 9 }).alphaGamma === G.ALPHA_GAMMA[1] && G.lookFrom({}).alphaGamma === 1); }
   check("colour counts on panes only: in over HOLE_ALPHA from a hole, out over SOLID_EDGE to a solid", G.alphaGrade(G.HOLE_ALPHA, G.LOOK_DEFAULTS).k === 1 && near(G.alphaGrade(G.HOLE_ALPHA / 2, G.LOOK_DEFAULTS).k, 0.5) && G.alphaGrade(1 - G.SOLID_EDGE, G.LOOK_DEFAULTS).k > 0.999 && G.alphaGrade(0, G.LOOK_DEFAULTS).k === 0 && G.alphaGrade(1, G.LOOK_DEFAULTS).k === 0);
   check("tint: on the pane, not the hole", (t => near(t[0], 0.5) && near(t[1], 0) && near(t[2], 0))(T([1, 1, 1, 0.5], { tint: "#ff0000" })) && T([1, 1, 1, 0], { tint: "#ff0000" }).every(v => near(v, 1)));
   check("sight: 1 − the density, whatever the colour", near(G.texelSight(0.3, G.LOOK_DEFAULTS), 0.7) && G.texelSight(1, G.LOOK_DEFAULTS) === 0 && near(G.texelSight(1, G.lookFrom({ alphaInvert: true })), 1));
@@ -319,7 +325,11 @@ for (const alt of [45, 30, 60]) {
   const nearW = edgeWidth(10), farW = edgeWidth(90);
   check("contact hardening: the side edge near the wall is sharper than the far edge", nearW < farW, `${nearW} ${farW}`);
   // Penumbra's own Soft Shadows maths for the same wall (a 100 px top) and bulb: the same light, within a little.
-  const P = await import("../../penumbra/scripts/soft-geometry.js");
+  // Needs Penumbra's code at ../penumbra (or PENUMBRA_PATH); skipped (said so) without it.
+  const pRoot = process.env.PENUMBRA_PATH ? new URL(`file://${process.env.PENUMBRA_PATH.replace(/\/?$/, "/")}`) : new URL("../../penumbra/", import.meta.url);
+  const P = await import(new URL("scripts/soft-geometry.js", pRoot).href).catch(() => null);
+  if (!P) console.log("  (skipped: Penumbra's Soft Shadows comparison, no ../penumbra or PENUMBRA_PATH)");
+  else {
   const light = { x: 200, y: -200, r: 40, z: 300, floor: 0 };
   let worst = 0, sum = 0, n = 0;
   for (let y = 20; y <= 320; y += 10) for (const x of [-60, 0, 60, 200, 340, 400, 460]) {
@@ -329,6 +339,7 @@ for (const alt of [45, 30, 60]) {
   }
   check("matches Penumbra's Soft Shadows (same wall, same bulb): mean within 0.03", sum / n < 0.03, `mean ${(sum / n).toFixed(4)} worst ${worst.toFixed(3)}`);
   check("matches Penumbra's Soft Shadows: never far off", worst < 0.2, worst.toFixed(3));
+  }
   // Against a fine average over the bulb (1600 points): 16 points are close.
   let fineErr = 0;
   for (const [x, y] of [[200, 140], [200, 160], [410, 100], [395, 130], [-5, 90]]) {
@@ -355,7 +366,7 @@ for (const alt of [45, 30, 60]) {
   check("bulb gap: none without a bulb or with one point", G.bulbGap(hard, 16, 0.5, 300) === 0 && G.bulbGap(soft, 1, 0.5, 300) === 0 && G.gapLod(m, m.look, 0, 256, 256) === 0);
   // As Penumbra caps it: a lamp's bulb no wider than just under its distance from the mural.
   check("bulb capped by the lamp's distance from the mural", Math.abs(G.muralRig(m, { ...hard, bulb: 500 }).bulb - 0.999 * 200) < 1e-6 && G.muralRig(m, soft).bulb === 40);
-  {
+  if (P) {
     const big = { ...hard, bulb: 500 }, light = { x: 200, y: -200, r: 500, z: 300, floor: 0 };
     let s2 = 0, k = 0;
     for (let y = 20; y <= 320; y += 20) for (const x of [0, 200, 400]) { s2 += Math.abs(T(big, x, y, 16) - (1 - Math.min(1, P.segmentOcclusion(x, y, light, 0, 0, 400, 0, 100, 100)))); k++; }

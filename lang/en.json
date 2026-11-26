@@ -43,6 +43,8 @@
       "AlphaLiftHint": "Lifts the clearest parts: 0 = holes stay clear; 1 = even the holes are solid.",
       "AlphaGain": "Gain",
       "AlphaGainHint": "Lowers the densest parts: 1 = solid stays solid; 0 = even the solid parts let everything through.",
+      "AlphaGamma": "Gamma",
+      "AlphaGammaHint": "Bends the greys in between: below 1 they thin towards clear, above 1 they thicken towards solid. Solid parts and clear holes don't move.",
       "EffectsLegend": "Effects",
       "Tint": "Tint",
       "TintHint": "The colour of the glass: the light through the image's see-through parts and the view through them, over the image's own colours. White = none. Thickness deepens it where light crosses at a slant.",

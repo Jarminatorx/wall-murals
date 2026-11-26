@@ -1191,7 +1191,7 @@ const result = await page.evaluate(async () => {
     walls.push({ document: gdoc });
     Hooks.callAll("renderWallConfig", { document: gdoc, element: gform, setPosition() {} }, gform);
     const rows = key => [...gform.querySelectorAll(`[data-pwm-key="${key}"] .pwm-grid > .pwm-row`)].map(r => r.textContent.trim().replace(/\s+/g, " ").split(" ")[0].split(".").pop());
-    check("sheet: Alpha's rows: Invert, Lift, Gain", rows("pwm:alpha").join() === "AlphaInvert,AlphaLift,AlphaGain", rows("pwm:alpha").join());
+    check("sheet: Alpha's rows: Invert, Lift, Gain, Gamma (0.20.0)", rows("pwm:alpha").join() === "AlphaInvert,AlphaLift,AlphaGain,AlphaGamma", rows("pwm:alpha").join());
     check("sheet: Effects' rows: Frost, Ripple", rows("pwm:effects").join() === "Frost,Ripple", rows("pwm:effects").join());
     check("sheet: Colour's rows end Tint, Glow", rows("pwm:colour").join() === "Brightness,Saturation,Contrast,Vivid,Tint,Glow", rows("pwm:colour").join());
     check("sheet: no Glass box", !gform.querySelector(".pwm-glass-on") && !gform.querySelector('[name="flags.penumbra-wall-murals.mural.glassOn"]'));
@@ -1262,6 +1262,13 @@ const result = await page.evaluate(async () => {
       const i = Math.floor((x - L.rect[0]) / L.texel), j = Math.floor((y - L.rect[1]) / L.texel);
       if (i < 0 || j < 0 || i >= L.tw || j >= L.th) return 255;
       return px[(j * L.tw + i) * 4];
+    };
+    // 0.20.0: the overlay (what a pane lets by, in its colour), over the same rect; channel c.
+    const oshade = (x, y, c = 0) => {
+      const L = ES.state.layout, px = renderer.extract.pixels(ES.state.ort);
+      const i = Math.floor((x - L.rect[0]) / L.texel), j = Math.floor((y - L.rect[1]) / L.texel);
+      if (i < 0 || j < 0 || i >= L.tw || j >= L.th) return 255;
+      return px[(j * L.tw + i) * 4 + c];
     };
     check("eye shadow: on, the last thing in Foundry's vision mask, multiplying", ES.state.on && vmask.children.at(-1) === ES.state.sprite && ES.state.sprite.blendMode >= 7000, JSON.stringify(M._test.eyeTest.state.on));
     check("eye shadow: the floor behind the disc hidden (beyond where the disc's lower half lands)", shade(1400, 900) < 20, shade(1400, 900));
@@ -1459,19 +1466,30 @@ const result = await page.evaluate(async () => {
     ew.flags["penumbra-wall-murals"].mural.alphaGain = 1 - 0x30 / 255; ew.flags["penumbra-wall-murals"].mural.tint = "#ffe0e0";
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
     ES.update();
-    check("eye shadow: a thinned disc hides in proportion (1 − its density, 0x30)", Math.abs(shade(1400, 900) - 0x30) < 8, shade(1400, 900));
+    // 0.20.0: Foundry's mask says seen (above Limited); the overlay holds how much: 1 − the density (a solid disc: no colour).
+    check("eye shadow: a thinned disc is seen in Foundry's mask (above Limited)", shade(1400, 900) > 235, shade(1400, 900));
+    check("eye shadow overlay: the thinned disc lets 1 − its density by (0x30)", Math.abs(oshade(1400, 900) - 0x30) < 14 && Math.abs(oshade(1400, 900, 1) - oshade(1400, 900)) < 3, `${oshade(1400, 900)} ${oshade(1400, 900, 1)}`);
+    check("eye shadow overlay: 1 beside the disc's shadow and nearer the wall", oshade(1220, 900) > 250 && oshade(1400, 1120) > 250, `${oshade(1220, 900)} ${oshade(1400, 1120)}`);
+    check("eye shadow overlay: placed over the picture, multiplying", !!ES.state.overlay && ES.state.overlay.visible && ES.state.overlay.blendMode >= 7000, String(ES.state.overlay?.blendMode));
     // 0.14.4: Frost scatters the view beyond the glass, not the image on it: the eye shadow stays as it is.
     for (const fr of [0.05, 0.3, 0.75]) {
       ew.flags["penumbra-wall-murals"].mural.frost = fr;
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
-      check(`eye shadow: Frost ${fr} doesn't wear it away`, Math.abs(shade(1400, 900) - 0x30) < 8 && shade(1220, 900) > 240, `${shade(1400, 900)} ${shade(1220, 900)}`);
+      check(`eye shadow: Frost ${fr} doesn't wear it away`, Math.abs(oshade(1400, 900) - 0x30) < 14 && shade(1400, 900) > 235 && oshade(1220, 900) > 240, `${oshade(1400, 900)} ${shade(1400, 900)} ${oshade(1220, 900)}`);
     }
-    delete ew.flags["penumbra-wall-murals"].mural.frost;
     {
-      // 0.14.4: while the eye shadow runs, the view through glass is tinted over the whole pane (fog hides the rest).
+      // 0.14.4: while the eye shadow runs, the view through glass covers the whole pane (fog hides the rest).
+      // 0.20.0: the eye shadow's overlay tints it, so the glass view keeps only Frost / Ripple there, untinted.
       const er = M._test.glassRegions().filter(r => r.id === "e1");
       const xs = er[0] ? [er[0].points[0], er[0].points[2]].sort((a, b) => a - b) : [];
       check("glass view: with the eye shadow, the whole pane (no untinted hole past the eye-level spans)", er.length === 1 && Math.abs(xs[0] - 1200) < 1 && Math.abs(xs[1] - 1600) < 1, JSON.stringify(er.map(r => r.points.slice(0, 4).map(Math.round))));
+      check("glass view (0.20.0): with the eye shadow, Frost only: the overlay has the tint", er.length === 1 && er[0].tint.slice(0, 3).every(c => c === 1), JSON.stringify(er[0]?.tint));
+    }
+    delete ew.flags["penumbra-wall-murals"].mural.frost;
+    Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+    {
+      const er = M._test.glassRegions().filter(r => r.id === "e1");
+      check("glass view (0.20.0): with the eye shadow and no Frost or Ripple, none (the overlay tints the pane once)", er.length === 0, JSON.stringify(er.map(r => r.tint)));
     }
     delete ew.flags["penumbra-wall-murals"].mural.alphaGain; delete ew.flags["penumbra-wall-murals"].mural.tint;
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
