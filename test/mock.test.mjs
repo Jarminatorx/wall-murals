@@ -1457,6 +1457,17 @@ const result = await page.evaluate(async () => {
       let asked = null;
       mods["enhanced-wall-height"] = { active: true, api: { floorAt: o => { asked = o?.source; return 4; } } };
       check("eye shadow: with EWH, its floorAt for the viewer's vision source", ES.eyeRig().rig.floor === 80 && asked === viewer.vision, ES.eyeRig().rig.floor);
+      // 0.21.1 (EWH 0.6.2, Lean): each wall cast from EWH's leanPoint(vision source, a, b), cached until the eyes move.
+      {
+        const calls = [];
+        mods["enhanced-wall-height"].api.leanPoint = (src, a, b) => { calls.push([src, a, b]); return { x: viewer.vision.data.x + 30, y: viewer.vision.data.y - 20 }; };
+        const it = ES.plan()?.items?.[0];
+        const n1 = calls.length; ES.plan();
+        check("lean: a wall's eye shadow cast from EWH's leanPoint (vision source, the wall's ends), the eye's height kept", !!it && Math.abs(it.rig.x - (viewer.vision.data.x + 30)) < 1e-6 && Math.abs(it.rig.y - (viewer.vision.data.y - 20)) < 1e-6 && Math.abs(it.rig.z - ES.eyeRig().rig.z) < 1e-6 && calls[0]?.[0] === viewer.vision && Number.isFinite(calls[0]?.[1]?.x), JSON.stringify([it?.rig, calls.length]));
+        check("lean: cached per wall until the eyes move", n1 > 0 && calls.length === n1, `${n1} ${calls.length}`);
+        delete mods["enhanced-wall-height"].api.leanPoint;
+        ES.leanCache.key = null; ES.leanCache.map.clear();
+      }
       delete mods["enhanced-wall-height"]; delete viewer.vision.los;
       // With Wall Height active, the eye is its Token#losHeight (EWH's and Slow Doors' eye).
       mods["wall-height"] = { active: true }; viewer.losHeight = 17;
@@ -1472,9 +1483,9 @@ const result = await page.evaluate(async () => {
       viewer.document.elevation = 25;
       ES.update();
       const it = ES.plan()?.items?.find(i => i.mural.ax === 1200);
-      const px = renderer.extract.pixels(ES.state.rt);
-      let dark = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 40) dark++;
-      check("levels: viewed from Level 2, the mural's floor is its wall's (0), and it still hides floor", it?.rig?.floor === 0 && dark > 200 && ES.eyeRig().rig.floor === 400, JSON.stringify([it?.rig?.floor, dark, ES.eyeRig().rig.floor]));
+      // 0.21.1 (the user's decision 11-28, as EWH and Slow Doors): the ground is the token's own level (20 ft), for every
+      // mural: a wall standing below the viewer's floor hides nothing of it (0.15.12 used the wall's own floor, 0).
+      check("levels: viewed from Level 2, the ground is the token's level (20 ft): a wall below it isn't drawn", ES.eyeRig().rig.floor === 400 && (!it || it.rig.floor === 400), JSON.stringify([it?.rig?.floor, ES.eyeRig().rig.floor]));
       canvas.scene.levels = wasLv; delete canvas.level; viewer.document.elevation = 0; ES.update();
     }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.

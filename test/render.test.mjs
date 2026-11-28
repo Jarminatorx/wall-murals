@@ -223,6 +223,23 @@ const result = await page.evaluate(async havePenumbra => {
     check("eye shadow, four samples a texel: its edges have in-between greys", mid(four) > 2 * mid(one) + 50, `one ${mid(one)} four ${mid(four)}`);
     check("eye shadow, four samples a texel: the inside unchanged", same / both > 0.995 && four.filter(v => v < 5).length > 1000, `${same}/${both}`);
   }
+  // 0.21.1 (EWH 0.6.2): the eye as a small height range. A thin opaque rail at eye height (rows 37–39 of 64 on a
+  // 150 px wall, the eye at 60 px): far floor behind it is hidden from one eye height, seen from e ± δ (δ wider than
+  // the rail); floor near the wall (crossing far below the rail) the same either way.
+  {
+    const H = 64, data = new Uint8Array(8 * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < 8; x++) if (y >= 37 && y <= 39) data[(y * 8 + x) * 4 + 3] = 255;
+    const railTex = PIXI.Texture.fromBuffer(data, 8, H, { scaleMode: PIXI.SCALE_MODES.NEAREST, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
+    const wall = mf({ ax: 0, ay: 200, bx: 500, by: 200, bottom: 0, top: 150 });
+    const eye = G.pointRig({ x: 250, y: 40, z: 60, floor: 0, radius: 20000 });
+    const lay = G.maskLayout([null], [0, 0, 500, 6000], { minTexel: 10, maxSide: 4096 });
+    const at = (px, x, y) => px[(Math.floor((y - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4];
+    const pass = band => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eye, [{ mural: wall, texture: railTex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey: true, eyeBand: band }); const px = read(rt); rt.destroy(true); return px; };
+    const one = pass(0), band = pass(10);
+    check("eye band: from one eye height, the rail hides the far floor", at(one, 250, 5000) < 30, at(one, 250, 5000));
+    check("eye band: from e ± δ, the far floor is seen past a rail thinner than 2δ", at(band, 250, 5000) > 225, at(band, 250, 5000));
+    check("eye band: near the wall, the same either way (seen)", at(one, 250, 300) > 225 && at(band, 250, 300) > 225, `${at(one, 250, 300)} ${at(band, 250, 300)}`);
+  }
   // 0.20.0: the eye shadow's two passes over one pane (a single colour at alpha 0.6, Gamma 0.5 → density 0.36):
   // Foundry's mask says seen; the overlay holds 1 − density × the pane's colour × Tint (no Vivid), as the CPU's.
   {

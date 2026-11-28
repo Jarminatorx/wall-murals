@@ -112,6 +112,41 @@ function groundOf(t) {
 // viewer's side, and past its free ends).
 export const EYE_SOFT = 0;
 
+/**
+ * The eye as a small height range (0.21.1, EWH 0.6.2): heights e ± EYE_BAND scene units (ft). From one eye height,
+ * a line to far floor crosses the wall almost exactly at eye height, so a thin rail there hid all the floor beyond
+ * it. A floor point (and a token) is seen if the clearest of e − δ, e, e + δ sees it. Near the wall the band shrinks
+ * to nothing (crisp contact shadows); far off it is ±δ, so a bar thinner than 2δ no longer hides all behind it.
+ */
+export const EYE_BAND = 0.25;
+const eyeBandPx = () => EYE_BAND * (deps?.pxPerUnit?.() ?? 1);
+
+/**
+ * Where the viewer looks over a wall from (0.21.1, EWH 0.6.2 "Lean"): Enhanced Wall Height's
+ * api.leanPoint(visionSource, a, b), its settings applied (the token's square nearest the wall, inset, fading out
+ * with distance; the source's centre with Lean off or the wall out of range). Without EWH: the eye's own x, y.
+ * Cached per wall until the source moves (one closest point and one distance a call: cheap anyway).
+ */
+const leanCache = { key: null, map: new Map() };
+function leanOf(er, doc) {
+  const src = er?.token?.vision ?? null, eye = er.eye;
+  const api = game.modules?.get?.("enhanced-wall-height");
+  const fn = api?.active ? api.api?.leanPoint : null;
+  if (!src || typeof fn !== "function" || !Array.isArray(doc?.c)) return { x: eye.x, y: eye.y };
+  const k = `${eye.x.toFixed(2)},${eye.y.toFixed(2)}|${er.token?.document?.id ?? ""}`;
+  if (leanCache.key !== k) { leanCache.key = k; leanCache.map.clear(); }
+  const wk = `${doc.id}:${doc.c.join(",")}`;
+  let v = leanCache.map.get(wk);
+  if (!v) {
+    try {
+      const got = fn.call(api.api, src, { x: doc.c[0], y: doc.c[1] }, { x: doc.c[2], y: doc.c[3] });
+      v = Number.isFinite(got?.x) && Number.isFinite(got?.y) ? { x: got.x, y: got.y } : { x: eye.x, y: eye.y };
+    } catch { v = { x: eye.x, y: eye.y }; }
+    leanCache.map.set(wk, v);
+  }
+  return v;
+}
+
 /** A mural as sight sees it: its colours only with Glass on (sightProfile's rule); soft only across its line. */
 function forSight(m, soft = 0) {
   const look = m.look ?? {};
@@ -241,15 +276,16 @@ export function plan({ bound: over = null } = {}) {
   for (const { e, src } of sightMurals()) {
     const img = deps.imageFor(src, EYE_IMAGE);
     if (!img?.texture) { if (!img?.error) pending++; continue; }
-    // The floor behind this mural (0.15.12): its wall's own floor (the lowest level it's on), not the viewed level's
-    // (the user: on Level 2, floor 20 ft, a wall on every level up to 15.5 ft hid nothing). Below the eyes always.
-    const wf = deps.wallFloor ? deps.wallFloor(e.doc) * deps.pxPerUnit() : rig.floor;
-    const fl = Math.min(Number.isFinite(wf) ? wf : rig.floor, rig.z - 1);
-    const r = fl === rig.floor ? rig : { ...rig, floor: fl };
+    // The floor (0.21.1, the user's decision 11-28, as EWH and Slow Doors have it): the token's own level (groundOf:
+    // EWH's floorAt for its vision source, else its sweep's level's base), for every mural. 0.15.12 used each wall's
+    // own lowest floor (a wall from the ground up, seen from Level 2, hid floor below the viewer's own).
+    // The lean (0.21.1, EWH 0.6.2): each wall cast from where the viewer looks over it from (leanOf), at the eyes' height.
+    const V = leanOf(er, e.doc);
+    const r = V.x === rig.x && V.y === rig.y ? rig : pointRig({ x: V.x, y: V.y, z: rig.z, floor: rig.floor, radius: rig.radius });
     const m = forSight(e.face ? faceLight(e.mural, r) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
     if (!m || !relevant(m, r)) continue;
     items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r });
-    sigs.push(`${e.sig}|${src}|f${fl.toFixed(1)}`);
+    sigs.push(`${e.sig}|${src}|v${r.x.toFixed(2)},${r.y.toFixed(2)}`);
   }
   if (!items.length) return pending ? { pending } : null;
   const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };
@@ -303,8 +339,8 @@ export function update() {
       if (!state.ort || state.ort.destroyed) state.ort = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
       else if (state.ort.width !== layout.tw || state.ort.height !== layout.th) state.ort.resize(layout.tw, layout.th);
       try {
-        state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss });
-        state.painter.paint(state.ort, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "overlay", supersample: ss });
+        state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss, eyeBand: eyeBandPx() });
+        state.painter.paint(state.ort, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "overlay", supersample: ss, eyeBand: eyeBandPx() });
       }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
       if (gl) gl.finish();
@@ -682,7 +718,7 @@ function fogMask() {
     else if (fog.rt.width !== layout.tw || fog.rt.height !== layout.th) fog.rt.resize(layout.tw, layout.th);
     state.painter ??= new MuralPainter(renderer);
     const prev = renderer.renderTexture?.current ?? null;
-    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true }); }
+    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true, eyeBand: eyeBandPx() }); }
     finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
     fog.key = p.key;
     fog.layout = layout;
@@ -758,20 +794,27 @@ function commitWithEye(wrapped, ...args) {
 /*  Tokens (0.14.1)                             */
 /* -------------------------------------------- */
 
-/** Of the light let through, how much sight gets by between two points (x, y, z px): the product over murals. */
-function sightBetween(a, b, list) {
-  // The ray runs from the lower point (a lamp's floor) up to the higher (the lamp): symmetric, so either way round.
-  const [lo, hi] = a.z <= b.z ? [a, b] : [b, a];
-  const rig = pointRig({ x: hi.x, y: hi.y, z: Math.max(hi.z, lo.z + 1), floor: lo.z, radius: Infinity });
+/**
+ * Of the light let through, how much sight gets by from the eyes at height `ez` (px) to `p` (x, y, z px): the product
+ * over murals, each from its own lean point (0.21.1: `eye` on each item, EWH's leanPoint, else the eye's x, y).
+ */
+function sightBetween(ez, p, list) {
   let t = 1;
-  for (const { m, read } of list) {
+  for (const { m, read, eye } of list) {
+    // The ray runs from the lower point (a lamp's floor) up to the higher (the lamp): symmetric, so either way round.
+    const a = { x: eye.x, y: eye.y, z: ez };
+    const [lo, hi] = a.z <= p.z ? [a, p] : [p, a];
     if (!crossesInPlan(m, lo, hi)) continue;
+    const rig = pointRig({ x: hi.x, y: hi.y, z: Math.max(hi.z, lo.z + 1), floor: lo.z, radius: Infinity });
     const T = transmissionAt(m, rig, lo.x, lo.y, read, { texW: 192, texH: 192, eye: true });
     t *= Math.max(T[0], T[1], T[2]);
     if (t < SIGHT.limited) return t;
   }
   return t;
 }
+
+/** Seen from any of the eye's heights (0.21.1: e, e − δ, e + δ; EYE_BAND)? */
+const seenFrom = (ez, p, list) => [0, -1, 1].some(j => sightBetween(ez + j * eyeBandPx(), p, list) >= SIGHT.limited);
 
 /** Does the segment lo → hi cross the mural's wall in plan (with its thickness)? A cheap test before the sums. */
 function crossesInPlan(m, a, b) {
@@ -800,14 +843,14 @@ export function hidesToken(token) {
   for (const { e, src } of sightMurals()) {
     const px = pixelsFor(src);
     if (!px) return false;   // its image not read yet: Foundry's answer stands
-    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px) });
+    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px), eye: leanOf(er, e.doc) });
   }
   if (!list.length) return false;
   const E = er.eye, dx = c.x - E.x, dy = c.y - E.y, dl = Math.hypot(dx, dy) || 1;
   const sx = -dy / dl, sy = dx / dl, half = (Number(d.width) || 1) * size / 3;
   for (const o of [0, -half, half]) for (const f of [0.05, 0.5, EYE]) {
     const p = { x: c.x + sx * o, y: c.y + sy * o, z: z0 + f * h };
-    if (sightBetween(E, p, list) >= SIGHT.limited) return false;
+    if (seenFrom(E.z, p, list)) return false;
   }
   return true;
 }
@@ -834,11 +877,11 @@ export function hidesDoor(control, point) {
     if ((e.wall ?? e.doc?.id) === wall.id) continue;
     const px = pixelsFor(src);
     if (!px) return false;
-    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px) });
+    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px), eye: leanOf(er, e.doc) });
   }
   if (!list.length) return false;
   for (const f of [0.05, 0.5, 0.95]) {
-    if (sightBetween(er.eye, { x: point.x, y: point.y, z: bottom + f * (top - bottom) }, list) >= SIGHT.limited) return false;
+    if (seenFrom(er.eye.z, { x: point.x, y: point.y, z: bottom + f * (top - bottom) }, list)) return false;
   }
   return true;
 }
@@ -857,6 +900,7 @@ function tearDown() {
   fog.node?.destroy(); fog.node = null;
   fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;
   doors.ids = new Set(); doors.viewer = null; doors.announced = new Set();
+  leanCache.key = null; leanCache.map.clear();
   state.sprite = state.rt = state.painter = null;
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
   state.ticker = null;
@@ -1013,4 +1057,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors };
+export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween };
