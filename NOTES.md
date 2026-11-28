@@ -1,10 +1,18 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.21.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.21.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.21.2 (2026-11-28: a scene took minutes to open with Murals on)
+
+- **The user:** with Murals enabled a scene took 2 minutes or more to open, and a browser client eventually crashed; once open it worked normally. Narrowed to Murals by switching modules off one by one.
+- **The cause: the mural shader's size.** GLSL inlines every call site of a function, and on Windows (ANGLE to Direct3D) the compiler also unrolls loops. The one program every mural draws with had the ray march (`throughRay`, with its steps and bulb samples) at 2 call sites per `shadeAt` in 0.20.0 (the overlay's colour), 4 in 0.21.1 (the eye band's two extra heights), and `main` called `shadeAt` from 4 supersample sites: 8 inlined copies in 0.20.0, 16 in 0.21.1. Compiled once at the first mural draw, hence the slow open and normal running after.
+- **Now one call site each:** in `shadeAt` the band's heights and the overlay's colour ray are turns of one loop (j 0–2: e − δ, e, e + δ, only e without a band; j 3: the colour along the clearest); in `main` the four supersamples are turns of a loop round one `shadeAt`. Same pictures (render 110, mock 382 unchanged).
+- **Measured headless** (SwiftShader, first paint of an eye pass with overlay, band and supersamples, i.e. the link): 0.20.0 363 ms, 0.21.1 641 ms, 0.21.2 58 ms. The translated GLSL is about the same length (the inlining happens in the driver's link).
+- **Guard:** geometry 216 (+2): `throughRay` and `shadeAt` each called from one place in the shader's source.
 
 ## 0.21.1 (2026-11-28: EWH 0.6.2's asks: the token's floor, Lean, the eye as a height range)
 

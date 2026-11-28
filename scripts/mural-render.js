@@ -252,30 +252,31 @@ vec4 shadeAt(vec2 P) {
       }
       V = d * ((uTop - uFloor + 1.0) / max(d.z, 1e-3));
     }
-    float fl;
-    gMode = uGrey > 0.5 ? 1.0 : 0.0;
-    vec4 r;
-    if (uGrey > 0.5 && uEyeBand > 0.0 && uKind < 0.5) {
-      // 0.21.1 (EWH 0.6.2: a thin rail at eye height hid all the floor beyond it): the eye as three heights, e and e ± δ.
-      // Raising the eye moves the ray's crossing up by δ(1 − s) at the same u (s: the share of the way from the eye),
-      // so near the wall the band is nothing (crisp contact shadows), far off ±δ. The clearest of the three wins.
-      float best = -1.0, flB = 0.0;
-      vec4 rB = vec4(0.0);
-      vec3 vB = V;
-      for (int j = 0; j < 3; j++) {
-        vec3 Vj = V + vec3(0.0, 0.0, float(j - 1) * uEyeBand);
-        float flj;
-        vec4 rj = throughRay(O, Vj, n, flj);
-        float gj = max(rj.r, max(rj.g, rj.b));
-        if (gj > best) { best = gj; rB = rj; flB = flj; vB = Vj; }
-      }
-      r = rB; fl = flB; V = vB;
-    } else r = throughRay(O, V, n, fl);
+    // 0.21.2 (the user: a scene took minutes to open, the browser crashed; then it ran normally): ONE call of
+    // throughRay in the whole shader. GLSL inlines each call site (and Windows' Direct3D compiler unrolls the loops),
+    // and 0.21.1 had sixteen copies of the ray march (three for the eye band, one for the overlay's colour, times
+    // four supersamples in main): minutes to compile. The band's heights and the colour ray are now turns of one loop.
+    // j 0–2: the eye at e − δ, e, e + δ (0.21.1; only e when there's no band); j 3: the overlay's colour along the
+    // clearest of them (0.20.0). The clearest wins.
+    bool band = uGrey > 0.5 && uEyeBand > 0.0 && uKind < 0.5;
+    float best = -1.0, fl = 0.0;
+    vec4 r = vec4(0.0);
+    vec3 vB = V;
+    for (int j = 0; j < 4; j++) {
+      bool colour = j == 3;
+      if (colour && uGrey < 1.5) break;
+      if (!colour && !band && j != 1) continue;
+      vec3 Vj = colour ? vB : V + vec3(0.0, 0.0, float(j - 1) * uEyeBand);
+      gMode = colour ? 0.0 : (uGrey > 0.5 ? 1.0 : 0.0);
+      float flj;
+      vec4 rj = throughRay(O, Vj, n, flj);
+      if (colour) { sumC += rj.rgb; continue; }
+      float gj = max(rj.r, max(rj.g, rj.b));
+      if (gj > best) { best = gj; r = rj; fl = flj; vB = Vj; }
+    }
     flSum += fl;
     if (uGrey < 0.5) r = vec4(vec3(1.0) - fl * (vec3(1.0) - r.rgb), r.a * fl);
     sum += r;
-    // 0.20.0: the overlay also needs the pane's colour along the same ray (Vivid, Frost and Ripple are off for it).
-    if (uGrey > 1.5) { gMode = 0.0; sumC += throughRay(O, V, n, fl).rgb; }
   }
   // Alpha: 1 − (the share Fill stopped) / 2 (mural-geometry.js solidAlpha), multiplied over murals. Stored
   // premultiplied (0.10.2: colour × alpha), so a Fill letting more through than the alpha holds stays in range;
@@ -302,10 +303,15 @@ void main() {
   // 0.15.15 (the user: the eye shadow's edges "ropy" once zoomed out past a step in its texel): one sample a texel
   // is seen or not, a staircase that the texture's smoothing turns to rope. Four, on a rotated grid, give its edge
   // in-between greys. Colour and alpha average alike (premultiplied stays so).
-  if (uSS < 0.5) { gl_FragColor = shadeAt(vWorld); return; }
-  float t = uTexel;
-  gl_FragColor = 0.25 * (shadeAt(vWorld + t * vec2(0.125, 0.375)) + shadeAt(vWorld + t * vec2(-0.375, 0.125))
-    + shadeAt(vWorld + t * vec2(-0.125, -0.375)) + shadeAt(vWorld + t * vec2(0.375, -0.125)));
+  // 0.21.2: one call of shadeAt (each call site is a whole inlined copy): the four samples are turns of a loop.
+  float cnt = uSS < 0.5 ? 1.0 : 4.0;
+  vec4 acc = vec4(0.0);
+  for (int k = 0; k < 4; k++) {
+    if (float(k) >= cnt) break;
+    vec2 o = cnt < 1.5 ? vec2(0.0) : k == 0 ? vec2(0.125, 0.375) : k == 1 ? vec2(-0.375, 0.125) : k == 2 ? vec2(-0.125, -0.375) : vec2(0.375, -0.125);
+    acc += shadeAt(vWorld + uTexel * o);
+  }
+  gl_FragColor = acc / cnt;
 }`;
 
 /**

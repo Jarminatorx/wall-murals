@@ -636,6 +636,17 @@ for (const alt of [45, 30, 60]) {
   check("Fit 'height': the image on the wall as it is (no Fit / Cover scaling)", L.scaleX === 1 && L.scaleY === 1 && L.fit === "height", JSON.stringify([L.scaleX, L.scaleY, L.fit]));
 }
 
+// ---- 0.21.2: the mural shader keeps one call site of each heavy function ----
+// GLSL inlines every call site (and Windows' Direct3D compiler unrolls the loops): 0.21.1's sixteen copies of the ray
+// march took minutes to compile in the user's Foundry and crashed a browser. Turns of a loop, never a second call.
+{
+  const src = (await import("node:fs")).readFileSync(new URL("../scripts/mural-render.js", import.meta.url), "utf8");
+  const frag = src.slice(src.indexOf("const DRAW_FRAG"), src.indexOf("`;", src.indexOf("const DRAW_FRAG")));
+  const calls = name => (frag.match(new RegExp(`\\b${name}\\(`, "g")) ?? []).length - 1;   // minus its definition
+  check("shader: throughRay is called from one place (no inlined copies)", calls("throughRay") === 1, calls("throughRay"));
+  check("shader: shadeAt is called from one place (the supersamples are a loop)", calls("shadeAt") === 1, calls("shadeAt"));
+}
+
 // ---- A directional light's bound: the view, snapped (0.17.1) ----------------------------------
 {
   const scene = [0, 0, 4800, 4800], view = [252, 1098, 2496, 1404], b = G.viewBound(view, scene);
