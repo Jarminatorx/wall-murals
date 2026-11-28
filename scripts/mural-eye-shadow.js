@@ -61,7 +61,7 @@ function screenMask() {
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null,
   ort: null, overlay: null };   // 0.20.0: the overlay (what each pane lets by, in its colour) and its sprite
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, doorsAnnounced: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
@@ -332,7 +332,7 @@ export function update() {
 /* -------------------------------------------- */
 
 /** The doors the eye shadow drew this frame, and whose eyes it drew them from. */
-const doors = { ids: new Set(), viewer: null };
+const doors = { ids: new Set(), viewer: null, announced: new Set() };
 
 /** What's covered changed (doors in or out, or another token's eyes): Slow Doors refreshes perception. */
 function setDoors(ids, viewer) {
@@ -343,10 +343,21 @@ function setDoors(ids, viewer) {
   for (const id of was) if (!next.has(id) || !sameViewer) changed.add(id);
   doors.ids = next;
   doors.viewer = next.size ? viewer : null;
+  const fresh = [];
   for (const id of changed) {
     const doc = canvas?.scene?.walls?.get?.(id) ?? canvas?.walls?.placeables?.find?.(w => w.document?.id === id)?.document ?? { id };
     stats.doorSightChanged++;
     try { Hooks.callAll("penumbraWallMurals.doorSightChanged", doc); } catch (err) { console.error(`${MODULE_ID} | doorSightChanged hook`, err); }
+    if (next.has(id) && !doors.announced.has(id)) { doors.announced.add(id); fresh.push(doc); }
+  }
+  // 0.21.0 (the user: after a reload a mural door blocked the whole view until it was opened or a value changed):
+  // the first time a door comes under the eye shadow after the canvas is drawn, tell the other modules what a value
+  // change tells them (deps.doorsCovered: glassChanged / doorLightChanged, so Slow Doors reads the door again) and
+  // ask for one vision refresh. Once per door per canvas; later changes are doorSightChanged's as before.
+  if (fresh.length) {
+    stats.doorsAnnounced += fresh.length;
+    try { deps.doorsCovered?.(fresh); } catch (err) { console.error(`${MODULE_ID} | doorsCovered`, err); }
+    try { canvas?.perception?.update?.({ initializeVision: true, refreshVision: true }); } catch { /* no canvas */ }
   }
 }
 
@@ -503,17 +514,23 @@ function attach(mask) {
  * share of the view: a pane letting a third by came out near black, and darker the darker the scene. Foundry's mask
  * now gets only seen or not (the Limited cut); this sprite multiplies the finished picture, beyond the murals, by what
  * each pane lets by in its colour (step 2: the view through stained glass is tinted pane by pane), and is 1 where the
- * mask hides (Foundry's fog shows there as it would). Above the canvas groups, below Foundry's interface (walls,
- * borders, rulers stay as they are). Explored fog beyond a pane is dimmed by it too (a limit: it can't tell the two).
+ * mask hides (Foundry's fog shows there as it would). 0.21.0: the environment group's last child (under the fog and the
+ * interface: walls, doors, borders, rulers stay as they are); before, above the canvas groups, below the interface.
  */
 function overlayPlace() {
+  // 0.21.0 (the user, v14: the overlay tinted wall lines, doors, drawings and icons, and a wedge past the window's
+  // end): the last thing in Foundry's environment group (the map, tokens and lighting), so under its fog and its
+  // interface. Foundry's own sight then hides what plain walls hide, whatever the overlay holds there (it can't see
+  // them: the wedge was the dark behind the next wall, tinted), and explored fog is no longer dimmed by it.
+  const env = canvas?.environment;
+  if (Array.isArray(env?.children) && typeof env.addChildAt === "function") return { parent: env, at: env.children.length, z: env.sortableChildren ? 1e9 : null, last: true };
   const iface = canvas?.interface, parent = iface?.parent ?? canvas?.stage;
   if (!Array.isArray(parent?.children) || typeof parent.addChildAt !== "function") return null;
   const at = iface?.parent === parent ? parent.getChildIndex(iface) : (() => {
     const ia = parent.children.findIndex(c => c?.constructor?.name === "TransitionContainer");
     return ia >= 0 ? ia : parent.children.length;
   })();
-  return { parent, at, z: Number.isFinite(iface?.zIndex) ? iface.zIndex : null };
+  return { parent, at, z: Number.isFinite(iface?.zIndex) ? iface.zIndex - 1e-3 : null, last: false };
 }
 
 function attachOverlay(renderer) {
@@ -532,7 +549,16 @@ function attachOverlay(renderer) {
   const place = overlayPlace();
   if (!place) return;
   const { parent, z } = place;
-  if (z !== null) o.zIndex = z - 1e-3;   // a parent sorting by zIndex: just under the interface
+  if (z !== null) o.zIndex = z;   // a parent sorting by zIndex: last in the environment, else just under the interface
+  if (place.last) {
+    // The environment's last child: reinsert only when something came after it.
+    if (o.parent !== parent || parent.children[parent.children.length - 1] !== o) {
+      if (o.parent) o.parent.removeChild(o);
+      parent.addChild(o);
+      stats.overlayAttached = (stats.overlayAttached ?? 0) + 1;
+    }
+    return;
+  }
   // Right before the interface (or the transition overlay): reinsert only when it isn't there already.
   const before = parent.children[place.at] ?? null;
   const i = o.parent === parent ? parent.getChildIndex(o) : -1;
@@ -830,7 +856,7 @@ function tearDown() {
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;
   fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;
-  doors.ids = new Set(); doors.viewer = null;
+  doors.ids = new Set(); doors.viewer = null; doors.announced = new Set();
   state.sprite = state.rt = state.painter = null;
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
   state.ticker = null;

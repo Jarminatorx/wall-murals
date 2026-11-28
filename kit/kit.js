@@ -44,7 +44,7 @@
 
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.6";
+export const KIT_REVISION = "1.6.5";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -66,7 +66,7 @@ const roundTo = (v, st) => Math.round(Math.round(v / st) * st * 1e6) / 1e6;
  *   (exponent `below`, 1.5) from 0 down to min.
  * Values past either end give the end's position (the slider pins).
  */
-export function weightedScale({ min = 0, max = 1, mid, zeroAt, below = 1.5 } = {}) {
+export function weightedScale({ min = 0, max = 1, mid, zeroAt, below = 1.5, midAt = 0.5 } = {}) {
   const lo = Number(min), hi = Number(max);
   const clamp01 = p => Math.min(1, Math.max(0, p));
   if (zeroAt > 0 && zeroAt < 0.5 && lo < 0 && hi > 0) {
@@ -79,7 +79,8 @@ export function weightedScale({ min = 0, max = 1, mid, zeroAt, below = 1.5 } = {
   }
   const span = hi - lo;
   const frac = isNum(mid) && span > 0 ? (mid - lo) / span : 0.5;
-  const k = frac > 0 && frac < 1 ? Math.log(frac) / Math.log(0.5) : 1;
+  const at = midAt > 0 && midAt < 1 ? midAt : 0.5;   // where on the travel `mid` sits (0.5: halfway)
+  const k = frac > 0 && frac < 1 ? Math.log(frac) / Math.log(at) : 1;
   return {
     value: p => lo + span * clamp01(p) ** k,
     position: v => (span > 0 ? clamp01((v - lo) / span) ** (1 / k) : 0)
@@ -385,8 +386,22 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       : isNum(opts.snap) ? (v => roundTo(v, Number(opts.snap)))
       : isNum(opts.step) ? (v => roundTo(v, Number(opts.step)))
       : (v => roundTo(v, 1e-4));
+    // A numeric "none" end (0 = Infinite) keeps a sliver of travel at its end (ZONE); the curve starts one step
+    // away from it, so the first real value sits right beside the end instead of a fifth of the way along.
+    const firstStep = opts.snap === "near0" ? 0.5 : isNum(opts.snap) ? Number(opts.snap) : isNum(opts.step) ? Number(opts.step) : 0.01;
+    const numericEnd = !!end && !blank(end.value) && isNum(end.value);
+    const ZONE = numericEnd ? 0.02 : 0;
+    const toCurve = p => (!numericEnd ? p : end.at === "min" ? (p - ZONE) / (1 - ZONE) : p / (1 - ZONE));
+    const fromCurve = q => (!numericEnd ? q : end.at === "min" ? ZONE + (1 - ZONE) * q : (1 - ZONE) * q);
     let scale;
-    const rebuild = () => { scale = weightedScale({ min: st.min, max: st.max, mid: opts.curve?.mid, zeroAt: opts.zeroAt, below: opts.curve?.below ?? 1.5 }); };
+    const rebuild = () => {
+      let lo = st.min, hi = st.max;
+      if (numericEnd && end.at === "min") lo = Math.max(lo, Number(end.value) + firstStep);
+      if (numericEnd && end.at === "max") hi = Math.min(hi, Number(end.value) - firstStep);
+      const mid = isNum(opts.curve?.mid) && opts.curve.mid > lo && opts.curve.mid < hi ? opts.curve.mid : undefined;
+      // `mid` stays at the slider's halfway mark, whatever the end's sliver takes.
+      scale = weightedScale({ min: lo, max: hi, mid, zeroAt: opts.zeroAt, below: opts.curve?.below ?? 1.5, midAt: toCurve(0.5) });
+    };
     const isEnd = v => !!end && (blank(end.value) ? blank(v) : isNum(v) && Number(v) === Number(end.value));
     const format = v => (isEnd(v) ? end.label : blank(v) ? "" : String(roundTo(Number(v), 1e-6)));
     const parse = text => {
@@ -398,10 +413,17 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     const position = v => {
       if (isEnd(v)) return end.at === "max" ? 1 : 0;
       if (!isNum(v)) return null;
-      const p = scale.position(Number(v));
+      const p = fromCurve(scale.position(Number(v)));
       return Number.isFinite(p) ? p : null;
     };
-    const valueAt = p => (end && (end.at === "max" ? p >= 1 : p <= 0) ? end.value : snap(scale.value(p)));
+    const valueAt = p => {
+      if (end && (end.at === "max" ? p >= 1 - ZONE / 2 : p <= ZONE / 2)) return end.value;   // the end (and half its sliver)
+      const v = snap(scale.value(Math.min(1, Math.max(0, toCurve(p)))));
+      // Snapping can round a value near the "none" end back onto it (0 = Infinite), leaving a dead stretch of
+      // travel; off the end, the slider always gives a real value: at least the first step away from it.
+      if (end && !blank(end.value) && isEnd(v)) return roundTo(Number(end.value) + (end.at === "max" ? -firstStep : firstStep), 1e-9);
+      return v;
+    };
     let busy = false;
     const fire = type => { busy = true; try { real.dispatchEvent(new Event(type, { bubbles: true })); } finally { busy = false; } };
     const write = (v, commit) => { real.value = blank(v) ? "" : String(roundTo(Number(v) / factor, 1e-9)); fire("input"); if (commit) fire("change"); };
@@ -560,13 +582,16 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
   /**
    * Foundry's Game Settings window is shared by every module: the kit touches
    * only this module's rows (their fields named `<module>.<key>`), never the
-   * window or anyone else's. Each row becomes one compact line, like the panels:
-   * - its description goes behind a (?) after the title;
-   * - a short description can stay after the (?), in the description's own
-   *   colour and font: the setting's name key with `.Short` for `.Name`
-   *   (PENUMBRA.Bounce.Feature.Name → PENUMBRA.Bounce.Feature.Short), when that
-   *   key exists; or `short` (a map by key, or (id, row) => text);
-   * - rows sit closer together on a page that holds only this module's rows;
+   * window or anyone else's. Each row is a title line (title, (?), control)
+   * with one line of description under it:
+   * - that line is the short description: the setting's name key with `.Short`
+   *   for `.Name` (PENUMBRA.Bounce.Feature.Name → PENUMBRA.Bounce.Feature.Short),
+   *   when that key exists; or `short` (a map by key, or (id, row) => text);
+   *   else the description's first sentence. It keeps the description's look;
+   * - the full description goes behind a (?) after the title, whenever the line
+   *   doesn't already show all of it (or is cut short by the window's width);
+   * - spacing: --<p>-setting-line-gap (title to its line), --<p>-setting-gap
+   *   (between settings, on a page that holds only this module's rows);
    * - boxes and selects take the kit's height.
    * Call it in the module's renderSettingsConfig hook (safe on every render).
    * skip(id, row): leave a row as Foundry has it. Returns the rows.
@@ -585,24 +610,28 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         row.classList.add(c("setting"));
         const label = row.querySelector(":scope > label");
         const hint = row.querySelector(":scope > p.hint, :scope > .form-fields + p.hint, p.hint");
-        if (!label || label.querySelector(`.${c("setting-short")}`) || hint?.classList.contains(c("hint-tip"))) continue;
-        const text = shortFor(module, id, row, short);
-        if (hint) { addHelp(label, hint.innerHTML.trim()); hint.classList.add(c("hint-tip")); }
-        if (text) {
-          const span = document.createElement("span");
-          span.className = c("setting-short");
-          span.textContent = text;
-          // The description's own look (Foundry's hint: colour, font, size).
-          try {
-            const cs = hint ? getComputedStyle(hint) : null;
-            if (cs?.color) span.style.color = cs.color;
-            if (cs?.fontFamily) span.style.fontFamily = cs.fontFamily;
-            if (cs?.fontSize) span.style.fontSize = cs.fontSize;
-            if (cs?.fontStyle) span.style.fontStyle = cs.fontStyle;
-          } catch { /* the kit's defaults */ }
-          label.append(span);
-        }
+        if (!label || row.querySelector(`:scope > .${c("setting-short")}`) || hint?.classList.contains(c("hint-tip"))) continue;
+        const full = hint?.innerHTML.trim() ?? "";
+        const fullText = (hint?.textContent ?? "").replace(/\s+/g, " ").trim();
+        const text = (shortFor(module, id, row, short) || firstSentence(fullText)).trim();
+        if (hint) hint.classList.add(c("hint-tip"));
+        if (full && text !== fullText) addHelp(label, full);
+        if (!text) continue;
+        // One line under the title, in the description's own look (it is a hint too).
+        const line = document.createElement("p");
+        line.className = `hint ${c("setting-short")}`;
+        line.textContent = text;
+        row.append(line);   // a direct child of the row, wherever Foundry put its hint; the grid places it
+        // Cut short by the window's width: the (?) gets the rest.
+        const check = () => {
+          if (!line.isConnected || label.querySelector(`:scope > .${c("help")}`)) return;
+          if (line.scrollWidth > line.clientWidth + 1) addHelp(label, full || escapeHtml(text));
+        };
+        check();
+        globalThis.requestAnimationFrame?.(check);
       }
+      // Foundry's own page rules shouldn't squeeze a row onto one line; if one does, say what did (once).
+      globalThis.requestAnimationFrame?.(() => { overlapCheck([...rows]); spacingWatch(root, [...rows]); });
       // A page holding only this module's rows (its own category): rows closer together.
       for (const parent of new Set([...rows].map(r => r.parentElement).filter(Boolean))) {
         const groups = [...parent.querySelectorAll(":scope > .form-group")];
@@ -611,6 +640,55 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       return [...rows];
     }
   };
+  /**
+   * If the rows' spacing changes after a click (something restyling the window when it's touched), say so once in
+   * the console, with what changed, for the UI chat.
+   */
+  let spacingWarned = false;
+  function spacingWatch(root, rows) {
+    const row = rows.find(r => r.isConnected && r.offsetParent !== null) ?? rows[0];
+    if (spacingWarned || !row || root[`_${P}SpacingWatch`]) return;
+    root[`_${P}SpacingWatch`] = true;
+    const snap = () => {
+      const r = rows.find(x => x.isConnected && x.offsetParent !== null);
+      if (!r) return null;
+      const cs = getComputedStyle(r), ps = r.parentElement ? getComputedStyle(r.parentElement) : null, lb = r.querySelector(":scope > label");
+      return { rowHeight: Math.round(r.getBoundingClientRect().height), margin: cs.margin, padding: cs.padding, gap: cs.gap, display: cs.display,
+        labelLine: lb ? getComputedStyle(lb).lineHeight : "", parentGap: ps?.rowGap, parentClass: r.parentElement?.className, rowClass: r.className };
+    };
+    let before = null;
+    globalThis.requestAnimationFrame?.(() => { before = snap(); });
+    root.addEventListener("click", () => setTimeout(() => {
+      if (spacingWarned || !before) return;
+      const after = snap();
+      if (!after) return;
+      const changed = Object.keys(after).filter(k => after[k] !== before[k] && k !== "rowClass");
+      if (!changed.length || (changed.length === 1 && changed[0] === "rowHeight" && Math.abs(after.rowHeight - before.rowHeight) <= 1)) return;
+      spacingWarned = true;
+      console.warn(`${P} | panel kit ${KIT_REVISION} | Game Settings rows changed spacing after a click; please send this to the UI chat`, { changed, before, after });
+    }, 120), { capture: true });
+  }
+  let overlapWarned = false;
+  function overlapCheck(rows) {
+    if (overlapWarned) return;
+    for (const row of rows) {
+      const line = row.querySelector(`:scope > .${c("setting-short")}`);
+      if (!line?.isConnected) continue;
+      const r = row.getBoundingClientRect(), l = line.getBoundingClientRect();
+      if (!r.height || l.bottom <= r.bottom + 1) continue;
+      overlapWarned = true;
+      const cs = getComputedStyle(row), ps = row.parentElement ? getComputedStyle(row.parentElement) : null;
+      console.warn(`${P} | panel kit ${KIT_REVISION} | a Game Settings row is shorter than its description line; please send this to the UI chat`,
+        { id: row.dataset.settingId, rowHeight: r.height, lineBottom: l.bottom - r.top, display: cs.display, height: cs.height, maxHeight: cs.maxHeight,
+          gridRows: cs.gridTemplateRows, overflow: cs.overflow, parentDisplay: ps?.display, parentGridRows: ps?.gridTemplateRows, rowClass: row.className });
+      return;
+    }
+  }
+  /** A description's first sentence (the whole of it when it has just one). */
+  function firstSentence(t) {
+    const m = /^(.+?[.!?])(?=\s+\S)/.exec(t);
+    return m ? m[1] : t;
+  }
   /** A setting's short description: `short` (map or function), else its name key's `.Short` twin. */
   function shortFor(module, id, row, short) {
     const key = id.startsWith(`${module}.`) ? id.slice(module.length + 1) : id;
@@ -734,7 +812,7 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
      */
     makeDialogCollapsibles(app, content, { skip = singleRow } = {}) {
       for (const fs of content.querySelectorAll("fieldset")) {
-        if (fs.classList.contains(c("section"))) continue;
+        if (fs.classList.contains(c("section")) || kitSectionOf(fs)) continue;
         if (skip?.(fs)) continue;
         const legend = fs.querySelector(":scope > legend");
         if (legend) makeCollapsible(app, legend, () => [fs], `fs:${titleOf(legend)}`);
@@ -751,6 +829,17 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       }
     }
   };
+  /**
+   * A section another module built with its own copy of the kit (any prefix, any kit version): a `<x>-section`
+   * class with its `data-<x>-key`. It collapses itself; giving it a core arrow too doubled its legend's arrow.
+   */
+  function kitSectionOf(fs) {
+    for (const cls of fs.classList) {
+      const m = /^([a-z0-9]+)-section$/.exec(cls);
+      if (m && fs.hasAttribute(`data-${m[1]}-key`)) return true;
+    }
+    return false;
+  }
   /** "rgb(r, g, b)" / "rgba(r, g, b, a)" → its alpha (1 when none). */
   const alphaOf = col => { const m = /rgba?\(([^)]+)\)/.exec(col ?? ""); const p = m ? m[1].split(/[ ,/]+/).filter(Boolean) : []; return p.length >= 4 ? Number(p[3]) : m ? 1 : 0; };
   /**
@@ -849,7 +938,9 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
   }
   const kindOf = el => (el.type === "checkbox" ? "boolean" : el.tagName === "SELECT" ? "choice" : (el.type === "number" || el.type === "range" || el.tagName === "RANGE-PICKER") ? "number" : "text");
 
-  let clipboard = null;   // { value, kind }, this client
+  // { value, kind }, this client: one clipboard for every module's kit, so a value copied in one panel pastes in another.
+  const CLIP = "__panelKitClipboard1";
+  const clip = () => globalThis[CLIP] ?? null;
   const menuClass = c("field-menu");
   const menu = {
     close() { document.querySelectorAll(`.${menuClass}`).forEach(m => m.remove()); },
@@ -887,29 +978,33 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
      * - enabled(): whether to show menus at all (e.g. GM only).
      * Shift + right-click: the browser's own menu. menuHint (i18n) is added to the (?) tooltips.
      */
-    attach(root, { fields, fieldItems, sectionItems = null, enabled = () => true }) {
+    attach(root, { fields, fieldItems, sectionItems = null, enabled = () => true, rows = "" }) {
       const flag = `_${P}Menu`;
       root[flag]?.abort();
       const watch = root[flag] = new AbortController();
       root.addEventListener("contextmenu", async ev => {
         if (ev.shiftKey || !enabled()) return;
         const all = fields();
-        const legend = ev.target.closest(`legend, .${c("section-head")}`);
+        const legend = ev.target.closest(`legend, .${c("section-head")}, .${c("sub-head")}`);
         if (legend) {
           if (!sectionItems) return;
-          const box = legend.closest("fieldset") ?? legend.parentElement;
+          const box = legend.matches(`.${c("sub-head")}`) ? legend.parentElement : legend.closest("fieldset") ?? legend.parentElement;
           const inside = all.filter(el => box?.contains(el));
           if (!inside.length) return;
+          const items = await sectionItems(inside);
+          if (!items?.length) return;
           ev.preventDefault();
-          menu.open(ev.clientX, ev.clientY, await sectionItems(inside));
+          ev.stopPropagation();   // one menu: an outer module's own menu (the same window) doesn't open too
+          menu.open(ev.clientX, ev.clientY, items);
           return;
         }
-        const row = ev.target.closest(`.${c("row")}, .form-group`);
+        const row = ev.target.closest(`.${c("row")}, .form-group${rows ? `, ${rows}` : ""}`);
         if (!row) return;
         const inRow = all.filter(el => row.contains(el));
         const el = inRow.find(f => f.contains(ev.target) || f === ev.target) ?? inRow[0];
         if (!el) return;
         ev.preventDefault();
+        ev.stopPropagation();
         menu.open(ev.clientX, ev.clientY, await fieldItems(el));
       }, { signal: watch.signal });
       if (i18n.menuHint) {
@@ -921,14 +1016,53 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       }
     },
     /** A Copy item for a field (value as the panel reads it). */
-    copyItem(el, value, label) { return { label, icon: "fa-solid fa-copy", action: () => { clipboard = { value, kind: kindOf(el) }; } }; },
+    copyItem(el, value, label) { return { label, icon: "fa-solid fa-copy", action: () => { globalThis[CLIP] = { value, kind: kindOf(el) }; } }; },
     /** A Paste item: enabled when the copied value fits this field. labels: { some(valueShown), none }. */
     pasteItem(el, labels, show = v => String(v)) {
-      const ok = clipboard && clipboard.kind === kindOf(el)
-        && (el.tagName !== "SELECT" || [...el.options].some(o => o.value === String(clipboard.value)));
-      return { label: ok ? labels.some(show(clipboard.value, el)) : labels.none, icon: "fa-solid fa-paste", disabled: !ok, action: () => setFieldValue(el, clipboard.value) };
+      const cb = clip();
+      const ok = cb && cb.kind === kindOf(el)
+        && (el.tagName !== "SELECT" || [...el.options].some(o => o.value === String(cb.value)));
+      return { label: ok ? labels.some(show(cb.value, el)) : labels.none, icon: "fa-solid fa-paste", disabled: !ok, action: () => setFieldValue(el, cb.value) };
     },
-    clipboard: () => clipboard
+    clipboard: () => clip(),
+    /**
+     * The ready-made menu (kit 1.6.4): right-click a row for Copy, Paste and Reset to default; right-click a section's
+     * legend (or a sub-group's title) to reset all of it. One call per render, on the module's own section:
+     *   kit.menu.basic(section, { enabled: () => game.user.isGM });
+     * - fields(): the fields it covers (default: every named field in `root`).
+     * - defaultOf(el): the field's default, or undefined for none (default: blank, for a field that shows its default
+     *   as a placeholder, a weighted or % row included; none otherwise).
+     * - rows: extra row selectors besides kit rows and Foundry's (\".pwm-prow\").
+     * - labels: { copy, paste(valueShown), pasteNone, reset, resetSection } (English by default; i18n.menu* too).
+     * Copied values are shared by every module's kit: copy in Slow Doors, paste in Murals.
+     */
+    basic(root, { fields = null, defaultOf = null, rows = "", enabled = () => true, labels = {} } = {}) {
+      if (!root?.querySelectorAll) return;
+      const T = { copy: "Copy", paste: v => `Paste (${v})`, pasteNone: "Paste", reset: "Reset to default", resetSection: "Reset all to defaults", ...(i18n.menuLabels ?? {}), ...labels };
+      const all = fields ?? (() => [...root.querySelectorAll("[name]")].filter(el => !el.closest(`.${c("field-menu")}`) && !el.matches(`.${c("legend-toggle")}`)));
+      const dflt = defaultOf ?? (el => {
+        if (el.type === "checkbox" || el.tagName === "SELECT") return undefined;
+        const box = el.closest(`.${c("wslide")}, .${c("weighted-fields")}`)?.querySelector(`.${c("wbox")}`);
+        return el.hasAttribute?.("placeholder") || box?.placeholder ? "" : undefined;
+      });
+      const shown = el => v => (el.type === "checkbox" ? (v ? "✓" : "✗") : el.tagName === "SELECT" ? ([...el.options].find(o => o.value === String(v))?.textContent?.trim() ?? String(v)) : String(v === "" || v === null ? "—" : v));
+      const valueOf = el => (el.type === "checkbox" ? !!el.checked : el.value);
+      menu.attach(root, {
+        rows,
+        enabled,
+        fields: all,
+        fieldItems: el => {
+          const items = [menu.copyItem(el, valueOf(el), T.copy), menu.pasteItem(el, { some: T.paste, none: T.pasteNone }, shown(el))];
+          const d = dflt(el);
+          if (d !== undefined) items.push({ label: T.reset, icon: "fa-solid fa-arrow-rotate-left", disabled: String(valueOf(el)) === String(d), action: () => setFieldValue(el, d) });
+          return items;
+        },
+        sectionItems: inside => {
+          const resettable = inside.filter(el => dflt(el) !== undefined);
+          return resettable.length ? [{ label: T.resetSection, icon: "fa-solid fa-arrow-rotate-left", action: () => resettable.forEach(el => setFieldValue(el, dflt(el))) }] : [];
+        }
+      });
+    }
   };
 
   /* ---------- styles and tooltip timing ---------- */
@@ -1003,7 +1137,7 @@ ${s} .${p}-slide > .${p}-slider { flex: 1; min-width: 0; margin: 0; }
 ${s} .${p}-slide > .${p}-slide-num { flex: 0 0 4.2em; width: 4.2em; height: var(--${p}-ctl-h); padding-block: 0; text-align: right; }
 ${s} .${p}-field > input { flex: 1; min-width: 0; height: var(--${p}-ctl-h); padding-block: 0; }
 ${s} .${p}-slide > .${p}-slider { height: var(--${p}-ctl-h); }
-:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 3px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; }
+:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 2px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; --${p}-setting-line-gap: 7px; --${p}-setting-gap: 16px; --${p}-sub-indent: 0.9em; }
 ${s} .${p}-slide > .${p}-unit, ${s} .${p}-field > .${p}-unit { flex: 0 0 var(--${p}-unit-w); width: var(--${p}-unit-w); text-align: left; overflow: visible; }
 ${s} .${p}-readout, ${s} .${p}-unit { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.75; }
 ${s} .${p}-slide > .${p}-end { flex: 0 0 auto; font-size: 0.85em; opacity: 0.7; white-space: nowrap; }
@@ -1024,28 +1158,36 @@ ${s}:first-child { margin-top: 0.1rem; }
 /* Sub-groups (ui.sub), the legend's on/off box (ui.legend), handed-over parts (handOver). */
 ${s} .${p}-sub { margin-top: 0.15rem; display: flex; flex-direction: column; gap: var(--${p}-row-gap); transition: opacity 120ms; }
 ${s} .${p}-sub[hidden] { display: none !important; }
-${s} .${p}-sub-head { display: flex; align-items: baseline; gap: 0.3em; font-size: var(--font-size-12, 12px); font-weight: 600; margin: 0.2rem 0 0; padding-bottom: 1px; border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35)); cursor: pointer; user-select: none; }
+${s} .${p}-sub-head { display: flex; align-items: baseline; gap: 0.3em; font-size: var(--font-size-12, 12px); font-weight: 600; margin: 0.2rem 0 0; padding: 0 0 1px var(--${p}-sub-indent); border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35)); cursor: pointer; user-select: none; }
 ${s} .${p}-sub-head > .${p}-help { margin-left: 0; }
 ${s} .${p}-sub-note { margin-left: auto; font-weight: 400; font-size: 0.92em; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 ${s} .${p}-sub.${p}-collapsed > :not(.${p}-sub-head) { display: none !important; }
 ${s} .${p}-sub.${p}-na .${p}-row.${p}-na, ${s} .${p}-sub.${p}-na .${p}-sub.${p}-na { opacity: 1; }   /* dimmed once, as a whole */
 ${s} > legend:has(> .${p}-legend-toggle) { display: flex; align-items: center; gap: 0.35em; }
 ${s} > legend > .${p}-legend-toggle { margin: 0; flex: 0 0 auto; }
-${s}.${p}-off > :not(legend) { opacity: 0.45; transition: opacity 120ms; }
+${s}.${p}-off > :not(legend):not(.${p}-sub) { opacity: 0.45; transition: opacity 120ms; }
+/* A dimmed sub-group keeps its title brighter than its rows, so the title still reads at a glance. */
+${s} .${p}-sub.${p}-na, ${s}.${p}-off > .${p}-sub { opacity: 1; }
+${s} .${p}-sub.${p}-na > :not(.${p}-sub-head), ${s}.${p}-off > .${p}-sub > :not(.${p}-sub-head) { opacity: 0.4; transition: opacity 120ms; }
+${s} .${p}-sub.${p}-na > .${p}-sub-head, ${s}.${p}-off > .${p}-sub > .${p}-sub-head { opacity: 0.75; transition: opacity 120ms; }
 .${p}-handed > .${p}-grid { opacity: 0.45; }
 .${p}-handed-note { margin: 0.1rem 0 0; font-size: 0.9em; font-style: italic; opacity: 0.75; line-height: 1.3; }
 .${p}-help { font-size: 0.8em; margin-left: 0.3em; opacity: 0.55; cursor: help; }
 
-/* Game Settings (settings.compact): this module's rows, one compact line each. */
-.form-group.${p}-setting { margin: 0; padding: 0; min-height: var(--${p}-ctl-h); gap: 0.5rem; align-items: center; }
-.form-group.${p}-setting > label { display: flex; align-items: baseline; min-width: 0; line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; }
+/* Game Settings (settings.compact): this module's rows: a title line, one line of description under it.
+   The kit owns the row's layout outright (a grid, its height from its content): Foundry v14 holds its rows to one
+   line's height, so a second line spilled into the next row. Tripled class: above Foundry's own page rules.
+   1.6.5: the spacing is !important. Something in the settings window (Foundry's or another module's rules, applied
+   after the first click) took the rows back to Foundry's spacing, so the page changed as soon as it was touched. */
+.form-group.${p}-setting.${p}-setting.${p}-setting { --input-height: var(--${p}-ctl-h) !important; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-auto-rows: auto; column-gap: 0.5rem !important; row-gap: 0 !important; gap: 0 0.5rem !important; align-items: center; height: auto !important; max-height: none !important; min-height: var(--${p}-ctl-h) !important; margin: 0 !important; padding: 0 !important; overflow: visible; line-height: normal; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > label { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; min-width: 0; margin: 0 !important; padding: 0 !important; min-height: 0 !important; line-height: var(--${p}-ctl-h) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > :not(label):not(p.hint) { grid-column: 2; grid-row: 1; min-width: 0; margin-block: 0 !important; min-height: 0 !important; }
 .form-group.${p}-setting > label > .${p}-help { flex: 0 0 auto; }
-.${p}-setting-short { flex: 0 1 auto; min-width: 0; margin-left: 0.6em; font-weight: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.form-group.${p}-setting p.hint.${p}-hint-tip { display: none; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > p.hint.${p}-setting-short { grid-column: 1 / -1; grid-row: 2; display: block; position: static; min-width: 0; height: auto; margin: var(--${p}-setting-line-gap) 0 0 !important; padding: 0 !important; line-height: 1.25 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > p.hint.${p}-hint-tip, .form-group.${p}-setting p.hint.${p}-hint-tip { display: none; }
 .form-group.${p}-setting :is(input:not([type="checkbox"]):not([type="range"]), select:not([multiple])) { height: var(--${p}-ctl-h); padding-block: 0; }
-/* (Doubled class: Foundry's own page rules, e.g. section.category, are more specific than one.) */
-.${p}-settings-page.${p}-settings-page { row-gap: var(--${p}-row-gap); gap: var(--${p}-row-gap); }
-.${p}-settings-page.${p}-settings-page > .form-group.${p}-setting { margin-block: 0; }
+/* Between settings: on a page holding only this module's rows. (Doubled class: above Foundry's own page rules.) */
+.${p}-settings-page.${p}-settings-page { row-gap: var(--${p}-setting-gap) !important; gap: var(--${p}-setting-gap) !important; }
 .${p}-help:hover { opacity: 1; }
 
 ${app} .window-content { padding: 0.5rem 0.75rem; gap: var(--${p}-section-gap); overflow-y: auto; }

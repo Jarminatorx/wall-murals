@@ -85,6 +85,10 @@ const CSS = `
 .pwm-pv-cardcol { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
 .pwm-pv-area { flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center; background: #000; border-radius: 4px; overflow: hidden; }
 .pwm-pv-canvas { display: block; image-rendering: pixelated; cursor: grab; touch-action: none; }
+.pwm-pv-stage { position: relative; line-height: 0; }
+.pwm-pv-dims { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; font-family: var(--font-body, Signika, sans-serif); }
+.pwm-pv-dims text { font-size: 14px; font-weight: 600; dominant-baseline: central; text-anchor: middle; }
+.pwm-pv-snap { position: absolute; left: 6px; top: 6px; padding: 2px 7px; border-radius: 3px; background: rgba(0, 0, 0, 0.8); color: #fff; font-size: var(--font-size-12, 12px); line-height: 1.4; pointer-events: none; white-space: nowrap; }
 .pwm-pv-canvas:active { cursor: grabbing; }
 .pwm-pv-canvas:focus-visible { outline: 2px solid var(--color-warm-2, #ee9b3a); outline-offset: -2px; }
 .pwm-pv-line { display: flex; gap: 10px; align-items: baseline; margin: 0; font-size: var(--font-size-11, 11px); }
@@ -165,7 +169,7 @@ function contentFor(app) {
     </div>
     <div class="pwm-pv-body">
       <div class="pwm-pv-cardcol">
-        <div class="pwm-pv-area"><canvas class="pwm-pv-canvas" tabindex="0" role="img" aria-label="${esc(L("PreviewCardLabel"))}"></canvas></div>
+        <div class="pwm-pv-area"><div class="pwm-pv-stage"><canvas class="pwm-pv-canvas" tabindex="0" role="img" aria-label="${esc(L("PreviewCardLabel"))}"></canvas><svg class="pwm-pv-dims" aria-hidden="true"></svg><div class="pwm-pv-snap" hidden></div></div></div>
         <p class="pwm-pv-line"><span class="pwm-pv-tip">${esc(L("PreviewTip"))}</span><span class="pwm-pv-readout"></span><span class="pwm-pv-size"></span></p>
       </div>
       <div class="pwm-section pwm-pv-panel">
@@ -417,13 +421,15 @@ function previewClass() {
       const { opts, size, moving } = got;
       const cap = draft ? DRAFT_MAX : FULL_MAX;
       const s = Math.min(1, cap / Math.max(aw, ah));
-      const margin = Math.max(12, Math.round(Math.min(aw, ah) * 0.08));
+      // 0.21.0: room round the wall for its length and height marks (_overlay).
+      const margin = Math.max(40, Math.round(Math.min(aw, ah) * 0.08));
       const r = drawCard(cv, {
         ...opts, sight: this.view.eye ? opts.sight : null,
         width: Math.max(24, Math.floor(aw * s)), maxHeight: Math.max(24, Math.floor(ah * s)), frame: Math.round(margin * s),
-        mode: this.view.mode, outside: this.view.outside, guides: this.guides, snapText: this.snapText
+        mode: this.view.mode, outside: this.view.outside, guides: this.guides, snapText: ""
       });
       cv.style.width = `${Math.round(r.w / s)}px`; cv.style.height = `${Math.round(r.h / s)}px`;
+      this._overlay(r, s, size, this.view.eye ? opts.sight : null);
       this.lastDraw = { ...r, s, size };
       this.draws[draft ? "draft" : "full"]++;
       const sz = this.element?.querySelector(".pwm-pv-size");
@@ -439,6 +445,53 @@ function previewClass() {
       this.moving = moving;
       if (moving && ctl.playing && !this._anim) this._anim = requestAnimationFrame(t => this._tick(t));
       return r;
+    }
+
+    /**
+     * The card's marks over it, in the window's own pixels so they stay crisp at any card size (0.21.0, the user: the
+     * length "bigger and using a line that resembles a wall on the canvas", the height "a different treatment
+     * (dotted)", the snap text "very lowres"): the wall's length as a wall (a thick line, a handle at each end) under
+     * the card, its height as a dotted line beside it, the eye line's height, and the snap chip.
+     */
+    _overlay(r, s, size, sight) {
+      const svg = this.element?.querySelector(".pwm-pv-dims"), chip = this.element?.querySelector(".pwm-pv-snap");
+      if (chip) { const t = this.snapText || ""; if (chip.textContent !== t) chip.textContent = t; chip.hidden = !t; }
+      if (!svg) return;
+      const q = 1 / s, W = r.w * q, H = r.h * q;
+      const x0 = r.inner.x * q, y0 = r.inner.y * q, w = r.inner.w * q, h = r.inner.h * q;
+      const gap = Math.max(8, Math.min((H - y0 - h) * 0.5, 22)), side = Math.max(8, Math.min((W - x0 - w) * 0.5, 22));
+      const units = size?.units ? ` ${esc(size.units)}` : "";
+      const pill = (x, y, text, fg, { turn = false, bg = "rgba(0,0,0,0.85)" } = {}) => {
+        const tw = 10 + 7.6 * String(text).replace(/&[a-z]+;/g, "x").length;
+        const body = `<rect x="${x - tw / 2}" y="${y - 10}" width="${tw}" height="20" rx="4" fill="${bg}"/><text x="${x}" y="${y}" fill="${fg}">${text}</text>`;
+        return turn ? `<g transform="rotate(-90 ${x} ${y})">${body}</g>` : body;
+      };
+      let out = "";
+      if (size?.length > 0 && w > 4) {
+        // The length: like a Foundry wall, a light line with a dark edge and a round handle at each end.
+        const y = Math.min(H - 6, y0 + h + gap), xa = x0, xb = x0 + w;
+        out += `<line x1="${xa}" y1="${y}" x2="${xb}" y2="${y}" stroke="#111" stroke-width="9" stroke-linecap="round"/>`;
+        out += `<line x1="${xa}" y1="${y}" x2="${xb}" y2="${y}" stroke="#f2eccc" stroke-width="5" stroke-linecap="round"/>`;
+        for (const x of [xa, xb]) out += `<circle cx="${x}" cy="${y}" r="7.5" fill="#f2eccc" stroke="#111" stroke-width="2.5"/>`;
+        out += pill((xa + xb) / 2, y, `${r1(size.length)}${units}`, "#f2eccc");
+      }
+      if (size?.height > 0 && h > 4) {
+        // The height: dotted, with ticks at the top and bottom, so it doesn't read as another wall.
+        const x = Math.min(W - 6, x0 + w + side), ya = y0, yb = y0 + h;
+        out += `<line x1="${x}" y1="${ya}" x2="${x}" y2="${yb}" stroke="#d8d8d8" stroke-width="1.5" stroke-dasharray="2 4" stroke-linecap="round"/>`;
+        for (const y of [ya, yb]) out += `<line x1="${x - 5}" y1="${y}" x2="${x + 5}" y2="${y}" stroke="#d8d8d8" stroke-width="1.5"/>`;
+        out += pill(x, (ya + yb) / 2, `${r1(size.height)}${units}`, "#e6e6e6", { turn: true });
+      }
+      if (sight && Number.isFinite(sight.eye) && Number.isFinite(r.eyeY)) {
+        // The eye line's height (whose eyes: the selected token, else the one selected last).
+        const who = sight.who ? ` · ${esc(sight.who)}` : "";
+        const text = `${esc(L("EyeLine"))} ${r1(sight.eye)}${units}${who}`;
+        const tw = 8 + 7.2 * text.length, x = Math.max(tw / 2 + 2, x0 + tw / 2 + 4), y = Math.max(11, r.eyeY * q - 13);
+        out += pill(x, y, text, "#3ddc84");
+      }
+      svg.setAttribute("width", String(Math.round(W))); svg.setAttribute("height", String(Math.round(H)));
+      svg.setAttribute("viewBox", `0 0 ${Math.round(W)} ${Math.round(H)}`);
+      if (svg.innerHTML !== out) svg.innerHTML = out;
     }
 
     _tick(now) {

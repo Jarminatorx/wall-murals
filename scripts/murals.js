@@ -25,11 +25,11 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight }.
  */
 
-import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain } from "./mural-geometry.js";
+import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
-import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, stats as sightStats } from "./mural-sight.js";
+import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
@@ -215,7 +215,10 @@ function sightPreview(doc, values) {
   const h = wallHeights(doc, f);
   const top = values.wallTop !== undefined ? (Number.isFinite(values.wallTop) ? values.wallTop : h.bottom + (Number(setting("defaultHeight")) || 20)) : h.top;
   const bottom = values.wallBottom !== undefined ? values.wallBottom : h.bottom;
-  return sightFor(doc, f, pixelsFor(src), { bottom, top });
+  // 0.21.0: the card's eye: the selected token's, else the one selected last (the Walls layer releases it).
+  const { eye, token } = cardEye();
+  const s = sightFor(doc, f, pixelsFor(src), { bottom, top }, eye);
+  return s ? { ...s, who: token?.name ?? token?.document?.name ?? null } : s;
 }
 
 /** The API's sightOf(wall): its sight runs at this client's eye level now, or null (not from its image). */
@@ -345,7 +348,7 @@ function currentMurals() {
     const imgH = (texture.height || 1) / (texture.penumbraLevels ?? 1);
     let { bottom, top } = wallHeights(doc, f);
     // Height from the image (0.8.0): as tall as the image is for the wall's length (not on doors: a door is its wall).
-    const fromImage = f.heightFromImage === true && !isDoor(doc) ? heightFromImage(doorLen / k, texture.width || 1, imgH) : null;
+    const fromImage = heightFromImageOn(f) && !isDoor(doc) ? heightFromImage(doorLen / k, texture.width || 1, imgH) : null;
     if (fromImage) top = bottom + fromImage;
     // Sway: the sheet's unsaved values first, else the wall's motion flag (mural-motion.js).
     const sway = previews.get(doc.id)?.motion?.sway ?? motionsOf(doc, MODULE_ID).sway ?? null;
@@ -1084,7 +1087,7 @@ Hooks.once("init", () => {
   // The view through glass (0.13.0): mural-glass-view.js.
   installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
-  installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
+  installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);

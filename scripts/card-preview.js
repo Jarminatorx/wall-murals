@@ -167,14 +167,25 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     g.restore();
   }
   // Sight from the image (0.12.0): the eye line across the wall, coloured by what sight does there.
+  let eyeY = null;
   if (sight?.runs?.length && sight.v >= 0 && sight.v <= 1) {
     const y = Y + Math.round(sight.v * (h - 1)) + 0.5;
+    eyeY = y;
     g.save();
     g.lineWidth = 2;
     for (const r of sight.runs) {
       g.strokeStyle = SIGHT_COLOURS[r.kind] ?? "#fff";
       g.beginPath(); g.moveTo(X + r.from * w, y); g.lineTo(X + r.to * w, y); g.stroke();
     }
+    g.restore();
+  } else if (sight && Number.isFinite(sight.v)) {
+    // 0.21.0 (the user: below a 4 ft top the line vanished): eyes over the top (or under the bottom) see past the
+    // wall: the line still shows where the eyes are, dashed, in the frame (at its edge when beyond it).
+    const y = Math.min(H - 1.5, Math.max(1.5, Math.round(Y + sight.v * (h - 1)) + 0.5));
+    eyeY = y;
+    g.save();
+    g.lineWidth = 2; g.setLineDash([6, 4]); g.strokeStyle = SIGHT_COLOURS.open;
+    g.beginPath(); g.moveTo(X, y); g.lineTo(X + w, y); g.stroke();
     g.restore();
   }
   // Snap guides (0.17.0): dashed lines across the whole card where a drag snapped, and what it snapped to.
@@ -197,7 +208,7 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     }
     g.restore();
   }
-  return { w: W, h: H, inner: { x: X, y: Y, w, h }, look: placed, b0, b1 };
+  return { w: W, h: H, inner: { x: X, y: Y, w, h }, look: placed, b0, b1, eyeY };
 }
 
 /** Snap guides (0.17.0): along the wall (x) and up it (y). */

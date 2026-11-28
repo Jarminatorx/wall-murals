@@ -48,7 +48,8 @@ const dataUrl = await page.evaluate(async cases => {
     { title: "Gain 0.1 (lead and panes thin)", eye, look: { alphaGain: 0.1 } },
     { title: "As set, darkness 0 (same blocking)", eye, ambient: 1 },
     { title: "Eye 5 ft (token on the floor)", eye: { ...eye, z: 5 * ft } },
-    { title: "Invert (bars are glass)", eye, look: { alphaInvert: true } }
+    { title: "Invert (bars are glass), raised token", eye, look: { alphaInvert: true } },
+    { title: "Invert, eye 5 ft: the hole is above the eyes", eye: { ...eye, z: 5 * ft }, look: { alphaInvert: true } }
   ];
   const COLS = 3, ROWS = Math.ceil(list.length / COLS);
   const run = (rig, items, grey) => {

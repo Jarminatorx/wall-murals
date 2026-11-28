@@ -321,7 +321,12 @@ export const EDGE_SOFT = 0.08;
 /** The look's version this module writes (the sheet saves it as `blend`): 4 since 0.19.0 (alpha as density). */
 export const LOOK_VERSION = 4;
 /** How the image meets its wall: stretched to it, fitted inside it keeping its shape, or covering it keeping its shape. */
-export const FITS = Object.freeze(["stretch", "fit", "cover"]);
+export const FITS = Object.freeze(["stretch", "fit", "cover", "height"]);
+/**
+ * Wall height from the image (0.21.0, a Fit since the user asked; was the Height From Image box, 0.8.0): the wall as tall
+ * as the image is for its length, the image on it as it is (stretched by nothing). The old box still counts. Not on doors.
+ */
+export const heightFromImageOn = f => f?.fit === "height" || f?.heightFromImage === true || f?.heightFromImage === "true";
 
 /** "#rrggbb" (or "#rgb") → [r, g, b] 0–1; anything else → white. */
 export function rgbOf(hex) {
@@ -365,7 +370,7 @@ export function lookFrom(o = {}) {
 export function placeLook(look, wallAspect, imageAspect) {
   // The wall's shape, for Rotation (0.10.0): turning the image keeps its shape on a wall that isn't square.
   if (wallAspect > 0) look = { ...look, aspect: wallAspect };
-  if (look.fit === "stretch" || !(wallAspect > 0) || !(imageAspect > 0)) return look;
+  if ((look.fit !== "fit" && look.fit !== "cover") || !(wallAspect > 0) || !(imageAspect > 0)) return look;   // stretch, height (0.21.0)
   const r = imageAspect / wallAspect;   // > 1: the image is wider than the wall, for its height
   const out = { ...look };
   if ((look.fit === "fit") === (r > 1)) out.scaleY = look.scaleY / r; else out.scaleX = look.scaleX * r;

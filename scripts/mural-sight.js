@@ -21,7 +21,7 @@
  * but no flat pieces stand (the eye shadow hides what the image hides, in 3D). Without it, the pieces are back.
  */
 
-import { MODULE_ID, SIGHT, FROST_LIMITS, lookFrom, placeLook, sightProfile, sightRuns, eyeRow, pixelReader, heightFromImage } from "./mural-geometry.js";
+import { MODULE_ID, SIGHT, FROST_LIMITS, lookFrom, placeLook, sightProfile, sightRuns, eyeRow, pixelReader, heightFromImage, heightFromImageOn } from "./mural-geometry.js";
 import { pixelsFor } from "./card-preview.js";
 
 /** Eyes sit at this share of a token's height. */
@@ -48,7 +48,24 @@ export function viewer() {
 }
 
 export function eyeLevel() {
-  const t = viewer(), d = t?.document;
+  return eyeLevelOf(viewer());
+}
+
+/** The token controlled last (0.21.0): the card's eye line keeps it while the Walls layer has it released. */
+let lastViewer = null;
+const alive = t => !!t && !t.destroyed && (canvas?.tokens?.placeables ?? []).includes(t);
+/**
+ * The card's eye (0.21.0, the user: "the Eye line based on the eye height of a selected token"): the viewer's, else
+ * the token controlled last on this scene (selecting a wall releases it), else the default. { eye, token }.
+ */
+export function cardEye() {
+  const t = viewer() ?? (alive(lastViewer) ? lastViewer : null);
+  return { eye: eyeLevelOf(t), token: t };
+}
+
+/** A token's eye level (scene units, absolute); none: the viewed level's floor + 0.9 squares. */
+export function eyeLevelOf(t) {
+  const d = t?.document;
   // 0.15.13 (EWH 0.5.2): with Wall Height active, the eye is its Token#losHeight (elevation + its token height), as
   // Enhanced Wall Height's and Slow Doors' are, so their strips and our shadows meet at the same lines of sight.
   if (t && game.modules?.get?.("wall-height")?.active && Number.isFinite(Number(t.losHeight))) return Number(t.losHeight);
@@ -70,7 +87,7 @@ export function sightFor(doc, f, pixels, heights, eye = eyeLevel()) {
   const lenUnits = Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]) / k;
   let { bottom, top } = heights;
   // Height from the image (0.8.0): as tall as the image for the wall's length, as the shadows have it.
-  const fromImage = f.heightFromImage === true && !isDoor(doc) ? heightFromImage(lenUnits, pixels.w, pixels.h) : null;
+  const fromImage = heightFromImageOn(f) && !isDoor(doc) ? heightFromImage(lenUnits, pixels.w, pixels.h) : null;
   if (fromImage) top = bottom + fromImage;
   if (!(top > bottom) || !(lenUnits > 0)) return null;
   const look = placeLook(lookFrom(f), lenUnits / (top - bottom), pixels.w / pixels.h);
@@ -257,7 +274,8 @@ export function installSight(d) {
   Hooks.on("canvasTearDown", () => { pieces.clear(); touched.clear(); });
   Hooks.on("updateWall", (doc, changes) => { if (foundry.utils?.hasProperty?.(changes ?? {}, `flags.${MODULE_ID}`) || pieces.has(doc.id)) queueWall(doc.id); });
   Hooks.on("deleteWall", doc => clearPieces(doc.id));
-  Hooks.on("controlToken", eyeMaybeMoved);
+  Hooks.on("controlToken", (t, on) => { if (on && t) lastViewer = t; eyeMaybeMoved(); });
+  Hooks.on("canvasTearDown", () => { lastViewer = null; });
   Hooks.on("updateToken", (doc, changes) => { if ("elevation" in (changes ?? {}) || "width" in (changes ?? {}) || foundry.utils?.hasProperty?.(changes ?? {}, "flags.wall-height")) eyeMaybeMoved(); });
 }
 

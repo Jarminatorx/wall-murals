@@ -629,6 +629,13 @@ for (const alt of [45, 30, 60]) {
   check("layout outside the bound: none", G.maskLayout([[2000, 2000, 2100, 2000, 2100, 2100]], [0, 0, 1000, 1000]) === null);
 }
 
+// ---- 0.21.0: Height From Image as a Fit ("height") ----
+{
+  check("Fit 'height': listed, and the wall's height from the image", G.FITS.includes("height") && G.heightFromImageOn({ fit: "height" }) && G.heightFromImageOn({ heightFromImage: true }) && !G.heightFromImageOn({ fit: "cover" }));
+  const L = G.placeLook(G.lookFrom({ fit: "height" }), 2, 1.5);
+  check("Fit 'height': the image on the wall as it is (no Fit / Cover scaling)", L.scaleX === 1 && L.scaleY === 1 && L.fit === "height", JSON.stringify([L.scaleX, L.scaleY, L.fit]));
+}
+
 // ---- A directional light's bound: the view, snapped (0.17.1) ----------------------------------
 {
   const scene = [0, 0, 4800, 4800], view = [252, 1098, 2496, 1404], b = G.viewBound(view, scene);

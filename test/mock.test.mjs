@@ -368,7 +368,7 @@ const result = await page.evaluate(async () => {
   check("window: Colour starts folded", winEl.querySelector('[data-pwm-key="pwm:pv:colour"]')?.classList.contains("pwm-collapsed"));
   const wcv = winEl.querySelector(".pwm-pv-canvas");
   const at2 = (fu, fv) => { const d = pv.lastDraw; return cpx(wcv, Math.floor(d.inner.x + fu * d.inner.w), Math.floor(d.inner.y + fv * d.inner.h)); };
-  check("window: a bigger card, the wall fitted with a frame round it", pv.lastDraw && pv.lastDraw.inner.w > 260 && pv.lastDraw.inner.x > 0, JSON.stringify(pv.lastDraw?.inner));
+  check("window: a bigger card, the wall fitted with a frame round it (40 px at least, 0.21.0: room for the marks)", pv.lastDraw && pv.lastDraw.inner.w > 200 && pv.lastDraw.inner.x >= 24, JSON.stringify(pv.lastDraw?.inner));
   check("window: the clear quarter shows the checkerboard, the rest stops the light", isChecker(at2(0.1, 0.5)) && at2(0.6, 0.5).every(v => v < 4), `${at2(0.1, 0.5)} ${at2(0.6, 0.5)}`);
   const sx = form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleX"]');
   sx.value = "-1"; sx.dispatchEvent(new Event("input", { bubbles: true }));
@@ -426,13 +426,30 @@ const result = await page.evaluate(async () => {
     wcv.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: down.clientX + 3 }));
     check("snap: a small drag lands Offset on the middle", Number(sOx.value) === 0 && pv.guides?.[0]?.axis === "x" && pv.snapText.includes("SnapMiddle"), `${sOx.value} ${pv.snapText}`);
     pv.draw(null, true); out.shots["preview-snap"] = wcv.toDataURL();
+    // 0.21.0: the snap chip and the length / height marks are the window's own (crisp), not in the canvas.
+    {
+      const chip = winEl.querySelector(".pwm-pv-snap"), svg = winEl.querySelector(".pwm-pv-dims");
+      check("window 0.21: the snap chip is HTML over the card", !!chip && !chip.hidden && chip.textContent.includes("SnapMiddle"), chip?.outerHTML);
+      const texts = [...(svg?.querySelectorAll("text") ?? [])].map(t => t.textContent);
+      check("window 0.21: the wall's length as a wall (two handles) and its height dotted, both labelled", svg?.querySelectorAll("circle").length === 2 && !!svg.querySelector("line[stroke-dasharray]") && texts.some(t => t.startsWith("20")) && texts.length >= 2, JSON.stringify(texts));
+    }
     wcv.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: down.clientX + 3, altKey: true }));
-    check("snap: Alt drags freely", Math.abs(Number(sOx.value) - round3(3 * k / w)) < 1e-3 && !pv.guides, sOx.value);
+    check("snap: Alt drags freely", Math.abs(Number(sOx.value) - round3(3 * k / w)) < 1e-3 && !pv.guides, `${sOx.value} want ${round3(3 * k / w)} k ${k} w ${w}`);
     await frames(2);
     check("snap: dragging draws drafts", pv.draws.draft > drafts && wcv.width <= PW.DRAFT_MAX + 1, `${pv.draws.draft} ${wcv.width}`);
     wcv.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
     await new Promise(r => setTimeout(r, 220)); await frames(2);
     check("snap: the full card once the drag ends", !pv.dragging && wcv.width > PW.DRAFT_MAX && !pv.guides, wcv.width);
+    // 0.21.0: a picture of the window's card with its marks (test/out/preview-marks.png), to look at.
+    {
+      const svg = winEl.querySelector(".pwm-pv-dims"), W = Math.round(wcv.clientWidth), H = Math.round(wcv.clientHeight);
+      const comp = document.createElement("canvas"); comp.width = W; comp.height = H;
+      const g2 = comp.getContext("2d"); g2.drawImage(wcv, 0, 0, W, H);
+      const xml = new XMLSerializer().serializeToString(svg).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" style="font-family:sans-serif"');
+      const im = new Image(); im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+      try { await im.decode(); g2.drawImage(im, 0, 0); } catch { /* the card alone */ }
+      out.shots["preview-marks"] = comp.toDataURL();
+    }
     // Keys: Right nudges 0.5 ft along the 20 ft wall; Shift a square (5 ft); ] turns 1°, Shift 15°.
     sOx.value = ""; sOx.dispatchEvent(new Event("input", { bubbles: true }));
     wcv.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
@@ -1088,6 +1105,13 @@ const result = await page.evaluate(async () => {
       for (let y = 0; y < cardCnv.height; y++) for (let x = 0; x < cardCnv.width; x++) { const o = (y * cardCnv.width + x) * 4; if (d[o + 1] > 200 && d[o] < 100 && d[o + 2] < 160) { best ??= { y, x0: x, x1: x }; if (y === best.y) best.x1 = x; } }
       return best; })();
     check("sight: the card draws a green eye line in the window", !!inner && inner.x1 - inner.x0 > 10, JSON.stringify(inner));
+    // 0.21.0 (the user: below a 4 ft top the line vanished): eyes above the top, the line still drawn (dashed) above the wall.
+    {
+      const CP = await import("http://t/scripts/card-preview.js");
+      const c2 = document.createElement("canvas");
+      const r2 = CP.drawCard(c2, { pixels: null, look: {}, length: 20, height: 3, box: { length: 20, height: 20 }, width: 260, maxHeight: 320, frame: 6, sight: { eye: 5, v: -0.7, runs: [{ from: 0, to: 1, kind: "open" }] } });
+      check("sight: eyes over a low wall, the eye line drawn above it", Number.isFinite(r2.eyeY) && r2.eyeY < r2.inner.y && r2.eyeY > 0, JSON.stringify([r2.eyeY, r2.inner]));
+    }
     const doorSel = sf.querySelector('select[name="door"]');
     doorSel.value = "1"; doorSel.dispatchEvent(new Event("change", { bubbles: true }));
     check("sight: on a door without Slow Doors' image bars (no Slow Doors, not @door), dimmed with a note, still settable", !sel.disabled && sel.closest(".pwm-row")?.classList.contains("pwm-na") && sel.closest(".pwm-row")?.dataset.tooltip?.includes("SightDoorOff"));
@@ -1471,11 +1495,40 @@ const result = await page.evaluate(async () => {
     check("eye shadow overlay: the thinned disc lets 1 − its density by (0x30)", Math.abs(oshade(1400, 900) - 0x30) < 14 && Math.abs(oshade(1400, 900, 1) - oshade(1400, 900)) < 3, `${oshade(1400, 900)} ${oshade(1400, 900, 1)}`);
     check("eye shadow overlay: 1 beside the disc's shadow and nearer the wall", oshade(1220, 900) > 250 && oshade(1400, 1120) > 250, `${oshade(1220, 900)} ${oshade(1400, 1120)}`);
     check("eye shadow overlay: placed over the picture, multiplying", !!ES.state.overlay && ES.state.overlay.visible && ES.state.overlay.blendMode >= 7000, String(ES.state.overlay?.blendMode));
+    // 0.21.0 (the user, v14: wall lines, doors and icons tinted; a wedge past the window): the environment's last
+    // child, under the fog and the interface.
+    {
+      const envWas = canvas.environment, ifWas = canvas.interface;
+      const env = new PIXI.Container(), iface = new PIXI.Container();
+      env.addChild(new PIXI.Container()); canvas.stage?.addChild?.(env); canvas.stage?.addChild?.(iface);
+      canvas.environment = env; canvas.interface = iface;
+      ES.update();
+      check("eye shadow overlay: the environment's last child, not in the interface", ES.state.overlay?.parent === env && env.children[env.children.length - 1] === ES.state.overlay && ES.state.overlay.parent !== iface, String(ES.state.overlay?.parent?.constructor?.name));
+      env.addChild(new PIXI.Container()); ES.update();
+      check("eye shadow overlay: kept last when something comes after it", env.children[env.children.length - 1] === ES.state.overlay);
+      canvas.environment = envWas; canvas.interface = ifWas; env.parent?.removeChild(env); iface.parent?.removeChild(iface);
+      ES.state.overlay?.parent?.removeChild(ES.state.overlay); ES.update();
+    }
     // 0.14.4: Frost scatters the view beyond the glass, not the image on it: the eye shadow stays as it is.
     for (const fr of [0.05, 0.3, 0.75]) {
       ew.flags["penumbra-wall-murals"].mural.frost = fr;
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       check(`eye shadow: Frost ${fr} doesn't wear it away`, Math.abs(oshade(1400, 900) - 0x30) < 14 && shade(1400, 900) > 235 && oshade(1220, 900) > 240, `${oshade(1400, 900)} ${shade(1400, 900)} ${oshade(1220, 900)}`);
+    }
+    // 0.21.0 (the user: Invert worked for light, not for sight): ticked, the disc (alpha 1) is clear and the clear
+    // image round it solid, in Foundry's mask and the overlay alike.
+    {
+      const mf = ew.flags["penumbra-wall-murals"].mural;
+      Object.assign(mf, { frost: 0, alphaGain: 1, tint: "#ffffff", alphaInvert: true });
+      Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+      window.__invertProbe = { disc: [shade(1400, 900), oshade(1400, 900)], beside: [shade(1220, 900), oshade(1220, 900)], key: ES.state.key };
+      check("eye shadow: Invert: the disc's shadow is seen, clear", shade(1400, 900) > 235 && oshade(1400, 900) > 240, JSON.stringify(window.__invertProbe));
+      check("eye shadow: Invert: the clear image round the disc now hides", shade(1220, 900) < 30, JSON.stringify(window.__invertProbe));
+      mf.alphaInvert = false;
+      Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+      check("eye shadow: Invert off again: the disc hides", shade(1400, 900) < 30, shade(1400, 900));
+      mf.alphaGain = 1 - 0x30 / 255; mf.tint = "#ffe0e0"; mf.frost = 0.75;
+      Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
     }
     {
       // 0.14.4: while the eye shadow runs, the view through glass covers the whole pane (fog hides the rest).
@@ -1576,6 +1629,17 @@ const result = await page.evaluate(async () => {
       check("image bars: not for another vision source, nor with none given", api.coversDoorSight("bars", other) === false && api.coversDoorSight("bars") === false);
       check("image bars: a door it doesn't cover, false", api.coversDoorSight("d1", viewer) === false);
       check("image bars: Slow Doors told (doorSightChanged)", told.includes("bars"), JSON.stringify(told));
+      // 0.21.0 (the user: after a reload a mural door blocked the view until opened): the first cover also tells
+      // what a value change tells (glassChanged), once per canvas.
+      {
+        const gl = []; const onG = d => gl.push(d?.id);
+        Hooks.on("penumbraWallMurals.glassChanged", onG);
+        EM._test.doors.announced.delete("bars"); EM._test.doors.ids.delete("bars");
+        const a0 = EM.stats.doorsAnnounced;
+        ES.update(); ES.update();
+        check("image bars: a door's first cover tells glassChanged once", EM.stats.doorsAnnounced === a0 + 1 && gl.filter(x => x === "bars").length === 1, JSON.stringify([EM.stats.doorsAnnounced - a0, gl]));
+        Hooks.off("penumbraWallMurals.glassChanged", onG);
+      }
       check("image bars: castsDoorLight while its leaf is cast", api.castsDoorLight("bars") === true && api.castsDoorLight(bars) === true);
       // 0.15.19 (Slow Doors): drawsDoorSight: the door's mural on with Sight from the image, whatever its Glass.
       check("drawsDoorSight: on, Sight from the image", api.drawsDoorSight("bars") === true && api.drawsDoorSight(bars) === true && api.drawsDoorSight("d1") === false);

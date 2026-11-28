@@ -19,7 +19,7 @@
  * shadow, so the wall must let light by); off puts back what it was. Either stays the user's to change.
  */
 
-import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA } from "./mural-geometry.js";
+import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, heightFromImageOn } from "./mural-geometry.js";
 import { drawCard, pixelsFor, imageState } from "./card-preview.js";
 import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
 import { createKit } from "../kit/kit.js";
@@ -229,6 +229,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const section = document.createElement("fieldset");
     section.className = "pwm-section pwm-mural";
     section.dataset.pwmKey = "pwm:main";
+    // 0.21.0: Height From Image is a Fit now ("height"); a wall saved with the old box shows it, and saving clears the box.
+    const fitNow = f.heightFromImage === true || f.heightFromImage === "true" ? (f.fit && f.fit !== "stretch" ? f.fit : "height") : (FITS.includes(f.fit) ? f.fit : "stretch");
     section.innerHTML = `
       ${kit.ui.legend(L("Legend"), { toggle: { name: field("enabled"), checked: on, hint: L("EnabledHint") } })}
       <p class="pwm-note pwm-status" hidden></p>
@@ -237,7 +239,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${door ? row(L("Bars3D"), L("Bars3DHint"), '<input type="checkbox" class="pwm-bars3d">', { cls: "pwm-bars3d-row" }) : ""}
         ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`))}
         ${row(L("Thickness"), L("ThicknessHint"), kit.ui.number(field("thickness"), val(f.thickness), { min: 0, step: 0.5, placeholder: "0", unit: units }))}
-        ${row(L("HeightFromImage"), L("HeightFromImageHint"), check("heightFromImage"))}
+        <input type="hidden" name="${field("heightFromImage")}" value="false">
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
         ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "wall") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
       `)}
@@ -272,7 +274,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
           <p class="pwm-height-warning" hidden></p>
         </div>
         <div class="pwm-pgrid">
-          ${prow(L("Fit"), L("FitHint"), `<select name="${field("fit")}">${FITS.map(k => `<option value="${k}" ${(f.fit ?? "stretch") === k ? "selected" : ""}>${esc(L(`Fit_${k}`))}</option>`).join("")}</select>`)}
+          ${prow(L("Fit"), L("FitHint"), `<select name="${field("fit")}" class="pwm-fit">${FITS.map(k => `<option value="${k}" ${fitNow === k ? "selected" : ""}>${esc(L(`Fit_${k}`))}</option>`).join("")}</select>`)}
           ${prow(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${field("repeat")}" ${f.repeat === true ? "checked" : ""}>`)}
           ${prow(L("Scale"), L("ScaleHint"), `${pair("scaleX", "scaleY", f, 0.05)}<button type="button" class="pwm-link" data-tooltip="${esc(L("LinkScale"))}" aria-pressed="${(f.scaleX ?? 1) === (f.scaleY ?? 1)}"><i class="fa-solid fa-link"></i></button>`)}
           ${prow(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY", f, 0.05))}
@@ -295,6 +297,18 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); kit.refit(app); } }, 0);
     // Kit 1.6: the legend and the sub-heads collapse, and the legend's box dims the body while it's off (pwm-off).
     kit.ui.finish(app, root, section);
+    // Kit 1.6.4: right-click a row for Copy, Paste and Reset to default (Placement's rows too); the legend or a
+    // sub-group title resets all of it. One clipboard with Slow Doors. Colours (Tint, Fill) reset to their defaults;
+    // other fields that show their default as a placeholder reset to blank.
+    kit.menu.basic(section, {
+      enabled: () => game.user?.isGM, rows: ".pwm-prow",
+      defaultOf: el => {
+        const key = String(el?.name ?? el?.getAttribute?.("name") ?? "").split(".").pop();
+        if (key === "tint" || key === "fillColor") return LOOK_DEFAULTS[key];
+        const box = el?.matches?.("input, select") ? el : null;
+        return el?.hasAttribute?.("placeholder") || box?.placeholder ? "" : undefined;
+      }
+    });
 
     // The fallback browse button (no <file-picker> element).
     // A door: one click puts "@door" in the Image field (the door's own image, whatever it's changed to later).
@@ -315,7 +329,16 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
 
     // Turn to face each light: not on doors (a door's leaves stand where the door puts them), following the door type.
     const face = section.querySelector(".pwm-face");
+    // 0.21.0: on a door, Fit's "Wall height from image" is off (a door is its wall); a door set to it reads as Stretch.
+    const lockFitHeight = () => {
+      const opt = section.querySelector('.pwm-fit option[value="height"]');
+      if (!opt) return;
+      opt.disabled = isDoorWall();
+      if (opt.disabled && opt.selected) { const sel = opt.parentElement; sel.value = "stretch"; }
+    };
+    lockFitHeight();
     const lockFace = () => {
+      lockFitHeight();
       if (!face) return;
       const locked = isDoorWall();
       face.disabled = locked;
@@ -501,7 +524,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       const img = String(values.image ?? "").trim();
       const pixels = pixelsFor(doorImageOf(doc, img), () => { drawCards(); showStatus(); });
       // Height from the image (0.8.0): the card as tall as the image is for the wall's length.
-      if (values.heightFromImage && pixels && !isDoorWall() && size.length > 0) size.height = size.length * pixels.h / pixels.w;
+      if (heightFromImageOn(values) && pixels && !isDoorWall() && size.length > 0) size.height = size.length * pixels.h / pixels.w;
       const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};
       const look = { ...values, ...fillDefault };
       const m = motionNow(values);
@@ -549,10 +572,15 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     section.querySelector(".pwm-popout")?.addEventListener("click", ev => { ev.preventDefault(); touchControl(ctl); openPreview(ctl); });
     // The wall itself changed (its heights saved, Slow Doors' door fields, which save at once): the card again.
     let closed = false;
-    const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) requestAnimationFrame(() => { drawCards(); statusSoon(); }); });
+    // 0.21.0 (the user): with the Mural box off, nothing outside the section redraws the card or the window (Wall
+    // Height's fields, the wall saving); ticking the box on is an edit in the section, so it draws then.
+    const muralOn = () => section.querySelector(".pwm-legend-toggle")?.checked !== false;
+    const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) requestAnimationFrame(() => { if (muralOn()) drawCards(); statusSoon(); }); });
     // 0.13.1: a light's mask redrawn (an image finished loading, a light reached it): the status line again. It used
     // to look only once, 300 ms after an edit, so a new image still loading left "No light casts it" standing.
     const maskHook = Hooks.on("penumbraWallMurals.maskChanged", () => { if (section.isConnected) statusSoon(); });
+    // 0.21.0: the eye line follows the selected token (its eyes), so a token selected redraws the card.
+    const eyeHook = Hooks.on("controlToken", (t, on) => { if (on && section.isConnected && muralOn()) requestAnimationFrame(() => drawCards()); });
     // The card window goes with the sheet.
     // This render's listeners, hooks and timers, gone on the next render or the close (0.17.0).
     const cleanup = () => {
@@ -567,6 +595,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       Hooks.off("closeWallConfig", hookId);
       Hooks.off("updateWall", wallHook);
       Hooks.off("penumbraWallMurals.maskChanged", maskHook);
+      Hooks.off("controlToken", eyeHook);
       if (app._pwmCleanup === cleanup) app._pwmCleanup = null;
     };
     app._pwmCleanup = cleanup;
@@ -585,7 +614,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       sync();
       statusSoon();
       // Any field of the sheet (the wall's heights, its door type, its Light…): the card follows at once.
-      if (!section.contains(ev?.target)) { requestAnimationFrame(() => drawCards()); return; }
+      if (!section.contains(ev?.target)) { if (muralOn()) requestAnimationFrame(() => drawCards()); return; }
       if (frame) return;
       frame = requestAnimationFrame(() => { frame = 0; if (closed) return; preview?.(doc.id, readValues(form)); drawCards(); });
     };
