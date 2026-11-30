@@ -12,7 +12,7 @@
  * - Motion: Sway, Speed, Gust, Spin, Drift, Direction (the card moves with them).
  * A status line under the legend says why there's no shadow when there isn't one.
  * The pop-out button opens the preview window (0.17.0, preview-window.js), which works through this sheet's card
- * controller (card-control.js): the sheet stays the one source of truth.
+ * controller (the kit's, kit.preview): the sheet stays the one source of truth.
  * Where: on a door, straight after Slow Doors' section (else after core's Door Animation); elsewhere after core's
  * restrictions. Every change shows on the canvas at once (the live preview); closing without saving puts the
  * wall's own values back. Turning the mural on sets the wall's Light restriction to None (a mural casts its own
@@ -20,13 +20,12 @@
  */
 
 import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, heightFromImageOn } from "./mural-geometry.js";
-import { drawCard, pixelsFor, imageState } from "./card-preview.js";
+import { pixelsFor, imageState } from "./card-preview.js";
 import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
-import { createKit } from "../kit/kit.js";
-import { controlFor, touchControl, dropControl } from "./card-control.js";
-import { openPreview, previewTarget } from "./preview-window.js";
+import { kit } from "./panel-kit.js";
+import { pv, PREVIEW_CSS } from "./preview-window.js";
 
-export const kit = createKit({ prefix: "pwm", storeKey: `${MODULE_ID}.panel.collapsed` });
+export { kit };
 
 const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
 
@@ -64,7 +63,6 @@ function prow(label, hint, control, cls = "") {
 }
 
 /** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
-const CARD_BOX_HEIGHT = 20;
 
 /** Only what the kit doesn't have (kit 1.6 has the sub-heads, the legend's box and % rows): the card and Placement's two columns. */
 const CSS = `
@@ -74,16 +72,6 @@ const CSS = `
 .pwm-section .pwm-row > .pwm-ctl > button { flex: 0 0 auto; width: 28px; padding: 0; margin: 0; }
 .pwm-section .pwm-status { margin: 0.1rem 0 0; }
 .pwm-section .pwm-status.pwm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
-.pwm-section .pwm-place { display: grid; grid-template-columns: minmax(150px, 5fr) 7fr; gap: 10px; align-items: start; padding: 2px 0 4px; }
-.pwm-section .pwm-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.pwm-section .pwm-card-canvas { display: block; max-width: 100%; align-self: center; image-rendering: pixelated; border-radius: 4px; cursor: grab; touch-action: none; }
-.pwm-section .pwm-card-canvas:active { cursor: grabbing; }
-.pwm-section .pwm-card-bar { display: flex; align-items: center; gap: 6px; }
-.pwm-section .pwm-card-bar button { flex: 0 0 auto; width: 28px; height: 26px; padding: 0; line-height: 1; margin: 0; }
-.pwm-section .pwm-card-bar button[aria-pressed="false"] { opacity: 0.45; }
-.pwm-section .pwm-card-size { margin-left: auto; font-size: var(--font-size-12, 12px); opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pwm-section .pwm-card-tip { margin: 0; font-size: var(--font-size-11, 11px); opacity: 0.55; line-height: 1.3; }
-.pwm-section .pwm-height-warning { margin: 0; font-size: var(--font-size-11, 11px); line-height: 1.3; color: var(--color-level-warning, #ee9b3a); }
 .pwm-section .pwm-pgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: var(--pwm-row-gap); align-items: center; min-width: 0; }
 .pwm-section .pwm-prow { display: contents; }
 .pwm-section .pwm-prow > .pwm-label { white-space: nowrap; line-height: var(--pwm-ctl-h); }
@@ -95,7 +83,6 @@ const CSS = `
 .pwm-section .pwm-link { flex: 0 0 auto; width: 26px; height: var(--pwm-ctl-h); padding: 0; margin: 0; line-height: 1; opacity: 0.45; }
 .pwm-section .pwm-link[aria-pressed="true"] { opacity: 1; }
 .pwm-section .pwm-prow.pwm-na > * { opacity: 0.45; }
-@container (max-width: 380px) { .pwm-section .pwm-place { grid-template-columns: 1fr; } }
 `;
 
 function injectCSS() {
@@ -103,7 +90,7 @@ function injectCSS() {
   if (document.getElementById("pwm-sheet-css")) return;
   const style = document.createElement("style");
   style.id = "pwm-sheet-css";
-  style.textContent = CSS;
+  style.textContent = CSS + PREVIEW_CSS;
   document.head.append(style);
 }
 
@@ -209,7 +196,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // 0.17.0: one controller per sheet, kept across its re-renders (the preview window works through it). A
     // re-render rebuilt the form's content, so the last render's listeners and hooks go first: on v14's sheets the
     // window element (and so `win` below) stays, and they would pile up, each edit handled once per render.
-    const ctl = controlFor(app);
+    const ctl = pv.control(app);
     try { app._pwmCleanup?.(); } catch { /* the last render's own */ }
     const ac = new AbortController(), sig = { signal: ac.signal };
     const saved = doc.flags?.[MODULE_ID]?.mural ?? {};
@@ -261,18 +248,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("Frost"), L("FrostHint"), pctRange("frost", f))}
         ${row(L("Ripple"), L("RippleHint"), pctRange("ripple", f))}
       `)}
-      ${sub("pwm:placement", L("PlacementLegend"), `<div class="pwm-place">
-        <div class="pwm-card">
-          <canvas class="pwm-card-canvas"></canvas>
-          <div class="pwm-card-bar">
-            <button type="button" class="pwm-popout" data-tooltip="${esc(L("PopOut"))}"><i class="fa-solid fa-up-right-from-square"></i></button>
-            <button type="button" class="pwm-reset" data-tooltip="${esc(L("ResetPlacement"))}"><i class="fa-solid fa-arrow-rotate-left"></i></button>
-            <button type="button" class="pwm-play" aria-pressed="true" data-tooltip="${esc(L("PlayCard"))}"><i class="fa-solid fa-film"></i></button>
-            <span class="pwm-card-size"></span>
-          </div>
-          <p class="pwm-card-tip">${L("CardTip")}</p>
-          <p class="pwm-height-warning" hidden></p>
-        </div>
+      ${sub("pwm:placement", L("PlacementLegend"), pv.cardHtml({ side: `
         <div class="pwm-pgrid">
           ${prow(L("Fit"), L("FitHint"), `<select name="${field("fit")}" class="pwm-fit">${FITS.map(k => `<option value="${k}" ${fitNow === k ? "selected" : ""}>${esc(L(`Fit_${k}`))}</option>`).join("")}</select>`)}
           ${prow(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${field("repeat")}" ${f.repeat === true ? "checked" : ""}>`)}
@@ -281,8 +257,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
           ${prow(L("Rotation"), L("RotationHint"), lookRange("rotation", f, -180, 180, 1, 0, "°"))}
           ${prow(L("Fill"), L("FillHint"), colourControl(val(f.fillColor) || LOOK_DEFAULTS.fillColor), "pwm-fill")}
           ${prow(L("FillOpacity"), L("FillOpacityHint"), lookRange("fillOpacity", f, 0, 1, 0.05, door ? 1 : 0), "pwm-fill")}
-        </div>
-      </div>`, { grid: false })}
+        </div>` }), { grid: false })}
       ${sub("pwm:motion", L("MotionLegend"), `
         ${row(L("Sway"), L("SwayHint"), range(swayField("amount"), sw.amount, 0, 5, 0.1, 0, units))}
         ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25))}
@@ -480,9 +455,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     let statusTimer = 0;
     const statusSoon = () => { clearTimeout(statusTimer); statusTimer = setTimeout(showStatus, 300); };
 
-    // The card: the mural as it stands on its wall (in Placement, and a bigger one popped out).
-    const card = section.querySelector(".pwm-card-canvas"), sizeLabel = section.querySelector(".pwm-card-size");
-    let lastDraw = null;
+    // The card: the mural as it stands on its wall (in Placement, and a bigger one popped out). 0.22.0: the kit's
+    // preview shell (kit.preview, preview-window.js) draws, plays and handles it; this sheet says what it shows.
     // The wall's heights as the sheet has them (0.10.1): Wall Height's top / bottom fields, found by name anywhere in
     // the window, used only once edited (a field that hasn't changed since the sheet opened may be a stand-in a
     // compact layout keeps; the saved heights are the truth until then). "" or a word: no top (endless).
@@ -503,18 +477,16 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
     // Moving (0.11.0): with Sway, Spin or Drift set, the card plays them (about 15 frames a second, only while it's
     // on screen). The film button pauses it; the shadows on the canvas move either way.
-    const play = section.querySelector(".pwm-play");
     const phase = phaseOf(doc.id ?? "");
-    let anim = 0, lastFrame = 0, moving = false;
     const motionNow = v => {
       const sway = v.motion?.sway ?? {};
       const spin = Number(v.spin) || 0, drift = Number(v.drift) || 0;
       return { sway, on: swaying(sway) || !!spin || (!!drift && !!v.repeat) || Number(v.ripple) > 0 };
     };
-    const playing = () => play.getAttribute("aria-pressed") === "true";
     /**
      * What the card shows now (0.17.0: shared with the preview window, through the controller): drawCard's options
-     * without the sheet's box and size, the wall's size, whether it moves. `now`: an animation frame's time.
+     * without the sheet's box and size, the wall's size, whether it moves. `now`: an animation frame's time (null:
+     * still; the kit passes one while the card plays).
      */
     const cardOpts = (now = null) => {
       const values = readValues(form);
@@ -522,65 +494,32 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       const size = sizeOf?.(doc, { ...values, ...editedHeights(), door: isDoorWall() }) ?? { length: 0, height: 0, units: "" };
       // "@door": the door's own image (core's door animation texture), as the shadows use it.
       const img = String(values.image ?? "").trim();
-      const pixels = pixelsFor(doorImageOf(doc, img), () => { drawCards(); showStatus(); });
+      const pixels = pixelsFor(doorImageOf(doc, img), () => { ctl.changed(); showStatus(); });
       // Height from the image (0.8.0): the card as tall as the image is for the wall's length.
       if (heightFromImageOn(values) && pixels && !isDoorWall() && size.length > 0) size.height = size.length * pixels.h / pixels.w;
       const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};
       const look = { ...values, ...fillDefault };
       const m = motionNow(values);
-      const t = m.on && playing() ? (now ?? performance.now()) / 1000 : null;
+      const t = m.on && Number.isFinite(now) ? now / 1000 : null;
       const sway = t !== null && size.length > 0 ? swayOffset(m.sway, t * 1000, phase) / size.length : 0;
       const gridUnits = Number(canvas?.scene?.grid?.distance) || 5;
       // Sight from the image (0.12.0): the eye line and what sight does along the wall, under the card.
       const sight = values.sight === "image" && !isDoorWall() ? sightOf?.(doc, { ...values, ...editedHeights() }) ?? null : null;
       return { opts: { pixels, look, length: size.length, height: size.height, band: size.band, t, sway, gridUnits, sight }, size, moving: m.on, values };
     };
-    const drawCards = (now = null) => {
-      const { opts, size, moving: m } = cardOpts(now);
-      moving = m;
-      // No top (an endless wall or doorway): the world's Mural height stands in. Say so.
-      const warn = section.querySelector(".pwm-height-warning");
-      const msg = size.endless === "door" ? L("DoorEndless") : size.endless === "wall" ? game.i18n.format("PENUMBRA_MURALS.Sheet.WallEndless", { height: size.height }) : "";
-      if (warn && warn.textContent !== msg) { warn.textContent = msg; warn.hidden = !msg; }
-      // A fixed box (0.10.2): the card is the size a 20 ft wall of this length would be; the wall drawn in it to scale.
-      lastDraw = { ...drawCard(card, { ...opts, box: { length: size.length, height: CARD_BOX_HEIGHT }, width: 260, maxHeight: 320, frame: 6 }), band: size.band };
-      const r = v => Math.round(v * 10) / 10;
-      const text = size.length > 0 ? `${r(size.length)} × ${r(size.height)} ${size.units ?? ""}`.trim() : "";
-      if (sizeLabel.textContent !== text) sizeLabel.textContent = text;
-      play.hidden = !moving;
-      if (moving && !anim) anim = requestAnimationFrame(tick);
-      // The preview window follows any change (not the card's own animation frames: it plays its own).
-      if (now === null) ctl.notify("values");
-    };
-    const tick = now => {
-      anim = 0;
-      if (!section.isConnected || !moving || !playing()) return;
-      // Only while someone can see it, and not while the preview window shows this wall (0.17.0: it plays it).
-      const seen = card.offsetParent !== null && !section.classList.contains("pwm-collapsed") && previewTarget() !== ctl;
-      if (seen && now - lastFrame >= 66) { lastFrame = now; drawCards(now); return; }
-      anim = requestAnimationFrame(tick);
-    };
-    play.addEventListener("click", ev => {
-      ev.preventDefault();
-      play.setAttribute("aria-pressed", String(play.getAttribute("aria-pressed") !== "true"));
-      drawCards();
-    });
     // Reset Placement: Fit, Tile, Scale, Offset and Rotation back to the image as it is, on the whole wall.
     const resetPlacement = () => confirmReset().then(ok => { if (ok) setFields(form, { fit: "stretch", repeat: false, scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: "" }); return ok; });
-    section.querySelector(".pwm-reset")?.addEventListener("click", ev => { ev.preventDefault(); resetPlacement(); });
-    // 0.17.0: the preview window (a Foundry window of its own), showing this wall.
-    section.querySelector(".pwm-popout")?.addEventListener("click", ev => { ev.preventDefault(); touchControl(ctl); openPreview(ctl); });
     // The wall itself changed (its heights saved, Slow Doors' door fields, which save at once): the card again.
     let closed = false;
     // 0.21.0 (the user): with the Mural box off, nothing outside the section redraws the card or the window (Wall
     // Height's fields, the wall saving); ticking the box on is an edit in the section, so it draws then.
     const muralOn = () => section.querySelector(".pwm-legend-toggle")?.checked !== false;
-    const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) requestAnimationFrame(() => { if (muralOn()) drawCards(); statusSoon(); }); });
+    const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) { ctl.changed(); statusSoon(); } });
     // 0.13.1: a light's mask redrawn (an image finished loading, a light reached it): the status line again. It used
     // to look only once, 300 ms after an edit, so a new image still loading left "No light casts it" standing.
     const maskHook = Hooks.on("penumbraWallMurals.maskChanged", () => { if (section.isConnected) statusSoon(); });
     // 0.21.0: the eye line follows the selected token (its eyes), so a token selected redraws the card.
-    const eyeHook = Hooks.on("controlToken", (t, on) => { if (on && section.isConnected && muralOn()) requestAnimationFrame(() => drawCards()); });
+    const eyeHook = Hooks.on("controlToken", (t, on) => { if (on && section.isConnected) ctl.changed(); });
     // The card window goes with the sheet.
     // This render's listeners, hooks and timers, gone on the next render or the close (0.17.0).
     const cleanup = () => {
@@ -588,7 +527,6 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       // preview, and stuck to the wall).
       closed = true;
       cancelAnimationFrame(frame); frame = 0;
-      cancelAnimationFrame(anim); anim = 0; moving = false;
       clearTimeout(statusTimer);
       ac.abort();
       section._pwmObserver?.disconnect();
@@ -603,41 +541,38 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const hookId = Hooks.on("closeWallConfig", closing => {
       if (closing !== app) return;
       cleanup();
-      dropControl(app);
+      pv.drop(app);
     });
 
     // Live: every change to the mural's fields shows at once (at most once a frame), on the canvas and the card.
     let frame = 0;
     const onEdit = ev => {
       if (ev?.target?.name === field("image") || ev?.target?.closest?.("file-picker")) { imageEdited(); lockSight(); }
-      ctl.edits++;
+      ctl.edits = (ctl.edits ?? 0) + 1;
       sync();
       statusSoon();
-      // Any field of the sheet (the wall's heights, its door type, its Light…): the card follows at once.
-      if (!section.contains(ev?.target)) { if (muralOn()) requestAnimationFrame(() => drawCards()); return; }
+      // Any field of the sheet (the wall's heights, its door type, its Light…): the card follows (the kit's, at once).
+      if (!section.contains(ev?.target)) return;
       if (frame) return;
-      frame = requestAnimationFrame(() => { frame = 0; if (closed) return; preview?.(doc.id, readValues(form)); drawCards(); });
+      frame = requestAnimationFrame(() => { frame = 0; if (closed) return; preview?.(doc.id, readValues(form)); });
     };
     const win = app.element && app.element !== form && app.element.contains?.(form) ? app.element : form;
     win.addEventListener("change", onEdit, sig);
     win.addEventListener("input", onEdit, sig);
-    // The preview window follows the sheet used last (0.17.0).
-    win.addEventListener("pointerdown", () => touchControl(ctl), { ...sig, capture: true });
-    win.addEventListener("focusin", () => touchControl(ctl), sig);
-    wireCard(form, card, () => lastDraw);
+    wireLink(form);
     const link = section.querySelector(".pwm-link");
-    ctl.bind({
-      section, form, values: () => readValues(form), opts: cardOpts, isDoor: isDoorWall,
-      field: k => form.querySelector(`[name="${k.includes(".") ? k : field(k)}"]`),
-      num: k => numOf(form, k),
-      setFields: patch => setFields(form, patch),
-      link: { get: () => link?.getAttribute("aria-pressed") === "true", set: v => link?.setAttribute("aria-pressed", String(v)) },
-      play: { get: playing, set: v => { play.setAttribute("aria-pressed", String(v)); drawCards(); } },
-      reset: resetPlacement
+    // The kit's card and window (0.22.0): how they read this sheet. Outside Placement only with the Mural box on.
+    ctl.pwm = {
+      opts: cardOpts, isDoor: isDoorWall,
+      link: { get: () => link?.getAttribute("aria-pressed") === "true", set: v => link?.setAttribute("aria-pressed", String(!!v)) }
+    };
+    const fullName = k => (k.includes(".") ? k : field(k));
+    pv.bind(app, {
+      root: section, scope: win, defaults: LOOK_DEFAULTS, live: muralOn,
+      name: fullName, field: k => form.querySelector(`[name="${fullName(k)}"]`), num: k => numOf(form, k),
+      values: () => readValues(form), reset: () => resetPlacement()
     });
-    touchControl(ctl);
     sync();
-    drawCards();
     showStatus();
     statusSoon();
     app.setPosition?.({ height: "auto" });
@@ -672,39 +607,8 @@ function setFields(form, values) {
 const numOf = (form, k) => { const v = form.querySelector(`[name="${field(k)}"]`)?.value; return v === "" || v === undefined ? LOOK_DEFAULTS[k] : Number(v) || 0; };
 const round = v => Math.round(v * 1000) / 1000;
 
-/**
- * The card as a handle (0.10.1): drag the image to move it (Offset), scroll to scale it (both ways, mirroring kept),
- * Shift + scroll to turn it (Rotation, 5° a notch). And Scale's link: X and Y kept equal while it's on.
- */
-function wireCard(form, card, size) {
-  let drag = null;
-  card.addEventListener("pointerdown", ev => {
-    const s = size();
-    if (!s || ev.button !== 0) return;
-    ev.preventDefault();
-    card.setPointerCapture?.(ev.pointerId);
-    drag = { x: ev.clientX, y: ev.clientY, ox: numOf(form, "offsetX"), oy: numOf(form, "offsetY"), s, k: card.width / (card.getBoundingClientRect().width || card.width) };
-  });
-  card.addEventListener("pointermove", ev => {
-    if (!drag) return;
-    const { s } = drag, w = s.inner?.w ?? s.w, h = (s.inner?.h ?? s.h) * (s.band ? s.band.to - s.band.from : 1);
-    setFields(form, { offsetX: round(drag.ox + (ev.clientX - drag.x) * drag.k / w), offsetY: round(drag.oy + (ev.clientY - drag.y) * drag.k / h) });
-  });
-  const end = () => { drag = null; };
-  card.addEventListener("pointerup", end);
-  card.addEventListener("pointercancel", end);
-  card.addEventListener("wheel", ev => {
-    ev.preventDefault();
-    const dir = ev.deltaY < 0 ? 1 : -1;
-    if (ev.shiftKey) {
-      let r = numOf(form, "rotation") + dir * 5;
-      if (r > 180) r -= 360; if (r < -180) r += 360;
-      setFields(form, { rotation: r });
-    } else {
-      const f = dir > 0 ? 1.05 : 1 / 1.05;
-      setFields(form, { scaleX: round(numOf(form, "scaleX") * f), scaleY: round(numOf(form, "scaleY") * f) });
-    }
-  }, { passive: false });
+/** Scale's link (the card as a handle is the kit's now, 0.22.0). */
+function wireLink(form) {
   // Scale's link: on, a change to one keeps the other the same size (its own sign: mirroring kept).
   const link = form.querySelector(".pwm-link");
   link?.addEventListener("click", ev => { ev.preventDefault(); link.setAttribute("aria-pressed", String(link.getAttribute("aria-pressed") !== "true")); });

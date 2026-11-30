@@ -343,10 +343,12 @@ const result = await page.evaluate(async () => {
   check("sheet: added once (and fitted)", form.querySelectorAll("fieldset.pwm-mural").length === 1 && refit >= 1);
 
   // The card: the wall's shape (20 ft × 10 ft), the image on it once loaded (its left quarter is clear).
-  const card = form.querySelector(".pwm-card-canvas");
+  const card = form.querySelector(".pwm-pv-card-canvas");
+  // 0.22.0: the kit's card draws on the next frame.
+  await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
   // 0.10.2: a fixed box (a 20 ft wall of this length: square here), the 20 × 10 ft wall drawn in it to scale, on its foot.
   check("card: a fixed box, a 20 ft wall's size", card.width === 260 && card.height === 260, `${card.width}x${card.height}`);
-  check("card: its size", form.querySelector(".pwm-card-size").textContent === "20 × 10 ft", form.querySelector(".pwm-card-size").textContent);
+  check("card: its size", form.querySelector(".pwm-pv-card-size").textContent === "20 × 10 ft", form.querySelector(".pwm-pv-card-size").textContent);
   await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
   const round3 = v => Math.round(v * 1000) / 1000;
   const cpx = (cv, x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
@@ -356,9 +358,9 @@ const result = await page.evaluate(async () => {
   check("card: the opaque image (Colour 0) stops the light on the rest", cpx(card, 150, 190).every(v => v < 4) && cpx(card, 150, 60).every(v => v < 4), cpx(card, 150, 190));
   // ---- 0.17.0: the preview window ----
   const PW = await import("http://t/scripts/preview-window.js");
-  const CC = await import("http://t/scripts/card-control.js");
+  const CC = { _test: { controls: PW.pv._test.controls } };
   const frames = async (n = 2) => { for (let i = 0; i < n; i++) await new Promise(r => requestAnimationFrame(r)); };
-  form.querySelector(".pwm-popout").click();
+  form.querySelector('[data-pwm-pv="popout"]').click();
   await new Promise(r => setTimeout(r, 30)); await frames(3);
   const pv = PW.previewWindow();
   const winEl = document.querySelector(".pwm-preview-app");
@@ -367,8 +369,8 @@ const result = await page.evaluate(async () => {
   check("window: Image, Placement, Colour and Alpha, named as the sheet's fields", ["image", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "brightness", "saturation", "contrast", "tint", "alphaInvert", "alphaLift", "alphaGain"].every(k => winEl.querySelector(`.pwm-pv-panel [name="flags.penumbra-wall-murals.mural.${k}"]`)));
   check("window: Colour starts folded", winEl.querySelector('[data-pwm-key="pwm:pv:colour"]')?.classList.contains("pwm-collapsed"));
   const wcv = winEl.querySelector(".pwm-pv-canvas");
-  const at2 = (fu, fv) => { const d = pv.lastDraw; return cpx(wcv, Math.floor(d.inner.x + fu * d.inner.w), Math.floor(d.inner.y + fv * d.inner.h)); };
-  check("window: a bigger card, the wall fitted with a frame round it (40 px at least, 0.21.0: room for the marks)", pv.lastDraw && pv.lastDraw.inner.w > 200 && pv.lastDraw.inner.x >= 24, JSON.stringify(pv.lastDraw?.inner));
+  const at2 = (fu, fv) => { const d = pv.stage.last; return cpx(wcv, Math.floor(d.inner.x + fu * d.inner.w), Math.floor(d.inner.y + fv * d.inner.h)); };
+  check("window: a bigger card, the wall fitted with a frame round it (40 px at least, 0.21.0: room for the marks)", pv.stage.last && pv.stage.last.inner.w > 200 && pv.stage.last.inner.x >= 24, JSON.stringify(pv.stage.last?.inner));
   check("window: the clear quarter shows the checkerboard, the rest stops the light", isChecker(at2(0.1, 0.5)) && at2(0.6, 0.5).every(v => v < 4), `${at2(0.1, 0.5)} ${at2(0.6, 0.5)}`);
   const sx = form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleX"]');
   sx.value = "-1"; sx.dispatchEvent(new Event("input", { bubbles: true }));
@@ -395,37 +397,37 @@ const result = await page.evaluate(async () => {
   await frames(2);
   check("window: Scale's link keeps Y with X", form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleY"]').value === "0.5" && sx.value === "0.5");
   // Image colours: the picture's own colour (#402010) where the lit view is black.
-  winEl.querySelectorAll(".pwm-pv-mode")[1].click();
+  winEl.querySelector('[data-pwm-pv="view:mode:image"]').click();
   sOx.value = ""; sOx.dispatchEvent(new Event("input", { bubbles: true }));
   for (const k of ["scaleX", "scaleY"]) { const e = form.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`); e.value = ""; e.dispatchEvent(new Event("input", { bubbles: true })); }
-  await frames(3); pv.draw();
+  await frames(3); pv.stage.draw();
   const ic = at2(0.6, 0.5);
   // 0.18.0: graded, Vivid included (the picture's colour at full strength: #402010 → 255, 128, 64).
   check("window: Image colours shows the picture's colour (graded, Vivid)", Math.abs(ic[0] - 255) <= 3 && Math.abs(ic[1] - 128) <= 3 && Math.abs(ic[2] - 64) <= 3, ic);
   check("window: the view is remembered per client", JSON.parse(localStorage.getItem("penumbra-wall-murals.preview.view")).mode === "image");
   // Outside: Scale 2 runs the image past the wall; the frame shows it faintly, or not at all with Outside off.
   for (const k of ["scaleX", "scaleY"]) { const e = form.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`); e.value = "2"; e.dispatchEvent(new Event("input", { bubbles: true })); }
-  await frames(3); pv.draw();
-  const pastTop = () => { const d = pv.lastDraw; return cpx(wcv, Math.floor(d.inner.x + 0.6 * d.inner.w), d.inner.y - 4); };
+  await frames(3); pv.stage.draw();
+  const pastTop = () => { const d = pv.stage.last; return cpx(wcv, Math.floor(d.inner.x + 0.6 * d.inner.w), d.inner.y - 4); };
   const faint = pastTop();
   check("window: Outside shows the image faintly past the wall (about a third)", faint[0] > 60 && faint[0] < 100, faint);
   out.shots = { "preview-outside": wcv.toDataURL() };
-  winEl.querySelector(".pwm-pv-outside").click(); pv.draw();
+  winEl.querySelector('[data-pwm-pv="view:outside"]').click(); pv.stage.draw();
   check("window: Outside off, the frame is black", pastTop().every(v => v === 0), pastTop());
-  winEl.querySelector(".pwm-pv-outside").click();
-  winEl.querySelectorAll(".pwm-pv-mode")[0].click();
+  winEl.querySelector('[data-pwm-pv="view:outside"]').click();
+  winEl.querySelector('[data-pwm-pv="view:mode:lit"]').click();
   for (const k of ["scaleX", "scaleY"]) { const e = form.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`); e.value = ""; e.dispatchEvent(new Event("input", { bubbles: true })); }
-  await frames(3); pv.draw();
+  await frames(3); pv.stage.draw();
   // The handle: a short drag snaps Offset onto the middle (and says so), Alt drags freely; the drag draws drafts.
   {
     const r = wcv.getBoundingClientRect();
-    const k = wcv.width / r.width, w = pv.lastDraw.inner.w;
-    const drafts = pv.draws.draft;
+    const k = wcv.width / r.width, w = pv.stage.last.inner.w;
+    const drafts = pv.stage.draws.draft;
     const down = { bubbles: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1 };
     wcv.dispatchEvent(new PointerEvent("pointerdown", down));
     wcv.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: down.clientX + 3 }));
-    check("snap: a small drag lands Offset on the middle", Number(sOx.value) === 0 && pv.guides?.[0]?.axis === "x" && pv.snapText.includes("SnapMiddle"), `${sOx.value} ${pv.snapText}`);
-    pv.draw(null, true); out.shots["preview-snap"] = wcv.toDataURL();
+    check("snap: a small drag lands Offset on the middle", Number(sOx.value) === 0 && pv.stage.guides?.[0]?.axis === "x" && pv.stage.snapText.includes("SnapMiddle"), `${sOx.value} ${pv.stage.snapText}`);
+    pv.stage.draw(null, true); out.shots["preview-snap"] = wcv.toDataURL();
     // 0.21.0: the snap chip and the length / height marks are the window's own (crisp), not in the canvas.
     {
       const chip = winEl.querySelector(".pwm-pv-snap"), svg = winEl.querySelector(".pwm-pv-dims");
@@ -434,12 +436,12 @@ const result = await page.evaluate(async () => {
       check("window 0.21: the wall's length as a wall (two handles) and its height dotted, both labelled", svg?.querySelectorAll("circle").length === 2 && !!svg.querySelector("line[stroke-dasharray]") && texts.some(t => t.startsWith("20")) && texts.length >= 2, JSON.stringify(texts));
     }
     wcv.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: down.clientX + 3, altKey: true }));
-    check("snap: Alt drags freely", Math.abs(Number(sOx.value) - round3(3 * k / w)) < 1e-3 && !pv.guides, `${sOx.value} want ${round3(3 * k / w)} k ${k} w ${w}`);
+    check("snap: Alt drags freely", Math.abs(Number(sOx.value) - round3(3 * k / w)) < 1e-3 && !pv.stage.guides, `${sOx.value} want ${round3(3 * k / w)} k ${k} w ${w}`);
     await frames(2);
-    check("snap: dragging draws drafts", pv.draws.draft > drafts && wcv.width <= PW.DRAFT_MAX + 1, `${pv.draws.draft} ${wcv.width}`);
+    check("snap: dragging draws drafts", pv.stage.draws.draft > drafts && wcv.width <= PW.DRAFT_MAX + 1, `${pv.stage.draws.draft} ${wcv.width}`);
     wcv.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
     await new Promise(r => setTimeout(r, 220)); await frames(2);
-    check("snap: the full card once the drag ends", !pv.dragging && wcv.width > PW.DRAFT_MAX && !pv.guides, wcv.width);
+    check("snap: the full card once the drag ends", !pv.stage.dragging && wcv.width > PW.DRAFT_MAX && !pv.stage.guides, wcv.width);
     // 0.21.0: a picture of the window's card with its marks (test/out/preview-marks.png), to look at.
     {
       const svg = winEl.querySelector(".pwm-pv-dims"), W = Math.round(wcv.clientWidth), H = Math.round(wcv.clientHeight);
@@ -482,7 +484,7 @@ const result = await page.evaluate(async () => {
     form.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     await frames(1);
     check("follow: clicking into the first sheet takes it back", pv.ctl === CC._test.controls.get(sheetApp));
-    winEl.querySelector(".pwm-pv-pin").click();
+    winEl.querySelector('[data-pwm-pv="pin"]').click();
     await frames(1);
     f9.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     await frames(1);
@@ -834,11 +836,15 @@ const result = await page.evaluate(async () => {
     document.body.append(mf);
     const mdoc = { id: "mv", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image, spin: 90, blend: 3 } } } };
     Hooks.callAll("renderWallConfig", { document: mdoc }, mf);
+    // 0.22.0: the kit's card plays only while it's in view.
+    mf.scrollIntoView();
     await new Promise(r => setTimeout(r, 80));
-    const cv = mf.querySelector(".pwm-card-canvas"), snap = () => cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data.join();
+    const cv = mf.querySelector(".pwm-pv-card-canvas"), snap = () => cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data.join();
     const a = snap(); await new Promise(r => setTimeout(r, 250)); const b = snap();
-    check("card: Spin plays on the card", a !== b && !mf.querySelector(".pwm-play").hidden);
-    mf.querySelector(".pwm-play").click();
+    check("card: Spin plays on the card", a !== b && !mf.querySelector('[data-pwm-pv="play"]').hidden);
+    mf.querySelector('[data-pwm-pv="play"]').click();
+    // 0.22.0: the still card is drawn on the next frame.
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const c = snap(); await new Promise(r => setTimeout(r, 250));
     check("card: paused, still", c === snap());
     Hooks.callAll("closeWallConfig", null);
@@ -865,19 +871,19 @@ const result = await page.evaluate(async () => {
     const wapp = { document: { id: "hw", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-height": { top: 10 } } } };
     Hooks.callAll("renderWallConfig", wapp, fw);
     await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
-    const cv = fw.querySelector(".pwm-card-canvas"), h10 = cv.height;
+    const cv = fw.querySelector(".pwm-pv-card-canvas"), h10 = cv.height;
     check("card: a 10 ft wall leaves the box's top empty", [...cv.getContext("2d").getImageData(20, 60, 1, 1).data.slice(0, 3)].every(v => v < 5));
     const topField = fw.querySelector('[name="flags.wall-height.top"]');
     topField.value = "20"; topField.dispatchEvent(new Event("input", { bubbles: true }));
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     // 0.10.2: the box stays put; the wall in it grows (a point above the 10 ft top is now on the wall).
     const px2 = (x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
-    check("card: a Wall Height change shows at once (the box fixed, the wall taller in it)", cv.height === h10 && px2(20, 60).some(v => v > 30) && fw.querySelector(".pwm-card-size").textContent.startsWith("20 × 20"), `${h10} → ${cv.height} ${px2(20, 60)} ${fw.querySelector(".pwm-card-size").textContent}`);
-    check("card: no warning while the wall has a top", fw.querySelector(".pwm-height-warning").hidden === true);
+    check("card: a Wall Height change shows at once (the box fixed, the wall taller in it)", cv.height === h10 && px2(20, 60).some(v => v > 30) && fw.querySelector(".pwm-pv-card-size").textContent.startsWith("20 × 20"), `${h10} → ${cv.height} ${px2(20, 60)} ${fw.querySelector(".pwm-pv-card-size").textContent}`);
+    check("card: no warning while the wall has a top", fw.querySelector(".pwm-pv-card-note").hidden === true);
     topField.value = ""; topField.dispatchEvent(new Event("input", { bubbles: true }));
     wapp.document.flags["wall-height"] = {};
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    check("card: a wall with no top is warned about", fw.querySelector(".pwm-height-warning").hidden === false && /no top|WallEndless/.test(fw.querySelector(".pwm-height-warning").textContent), fw.querySelector(".pwm-height-warning").textContent);
+    check("card: a wall with no top is warned about", fw.querySelector(".pwm-pv-card-note").hidden === false && /no top|WallEndless/.test(fw.querySelector(".pwm-pv-card-note").textContent), fw.querySelector(".pwm-pv-card-note").textContent);
     Hooks.callAll("closeWallConfig", wapp);
     // 0.10.1: a field that hasn't changed since the sheet opened is a stand-in; the saved heights win (the user saw
     // the card stay at 9 ft with the wall saved at 30 ft). A save shows at once (updateWall).
@@ -891,9 +897,9 @@ const result = await page.evaluate(async () => {
       sdoc.flags["wall-height"].top = 30;
       Hooks.callAll("updateWall", sdoc, { flags: sdoc.flags });
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      check("card: the saved height wins over an unchanged field (10 × 30 ft)", fs.querySelector(".pwm-card-size").textContent.startsWith("10 × 30"), fs.querySelector(".pwm-card-size").textContent);
+      check("card: the saved height wins over an unchanged field (10 × 30 ft)", fs.querySelector(".pwm-pv-card-size").textContent.startsWith("10 × 30"), fs.querySelector(".pwm-pv-card-size").textContent);
       // The card as a handle: drag moves Offset, scroll scales both, Shift + scroll turns; Reset puts them back.
-      const cv = fs.querySelector(".pwm-card-canvas"), r = cv.getBoundingClientRect();
+      const cv = fs.querySelector(".pwm-pv-card-canvas"), r = cv.getBoundingClientRect();
       const fv = k => fs.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`).value;
       cv.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: r.left + 50, clientY: r.top + 50, pointerId: 1 }));
       cv.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: r.left + 80, clientY: r.top + 50, pointerId: 1 }));
@@ -904,7 +910,7 @@ const result = await page.evaluate(async () => {
       cv.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, shiftKey: true }));
       check("card: Shift + scroll turns it 5°", Number(fv("rotation")) === 5, fv("rotation"));
       window.confirm = () => true;   // Reset asks first (0.10.2)
-      fs.querySelector(".pwm-reset").click();
+      fs.querySelector('[data-pwm-pv="reset"]').click();
       await new Promise(r => setTimeout(r, 20));
       check("Reset: Offset, Scale and Rotation back", fv("offsetX") === "" && fv("scaleX") === "" && Number(fv("rotation")) === 0);
       Hooks.callAll("closeWallConfig", { document: sdoc });
@@ -1099,7 +1105,7 @@ const result = await page.evaluate(async () => {
     check("sight: the sheet's Sight select, From the image", sel?.value === "image" && !sel.disabled);
     await sleep(150);
     // The card: the eye line at row 0.55 of the wall, green in the window's middle, red at the ends.
-    const cardCnv = sf.querySelector(".pwm-card-canvas");
+    const cardCnv = sf.querySelector(".pwm-pv-card-canvas");
     const cg = cardCnv.getContext("2d");
     const inner = (() => { const d = cg.getImageData(0, 0, cardCnv.width, cardCnv.height).data; let best = null;
       for (let y = 0; y < cardCnv.height; y++) for (let x = 0; x < cardCnv.width; x++) { const o = (y * cardCnv.width + x) * 4; if (d[o + 1] > 200 && d[o] < 100 && d[o + 2] < 160) { best ??= { y, x0: x, x1: x }; if (y === best.y) best.x1 = x; } }
@@ -1239,12 +1245,16 @@ const result = await page.evaluate(async () => {
     rip.value = "50"; rip.dispatchEvent(new Event("change", { bubbles: true }));
     check("sheet: Ripple 50 % saves 0.5", gform.querySelector('[name="flags.penumbra-wall-murals.mural.ripple"]').value === "0.5");
     await sleep(60);
-    check("sheet: Ripple makes the card play", !gform.querySelector(".pwm-play").hidden);
+    // 0.22.0: the kit's card draws on its next frames.
+    // (0.22.0: a card in the kit's size container could be left with no layout in Chromium, so never drawn; the sheet
+    // turns that container off, preview-window.js.)
+    for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(r));
+    check("sheet: Ripple makes the card play", !gform.querySelector('[data-pwm-pv="play"]').hidden);
     // Kit 1.6: the section's on/off box is the kit's legend box (after the title), and off dims the body once.
     {
       const lg = gform.querySelector("fieldset.pwm-mural > legend"), box = lg?.querySelector(".pwm-legend-toggle");
       check("kit 1.6: the legend's box after the word Mural, named enabled", !!box && lg.querySelector(".pwm-legend-title")?.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING && box.name === "flags.penumbra-wall-murals.mural.enabled");
-      check("kit 1.6: sub-heads are the kit's (same keys)", [...gform.querySelectorAll("fieldset.pwm-mural .pwm-sub")].map(d => d.dataset.pwmKey).join() === "pwm:image,pwm:colour,pwm:alpha,pwm:effects,pwm:placement,pwm:motion" && !!gform.querySelector('.pwm-sub[data-pwm-key="pwm:placement"] > .pwm-place'));
+      check("kit 1.6: sub-heads are the kit's (same keys)", [...gform.querySelectorAll("fieldset.pwm-mural .pwm-sub")].map(d => d.dataset.pwmKey).join() === "pwm:image,pwm:colour,pwm:alpha,pwm:effects,pwm:placement,pwm:motion" && !!gform.querySelector('.pwm-sub[data-pwm-key="pwm:placement"] .pwm-pv-place'));
     }
     // Kit 1.6: Game Settings: this module's rows compact, with their short description; another module's untouched.
     {
