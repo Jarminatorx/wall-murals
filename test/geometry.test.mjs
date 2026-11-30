@@ -402,6 +402,13 @@ for (const alt of [45, 30, 60]) {
   check("swirl: still, its warp's uniforms set, centred on the image's middle", !!sw.fx && near(sw.fx.C[0], 0.5) && near(sw.fx.C[1], 0.5) && near(sw.fx.A[0], Math.PI / 2));
   const swo = G.animatedLook(G.lookFrom({ swirl: 90, offsetX: 0.25, repeat: true, scaleX: 0.25, spin: 45 }), 1, { lenPx: 400, heightPx: 100, grid: 100 });
   check("swirl: on the still image's middle as Spin turns it", G.imageQ(swo, 0.75, 0.5).every((v, i) => near(v, swo.fx.C[i])));
+  // 0.23.0 (kit 1.9.0): Swirl speed turns the vortex (two readings, crossfaded); paused, the swirl as it stands.
+  const spd = G.lookFrom({ swirl: 0, swirlRadius: 1, swirlSpeed: 60 }), sArgs = { lenPx: 400, heightPx: 400, grid: 100 };
+  const rd = (t, still = false) => { const L = G.animatedLook(spd, t, sArgs, { still }); return G.imageRead(L, 0.6, 0.5, 0, L.fx); };
+  const r0 = rd(0, true), r1 = rd(0.25), r2 = rd(0.75);
+  check("swirl speed: paused, one reading, the image as it stands", !r0.uv2 && near(r0.uv[0], 0.6) && near(r0.uv[1], 0.5), r0);
+  check("swirl speed: playing, the point near the middle reads a turned spot", r1.uv2 && Math.hypot(r1.uv[0] - 0.6, r1.uv[1] - 0.5) > 0.01, r1);
+  check("swirl speed: it keeps turning (another spot later)", (r2.uv2 ? Math.hypot(r2.uv2[0] - r1.uv2[0], r2.uv2[1] - r1.uv2[1]) : 1) > 0.005 || Math.hypot(r2.uv[0] - r1.uv[0], r2.uv[1] - r1.uv[1]) > 0.005, [r1, r2]);
   check("drift: down the image at 90°", near(G.animatedLook({ ...base, spin: 0, driftAngle: 90 }, 0.2, { lenPx: 400, heightPx: 100, grid: 100 }).offsetY, 20 / 100));
   check("still: the look as it is", G.animatedLook(G.lookFrom({}), 5, { lenPx: 400, heightPx: 100 }) !== undefined);
   // An east–west card 200 px long; a lamp due east, level with it: edge on, it casts nothing; turned, a full shadow.
@@ -673,7 +680,9 @@ for (const alt of [45, 30, 60]) {
   check("shader: shadeAt is called from one place (the supersamples are a loop)", calls("shadeAt") === 1, calls("shadeAt"));
   // 0.22.0: the panel kit's warp (its definition comes in from fx.js) at the one image read, inside wallT, called once.
   const uses = name => (frag.match(new RegExp(`\\b${name}\\(`, "g")) ?? []).length;
-  check("shader: the fx warp is read in one place (wallT, itself called once)", uses("fxWarp") === 1 && calls("wallT") === 1 && frag.includes("${fx.FX_WARP_GLSL}"), `${uses("fxWarp")} ${calls("wallT")}`);
+  check("shader: the fx warp is read in one place (wallT, itself called once)", uses("fxWarp2") === 1 && uses("fxWarp") === 0 && calls("wallT") === 1 && frag.includes("${fx.FX_WARP_GLSL}"), `${uses("fxWarp2")} ${uses("fxWarp")} ${calls("wallT")}`);
+  // 0.23.0 (kit 1.9.0): Swirl speed's two readings are two turns of a loop round one wallRead call.
+  check("shader: the image read (wallRead) is called from one place (Swirl speed's two readings are a loop)", calls("wallRead") === 1, calls("wallRead"));
 }
 
 // ---- A directional light's bound: the view, snapped (0.17.1) ----------------------------------

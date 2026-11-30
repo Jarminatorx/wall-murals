@@ -7,9 +7,10 @@
  *   wall, or from the image; the card shows the eye line and what sight does along the wall);
  * - Colour (0.19.0, the colour grade): Brightness, Saturation, Contrast, Vivid, Tint, Glow;
  * - Alpha (0.19.0, the alpha grade): Invert (bars ↔ gaps), Lift, Gain: how dense each pixel is, for light and sight;
- * - Effects: Frost %, Ripple % (a hidden `blend` marks the look's version);
- * - Placement: the card (two columns: card | Fit, Tile, Scale, Offset, Rotation, Fill + Opacity);
- * - Motion: Sway, Speed, Gust, Spin, Drift, Direction (the card moves with them).
+ * - Effects: Frost, Ripple (plain 0–1 numbers since 0.23.0; a hidden `blend` marks the look's version);
+ * - Placement: the card and, beside it, the panel kit's Placement rows (0.23.0, kit 1.9.0: kit.rows.placement, the same
+ *   as Penumbra's gobos): Fit, Tile, Scale (linked), Offset, Rotation, Fill + Opacity;
+ * - Motion: Sway, Speed, Gust, Spin, Drift, Direction, Pulse, Swirl (the card moves with them).
  * A status line under the legend says why there's no shadow when there isn't one.
  * The pop-out button opens the preview window (0.17.0, preview-window.js), which works through this sheet's card
  * controller (the kit's, kit.preview): the sheet stays the one source of truth.
@@ -56,16 +57,18 @@ const TEXT = new Set(["image", "sight", "fit", "fillColor", "tint", "tile", "pul
 const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert"]);
 
 /**
- * A Placement row (0.10.1): the label (its hint behind a (?)) and the controls, in Placement's own two-column
- * grid beside the card, so labels sit close to their boxes.
+ * Placement's texts (0.23.0, kit 1.9.0's rows.placement): its keys onto the sheet's own lang keys, so the labels and
+ * hints read as before.
  */
-function prow(label, hint, control, cls = "") {
-  return `<div class="pwm-prow ${cls}"><span class="pwm-label">${label}${hint ? kit.helpIcon(hint) : ""}</span><div class="pwm-pfields">${control}</div></div>`;
+const PLACE_KEYS = { fit: "Fit", tile: "Fx_tile", scale: "Scale", offset: "Offset", rotation: "Rotation", fill: "Fill", opacity: "FillOpacity", linkScale: "LinkScale" };
+export function placeText(k) {
+  const m = /^(fit|tile)_(.+)$/.exec(k);
+  if (m) return L(`${m[1] === "fit" ? "Fit" : "Fx_tile"}_${m[2]}`);
+  const hint = k.endsWith("Hint"), base = hint ? k.slice(0, -4) : k;
+  return PLACE_KEYS[base] ? L(`${PLACE_KEYS[base]}${hint ? "Hint" : ""}`) : "";
 }
 
-/** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
-
-/** Only what the kit doesn't have (kit 1.6 has the sub-heads, the legend's box and % rows): the card and Placement's two columns. */
+/** Only what the kit doesn't have (kit 1.6 has the sub-heads, the legend's box and the rows; 1.9.0 Placement's rows). */
 const CSS = `
 .pwm-section .pwm-row > .pwm-ctl { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 .pwm-section .pwm-row > .pwm-ctl > :is(file-picker, input[type="text"]) { flex: 1 1 auto; min-width: 0; }
@@ -73,17 +76,6 @@ const CSS = `
 .pwm-section .pwm-row > .pwm-ctl > button { flex: 0 0 auto; width: 28px; padding: 0; margin: 0; }
 .pwm-section .pwm-status { margin: 0.1rem 0 0; }
 .pwm-section .pwm-status.pwm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
-.pwm-section .pwm-pgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: var(--pwm-row-gap); align-items: center; min-width: 0; }
-.pwm-section .pwm-prow { display: contents; }
-.pwm-section .pwm-prow > .pwm-label { white-space: nowrap; line-height: var(--pwm-ctl-h); }
-.pwm-section .pwm-pfields { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--pwm-ctl-h); }
-.pwm-section .pwm-pfields > :is(select, color-picker, input[type="color"], .pwm-slide) { flex: 1 1 auto; min-width: 0; height: var(--pwm-ctl-h); }
-.pwm-section .pwm-pfields input[type="number"]:not(.pwm-slide-num) { flex: 1 1 0; min-width: 0; width: 100%; text-align: center; height: var(--pwm-ctl-h); }
-.pwm-section .pwm-pfields .pwm-slide > .pwm-unit { flex-basis: 0.9rem; width: 0.9rem; }
-.pwm-section .pwm-axis { flex: 0 0 auto; opacity: 0.7; font-size: 0.9em; }
-.pwm-section .pwm-link { flex: 0 0 auto; width: 26px; height: var(--pwm-ctl-h); padding: 0; margin: 0; line-height: 1; opacity: 0.45; }
-.pwm-section .pwm-link[aria-pressed="true"] { opacity: 1; }
-.pwm-section .pwm-prow.pwm-na > * { opacity: 0.45; }
 `;
 
 function injectCSS() {
@@ -103,24 +95,11 @@ function imageControl(value) {
 /** A kit slider (slider + number box; the box saves, blank = the default shown as its placeholder). */
 const range = (name, value, min, max, step, dflt, unit = "") => kit.ui.range(name, val(value), min, max, step, unit, { placeholder: String(dflt) });
 const lookRange = (key, f, min, max, step, dflt = LOOK_DEFAULTS[key] ?? 0, unit = "") => range(field(key), f[key], min, max, step, dflt, unit);
-/**
- * A 0–1 flag shown as 0–100 % in steps of 5, as Slow Doors' glass rows (0.13.1). Kit 1.6: the kit's % row (the
- * named field holds 0–1 itself; the box and slider show it × 100).
- */
-const pctRange = (key, f, dflt = LOOK_DEFAULTS[key] ?? 0) => kit.ui.range(field(key), val(f[key]), 0, 100, 5, "%", { scale: 100, placeholder: Math.round(dflt * 100) });
 
 /** A colour (Fill's, Glass's Tint): Foundry's color-picker when there, else the browser's. */
 function colourControl(value, key = "fillColor") {
   if (globalThis.customElements?.get?.("color-picker")) return `<color-picker name="${field(key)}" value="${esc(value)}"></color-picker>`;
   return `<input type="color" name="${field(key)}" value="${esc(value)}">`;
-}
-
-/** Two number boxes on one row (X, Y), blank = the default. */
-function pair(kx, ky, f, step) {
-  // step "any": the card's drag and scroll set values like 0.137 or 1.1025, which a 0.05 step would refuse when the
-  // sheet is saved (the browser's "nearest valid values" error). The arrows still step by `step` (data-step).
-  const box = k => `<label class="pwm-axis">${k.endsWith("X") ? "X" : "Y"}</label><input type="number" name="${field(k)}" value="${esc(val(f[k]))}" step="any" data-step="${step}" placeholder="${esc(LOOK_DEFAULTS[k])}">`;
-  return `${box(kx)}${box(ky)}`;
 }
 
 /** Sway's fields (mural-motion.js), saved in the wall's motion flag. */
@@ -240,7 +219,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
         ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
         ${row(L("Contrast"), L("ContrastHint"), lookRange("contrast", f, 0, 2, 0.05))}
-        ${row(L("Vivid"), L("VividHint"), pctRange("vivid", f))}
+        ${row(L("Vivid"), L("VividHint"), lookRange("vivid", f, 0, 1, 0.05))}
         ${row(L("Tint"), L("TintHint"), colourControl(val(f.tint) || LOOK_DEFAULTS.tint, "tint"))}
         ${row(L("Glow"), L("GlowHint"), lookRange("glow", f, 0, 2, 0.05))}
       `, { hint: L("ColourSectionHint") })}
@@ -251,23 +230,14 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("AlphaGamma"), L("AlphaGammaHint"), lookRange("alphaGamma", f, ALPHA_GAMMA[0], ALPHA_GAMMA[1], 0.05))}
       `, { hint: L("AlphaSectionHint") })}
       ${sub("pwm:effects", L("EffectsLegend"), `
-        ${row(L("Frost"), L("FrostHint"), pctRange("frost", f))}
+        ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
         ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, f, { only: ["ripple", "rippleSize", "rippleSpeed", "rippleAngle"], text: k => L(`Fx_${k}`) })}
       `)}
-      ${sub("pwm:placement", L("PlacementLegend"), pv.cardHtml({ side: `
-        <div class="pwm-pgrid">
-          ${prow(L("Fit"), L("FitHint"), `<select name="${field("fit")}" class="pwm-fit">${FITS.map(k => `<option value="${k}" ${fitNow === k ? "selected" : ""}>${esc(L(`Fit_${k}`))}</option>`).join("")}</select>`)}
-          ${prow(L("Fx_tile"), L("Fx_tileHint"), kit.ui.select(field("tile"), fx.tileOf(f.tile, f.repeat), fx.TILE_MODES.map(m => [m, esc(L(`Fx_tile_${m}`))])))}
-          ${prow(L("Scale"), L("ScaleHint"), `${pair("scaleX", "scaleY", f, 0.05)}<button type="button" class="pwm-link" data-tooltip="${esc(L("LinkScale"))}" aria-pressed="${(f.scaleX ?? 1) === (f.scaleY ?? 1)}"><i class="fa-solid fa-link"></i></button>`)}
-          ${prow(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY", f, 0.05))}
-          ${prow(L("Rotation"), L("RotationHint"), lookRange("rotation", f, -180, 180, 1, 0, "°"))}
-          ${prow(L("Fill"), L("FillHint"), colourControl(val(f.fillColor) || LOOK_DEFAULTS.fillColor), "pwm-fill")}
-          ${prow(L("FillOpacity"), L("FillOpacityHint"), lookRange("fillOpacity", f, 0, 1, 0.05, door ? 1 : 0), "pwm-fill")}
-        </div>` }), { grid: false })}
+      ${sub("pwm:placement", L("PlacementLegend"), pv.cardHtml({ side: placementRows(f, fitNow, door), sideGrid: true }), { grid: false })}
       ${sub("pwm:motion", L("MotionLegend"), `
         ${row(L("Sway"), L("SwayHint"), range(swayField("amount"), sw.amount, 0, 5, 0.1, 0, units))}
-        ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25))}
-        ${row(L("Gust"), L("GustHint"), range(swayField("gust"), sw.gust, 0, 1, 0.05, 0.5))}
+        ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25), { cls: "pwm-row-sub" })}
+        ${row(L("Gust"), L("GustHint"), range(swayField("gust"), sw.gust, 0, 1, 0.05, 0.5), { cls: "pwm-row-sub" })}
         ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, f, { only: ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed"], text: k => L(`Fx_${k}`) })}
       `)}`;
     placeSection(form, section);
@@ -276,17 +246,11 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); kit.refit(app); } }, 0);
     // Kit 1.6: the legend and the sub-heads collapse, and the legend's box dims the body while it's off (pwm-off).
     kit.ui.finish(app, root, section);
-    // Kit 1.6.4: right-click a row for Copy, Paste and Reset to default (Placement's rows too); the legend or a
+    // Kit 1.6.4: right-click a row for Copy, Paste and Reset to default (Placement's kit rows too); the legend or a
     // sub-group title resets all of it. One clipboard with Slow Doors. Colours (Tint, Fill) reset to their defaults;
     // other fields that show their default as a placeholder reset to blank.
     kit.menu.basic(section, {
-      enabled: () => game.user?.isGM, rows: ".pwm-prow",
-      defaultOf: el => {
-        const key = String(el?.name ?? el?.getAttribute?.("name") ?? "").split(".").pop();
-        if (key === "tint" || key === "fillColor") return LOOK_DEFAULTS[key];
-        const box = el?.matches?.("input, select") ? el : null;
-        return el?.hasAttribute?.("placeholder") || box?.placeholder ? "" : undefined;
-      }
+      enabled: () => game.user?.isGM, defaultOf: menuDefaultOf
     });
 
     // The fallback browse button (no <file-picker> element).
@@ -310,7 +274,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const face = section.querySelector(".pwm-face");
     // 0.21.0: on a door, Fit's "Wall height from image" is off (a door is its wall); a door set to it reads as Stretch.
     const lockFitHeight = () => {
-      const opt = section.querySelector('.pwm-fit option[value="height"]');
+      const opt = section.querySelector(`[name="${field("fit")}"] option[value="height"]`);
       if (!opt) return;
       opt.disabled = isDoorWall();
       if (opt.disabled && opt.selected) { const sel = opt.parentElement; sel.value = "stretch"; }
@@ -415,12 +379,12 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
 
     const status = section.querySelector(".pwm-status");
-    const fillRows = [...section.querySelectorAll(".pwm-fill")], tileSelect = section.querySelector(`[name="${field("tile")}"]`);
+    const fillRows = [...section.querySelectorAll(".pwm-place-fill")], tileSelect = section.querySelector(`[name="${field("tile")}"]`);
     const sync = () => {
       // Fill is the wall outside the image: none with Tile (the image covers the wall).
       const tiled = (tileSelect?.value ?? "off") !== "off";
       for (const r of fillRows) r.classList.toggle("pwm-na", tiled);
-      section.querySelectorAll(".pwm-fill :is(input, color-picker)").forEach(el => { el.disabled = tiled; });
+      section.querySelectorAll(".pwm-place-fill :is(input, color-picker)").forEach(el => { el.disabled = tiled; });
     };
     // Drift only moves an image that tiles (as Penumbra's gobos): the kit dims Drift and Direction while Tile is off.
     kit.followSelect(section, section, tileSelect);
@@ -564,13 +528,9 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const win = app.element && app.element !== form && app.element.contains?.(form) ? app.element : form;
     win.addEventListener("change", onEdit, sig);
     win.addEventListener("input", onEdit, sig);
-    wireLink(form);
-    const link = section.querySelector(".pwm-link");
     // The kit's card and window (0.22.0): how they read this sheet. Outside Placement only with the Mural box on.
-    ctl.pwm = {
-      opts: cardOpts, isDoor: isDoorWall,
-      link: { get: () => link?.getAttribute("aria-pressed") === "true", set: v => link?.setAttribute("aria-pressed", String(!!v)) }
-    };
+    // 0.23.0: Scale's link is the kit's (ui.pair; the window's panel works the sheet's).
+    ctl.pwm = { opts: cardOpts, isDoor: isDoorWall };
     const fullName = k => (k.includes(".") ? k : field(k));
     pv.bind(app, {
       root: section, scope: win, defaults: LOOK_DEFAULTS, live: muralOn,
@@ -610,22 +570,20 @@ function setFields(form, values) {
 }
 
 const numOf = (form, k) => { const v = form.querySelector(`[name="${field(k)}"]`)?.value; return v === "" || v === undefined ? LOOK_DEFAULTS[k] : Number(v) || 0; };
-const round = v => Math.round(v * 1000) / 1000;
+/**
+ * Placement's rows beside the card (0.23.0, kit 1.9.0): the panel kit's, the same as Penumbra's gobos (and the
+ * preview window's panel). On a door Fill's Opacity defaults to 1 (the wall round the doorway solid).
+ */
+export function placementRows(f, fit, door) {
+  return kit.rows.placement(`flags.${MODULE_ID}.mural.`, { ...f, fit }, { fits: [...FITS], defaults: { fillOpacity: door ? 1 : 0 }, text: placeText });
+}
 
-/** Scale's link (the card as a handle is the kit's now, 0.22.0). */
-function wireLink(form) {
-  // Scale's link: on, a change to one keeps the other the same size (its own sign: mirroring kept).
-  const link = form.querySelector(".pwm-link");
-  link?.addEventListener("click", ev => { ev.preventDefault(); link.setAttribute("aria-pressed", String(link.getAttribute("aria-pressed") !== "true")); });
-  for (const [a, b] of [["scaleX", "scaleY"], ["scaleY", "scaleX"]]) {
-    form.querySelector(`[name="${field(a)}"]`)?.addEventListener("input", ev => {
-      if (link?.getAttribute("aria-pressed") !== "true" || !ev.isTrusted) return;
-      const v = Math.abs(numOf(form, a)), other = form.querySelector(`[name="${field(b)}"]`);
-      if (!other) return;
-      other.value = String(round(v * (numOf(form, b) < 0 ? -1 : 1)));
-      other.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  }
+/** The right-click menu's Reset (sheet and window): colours (Tint, Fill) to their own; fields with a placeholder to blank. */
+export function menuDefaultOf(el) {
+  const key = String(el?.name ?? el?.getAttribute?.("name") ?? "").split(".").pop();
+  if (key === "tint" || key === "fillColor") return LOOK_DEFAULTS[key];
+  const box = el?.matches?.("input, select") ? el : null;
+  return el?.hasAttribute?.("placeholder") || box?.placeholder ? "" : undefined;
 }
 
 export const _test = { readValues, KEYS, placeSection, DEFAULT_IMAGE };

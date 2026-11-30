@@ -108,6 +108,11 @@ await page.route("http://t/**", route => {
   if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: "" });
   return route.fulfill({ path: file, contentType: "text/javascript" });
 });
+// 0.23.0: pictures of the sheet's Mural section and the preview window as the browser lays them out (test/out/).
+fs.mkdirSync(path.join(root, "test/out"), { recursive: true });
+await page.exposeFunction("shootElement", async (sel, name) => {
+  try { await page.locator(sel).first().screenshot({ path: path.join(root, `test/out/${name}.png`) }); return true; } catch (err) { return String(err); }
+});
 await page.goto("http://t/");
 
 const result = await page.evaluate(async () => {
@@ -368,6 +373,40 @@ const result = await page.evaluate(async () => {
   check("window: its title names the wall", winEl?.querySelector(".window-title")?.textContent.includes("PreviewTitle"), winEl?.querySelector(".window-title")?.textContent);
   check("window: Image, Placement, Colour and Alpha, named as the sheet's fields", ["image", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "brightness", "saturation", "contrast", "tint", "alphaInvert", "alphaLift", "alphaGain"].every(k => winEl.querySelector(`.pwm-pv-panel [name="flags.penumbra-wall-murals.mural.${k}"]`)));
   check("window: Colour starts folded", winEl.querySelector('[data-pwm-key="pwm:pv:colour"]')?.classList.contains("pwm-collapsed"));
+  // ---- 0.23.0: kit 1.9.0's items ----
+  {
+    const PL = ["fit", "tile", "scale", "offset", "rotation", "fill", "opacity"];
+    check("1.9 sheet: Placement is the kit's rows beside the card, in a kit grid; none of Murals' own", PL.every(k => form.querySelector(`[data-pwm-key="pwm:placement"] .pwm-pv-side.pwm-grid > .pwm-place-${k}`)) && !form.querySelector(".pwm-pgrid, .pwm-prow"));
+    check("1.9 sheet: Fit keeps Wall height from image; Tile has Mirror", !!form.querySelector('[data-pwm-key="pwm:placement"] [name="flags.penumbra-wall-murals.mural.fit"] option[value="height"]') && !!form.querySelector('[data-pwm-key="pwm:placement"] [name="flags.penumbra-wall-murals.mural.tile"] option[value="mirror"]'));
+    check("1.9 sheet: Sway's Speed and Gust sit in under Sway", ["speed", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)?.closest(".pwm-row")?.classList.contains("pwm-row-sub")));
+    check("1.9 window: Placement is the kit's rows", PL.every(k => winEl.querySelector(`[data-pwm-key="pwm:pv:placement"] .pwm-place-${k}`)));
+    const mot = winEl.querySelector('[data-pwm-key="pwm:pv:motion"]');
+    check("1.9 window: a Motion sub-group with Sway and the kit's motion rows", !!mot && ["spin", "drift", "driftAngle", "pulse", "swirl", "swirlSpeed", "ripple"].every(k => mot.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`)) && !!mot.querySelector('[name="flags.penumbra-wall-murals.motion.sway.amount"]'));
+    const wSpin = mot?.querySelector('[name="flags.penumbra-wall-murals.mural.spin"]');
+    wSpin.value = "30"; wSpin.dispatchEvent(new Event("change", { bubbles: true }));
+    await frames(2);
+    check("1.9 window: Spin set in the window lands in the sheet", form.querySelector('[name="flags.penumbra-wall-murals.mural.spin"]').value === "30");
+    const sSpin = form.querySelector('[name="flags.penumbra-wall-murals.mural.spin"]');
+    sSpin.value = ""; sSpin.dispatchEvent(new Event("change", { bubbles: true }));
+    check("1.9: no container-type override, no kit pv- class styled by Murals", !PW.PREVIEW_CSS.includes("container-type") && !/\.pwm-pv-(?!panel\b)/.test(PW.PREVIEW_CSS), PW.PREVIEW_CSS);
+    await frames(3); pv.stage.draw();
+    const cl = CC._test.controls.get(sheetApp)?.card?.last;
+    check("1.9 card: the turning point is the image's middle, inside the card", !!cl?.axis && Math.abs(cl.axis.x - (cl.inner.x + cl.inner.w / 2)) < 1 && Math.abs(cl.axis.y - (cl.inner.y + cl.inner.h / 2)) < 1, JSON.stringify(cl?.axis));
+    check("1.9 window: the turning point marked", !!winEl.querySelector(".pwm-pv-dims .pwm-pv-axis") && Number.isFinite(pv.stage.last.axis?.x));
+    const wc = winEl.querySelector(".pwm-pv-canvas");
+    // Pictures to look at: the sheet's Placement (card beside the kit's rows) and the window with its new Motion group.
+    // (A mock: no Foundry theme, no language file, so labels show as their keys.)
+    winEl.style.visibility = "hidden";
+    form.querySelector('[data-pwm-key="pwm:placement"]')?.scrollIntoView();
+    await window.shootElement('[data-pwm-key="pwm:placement"]', "sheet-placement");
+    winEl.style.visibility = "";
+    const formVis = form.style.visibility; form.style.visibility = "hidden";
+    mot.classList.remove("pwm-collapsed");
+    await frames(2);
+    await window.shootElement(".pwm-preview-app", "preview-window");
+    form.style.visibility = formVis;
+    check("1.9 window: laid out from the kit's frame (40 display px or more round the wall)", pv.stage.last.inner.x * wc.clientWidth / wc.width >= 39 && pv.stage.last.inner.y * wc.clientHeight / wc.height >= 39, `${pv.stage.last.inner.x} ${wc.width} ${wc.clientWidth}`);
+  }
   const wcv = winEl.querySelector(".pwm-pv-canvas");
   const at2 = (fu, fv) => { const d = pv.stage.last; return cpx(wcv, Math.floor(d.inner.x + fu * d.inner.w), Math.floor(d.inner.y + fv * d.inner.h)); };
   check("window: a bigger card, the wall fitted with a frame round it (40 px at least, 0.21.0: room for the marks)", pv.stage.last && pv.stage.last.inner.w > 200 && pv.stage.last.inner.x >= 24, JSON.stringify(pv.stage.last?.inner));
@@ -392,10 +431,20 @@ const result = await page.evaluate(async () => {
   // Scale's link from the window.
   const link = form.querySelector(".pwm-link");
   link.setAttribute("aria-pressed", "true");
+  // 0.23.0 (kit 1.9.0): the link is the kit's ui.pair button, in the sheet and the window's panel alike; the window's
+  // works the sheet's. (It follows the user's own typing only, so a scripted event here sets X alone.)
+  await frames(2);
+  const wLink = winEl.querySelector('.pwm-pv-panel [data-pwm-link]');
+  check("window: Scale's link is the kit's, pressed as the sheet's", !!wLink && link.matches("[data-pwm-link]") && wLink.getAttribute("aria-pressed") === "true", wLink?.outerHTML);
+  wLink.click(); await frames(1);
+  check("window: its link button works the sheet's", link.getAttribute("aria-pressed") === "false");
+  wLink.click(); await frames(1);
   const wSx = winEl.querySelector('.pwm-pv-panel [name="flags.penumbra-wall-murals.mural.scaleX"]');
   wSx.value = "0.5"; wSx.dispatchEvent(new Event("input", { bubbles: true }));
+  const wSy = winEl.querySelector('.pwm-pv-panel [name="flags.penumbra-wall-murals.mural.scaleY"]');
+  wSy.value = "0.5"; wSy.dispatchEvent(new Event("input", { bubbles: true }));
   await frames(2);
-  check("window: Scale's link keeps Y with X", form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleY"]').value === "0.5" && sx.value === "0.5");
+  check("window: Scale typed in the window lands in the sheet", sx.value === "0.5" && form.querySelector('[name="flags.penumbra-wall-murals.mural.scaleY"]').value === "0.5" && link.getAttribute("aria-pressed") === "true");
   // Image colours: the picture's own colour (#402010) where the lit view is black.
   winEl.querySelector('[data-pwm-pv="view:mode:image"]').click();
   sOx.value = ""; sOx.dispatchEvent(new Event("input", { bubbles: true }));
@@ -430,10 +479,10 @@ const result = await page.evaluate(async () => {
     pv.stage.draw(null, true); out.shots["preview-snap"] = wcv.toDataURL();
     // 0.21.0: the snap chip and the length / height marks are the window's own (crisp), not in the canvas.
     {
-      const chip = winEl.querySelector(".pwm-pv-snap"), svg = winEl.querySelector(".pwm-pv-dims");
+      const chip = winEl.querySelector(".pwm-pv-chip"), svg = winEl.querySelector(".pwm-pv-dims");
       check("window 0.21: the snap chip is HTML over the card", !!chip && !chip.hidden && chip.textContent.includes("SnapMiddle"), chip?.outerHTML);
       const texts = [...(svg?.querySelectorAll("text") ?? [])].map(t => t.textContent);
-      check("window 0.21: the wall's length as a wall (two handles) and its height dotted, both labelled", svg?.querySelectorAll("circle").length === 2 && !!svg.querySelector("line[stroke-dasharray]") && texts.some(t => t.startsWith("20")) && texts.length >= 2, JSON.stringify(texts));
+      check("window 0.21: the wall's length as a wall (two handles) and its height dotted, both labelled", svg?.querySelectorAll(":scope > circle").length === 2 && !!svg.querySelector("line[stroke-dasharray]") && texts.some(t => t.startsWith("20")) && texts.length >= 2, JSON.stringify(texts));
     }
     wcv.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: down.clientX + 3, altKey: true }));
     check("snap: Alt drags freely", Math.abs(Number(sOx.value) - round3(3 * k / w)) < 1e-3 && !pv.stage.guides, `${sOx.value} want ${round3(3 * k / w)} k ${k} w ${w}`);
@@ -1245,14 +1294,16 @@ const result = await page.evaluate(async () => {
     check("sheet: Colour's rows end Tint, Glow", rows("pwm:colour").join() === "Brightness,Saturation,Contrast,Vivid,Tint,Glow", rows("pwm:colour").join());
     check("sheet: no Glass box", !gform.querySelector(".pwm-glass-on") && !gform.querySelector('[name="flags.penumbra-wall-murals.mural.glassOn"]'));
     const { kit } = await import("http://t/scripts/wall-sheet.js");
-    // Kit 1.6: the kit's % rows (the named field holds 0–1, the box beside the slider shows it × 100).
-    const pct = k => gform.querySelector(`[data-pwm-key="pwm:effects"] [name="flags.penumbra-wall-murals.mural.${k}"]`)?.closest(".pwm-wslide");
-    const W = k => kit.weightedOf(gform.querySelector(`[data-pwm-key="pwm:effects"] [name="flags.penumbra-wall-murals.mural.${k}"]`));
-    check("sheet: Frost, Ripple in % (a 0–100 slider, step 5); Tint's default white",
-      ["frost", "ripple"].every(k => !!pct(k) && Math.round(W(k).valueAt(1)) === 100 && W(k).valueAt(0.52) % 5 === 0)
+    // 0.23.0 (kit 1.9.0, the user: plain numbers over %): Frost, Ripple and Vivid are 0–1 rows; no % anywhere in the section.
+    const box = k => gform.querySelector(`.pwm-mural [name="flags.penumbra-wall-murals.mural.${k}"]`);
+    const span = k => { const b = box(k); return b ? [Number(b.min), Number(b.max)] : null; };
+    check("sheet: Frost, Ripple, Vivid as plain 0–1 numbers; Tint's default white",
+      ["frost", "ripple", "vivid"].every(k => span(k)?.join() === "0,1")
       && gform.querySelector('[data-pwm-key="pwm:colour"] [name="flags.penumbra-wall-murals.mural.tint"]')?.value === "#ffffff",
-      JSON.stringify(["frost", "ripple"].map(k => [!!pct(k), W(k)?.valueAt(1), W(k)?.valueAt(0.52)])));
-    check("sheet: one named field per % row (the box and slider aren't saved)", ["frost", "ripple"].every(k => pct(k).querySelectorAll("[name]").length === 1));
+      JSON.stringify(["frost", "ripple", "vivid"].map(span)));
+    check("sheet: no % unit left in the Mural section", ![...gform.querySelectorAll(".pwm-mural .pwm-unit")].some(u => u.textContent.trim() === "%"),
+      [...gform.querySelectorAll(".pwm-mural .pwm-unit")].map(u => u.textContent.trim()).join("|"));
+    check("sheet: one named field per row (the box and slider aren't saved twice)", ["frost", "ripple"].every(k => box(k).closest(".pwm-row").querySelectorAll("[name]").length === 1));
     const en = gform.querySelector(".pwm-legend-toggle");
     en.checked = true; en.dispatchEvent(new Event("change", { bubbles: true }));
     await sleep(350);
@@ -1260,13 +1311,12 @@ const result = await page.evaluate(async () => {
     inv.checked = true; inv.dispatchEvent(new Event("change", { bubbles: true }));
     await sleep(60);
     check("sheet: Invert saves as a box", inv.type === "checkbox" && M._test.currentMurals?.() !== undefined);
-    const rip = pct("ripple").querySelector(".pwm-wbox");
-    rip.value = "50"; rip.dispatchEvent(new Event("change", { bubbles: true }));
-    check("sheet: Ripple 50 % saves 0.5", gform.querySelector('[name="flags.penumbra-wall-murals.mural.ripple"]').value === "0.5");
+    const rip = box("ripple");
+    rip.value = "0.5"; rip.dispatchEvent(new Event("change", { bubbles: true }));
+    check("sheet: Ripple 0.5 typed saves 0.5", gform.querySelector('[name="flags.penumbra-wall-murals.mural.ripple"]').value === "0.5");
     await sleep(60);
-    // 0.22.0: the kit's card draws on its next frames.
-    // (0.22.0: a card in the kit's size container could be left with no layout in Chromium, so never drawn; the sheet
-    // turns that container off, preview-window.js.)
+    // 0.22.0: the kit's card draws on its next frames. (0.23.0: kit 1.9.0 has no size container on the card, so
+    // Murals' 0.22.0 override is gone.)
     for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(r));
     check("sheet: Ripple makes the card play", !gform.querySelector('[data-pwm-pv="play"]').hidden);
     // Kit 1.6: the section's on/off box is the kit's legend box (after the title), and off dims the body once.

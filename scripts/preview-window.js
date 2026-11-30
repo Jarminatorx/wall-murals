@@ -17,14 +17,16 @@
  * turns 15° a notch (5° without Snap).
  */
 
-import { MODULE_ID, FITS, LOOK_DEFAULTS, ALPHA_GAMMA } from "./mural-geometry.js";
+import { MODULE_ID, LOOK_DEFAULTS, ALPHA_GAMMA } from "./mural-geometry.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
 import * as fx from "../kit/fx.js";
-import { localize as L, fieldName, esc, val } from "./wall-sheet.js";
+import { localize as L, fieldName, esc, val, placementRows, menuDefaultOf } from "./wall-sheet.js";
 
 /** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
 export const CARD_BOX_HEIGHT = 20;
+/** The sheet's card (kit card options): drawn this wide and high, with this frame round the wall (as since 0.10.2). */
+const CARD = Object.freeze({ width: 260, height: 320, frame: 6 });
 const COLLAPSE_KEY = `${MODULE_ID}.panel.collapsed`;
 export const VIEW_DEFAULTS = Object.freeze({ mode: "lit", eye: true, outside: true, snap: true });
 export const { FULL_MAX, DRAFT_MAX } = kit.preview;
@@ -42,31 +44,45 @@ function scaled(ctl, f, snap) {
   return { scaleX: kit.preview.scaleStep(ctl.num("scaleX"), f, snap), scaleY: kit.preview.scaleStep(ctl.num("scaleY"), f, snap) };
 }
 
-/** The drawing: the card's or the window's (ctx.where). Returns drawCard's result plus the kit's extras. */
+/**
+ * The image's turning point (0.23.0, kit 1.9.0's `axis`): its own middle after Offset, where Spin and Rotation turn it,
+ * in canvas pixels (on a door, in its doorway).
+ */
+function axisOf(r) {
+  const L0 = r.look, inner = r.inner;
+  if (!L0 || !inner) return null;
+  const u = 0.5 + (Number(L0.offsetX) || 0), v = r.b0 + (0.5 + (Number(L0.offsetY) || 0)) * (r.b1 - r.b0);
+  return { x: inner.x + u * inner.w, y: inner.y + v * inner.h };
+}
+
+/**
+ * The drawing: the card's or the window's (ctx.where). Returns drawCard's result plus the kit's extras. 0.23.0 (kit
+ * 1.9.0): laid out from ctx.width, ctx.height and ctx.frame only, and drawCard's own lines and checks in display
+ * pixels (ctx.px), so a draft looks like the full card.
+ */
 function draw(canvas, ctx) {
   const ctl = ctx.ctl;
   const got = ctl?.pwm?.opts(ctx.now);
   if (!got) return null;
   const { opts, size, moving } = got;
   const sizeText = size.length > 0 ? `${r1(size.length)} × ${r1(size.height)} ${size.units ?? ""}`.trim() : "";
-  // No top (an endless wall or doorway): the world's Mural height stands in. Say so (under the card).
+  // No top (an endless wall or doorway): the world's Mural height stands in. Say so (over the card).
   const note = size.endless === "door" ? SL("DoorEndless") : size.endless === "wall" ? game.i18n.format("PENUMBRA_MURALS.Sheet.WallEndless", { height: size.height }) : "";
   if (ctx.where === "card") {
     // A fixed box (0.10.2): the card is the size a 20 ft wall of this length would be; the wall drawn in it to scale.
-    const r = drawCard(canvas, { ...opts, box: { length: size.length, height: CARD_BOX_HEIGHT }, width: 260, maxHeight: 320, frame: 6 });
-    return { ...r, scale: r.inner.w / Math.max(1e-6, size.length), wall: size, size: sizeText, note, moving };
+    // Drawn at the card's own width (the kit shows it narrower when its column is), so it looks as it always has.
+    const r = drawCard(canvas, { ...opts, box: { length: size.length, height: CARD_BOX_HEIGHT }, width: CARD.width, maxHeight: ctx.height, frame: ctx.frame });
+    return { ...r, scale: r.inner.w / Math.max(1e-6, size.length), wall: size, size: sizeText, note, moving, axis: axisOf(r) };
   }
   const v = ctx.view, sight = v.eye ? opts.sight : null;
-  // 0.21.0: room round the wall for its length and height marks.
-  const aw = ctx.width * ctx.px, ah = ctx.height * ctx.px;
-  const margin = Math.max(40, Math.round(Math.min(aw, ah) * 0.08));
+  // 0.21.0: room round the wall for its length and height marks (0.23.0: the kit's frame, 40 display px or more).
   const r = drawCard(canvas, {
-    ...opts, sight, width: ctx.width, maxHeight: ctx.height, frame: Math.round(margin / ctx.px),
+    ...opts, sight, width: ctx.width, maxHeight: ctx.height, frame: ctx.frame, px: ctx.px,
     mode: v.mode, outside: v.outside, guides: ctx.guides, snapText: ""
   });
   const n = k => fmt(ctl.num(k));
   const readout = `${SL("Offset")} ${n("offsetX")}, ${n("offsetY")} · ${SL("Scale")} ${n("scaleX")} × ${n("scaleY")} · ${SL("Rotation")} ${n("rotation")}°`;
-  return { ...r, scale: r.inner.w / Math.max(1e-6, size.length), wall: size, size: sizeText, readout, moving, marks: ({ px }) => marks(r, px, size, sight) };
+  return { ...r, scale: r.inner.w / Math.max(1e-6, size.length), wall: size, size: sizeText, readout, note, moving, axis: axisOf(r), marks: ({ px }) => marks(r, px, size, sight) };
 }
 
 /**
@@ -144,7 +160,7 @@ const handle = {
   }
 };
 
-/** The window's panel: Image, Placement, Colour and Alpha, mirroring the sheet's fields. */
+/** The window's panel: Image, Placement, Motion (0.23.0), Colour and Alpha, mirroring the sheet's fields. */
 function panel(ctl) {
   // Colour starts folded (its values show in its title line), once per client; then as left.
   try {
@@ -161,19 +177,22 @@ function panel(ctl) {
   const image = globalThis.customElements?.get?.("file-picker")
     ? `<file-picker name="${F("image")}" type="image" value="${esc(raw("image"))}"></file-picker>`
     : `<input type="text" name="${F("image")}" value="${esc(raw("image"))}">`;
-  const pair = (kx, ky, extra = "") => `<div class="pwm-pv-pair">${[kx, ky].map(k => `<span class="pwm-axis">${k.endsWith("X") ? "X" : "Y"}</span><input type="number" name="${F(k)}" value="${esc(raw(k))}" step="any" placeholder="${esc(LOOK_DEFAULTS[k])}" aria-label="${esc(`${L(k.startsWith("scale") ? "Scale" : "Offset")} ${k.slice(-1)}`)}">`).join("")}${extra}</div>`;
   const row = (label, hint, control, cls = "") => kit.ui.row(label, hint, control, { cls });
-  const linked = !!ctl.pwm?.link.get();
+  // The sheet's values by field (the kit's rows read them as flags; Fit as the sheet shows it).
+  const FX_SHOWN = ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle"];
+  const now = Object.fromEntries(["fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", ...FX_SHOWN].map(k => [k, raw(k)]));
+  const sway = k => `flags.${MODULE_ID}.motion.sway.${k}`;
+  const swayRaw = k => ctl.field(sway(k))?.value ?? "";
+  const units = esc(globalThis.canvas?.scene?.grid?.units || "ft");
+  const swayRange = (k, min, max, step, dflt, unit = "") => kit.ui.range(sway(k), swayRaw(k), min, max, step, unit, { placeholder: String(dflt) });
   return `
-    ${row(L("Image"), L("ImageHint"), `<div class="pwm-pv-img">${image}${door ? `<button type="button" class="pwm-pv-door" data-tooltip="${esc(L("UseDoorImage"))}">${icon("fa-solid fa-door-closed")}</button>` : ""}</div>`)}
-    ${kit.ui.sub("pwm:pv:placement", L("PlacementLegend"), `
-      ${row(L("Fit"), L("FitHint"), kit.ui.select(F("fit"), raw("fit") || "stretch", FITS.map(k => [k, esc(L(`Fit_${k}`))])))}
-      ${row(L("Fx_tile"), L("Fx_tileHint"), kit.ui.select(F("tile"), raw("tile") || "off", fx.TILE_MODES.map(m => [m, esc(L(`Fx_tile_${m}`))])))}
-      ${row(L("Scale"), L("ScaleHint"), pair("scaleX", "scaleY", `<button type="button" class="pwm-pv-link" aria-pressed="${linked}" data-tooltip="${esc(L("LinkScale"))}">${icon("fa-solid fa-link")}</button>`))}
-      ${row(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY"))}
-      ${row(L("Rotation"), L("RotationHint"), range("rotation", -180, 180, 1, 0, "°"))}
-      ${row(L("Fill"), L("FillHint"), colour("fillColor", LOOK_DEFAULTS.fillColor), "pwm-pv-fill")}
-      ${row(L("FillOpacity"), L("FillOpacityHint"), range("fillOpacity", 0, 1, 0.05, door ? 1 : 0), "pwm-pv-fill")}
+    ${row(L("Image"), L("ImageHint"), `<div class="pwm-panel-img">${image}${door ? `<button type="button" class="pwm-panel-door" data-tooltip="${esc(L("UseDoorImage"))}">${icon("fa-solid fa-door-closed")}</button>` : ""}</div>`)}
+    ${kit.ui.sub("pwm:pv:placement", L("PlacementLegend"), placementRows(now, now.fit || "stretch", door))}
+    ${kit.ui.sub("pwm:pv:motion", L("MotionLegend"), `
+      ${row(L("Sway"), L("SwayHint"), swayRange("amount", 0, 5, 0.1, 0, units))}
+      ${row(L("SwaySpeed"), L("SwaySpeedHint"), swayRange("speed", 0.05, 2, 0.05, 0.25), "pwm-row-sub")}
+      ${row(L("Gust"), L("GustHint"), swayRange("gust", 0, 1, 0.05, 0.5), "pwm-row-sub")}
+      ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, now, { only: FX_SHOWN, text: k => L(`Fx_${k}`) })}
     `)}
     ${kit.ui.sub("pwm:pv:colour", L("ColourLegend"), `
       ${row(L("Brightness"), L("BrightnessHint"), range("brightness", 0, 2, 0.05, LOOK_DEFAULTS.brightness))}
@@ -189,29 +208,18 @@ function panel(ctl) {
       ${row(L("AlphaGain"), L("AlphaGainHint"), range("alphaGain", 0, 1, 0.05, LOOK_DEFAULTS.alphaGain))}
       ${row(L("AlphaGamma"), L("AlphaGammaHint"), range("alphaGamma", ALPHA_GAMMA[0], ALPHA_GAMMA[1], 0.05, LOOK_DEFAULTS.alphaGamma))}
     `, { note: " " })}
-    <p class="pwm-pv-note">${esc(L("PreviewNote"))}</p>`;
+    <p class="pwm-panel-note">${esc(L("PreviewNote"))}</p>`;
 }
 
-/** The panel's own buttons: Scale's link (also when typing a Scale here), the door's image. */
+/** The panel's own button: the door's image (Scale's link is the kit's since 0.23.0). */
 function panelWired(el, ctl) {
-  const link = el.querySelector(".pwm-pv-link");
-  link?.addEventListener("click", ev => { ev.preventDefault(); ctl.pwm?.link.set(!ctl.pwm.link.get()); link.setAttribute("aria-pressed", String(!!ctl.pwm?.link.get())); });
-  el.querySelector(".pwm-pv-door")?.addEventListener("click", ev => { ev.preventDefault(); ctl.setRaw(F("image"), "@door", "input"); ctl.setRaw(F("image"), "@door", "change"); });
-  // The sheet's link listens only to typing in the sheet itself: a Scale typed here keeps the other the same size.
-  const follow = ev => {
-    const name = ev.target?.getAttribute?.("name");
-    const axis = name === F("scaleX") ? "scaleY" : name === F("scaleY") ? "scaleX" : null;
-    if (!axis || !ctl.pwm?.link.get() || ev.target.value === "") return;
-    const other = ctl.num(axis);
-    ctl.setRaw(F(axis), fmt(Math.abs(Number(ev.target.value)) * (other < 0 ? -1 : 1)), ev.type);
-  };
-  el.addEventListener("input", follow);
-  el.addEventListener("change", follow);
+  el.querySelector(".pwm-panel-door")?.addEventListener("click", ev => { ev.preventDefault(); ctl.setRaw(F("image"), "@door", "input"); ctl.setRaw(F("image"), "@door", "change"); });
+  // Drift and Direction dim while Tile is off, as in the sheet.
+  kit.followSelect(el, el, el.querySelector(`[name="${F("tile")}"]`));
 }
 
-/** After the panel mirrors the sheet: the link's state, and Colour's and Alpha's title lines (so they can stay folded). */
+/** After the panel mirrors the sheet: Colour's and Alpha's title lines (so they can stay folded). */
 function panelRefresh(el, ctl) {
-  el.querySelector(".pwm-pv-link")?.setAttribute("aria-pressed", String(!!ctl.pwm?.link.get()));
   const v = ctl.values();
   const note = el.querySelector('[data-pwm-key="pwm:pv:colour"] .pwm-sub-note');
   if (note) note.textContent = `${L("Brightness")} ${fmt(v.brightness ?? LOOK_DEFAULTS.brightness)} · ${L("Tint")} ${v.tint || LOOK_DEFAULTS.tint}`;
@@ -226,7 +234,8 @@ export const pv = kit.preview.define({
   icon: "fa-solid fa-image",
   size: { width: 820, height: 520 },
   panelWidth: 260,
-  card: { width: 260, height: 320 },
+  card: { width: CARD.width, height: CARD.height, frame: CARD.frame },
+  menu: { defaultOf: menuDefaultOf },
   title: ctl => (ctl ? `${SL("PreviewTitle")}: ${wallLabel(ctl)}` : SL("PreviewTitle")),
   label: ctl => wallLabel(ctl),
   text: {
@@ -262,22 +271,16 @@ export const previewWindow = () => pv.window();
 export const openPreview = ctl => pv.open(ctl);
 
 /**
- * The panel's own CSS (the kit has the window, the card, the toolbar and the panel's frame). And one override: in the
- * sheet the card's wrapper is no size container (kit 1.8.0 makes it one). In Chromium a card inside it was sometimes
- * left with no layout after the sheet changed around it (the mock test, about every other run), so never drawn; a
- * forced relayout brought it back. Murals' card stacked by the sheet's own width before, as it does again with this.
+ * The panel's own CSS (the kit has the window, the card, the toolbar, the panel's frame and, since 1.9.0, Placement's
+ * rows and the card's narrow stacking: 0.22.0's container-type override is gone). Murals' own classes only, none of
+ * the kit's pv- names.
  */
 export const PREVIEW_CSS = `
-.pwm-section .pwm-pv-placewrap { container-type: normal; }
-.pwm-pv-pair { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.pwm-pv-pair > input { flex: 1 1 0; min-width: 0; width: 100%; height: var(--pwm-ctl-h); text-align: center; }
-.pwm-pv-pair > .pwm-axis { flex: 0 0 auto; opacity: 0.7; font-size: 0.9em; }
-.pwm-pv-pair > button, .pwm-pv-img > button { flex: 0 0 26px; width: 26px; height: var(--pwm-ctl-h); padding: 0; margin: 0; line-height: 1; }
-.pwm-pv-pair > .pwm-pv-link[aria-pressed="false"] { opacity: 0.45; }
-.pwm-pv-img { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.pwm-pv-img > :is(file-picker, input) { flex: 1 1 auto; min-width: 0; }
+.pwm-panel-img { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.pwm-panel-img > :is(file-picker, input) { flex: 1 1 auto; min-width: 0; }
+.pwm-panel-img > button { flex: 0 0 26px; width: 26px; height: var(--pwm-ctl-h); padding: 0; margin: 0; line-height: 1; }
 .pwm-pv-panel .pwm-row > :is(select, color-picker, input[type="color"]) { width: 100%; min-width: 0; height: var(--pwm-ctl-h); }
-.pwm-pv-note { margin: 8px 0 0; font-size: var(--font-size-11, 11px); opacity: 0.6; line-height: 1.35; }
+.pwm-panel-note { margin: 8px 0 0; font-size: var(--font-size-11, 11px); opacity: 0.6; line-height: 1.35; }
 `;
 
 /** For tests. */

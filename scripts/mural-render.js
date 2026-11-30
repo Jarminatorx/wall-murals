@@ -16,7 +16,7 @@ import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAUL
 import * as fx from "../kit/fx.js";
 
 /** The warp's uniforms with nothing to warp (fx.js: mode −1). */
-const FX_STILL = Object.freeze({ A: [0, 0.8, 0, 1], B: [0, 1, 0, -1], C: [0.5, 0.5, 1, 1] });
+const FX_STILL = Object.freeze({ A: [0, 0.8, 0, 1], B: [0, 1, 0, -1], C: [0.5, 0.5, 1, 1], D: [0, 0, 0, 0] });
 
 /** 0.15.16: half the width of the eye shadow's ramp at SIGHT.limited (below it, no sight). */
 export const EYE_CUT_W = 0.05;
@@ -97,21 +97,11 @@ vec4 blurCopy(vec2 q, float k) {
 /** mural-geometry.js ramp: a box filter's share of an edge "inside" px inside it, "width" wide (0: hard). */
 float ramp(float inside, float width) { return width > 0.0 ? clamp(0.5 + inside / width, 0.0, 1.0) : (inside >= 0.0 ? 1.0 : 0.0); }
 ${fx.FX_WARP_GLSL}
-/** mural-geometry.js wallTexel (with gradeTexel, texelTransmission, fillTransmission): the light through the wall at w. */
-vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
-  // mural-geometry.js fillTransmission: mix(1, colour, o).
-  vec3 fill = uFxTile > 0.5 && uSolid < 0.5 ? vec3(1.0) : mix(vec3(1.0), uFill.rgb, uFill.a);
-  float fg = max(fill.r, max(fill.g, fill.b));
-  if (uSolid > 0.5) { fillW = 1.0; return gMode > 0.5 ? vec3(fg) : fill; }
-  // mural-geometry.js imageQ: Sway, Offset, Rotation (in the wall's own units), Scale about the middle.
-  w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
-  vec2 d = w - 0.5 - uOffset;
-  vec2 dw = vec2(d.x * uRot.z, d.y);
-  d = vec2((uRot.x * dw.x + uRot.y * dw.y) / uRot.z, -uRot.y * dw.x + uRot.x * dw.y);
-  vec2 q = d / max(abs(uScale), vec2(1e-3)) + 0.5;
-  // 0.22.0: Swirl and Ripple (fx.js, its one call site: 0.21.2's lesson), light only; then Tile.
-  float shim = 1.0;
-  if (uGrey < 0.5) q = fxWarp(q, uFxA, uFxB, uFxC, shim);
+/**
+ * One reading of the image at q (after the warp, before Tile): mural-geometry.js wallTexel's read. 0.23.0: called once,
+ * inside wallT's two-pass loop (Swirl speed's second reading), so it's inlined once (0.21.2's lesson).
+ */
+vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, out float fillW) {
   float cov = 1.0;
   if (uFxTile > 0.5) q = fxTile(q, uFxTile);
   else {
@@ -121,7 +111,7 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   }
   fillW = uFxTile > 0.5 ? 0.0 : 1.0 - cov;
   if (gMode > 0.5 && !(cov > 0.0)) return vec3(fg);
-  if (!(cov > 0.0)) return fill * shim;
+  if (!(cov > 0.0)) return fill;
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
   vec3 rgb; float a;
@@ -155,7 +145,36 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   // mural-geometry.js texelTransmission: (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids).
   float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0);
   vec3 img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
-  return (cov >= 1.0 ? img : fill + (img - fill) * cov) * shim;
+  return cov >= 1.0 ? img : fill + (img - fill) * cov;
+}
+/** mural-geometry.js wallTexel (with gradeTexel, texelTransmission, fillTransmission): the light through the wall at w. */
+vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
+  // mural-geometry.js fillTransmission: mix(1, colour, o).
+  vec3 fill = uFxTile > 0.5 && uSolid < 0.5 ? vec3(1.0) : mix(vec3(1.0), uFill.rgb, uFill.a);
+  float fg = max(fill.r, max(fill.g, fill.b));
+  if (uSolid > 0.5) { fillW = 1.0; return gMode > 0.5 ? vec3(fg) : fill; }
+  // mural-geometry.js imageQ: Sway, Offset, Rotation (in the wall's own units), Scale about the middle.
+  w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
+  vec2 d = w - 0.5 - uOffset;
+  vec2 dw = vec2(d.x * uRot.z, d.y);
+  d = vec2((uRot.x * dw.x + uRot.y * dw.y) / uRot.z, -uRot.y * dw.x + uRot.x * dw.y);
+  vec2 q = d / max(abs(uScale), vec2(1e-3)) + 0.5;
+  // 0.22.0: Swirl and Ripple (fx.js, its one call site: 0.21.2's lesson), light only; then Tile (in wallRead).
+  // 0.23.0 (kit 1.9.0): Swirl speed turns the vortex: two readings crossfaded (fxWarp2), the second only while it's on.
+  float shim = 1.0, flow = 0.0;
+  vec2 qB = q;
+  if (uGrey < 0.5) { q = fxWarp2(q, uFxA, uFxB, uFxC, uFxD, qB, shim); if (uFxD.w > 0.5) flow = clamp(uFxD.z, 0.0, 1.0); }
+  vec3 sum = vec3(0.0);
+  float fw = 0.0;
+  for (int pass = 0; pass < 2; pass++) {
+    float wt = pass == 0 ? 1.0 - flow : flow;
+    if (!(wt > 0.0)) continue;
+    float f1;
+    vec3 t1 = wallRead(pass == 0 ? q : qB, level, lod, gapW, fill, fg, f1);
+    sum += t1 * wt; fw += f1 * wt;
+  }
+  fillW = fw;
+  return gMode > 0.5 ? sum : sum * shim;
 }
 void clipLinear(float f0, float fv, float a, float b, inout float lo, inout float hi) {
   if (abs(fv) < 1e-9) { if (f0 < a || f0 > b) { lo = 1.0; hi = 0.0; } return; }
@@ -440,7 +459,7 @@ export class MuralPainter {
         uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uVivid: grey ? 0 : look.vivid ?? 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         uAdd: add ? 1 : 0, uGrey: grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
-        uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C),
+        uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C), uFxD: new Float32Array((look.fx ?? FX_STILL).D ?? FX_STILL.D),
         uFxTile: fx.tileIndex(tileMode(look)),
         uSoft: m.soft ?? 0, uSoftFront: m.softFront > 0 ? m.softFront : (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)

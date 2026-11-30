@@ -75,12 +75,16 @@ export function cardSize(length, height, width, maxHeight) {
  *   colour at its Opacity, instead of the wall lit from behind;
  * - `outside`: the image shown faintly in the frame round the wall, where it runs past the wall (not while it tiles);
  * - `guides`: dashed lines across the frame, `{ axis: "x" | "y", at }` (`at`: a share of the wall's length, or of its
- *   height from the top), with `snapText` in a chip beside them.
+ *   height from the top), with `snapText` in a chip beside them;
+ * - `px` (0.23.0): display pixels per canvas pixel (the kit's ctx.px), so the checkerboard and the lines keep their
+ *   size on screen at any resolution (a draft looks like the full card). 1 (the sheet's card): as before.
  * Returns the canvas size, the wall's rect inside it (`inner`) and the placed look (`look`: Fit and the wall's shape
  * applied, before Spin and Drift) and the doorway's shares (`b0`, `b1`).
  */
-export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0, box = null, t = null, sway = 0, gridUnits = 5, sight = null, mode = "lit", outside = false, guides = null, snapText = "" }) {
+export function drawCard(canvas, { pixels, look, length, height, band = null, width = 240, maxHeight = 120, frame = 0, box = null, t = null, sway = 0, gridUnits = 5, sight = null, mode = "lit", outside = false, guides = null, snapText = "", px = 1 }) {
   const F = Math.max(0, Math.round(frame));
+  // Canvas pixels per display pixel: sizes below are in display pixels.
+  const q = Number(px) > 0 ? 1 / Number(px) : 1, cell = Math.max(2, 8 * q);
   // The card's own size (0.10.2): a fixed box (`box`: a wall `length` × `height`, the sheet's 20 ft) so it doesn't
   // jump as the wall's top changes; the wall drawn inside it to scale, standing on its bottom edge.
   const B = box ? cardSize(box.length, box.height, width - 2 * F, maxHeight - 2 * F) : cardSize(length, height, width - 2 * F, maxHeight - 2 * F);
@@ -137,7 +141,7 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
       const a = tx ? dens(tx).d * 0.32 : 0;
       rgb = tx ? tinted(tx).map(c => c * a) : [0, 0, 0];
     } else {
-      const check = ((i >> 3) + (j >> 3)) % 2 ? 0.9 : 0.72;
+      const check = (Math.floor(i / cell) + Math.floor(j / cell)) % 2 ? 0.9 : 0.72;
       const inBand = !(band && (vw < b0 || vw > b1));
       if (image) {
         // The picture as it is: graded (Tint too), its density over the checkerboard; Fill as its colour at its Opacity.
@@ -154,8 +158,10 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
         else if (pixels) {
           const read = imageRead(L, uw, vb, sway, L.fx ?? null);
           k = read.k;
-          const tx = read.uv ? texelAt(read.uv) : null;
-          T = tx ? texelTransmission(tx, L) : outsideT;
+          const at = uv => { const tx = uv ? texelAt(uv) : null; return tx ? texelTransmission(tx, L) : outsideT; };
+          // 0.23.0 (kit 1.9.0): Swirl speed's second reading, mixed in.
+          T = at(read.uv);
+          if (read.mix > 0) { const T2 = at(read.uv2); T = T.map((c, i) => c + (T2[i] - c) * read.mix); }
         }
         if (k !== 1) T = T.map(c => c * k);
         rgb = T.map(c => check * c);
@@ -167,9 +173,10 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
   // The wall's outline, dotted (and the doorway's, on a door).
   if (F > 0) {
     g.save();
-    g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = 1; g.setLineDash([4, 3]);
-    g.strokeRect(X - 2.5, Y - 2.5, w + 5, h + 5);
-    if (band) { g.strokeStyle = "rgba(255,216,74,0.9)"; g.strokeRect(X + 0.5, Y + Math.round(b0 * h) + 0.5, w - 1, Math.round(bh * h) - 1); }
+    g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = q; g.setLineDash([4 * q, 3 * q]);
+    const o = 2.5 * q;
+    g.strokeRect(X - o, Y - o, w + 2 * o, h + 2 * o);
+    if (band) { g.strokeStyle = "rgba(255,216,74,0.9)"; g.strokeRect(X + 0.5 * q, Y + Math.round(b0 * h) + 0.5 * q, w - q, Math.round(bh * h) - q); }
     g.restore();
   }
   // Sight from the image (0.12.0): the eye line across the wall, coloured by what sight does there.
@@ -178,7 +185,7 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     const y = Y + Math.round(sight.v * (h - 1)) + 0.5;
     eyeY = y;
     g.save();
-    g.lineWidth = 2;
+    g.lineWidth = 2 * q;
     for (const r of sight.runs) {
       g.strokeStyle = SIGHT_COLOURS[r.kind] ?? "#fff";
       g.beginPath(); g.moveTo(X + r.from * w, y); g.lineTo(X + r.to * w, y); g.stroke();
@@ -190,14 +197,14 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
     const y = Math.min(H - 1.5, Math.max(1.5, Math.round(Y + sight.v * (h - 1)) + 0.5));
     eyeY = y;
     g.save();
-    g.lineWidth = 2; g.setLineDash([6, 4]); g.strokeStyle = SIGHT_COLOURS.open;
+    g.lineWidth = 2 * q; g.setLineDash([6 * q, 4 * q]); g.strokeStyle = SIGHT_COLOURS.open;
     g.beginPath(); g.moveTo(X, y); g.lineTo(X + w, y); g.stroke();
     g.restore();
   }
   // Snap guides (0.17.0): dashed lines across the whole card where a drag snapped, and what it snapped to.
   if (guides?.length) {
     g.save();
-    g.lineWidth = 1; g.setLineDash([5, 3]);
+    g.lineWidth = q; g.setLineDash([5 * q, 3 * q]);
     for (const gd of guides) {
       g.strokeStyle = gd.axis === "x" ? GUIDE_COLOURS.x : GUIDE_COLOURS.y;
       g.beginPath();

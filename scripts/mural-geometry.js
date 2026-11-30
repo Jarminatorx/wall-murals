@@ -388,12 +388,22 @@ export function imageUv(look, u, v, sway = 0, warp = null) { return imageRead(lo
  * 0.22.0: the warp (Swirl, Ripple: fx.js, `warp` its uniforms) on the image, then Tile (off / repeat / mirror).
  */
 export function imageRead(look, u, v, sway = 0, warp = null) {
-  let q = imageQ(look, u, v, sway), k = 1;
-  if (warp) { const w = fx.fxWarpU({ x: q[0], y: q[1] }, warp); q = [w.x, w.y]; k = w.k; }
+  let q = imageQ(look, u, v, sway), k = 1, q2 = null, mix = 0;
+  if (warp) {
+    const w = fx.fxWarpU({ x: q[0], y: q[1] }, warp);
+    q = [w.x, w.y]; k = w.k;
+    // 0.23.0 (kit 1.9.0): Swirl speed turns the vortex: a second reading, mixed in by `mix`.
+    if (w.flow && w.mix > 0) { q2 = [w.x2, w.y2]; mix = w.mix; }
+  }
   const mode = tileMode(look);
-  if (mode !== "off") { const t = fx.fxTile({ x: q[0], y: q[1] }, mode); q = [t.x, t.y]; }
-  else if (q[0] < 0 || q[0] > 1 || q[1] < 0 || q[1] > 1) return { uv: null, k };
-  return { uv: [look.scaleX < 0 ? 1 - q[0] : q[0], look.scaleY < 0 ? 1 - q[1] : q[1]], k };
+  const place = q => {
+    if (mode !== "off") { const t = fx.fxTile({ x: q[0], y: q[1] }, mode); q = [t.x, t.y]; }
+    else if (q[0] < 0 || q[0] > 1 || q[1] < 0 || q[1] > 1) return null;
+    return [look.scaleX < 0 ? 1 - q[0] : q[0], look.scaleY < 0 ? 1 - q[1] : q[1]];
+  };
+  // All of the second reading (a turn's crossover point): it alone, as one reading.
+  if (q2 && mix >= 1) return { uv: place(q2), k };
+  return q2 ? { uv: place(q), k, uv2: place(q2), mix } : { uv: place(q), k };
 }
 
 /** Tile: off / repeat / mirror (0.22.0; a look with only the old `repeat` reads as repeat). */
@@ -753,12 +763,31 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, o
   const fill = tiles && !solid ? [1, 1, 1] : fillTransmission(look);
   if (solid) { if (out) out.fill = 1; return eye ? Array(3).fill(Math.max(...fill)) : fill; }
   // 0.22.0: Swirl and Ripple (fx.js's warp) bend where it reads the image, and Ripple shimmers the light (not sight:
-  // it reads the still image). Tint is in the texel (0.19.0).
-  let q = imageQ(look, u, v, sway), k = 1;
-  if (!eye && look.fx) { const w = fx.fxWarpU({ x: q[0], y: q[1] }, look.fx); q = [w.x, w.y]; k = w.k; }
-  const glassy = T => (k !== 1 ? T.map(c => c * k) : T);
+  // it reads the still image). Tint is in the texel (0.19.0). 0.23.0 (kit 1.9.0): Swirl speed turns the vortex, a
+  // second reading mixed in (the shader's wallRead, twice in a loop).
+  let q = imageQ(look, u, v, sway), k = 1, q2 = null, mix = 0;
+  if (!eye && look.fx) {
+    const w = fx.fxWarpU({ x: q[0], y: q[1] }, look.fx);
+    q = [w.x, w.y]; k = w.k;
+    if (w.flow) { q2 = [w.x2, w.y2]; mix = Math.min(1, Math.max(0, w.mix)); }
+  }
+  const one = (q, o) => wallRead(look, q, mode, fill, gapU, gapV, read, eye, o);
+  let T;
+  if (!q2 || mix <= 0) T = one(q, out);
+  else if (mix >= 1) T = one(q2, out);
+  else {
+    const oa = {}, ob = {}, a = one(q, oa), b = one(q2, ob);
+    T = a.map((c, i) => c + (b[i] - c) * mix);
+    if (out) out.fill = oa.fill + (ob.fill - oa.fill) * mix;
+  }
+  return !eye && k !== 1 ? T.map(c => c * k) : T;
+}
+
+/** One reading of the image at q (after the warp, before Tile): the shader's wallRead. */
+function wallRead(look, q, mode, fill, gapU, gapV, read, eye, out) {
+  q = [q[0], q[1]];
   let cov = 1;
-  if (tiles) { const t = fx.fxTile({ x: q[0], y: q[1] }, mode); q = [t.x, t.y]; }
+  if (mode !== "off") { const t = fx.fxTile({ x: q[0], y: q[1] }, mode); q = [t.x, t.y]; }
   else {
     // The image's share here: how far inside its rect, in shares of the wall, over the gap.
     for (let i = 0; i < 2; i++) {
@@ -767,7 +796,7 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, o
       q[i] = Math.min(1, Math.max(0, q[i]));
     }
   }
-  if (out) out.fill = tiles ? 0 : 1 - cov;
+  if (out) out.fill = mode !== "off" ? 0 : 1 - cov;
   if (look.scaleX < 0) q[0] = 1 - q[0];
   if (look.scaleY < 0) q[1] = 1 - q[1];
   if (eye) {
@@ -778,9 +807,9 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, o
     const gi = texelSight(read(q[0], q[1])[3], look), gv = cov >= 1 ? gi : fg + (gi - fg) * cov;
     return [gv, gv, gv];
   }
-  if (!(cov > 0)) return glassy(fill);
+  if (!(cov > 0)) return fill;
   const img = texelTransmission(gradeTexel(read(q[0], q[1]), look), look);
-  return glassy(cov >= 1 ? img : img.map((c, i) => fill[i] + (c - fill[i]) * cov));
+  return cov >= 1 ? img : img.map((c, i) => fill[i] + (c - fill[i]) * cov);
 }
 
 /** The eye shadow's edge (0.15.0): the image's alpha from here (seen) to here (its paint), smoothed. */

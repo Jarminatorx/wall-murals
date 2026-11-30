@@ -314,7 +314,7 @@ function lean(e, now = Date.now()) {
   if (e.anim) {
     const L = animatedLook(e.look0, fx.fxTime({ id: e.wall }), e.anim);
     e.mural.look = L;
-    const u = L.fx ? `${L.fx.A[0].toFixed(4)},${L.fx.B[0].toFixed(4)}` : "";
+    const u = L.fx ? `${L.fx.A[0].toFixed(4)},${L.fx.B[0].toFixed(4)},${(L.fx.D?.[0] ?? 0).toFixed(4)}` : "";
     sig += `:${L.rotation.toFixed(3)},${L.offsetX.toFixed(5)},${L.offsetY.toFixed(5)},${L.scaleX.toFixed(5)},${L.scaleY.toFixed(5)},${u}`;
   }
   e.sig = sig;
