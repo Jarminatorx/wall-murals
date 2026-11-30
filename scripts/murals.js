@@ -25,7 +25,8 @@
  * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight }.
  */
 
-import { animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain } from "./mural-geometry.js";
+import * as fx from "../kit/fx.js";
+import { fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -308,11 +309,13 @@ function imageFor(src, max = quality().image) {
 function lean(e, now = Date.now()) {
   e.mural.sway = e.sway ? swayOffset(e.sway, now, e.phase) * pxPerUnit() / (e.doorLen || e.mural.len) : 0;
   let sig = e.sway ? `${e.base}:${e.mural.sway.toFixed(5)}` : e.base;
-  // Spin and Drift (0.10.2, as Penumbra's gobos): the look at this moment, from each client's own clock.
+  // The motions (0.22.0: the panel kit's fx.js, shared with Penumbra's gobos): the look at this moment, from each
+  // client's own clock (fx.fxTime: small numbers, each wall a little out of step with its neighbours).
   if (e.anim) {
-    const L = animatedLook(e.look0, now / 1000, e.anim);
+    const L = animatedLook(e.look0, fx.fxTime({ id: e.wall }), e.anim);
     e.mural.look = L;
-    sig += `:${L.rotation.toFixed(3)},${L.offsetX.toFixed(5)},${L.offsetY.toFixed(5)},${(L.ripplePhase ?? 0).toFixed(4)}`;
+    const u = L.fx ? `${L.fx.A[0].toFixed(4)},${L.fx.B[0].toFixed(4)}` : "";
+    sig += `:${L.rotation.toFixed(3)},${L.offsetX.toFixed(5)},${L.offsetY.toFixed(5)},${L.scaleX.toFixed(5)},${L.scaleY.toFixed(5)},${u}`;
   }
   e.sig = sig;
 }
@@ -372,15 +375,19 @@ function currentMurals() {
       const sf = door ? {} : { softA: ends.get(endKey(doc.c[0], doc.c[1])) === 1, softB: ends.get(endKey(doc.c[2], doc.c[3])) === 1, softZ: true };
       const m = muralFrom({ ...look, ...sf, soft, ax, ay, bx, by, bottom: pb * k, top: pt * k, clipBottom: band.bottom * k, clipTop: band.top * k, thickness: (num(f.thickness) ?? 0) * k, u0: p.u[0], u1: p.u[1] });
       if (!m) return;
+      const fxArgs = { lenPx: doorLen, heightPx: (band.top - band.bottom) * k, grid: canvas.dimensions?.size ?? 100 };
+      const look0 = m.look;
+      if (fxOn(look0)) m.look = animatedLook(look0, fx.fxTime({ id: doc.id }), fxArgs);
       add({
         id: pieces.length > 1 || door ? `${doc.id}#${i}` : doc.id, wall: doc.id, doc, mural: m, texture, doorLen,
         sway: swaying(sway) ? sway : null, phase: phaseOf(doc.id),
-        // Spin / Drift: what the image is on, for Drift's grid squares (the whole door, its leaves sharing it).
-        anim: look.spin || (look.drift && look.repeat) || look.ripple > 0 ? { lenPx: doorLen, heightPx: (band.top - band.bottom) * k, grid: canvas.dimensions?.size ?? 100 } : null,
-        look0: m.look,
+        // The motions (fx.js): what the image is on, for grid squares (the whole door, its leaves sharing it). Moving
+        // ones redraw (anim); a still Swirl or Ripple bends the image once.
+        anim: fxMovingLook(m.look) ? fxArgs : null,
+        look0,
         // Turn to face each light (0.8.0; not doors: a door's leaves stand where the door puts them).
         face: f.face === true && !door,
-        base: `${doc.id}#${i}:${p.segment.map(v => Math.round(v * 10) / 10).join(",")}:${p.u.join(",")}:${pb},${pt}:${band.bottom},${band.top}:${m.half}:${Object.values(m.look).join(",")}:${src}:${f.face === true ? "face" : ""}:s${m.soft},${+m.softA}${+m.softB}${+m.softZ}`
+        base: `${doc.id}#${i}:${p.segment.map(v => Math.round(v * 10) / 10).join(",")}:${p.u.join(",")}:${pb},${pt}:${band.bottom},${band.top}:${m.half}:${Object.values(look0).join(",")}:${src}:${f.face === true ? "face" : ""}:s${m.soft},${+m.softA}${+m.softB}${+m.softZ}`
       });
     });
     // The wall round a doorway (0.9.0): solid stretches below and above it, cast as Fill (solid by default).
@@ -954,7 +961,7 @@ export function tintsLight(wall) {
   if (!src) return false;
   const look = lookFrom(f);
   // Fill round the picture, not solid.
-  const framed = !look.repeat && (look.fit !== "stretch" || Math.abs(look.scaleX) < 0.999 || Math.abs(look.scaleY) < 0.999 || Math.abs(look.offsetX) > 1e-3 || Math.abs(look.offsetY) > 1e-3 || Math.abs(look.rotation) > 1e-3);
+  const framed = !(look.tile ? look.tile !== "off" : look.repeat) && (look.fit !== "stretch" || Math.abs(look.scaleX) < 0.999 || Math.abs(look.scaleY) < 0.999 || Math.abs(look.offsetX) > 1e-3 || Math.abs(look.offsetY) > 1e-3 || Math.abs(look.rotation) > 1e-3);
   if (framed && look.fillOpacity < SEE_THROUGH) return true;
   const px = imageFor(src).pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
   if (!px) return false;

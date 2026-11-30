@@ -13,7 +13,7 @@
  * 0.17.0: the preview window's view (image colours), the image past the wall, snap guides.
  */
 
-import { imageUv, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, rippleAt, alphaGrade } from "./mural-geometry.js";
+import { imageUv, imageRead, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, alphaGrade, tileMode } from "./mural-geometry.js";
 
 /** Longest side of the image copy the preview reads. */
 const READ_MAX = 192;
@@ -96,8 +96,9 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
   // Fit / Cover (and Rotation's shape) against what the image is on: the wall, or its doorway.
   const placed = placeLook(lookFrom(look ?? {}), w / (h * bh), pixels ? pixels.w / pixels.h : 0);
   let L = placed;
-  // Moving (0.11.0): Spin and Drift at time `t` (s), as the shadows have them; `sway` leans the top (a share of the wall).
-  if (t !== null && length > 0) L = animatedLook(L, t, { lenPx: w, heightPx: h * bh, grid: (w / length) * gridUnits });
+  // Moving (0.11.0; 0.22.0 the panel kit's fx.js): Pulse, Spin, Drift, Swirl and Ripple at time `t` (s), as the
+  // shadows have them (null: still, Swirl and Ripple as they bend at rest); `sway` leans the top (a share of the wall).
+  if (length > 0) L = animatedLook(L, t, { lenPx: w, heightPx: h * bh, grid: (w / length) * gridUnits }, { still: t === null });
   const W = B.w + 2 * F, H = B.h + 2 * F;
   if (canvas.width !== W) canvas.width = W;
   if (canvas.height !== H) canvas.height = H;
@@ -106,19 +107,23 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
   const image = mode === "image";
   const texel = (u, v) => {
     const uv = pixels ? imageUv(L, u, v, sway) : null;
-    if (!uv) return null;
+    return uv ? texelAt(uv) : null;
+  };
+  // The graded texel at image uv (0–1).
+  const texelAt = uv => {
     const x = Math.min(pixels.w - 1, Math.max(0, Math.floor(uv[0] * pixels.w))), y = Math.min(pixels.h - 1, Math.max(0, Math.floor(uv[1] * pixels.h)));
     const p = (y * pixels.w + x) * 4;
     return gradeTexel([pixels.data[p] / 255, pixels.data[p + 1] / 255, pixels.data[p + 2] / 255, pixels.data[p + 3] / 255], L);
   };
-  const outsideT = L.repeat ? [1, 1, 1] : fillTransmission(L), solid = fillTransmission({ ...L, repeat: false }), pane = paneTint(L);
+  const tiles = tileMode(L) !== "off";
+  const outsideT = tiles ? [1, 1, 1] : fillTransmission(L), solid = fillTransmission({ ...L, repeat: false }), pane = paneTint(L);
   // 0.19.0: what's there of a texel is its density (the alpha grade), shown in its colour × Tint (the picture as it is).
   const dens = tx => alphaGrade(tx[3], L);
   const tinted = tx => tx.slice(0, 3).map((c, i) => c * pane[i]);
   const fillRGB = [L.fillR ?? 0, L.fillG ?? 0, L.fillB ?? 0], fo = L.fillOpacity ?? 0;
   const over = (check, rgb, a) => rgb.map(c => check * (1 - a) + c * a);
   // Outside (0.17.0): the whole canvas is drawn, the frame faintly where the image runs past the wall.
-  const faint = outside && !L.repeat && !!pixels;
+  const faint = outside && !tiles && !!pixels;
   const ox = faint ? 0 : X, oy = faint ? 0 : Y, ow = faint ? W : w, oh = faint ? H : h;
   const out = g.createImageData(ow, oh), d = out.data;
   for (let jj = 0; jj < oh; jj++) for (let ii = 0; ii < ow; ii++) {
@@ -139,19 +144,20 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
         if (!inBand) rgb = over(check, fillRGB, fo);
         else {
           const tx = texel(uw, vb);
-          rgb = tx ? over(check, tinted(tx), dens(tx).d) : L.repeat ? [check, check, check] : over(check, fillRGB, fo);
+          rgb = tx ? over(check, tinted(tx), dens(tx).d) : tiles ? [check, check, check] : over(check, fillRGB, fo);
         }
       } else {
         let T = [1, 1, 1];
-        // Ripple bends where it reads the image and shimmers; Tint is in the texel (0.19.0).
-        const rip = rippleAt(L, uw, vb);
-        if (rip) { uw += rip.du; vb += rip.dv; }
+        // Swirl and Ripple (fx.js's warp) bend where it reads the image, Ripple shimmers; Tint is in the texel (0.19.0).
+        let k = 1;
         if (!inBand) T = solid;
         else if (pixels) {
-          const tx = texel(uw, vb);
+          const read = imageRead(L, uw, vb, sway, L.fx ?? null);
+          k = read.k;
+          const tx = read.uv ? texelAt(read.uv) : null;
           T = tx ? texelTransmission(tx, L) : outsideT;
         }
-        if (inBand && rip) T = T.map(c => c * rip.k);
+        if (k !== 1) T = T.map(c => c * k);
         rgb = T.map(c => check * c);
       }
     }

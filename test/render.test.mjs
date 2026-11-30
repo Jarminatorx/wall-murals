@@ -302,8 +302,18 @@ const result = await page.evaluate(async havePenumbra => {
   // 0.13.0: Glass: tint over a window in Fill, Ripple (a fixed phase), thick tinted glass at a slant.
   const tinted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, fillColor: "#ffffff", fillOpacity: 0.3, tint: "#60a0ff", tintStrength: 0.7 });
   compare("lamp, a tinted glass window in Fill", lampHigh, [tinted], stacked, bound);
-  const rippled = mf({ ax: 100, ay: 220, bx: 400, by: 220, bottom: 0, top: 140, ripple: 1, ripplePhase: 0.37, tint: "#ffe0a0" });
-  compare("lamp with a bulb, rippled glass", soft, [rippled], stacked, bound, { lightSamples: 8 });
+  // 0.22.0: the motions on the panel kit's fx.js: the look at a moment (animatedLook), its warp at the one image read.
+  const moved = (o, t) => { const m = mf(o); m.look = G.animatedLook(m.look, t, { lenPx: m.len, heightPx: m.top - m.bottom, grid: 100 }); return m; };
+  const rippled = moved({ ax: 100, ay: 220, bx: 400, by: 220, bottom: 0, top: 140, ripple: 1, tint: "#ffe0a0" }, 3.1);
+  check("fx: the rippled test mural has its warp", !!rippled.look.fx && rippled.look.fx.B[3] === 0);
+  compare("lamp with a bulb, rippled glass (an old mural's waves)", soft, [rippled], stacked, bound, { lightSamples: 8 });
+  const travelling = moved({ ax: 100, ay: 220, bx: 400, by: 250, bottom: 0, top: 140, ripple: 0.8, rippleSize: 0.7, rippleSpeed: 0.3, rippleAngle: 30, blend: 5, tint: "#a0e0ff" }, 2.2);
+  compare("lamp, a travelling Ripple", lampHigh, [travelling], stacked, bound);
+  const swirled = moved({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, swirl: 200, swirlRadius: 0.9, swirlSpeed: 40, spin: 20, pulse: 0.1, blend: 5 }, 1.3);
+  compare("lamp, Swirl with Spin and Pulse", lampHigh, [swirled], npm, bound);
+  const mirrored = moved({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, tile: "mirror", scaleX: 0.35, scaleY: -0.6, offsetX: 0.1, drift: 0.7, driftAngle: 20, swirl: 60, blend: 5 }, 4.4);
+  compare("directional, Mirror tile drifting, with Swirl", slant, [mirrored], npm, bound);
+  compare("directional, thick, Mirror and a Ripple", slant, [moved({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, tile: "mirror", scaleX: 0.4, ripple: 0.6, rippleSize: 0.5, blend: 5 }, 0.8)], stacked, bound, { maxSteps: 12 });
   compare("directional, thick tinted glass at a slant", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, thickness: 24, tint: "#40ff40" })], stacked, bound, { maxSteps: 12 });
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
 

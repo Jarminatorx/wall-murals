@@ -20,6 +20,7 @@
 import { MODULE_ID, FITS, LOOK_DEFAULTS, ALPHA_GAMMA } from "./mural-geometry.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
+import * as fx from "../kit/fx.js";
 import { localize as L, fieldName, esc, val } from "./wall-sheet.js";
 
 /** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
@@ -118,7 +119,7 @@ const handle = {
     let ox = e.state.ox + e.sx, oy = e.state.oy + e.sy / bh;
     let guides = null, snapText = "";
     if (e.snap) {
-      const L0 = d.look, rotated = Math.abs(Number(L0.rotation) || 0) > 1e-6 || !!L0.repeat;
+      const L0 = d.look, rotated = Math.abs(Number(L0.rotation) || 0) > 1e-6 || fx.tileOf(L0.tile, L0.repeat) !== "off";
       const sx = kit.preview.snapAxis(ox, Math.abs(L0.scaleX) / 2, rotated, e.near.x, ["SnapMiddle", "SnapStart", "SnapEnd"]);
       const sy = kit.preview.snapAxis(oy, Math.abs(L0.scaleY) / 2, rotated, e.near.y / bh, ["SnapMiddle", "SnapTop", "SnapBottom"]);
       const g = [], said = [];
@@ -167,7 +168,7 @@ function panel(ctl) {
     ${row(L("Image"), L("ImageHint"), `<div class="pwm-pv-img">${image}${door ? `<button type="button" class="pwm-pv-door" data-tooltip="${esc(L("UseDoorImage"))}">${icon("fa-solid fa-door-closed")}</button>` : ""}</div>`)}
     ${kit.ui.sub("pwm:pv:placement", L("PlacementLegend"), `
       ${row(L("Fit"), L("FitHint"), kit.ui.select(F("fit"), raw("fit") || "stretch", FITS.map(k => [k, esc(L(`Fit_${k}`))])))}
-      ${row(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${F("repeat")}" ${on("repeat") ? "checked" : ""}>`)}
+      ${row(L("Fx_tile"), L("Fx_tileHint"), kit.ui.select(F("tile"), raw("tile") || "off", fx.TILE_MODES.map(m => [m, esc(L(`Fx_tile_${m}`))])))}
       ${row(L("Scale"), L("ScaleHint"), pair("scaleX", "scaleY", `<button type="button" class="pwm-pv-link" aria-pressed="${linked}" data-tooltip="${esc(L("LinkScale"))}">${icon("fa-solid fa-link")}</button>`))}
       ${row(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY"))}
       ${row(L("Rotation"), L("RotationHint"), range("rotation", -180, 180, 1, 0, "°"))}

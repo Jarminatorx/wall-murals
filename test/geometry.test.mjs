@@ -3,6 +3,7 @@
 // separate faces, glass colours, footprints always holding the shadow.
 // Run: node test/geometry.test.mjs
 import * as G from "../scripts/mural-geometry.js";
+import * as FX from "../kit/fx.js";
 
 let passed = 0;
 const fails = [];
@@ -390,7 +391,17 @@ for (const alt of [45, 30, 60]) {
   const at2 = G.animatedLook(base, 2, { lenPx: 400, heightPx: 100, grid: 100 });
   check("spin: 30°/s turns it 60° in 2 s", near(at2.rotation, 60));
   check("drift: 1 square/s along the image, wrapped to one copy (100 px wide on a 400 px wall)", near(at2.offsetX, (200 % 100) / 400) && near(at2.offsetY, 0) && near(G.animatedLook(base, 0.5, { lenPx: 400, heightPx: 100, grid: 100 }).offsetX, 50 / 400));
-  check("drift: only when it tiles", G.animatedLook({ ...base, repeat: false, spin: 0 }, 2, { lenPx: 400, heightPx: 100 }) .offsetX === 0);
+  check("drift: only when it tiles", G.animatedLook({ ...base, tile: "off", repeat: false, spin: 0 }, 2, { lenPx: 400, heightPx: 100 }) .offsetX === 0);
+  check("tile: the old Repeat box reads as repeat; off / mirror as set", G.lookFrom({ repeat: true }).tile === "repeat" && G.lookFrom({ repeat: true, tile: "off" }).tile === "off" && G.lookFrom({ tile: "mirror" }).repeat === true);
+  // 0.22.0 (fx.js): Pulse scales the image about its middle; mirror tiles flip every other copy.
+  const pl = G.animatedLook(G.lookFrom({ pulse: 0.2, pulseSpeed: 1 }), 0.25, { lenPx: 400, heightPx: 100, grid: 100 });
+  check("pulse: a quarter beat in, the image 20 % bigger", near(pl.scaleX, 1.2) && near(pl.scaleY, 1.2), `${pl.scaleX}`);
+  const mir = G.lookFrom({ tile: "mirror", scaleX: 0.5 });
+  check("mirror: the second copy flipped (seamless)", near(G.imageUv(mir, 0.8, 0.5)[0], 0.9) && near(G.imageUv(G.lookFrom({ tile: "repeat", scaleX: 0.5 }), 0.8, 0.5)[0], 0.1), G.imageUv(mir, 0.8, 0.5));
+  const sw = G.animatedLook(G.lookFrom({ swirl: 90, swirlRadius: 1 }), 0, { lenPx: 400, heightPx: 100, grid: 100 });
+  check("swirl: still, its warp's uniforms set, centred on the image's middle", !!sw.fx && near(sw.fx.C[0], 0.5) && near(sw.fx.C[1], 0.5) && near(sw.fx.A[0], Math.PI / 2));
+  const swo = G.animatedLook(G.lookFrom({ swirl: 90, offsetX: 0.25, repeat: true, scaleX: 0.25, spin: 45 }), 1, { lenPx: 400, heightPx: 100, grid: 100 });
+  check("swirl: on the still image's middle as Spin turns it", G.imageQ(swo, 0.75, 0.5).every((v, i) => near(v, swo.fx.C[i])));
   check("drift: down the image at 90°", near(G.animatedLook({ ...base, spin: 0, driftAngle: 90 }, 0.2, { lenPx: 400, heightPx: 100, grid: 100 }).offsetY, 20 / 100));
   check("still: the look as it is", G.animatedLook(G.lookFrom({}), 5, { lenPx: 400, heightPx: 100 }) !== undefined);
   // An east–west card 200 px long; a lamp due east, level with it: edge on, it casts nothing; turned, a full shadow.
@@ -540,21 +551,36 @@ for (const alt of [45, 30, 60]) {
   const front = G.transmissionAt(thick, G.pointRig({ x: 1000, y: -200, z: 300, floor: 0, radius: 9000 }), 1000, 100, paleRead);
   const slant = G.transmissionAt(thick, G.pointRig({ x: 100, y: -30, z: 300, floor: 0, radius: 9000 }), 1500, 30, paleRead);
   check("glass: thick glass is deeper at a slant (light crossing more glass)", slant[0] < front[0] - 0.05 && slant[1] < front[1] && near(front[1], 0.7, 0.01), `${front.map(v => v.toFixed(2))} ${slant.map(v => v.toFixed(2))}`);
-  // Ripple: moves with time; shimmer between 1 − 0.25·r and 1.
-  const r1 = G.lookFrom({ ripple: 1 });
-  check("ripple: none at 0", G.rippleAt(G.lookFrom({}), 0.3, 0.3) === null && G.animatedLook(G.lookFrom({}), 5, {}).ripplePhase === 0);
-  const a0 = G.rippleAt(G.animatedLook(r1, 0, {}), 0.3, 0.4), a1 = G.rippleAt(G.animatedLook(r1, 2, {}), 0.3, 0.4);
-  check("ripple: it moves with time", Math.abs(a0.du - a1.du) > 1e-3 && Math.abs(a0.du) <= G.RIPPLE_AMP + 1e-9, `${a0.du} ${a1.du}`);
+  // Ripple (0.22.0: fx.js's warp): moves with time; shimmer between 1 − 0.25·r and 1.
+  const args = { lenPx: 300, heightPx: 300, grid: 100 };
+  const r1 = G.lookFrom({ ripple: 1, rippleSize: 1, blend: 5 });
+  check("ripple: none at 0", G.animatedLook(G.lookFrom({}), 5, args).fx === undefined);
+  const at = (L, t, u, v) => G.imageRead(G.animatedLook(L, t, args), u, v, 0, G.animatedLook(L, t, args).fx);
+  check("ripple: it moves with time", Math.abs(at(r1, 0, 0.3, 0.4).uv[0] - at(r1, 2, 0.3, 0.4).uv[0]) > 1e-3);
   let lo = 1, hi = 0;
-  for (let i = 0; i < 200; i++) { const k = G.rippleAt(r1, i / 200, (i * 7 % 200) / 200).k; lo = Math.min(lo, k); hi = Math.max(hi, k); }
+  for (let i = 0; i < 200; i++) { const k = at(r1, 1, i / 200, (i * 7 % 200) / 200).k; lo = Math.min(lo, k); hi = Math.max(hi, k); }
   check("ripple: shimmer between 0.75 and 1", lo >= 0.75 - 1e-9 && hi <= 1 && hi - lo > 0.15, `${lo} ${hi}`);
+  // Murals saved before 0.22.0 (no size): their old waves, a third of the wall high. On a square wall, exactly the
+  // old formula (0.02 of the wall, 3 waves up it and 4 along it, 0.12 cycles a second).
+  const old = G.lookFrom({ ripple: 0.8 });
+  check("ripple: an old mural's waves are a third of the wall high", old.rippleOld && near(G.animatedLook(old, 0, args).fx.A[3], 1) && !G.lookFrom({ ripple: 0.8, blend: 5 }).rippleOld);
+  let worst = 0;
+  for (const t of [0, 1.7, 5]) for (let i = 0; i < 40; i++) {
+    const u = 0.05 + 0.9 * (i * 37 % 40) / 40, v = 0.05 + 0.9 * (i * 13 % 40) / 40, ph = 2 * Math.PI * 0.12 * t, T2 = 2 * Math.PI;
+    const du = 0.02 * 0.8 * Math.sin(T2 * 3 * v + ph), dv = 0.02 * 0.8 * Math.sin(T2 * 4 * u - 0.7 * ph);
+    const k = 1 - 0.25 * 0.8 * (0.5 + 0.5 * Math.sin(T2 * 5 * u + ph) * Math.sin(T2 * 4 * v - 0.7 * ph));
+    const r = at(old, t, u, v);
+    worst = Math.max(worst, Math.abs(r.uv[0] - (u + du)), Math.abs(r.uv[1] - (v + dv)), Math.abs(r.k - k));
+  }
+  check("ripple: an old mural on a square wall reads exactly as before 0.22.0", worst < 1e-6, worst);
   // A stripe image under Ripple: the light pattern bends (a texel near a stripe's edge reads the other side).
   const stripes = (u, v) => (Math.floor(u * 10) % 2 ? [0, 0, 0, 1] : [0, 0, 0, 0]);
-  const sl = G.lookFrom({ ripple: 1 }), flat = G.lookFrom({});
+  const sl = G.animatedLook(G.lookFrom({ ripple: 1, rippleSize: 1, blend: 5 }), 0, args), flat = G.lookFrom({});
   let differ = 0;
   for (let i = 0; i < 100; i++) if (Math.abs(G.wallTexel(sl, i / 100 + 0.005, 0.37, 0, 0, 0, stripes)[0] - G.wallTexel(flat, i / 100 + 0.005, 0.37, 0, 0, 0, stripes)[0]) > 0.5) differ++;
   check("ripple: it bends the light pattern", differ > 3 && differ < 40, differ);
   check("ripple: not sight (the eye texel reads it flat)", G.wallTexel(sl, 0.305, 0.37, 0, 0, 0, stripes, { eye: true })[0] === G.wallTexel(flat, 0.305, 0.37, 0, 0, 0, stripes, { eye: true })[0]);
+  check("fx: the kit's library is the one in kit/ (1.8.0)", FX.FX_VERSION === 1);
   // The view through glass: what's seen past a pane, from the eye.
   const eye = { x: 0, y: 200, z: 100 };
   const reg = G.throughRegion(eye, [-100, 0, 100, 0], { bottom: 0, top: 200 }, 1000);
@@ -645,6 +671,9 @@ for (const alt of [45, 30, 60]) {
   const calls = name => (frag.match(new RegExp(`\\b${name}\\(`, "g")) ?? []).length - 1;   // minus its definition
   check("shader: throughRay is called from one place (no inlined copies)", calls("throughRay") === 1, calls("throughRay"));
   check("shader: shadeAt is called from one place (the supersamples are a loop)", calls("shadeAt") === 1, calls("shadeAt"));
+  // 0.22.0: the panel kit's warp (its definition comes in from fx.js) at the one image read, inside wallT, called once.
+  const uses = name => (frag.match(new RegExp(`\\b${name}\\(`, "g")) ?? []).length;
+  check("shader: the fx warp is read in one place (wallT, itself called once)", uses("fxWarp") === 1 && calls("wallT") === 1 && frag.includes("${fx.FX_WARP_GLSL}"), `${uses("fxWarp")} ${calls("wallT")}`);
 }
 
 // ---- A directional light's bound: the view, snapped (0.17.1) ----------------------------------

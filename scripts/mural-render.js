@@ -12,7 +12,11 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, RIPPLE_AMP, RIPPLE_SHIMMER, HOLE_ALPHA, SOLID_EDGE, paneTint, bulbSamples, muralRig } from "./mural-geometry.js";
+import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, HOLE_ALPHA, SOLID_EDGE, paneTint, bulbSamples, muralRig, tileMode } from "./mural-geometry.js";
+import * as fx from "../kit/fx.js";
+
+/** The warp's uniforms with nothing to warp (fx.js: mode −1). */
+const FX_STILL = Object.freeze({ A: [0, 0.8, 0, 1], B: [0, 1, 0, -1], C: [0.5, 0.5, 1, 1] });
 
 /** 0.15.16: half the width of the eye shadow's ramp at SIGHT.limited (below it, no sight). */
 export const EYE_CUT_W = 0.05;
@@ -55,7 +59,6 @@ uniform vec2 uTexSize;     // the image's size in texels (how many steps a thick
 uniform vec3 uRot;        // Rotation (0.10.0): cos, sin, the wall's length ÷ height
 uniform vec3 uGrade;      // brightness, saturation, contrast
 uniform float uVivid;     // 0.18.0: the colour at full strength (mural-geometry.js gradeTexel), 0 for the eye shadow
-uniform float uRepeat;
 uniform vec2 uScale;      // share of the wall one copy covers (negative: mirrored)
 uniform vec2 uOffset;
 uniform float uSway;       // the lean (mural-motion.js sway), a share of the wall at the top
@@ -72,8 +75,8 @@ uniform float uBlurLevels; // 0: none
 uniform float uBlurPremult;
 uniform float uAdd;        // 0.12.0: 1 = one piece of a line group: write what it stops (added up), not what it lets by
 uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall px per px from the wall); 0 with Glass off
-uniform vec2 uRipple;      // 0.13.0: Ripple (0 none), its phase (cycles)
-uniform float uSS;         // 0.15.15: 1 = four samples a texel (a rotated grid), averaged: the eye shadow's edges
+// 0.22.0: the panel kit's warp (Swirl, Ripple) and Tile (0 off, 1 repeat, 2 mirror): fx.js.
+${fx.fxUniformsGlsl("uFx")}uniform float uSS;         // 0.15.15: 1 = four samples a texel (a rotated grid), averaged: the eye shadow's edges
 uniform float uTexel;      // the mask's texel (world px), for uSS
 uniform float uGrey;       // 0.14.0: the eye shadow: 0 light; 1 its mask for Foundry's vision (0.20.0: seen or not, by
                            // SIGHT.limited); 2 its overlay (0.20.0): what each pane lets by, in its colour, 1 where hidden
@@ -93,34 +96,30 @@ vec4 blurCopy(vec2 q, float k) {
 }
 /** mural-geometry.js ramp: a box filter's share of an edge "inside" px inside it, "width" wide (0: hard). */
 float ramp(float inside, float width) { return width > 0.0 ? clamp(0.5 + inside / width, 0.0, 1.0) : (inside >= 0.0 ? 1.0 : 0.0); }
+${fx.FX_WARP_GLSL}
 /** mural-geometry.js wallTexel (with gradeTexel, texelTransmission, fillTransmission): the light through the wall at w. */
 vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   // mural-geometry.js fillTransmission: mix(1, colour, o).
-  vec3 fill = uRepeat > 0.5 && uSolid < 0.5 ? vec3(1.0) : mix(vec3(1.0), uFill.rgb, uFill.a);
+  vec3 fill = uFxTile > 0.5 && uSolid < 0.5 ? vec3(1.0) : mix(vec3(1.0), uFill.rgb, uFill.a);
   float fg = max(fill.r, max(fill.g, fill.b));
   if (uSolid > 0.5) { fillW = 1.0; return gMode > 0.5 ? vec3(fg) : fill; }
-  // mural-geometry.js rippleAt: Ripple's bend and shimmer (light only, 0.19.0).
-  float shim = 1.0;
-  if (uRipple.x > 0.0 && uGrey < 0.5) {
-    float ph = uRipple.y * 6.2831853, T = 6.2831853;
-    vec2 bend = ${RIPPLE_AMP.toFixed(4)} * uRipple.x * vec2(sin(T * 3.0 * w.y + ph), sin(T * 4.0 * w.x - 0.7 * ph));
-    shim = 1.0 - ${RIPPLE_SHIMMER.toFixed(4)} * uRipple.x * (0.5 + 0.5 * sin(T * 5.0 * w.x + ph) * sin(T * 4.0 * w.y - 0.7 * ph));
-    w += bend;
-  }
   // mural-geometry.js imageQ: Sway, Offset, Rotation (in the wall's own units), Scale about the middle.
   w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
   vec2 d = w - 0.5 - uOffset;
   vec2 dw = vec2(d.x * uRot.z, d.y);
   d = vec2((uRot.x * dw.x + uRot.y * dw.y) / uRot.z, -uRot.y * dw.x + uRot.x * dw.y);
   vec2 q = d / max(abs(uScale), vec2(1e-3)) + 0.5;
+  // 0.22.0: Swirl and Ripple (fx.js, its one call site: 0.21.2's lesson), light only; then Tile.
+  float shim = 1.0;
+  if (uGrey < 0.5) q = fxWarp(q, uFxA, uFxB, uFxC, shim);
   float cov = 1.0;
-  if (uRepeat > 0.5) q = fract(q);
+  if (uFxTile > 0.5) q = fxTile(q, uFxTile);
   else {
     vec2 inside = min(q, 1.0 - q) * abs(uScale);
     cov = ramp(inside.x, gapW.x) * ramp(inside.y, gapW.y);
     q = clamp(q, 0.0, 1.0);
   }
-  fillW = uRepeat > 0.5 ? 0.0 : 1.0 - cov;
+  fillW = uFxTile > 0.5 ? 0.0 : 1.0 - cov;
   if (gMode > 0.5 && !(cov > 0.0)) return vec3(fg);
   if (!(cov > 0.0)) return fill * shim;
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
@@ -438,10 +437,11 @@ export class MuralPainter {
         uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
-        uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uVivid: grey ? 0 : look.vivid ?? 0, uRepeat: look.repeat ? 1 : 0,
+        uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uVivid: grey ? 0 : look.vivid ?? 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         uAdd: add ? 1 : 0, uGrey: grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
-        uRipple: new Float32Array([look.ripple ?? 0, look.ripplePhase ?? 0]),
+        uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C),
+        uFxTile: fx.tileIndex(tileMode(look)),
         uSoft: m.soft ?? 0, uSoftFront: m.softFront > 0 ? m.softFront : (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples)
       });

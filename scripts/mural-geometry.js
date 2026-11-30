@@ -29,6 +29,8 @@
  * from a light, so the GPU only shades there.
  */
 
+import * as fx from "../kit/fx.js";
+
 export const MODULE_ID = "penumbra-wall-murals";
 
 /** The most samples along a ray through a thick mural (the shader's loop bound). */
@@ -214,15 +216,17 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  * - the alpha grade: alphaInvert (swap solid and clear: Slow Doors' old "bars are glass / gaps are glass"), then
  *   alphaGamma (0.20.0: a^(1 / gamma): under 1 the greys thin towards clear, over 1 they thicken; 0 and 1 stay),
  *   alphaLift (raise the clear end: holes less clear) and alphaGain (lower the solid end: solid parts let some by).
- * - fit (stretch / fit / cover; placeLook), repeat, scaleX / scaleY (the share of the wall one copy covers,
+ * - fit (stretch / fit / cover; placeLook), tile (off / repeat / mirror, 0.22.0; was the Repeat box), scaleX / scaleY (the share of the wall one copy covers,
  *   about the wall's middle; negative mirrors), offsetX / offsetY (a share of the wall): where the image sits;
  * - fillColor, fillOpacity: the rest of the wall (no repeat), like Slow Doors' glass (fillTransmission).
  */
 export const LOOK_DEFAULTS = Object.freeze({
   brightness: 1, saturation: 1, contrast: 1, vivid: 1, tint: "#ffffff", glow: 1,   // the colour grade (0.19.0)
   alphaLift: 0, alphaGain: 1, alphaGamma: 1, alphaInvert: false,                   // the alpha grade (0.19.0; Gamma 0.20.0)
-  fit: "stretch", repeat: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
-  rotation: 0, fillColor: "#000000", fillOpacity: 0, spin: 0, drift: 0, driftAngle: 0, frost: 0, ripple: 0
+  fit: "stretch", tile: "off", scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
+  rotation: 0, fillColor: "#000000", fillOpacity: 0, frost: 0,
+  // 0.22.0: the motions are the panel kit's (fx.js): Spin, Drift, Direction, Pulse, Swirl, Ripple, and Tile above.
+  ...Object.fromEntries(Object.entries(fx.FX_DEFAULTS).filter(([k]) => k !== "tile"))
 });
 
 /** A clear hole (0.19.0, the user: "yes to clear holes"): colour fades in from alpha 0 to HOLE_ALPHA, out over the last SOLID_EDGE to a solid. */
@@ -276,28 +280,16 @@ export function glowLight(T, gain) {
  *   Fill). Inside the texel, so Thickness deepens it at a slant (T^(path ÷ thickness), Beer–Lambert).
  * - Frost (0–1): the light through it spreads (FROST_TAN, 0.12.0), and the view through it blurs, FROST_VIEW
  *   squares at 1 (mural-glass-view.js). From FROST_LIMITS up, sight through it is Limited.
- * - Ripple (0–1): old crown glass. The light pattern wobbles slowly (RIPPLE_*) and the view through it bends.
+ * - Ripple (0–1): old crown glass. The light pattern wobbles (0.22.0: the panel kit's fx.js, in grid squares) and the
+ *   view through it bends (mural-glass-view.js, Murals' own).
  */
 export const FROST_VIEW = 0.32;
 export const FROST_LIMITS = 0.6;
-export const RIPPLE_AMP = 0.02;      // shares of the image, at Ripple 1
-export const RIPPLE_SPEED = 0.12;    // cycles a second
-export const RIPPLE_SHIMMER = 0.25;  // how much the light dims in its troughs, at Ripple 1
+/** 0.22.0: Ripple's old waves, for murals saved before it (migrateRipple): a wave a third of the wall's height. */
+export const OLD_RIPPLE_WAVES = 3;
 
 /** The glass's own colour, the colour grade's Tint (0.19.0; white: none). */
 export const paneTint = look => [look?.tintR ?? 1, look?.tintG ?? 1, look?.tintB ?? 1];
-
-/** Ripple's bend (shares of the image) and shimmer (×) at (u, v) on the wall, at phase `ph` (cycles). */
-export function rippleAt(look, u, v) {
-  const r = look?.ripple ?? 0;
-  if (!(r > 0)) return null;
-  const ph = (look.ripplePhase ?? 0) * 2 * Math.PI, T = 2 * Math.PI;
-  return {
-    du: RIPPLE_AMP * r * Math.sin(T * 3 * v + ph),
-    dv: RIPPLE_AMP * r * Math.sin(T * 4 * u - 0.7 * ph),
-    k: 1 - RIPPLE_SHIMMER * r * (0.5 + 0.5 * Math.sin(T * 5 * u + ph) * Math.sin(T * 4 * v - 0.7 * ph))
-  };
-}
 
 /**
  * Frost (0.12.0): frosted glass diffuses the light through it. Light leaving a point of the pane spreads in a cone,
@@ -319,7 +311,7 @@ export const FROST_TAN = 0.5;
  */
 export const EDGE_SOFT = 0.08;
 /** The look's version this module writes (the sheet saves it as `blend`): 4 since 0.19.0 (alpha as density). */
-export const LOOK_VERSION = 4;
+export const LOOK_VERSION = 5;   // 0.22.0: the panel kit's motions (a blank Ripple size before it: OLD_RIPPLE_WAVES)
 /** How the image meets its wall: stretched to it, fitted inside it keeping its shape, or covering it keeping its shape. */
 export const FITS = Object.freeze(["stretch", "fit", "cover", "height"]);
 /**
@@ -348,15 +340,22 @@ export function lookFrom(o = {}) {
     brightness: n(o.brightness, 1, 0, 2), saturation: grade(o.saturation), contrast: grade(o.contrast),
     alphaLift: n(o.alphaLift, 0, 0, 1), alphaGain: n(o.alphaGain, 1, 0, 1), alphaGamma: n(o.alphaGamma, 1, ALPHA_GAMMA[0], ALPHA_GAMMA[1]), alphaInvert: o.alphaInvert === true || o.alphaInvert === "true",
     fit: FITS.includes(o.fit) ? o.fit : "stretch",
-    repeat: o.repeat === true || o.repeat === "true", scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
+    scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
     rotation: n(o.rotation, 0, -360, 360), aspect: n(o.aspect, 1, 1e-3, 1e3),
-    // Spin (°/s) and Drift (grid squares/s, towards driftAngle °), as Penumbra's gobos (0.10.2; animatedLook).
-    spin: n(o.spin, 0, -360, 360), drift: n(o.drift, 0, 0, 10), driftAngle: n(o.driftAngle, 0, -360, 360),
+    // 0.22.0: the motions, the panel kit's (fx.js: Spin, Drift, Direction, Pulse, Swirl, Ripple, Tile); `repeat`
+    // stays as "it tiles" for the code that only asks that. Ripple saved before 0.22.0 with no size: its old waves,
+    // a third of what it's on high (rippleOld; animatedLook turns it into squares).
+    ...(() => {
+      const f = fx.fxLook(o);
+      const old = f.ripple > 0 && (o.rippleSize === undefined || o.rippleSize === null || o.rippleSize === "") && (Number(o.blend) || 0) < 5 && !o.read;
+      return { ...f, repeat: f.tile !== "off", rippleOld: old || o.rippleOld === true };
+    })(),
+    ...(o.fx ? { fx: o.fx } : {}),
     // Tint (the colour grade's multiply), Frost (0.12.0: the light spreads, FROST_TAN × Frost squares a square),
     // Ripple: on every mural (0.19.0).
     ...(() => { const t = [o.tintR, o.tintG, o.tintB].every(Number.isFinite) ? [o.tintR, o.tintG, o.tintB] : rgbOf(o.tint || LOOK_DEFAULTS.tint); return { tintR: t[0], tintG: t[1], tintB: t[2] }; })(),
     vivid: n(o.vivid, LOOK_DEFAULTS.vivid, 0, 1), glow: n(o.glow, LOOK_DEFAULTS.glow, 0, 2),
-    frost: n(o.frost, 0, 0, 1), ripple: n(o.ripple, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9),
+    frost: n(o.frost, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
     blend: LOOK_VERSION, read: true
   };
@@ -382,16 +381,23 @@ export function placeLook(look, wallAspect, imageAspect) {
  * Scale shrinks the image about the wall's middle (0.5: a window in the middle); Offset moves it, as a share of the
  * wall. `sway`: mural-motion.js's lean, as a share of the wall.
  */
-export function imageUv(look, u, v, sway = 0) {
-  const q = imageQ(look, u, v, sway);
-  const axis = (x, s) => {
-    if (look.repeat) x -= Math.floor(x);
-    else if (x < 0 || x > 1) return null;
-    return s < 0 ? 1 - x : x;
-  };
-  const iu = axis(q[0], look.scaleX), iv = axis(q[1], look.scaleY);
-  return iu === null || iv === null ? null : [iu, iv];
+export function imageUv(look, u, v, sway = 0, warp = null) { return imageRead(look, u, v, sway, warp).uv; }
+
+/**
+ * imageUv with Ripple's shimmer: { uv ([u, v] or null), k (multiply the light by it, on the image and Fill alike) }.
+ * 0.22.0: the warp (Swirl, Ripple: fx.js, `warp` its uniforms) on the image, then Tile (off / repeat / mirror).
+ */
+export function imageRead(look, u, v, sway = 0, warp = null) {
+  let q = imageQ(look, u, v, sway), k = 1;
+  if (warp) { const w = fx.fxWarpU({ x: q[0], y: q[1] }, warp); q = [w.x, w.y]; k = w.k; }
+  const mode = tileMode(look);
+  if (mode !== "off") { const t = fx.fxTile({ x: q[0], y: q[1] }, mode); q = [t.x, t.y]; }
+  else if (q[0] < 0 || q[0] > 1 || q[1] < 0 || q[1] > 1) return { uv: null, k };
+  return { uv: [look.scaleX < 0 ? 1 - q[0] : q[0], look.scaleY < 0 ? 1 - q[1] : q[1]], k };
 }
+
+/** Tile: off / repeat / mirror (0.22.0; a look with only the old `repeat` reads as repeat). */
+export const tileMode = look => fx.tileOf(look?.tile, look?.repeat);
 
 /**
  * Where on the image (unwrapped, unmirrored: 0–1 inside it) a point of the wall falls: Sway, then Offset and
@@ -436,28 +442,51 @@ export function fillTransmission(look) {
   return [look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0].map(c => 1 - o + o * c);
 }
 
+/** One copy of the image in grid squares, on what it's on (lenPx × heightPx; `grid` px a square): fx.js's `size`. */
+export function fxSizeOf(look, lenPx, heightPx, grid = 100) {
+  const g = grid > 0 ? grid : 100;
+  return { w: Math.max(1e-3, Math.abs(look.scaleX ?? 1) * lenPx / g), h: Math.max(1e-3, Math.abs(look.scaleY ?? 1) * heightPx / g) };
+}
+
+/** Whether a look has any of fx.js's motions (moving or not: a still Swirl or Ripple still bends the image). */
+export const fxOn = look => !!(look?.spin || look?.pulse || (look?.drift && tileMode(look) !== "off") || look?.swirl || look?.swirlSpeed || look?.ripple > 0);
+/** Whether it moves (fx.js's fxMoving): the canvas and the card keep drawing it. */
+export const fxMovingLook = look => fx.fxMoving(look ?? {});
+
 /**
- * The look at time t (seconds), as Penumbra's gobos move (0.10.2): Spin turns the image about its middle (°/s);
- * Drift slides it along its own axes (as Rotation sets them, before spinning), towards driftAngle (0: along the
- * image, 90: down it), in grid squares a second, only when it tiles. The slide wraps to one copy of the image each
- * way, so numbers stay small. `lenPx` / `heightPx`: what the image is on (the wall, or a door's doorway).
+ * The look at time t (seconds, fx.fxTime's), 0.22.0 on the panel kit's fx.js: Pulse, Spin and Drift (fxMove, once a
+ * frame) folded into the placement (Scale, Rotation, Offset), so they cost nothing per pixel; Swirl and Ripple as the
+ * warp's uniforms (`fx`, for fxWarp at the one image read), centred on the still image's middle. `still`: no moves
+ * (the paused card), the warp at t = 0. `lenPx` / `heightPx`: what the image is on (the wall, or a door's doorway).
+ * A Ripple saved before 0.22.0 (rippleOld) gets its old waves: a third of that height long.
  */
-export function animatedLook(look, t, { lenPx, heightPx, grid = 100 } = {}) {
-  const ripples = look.ripple > 0;
-  if (!look.spin && !(look.drift && look.repeat) && !ripples) return look;
-  const out = { ...look };
-  // Ripple (0.13.0): its phase, in cycles (wrapped, so numbers stay small).
-  if (ripples) out.ripplePhase = (RIPPLE_SPEED * t) % 1000;
-  if (look.spin) out.rotation = ((look.rotation + look.spin * t) % 360 + 540) % 360 - 180;
-  if (look.drift && look.repeat && lenPx > 0 && heightPx > 0) {
-    const d = look.drift * grid * t, a = (look.driftAngle || 0) * Math.PI / 180;
-    const w = Math.abs(look.scaleX) * lenPx, h = Math.abs(look.scaleY) * heightPx;
-    const along = (Math.cos(a) * d) % w, across = (Math.sin(a) * d) % h;
-    const r = (look.rotation || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
-    // The image's own axes on the wall (clockwise turn, y down): x (c, s), y (−s, c).
-    out.offsetX = look.offsetX + (along * c - across * s) / lenPx;
-    out.offsetY = look.offsetY + (along * s + across * c) / heightPx;
+export function animatedLook(look, t, { lenPx, heightPx, grid = 100 } = {}, { still = false } = {}) {
+  if (!fxOn(look) || !(lenPx > 0) || !(heightPx > 0)) return look;
+  let L = look;
+  if (L.rippleOld) L = { ...L, rippleSize: Math.min(10, Math.max(0.1, heightPx / (grid > 0 ? grid : 100) / OLD_RIPPLE_WAVES)), rippleOld: false };
+  const size = fxSizeOf(L, lenPx, heightPx, grid), tt = still || !Number.isFinite(t) ? 0 : t;
+  const out = { ...L };
+  if (!still) {
+    const map = fx.fxMove(L, tt, size);
+    if (map.moving) {
+      out.rotation = (((L.rotation ?? 0) + map.angle) % 360 + 540) % 360 - 180;
+      out.scaleX = L.scaleX * map.scale; out.scaleY = L.scaleY * map.scale;
+      if (map.shift.x || map.shift.y) {
+        // Drift: along the image's own axes as Rotation sets them (not Spin), in px, back to shares of the wall.
+        const a = map.shift.x * Math.abs(L.scaleX) * lenPx, b = map.shift.y * Math.abs(L.scaleY) * heightPx;
+        const r = (L.rotation ?? 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+        out.offsetX = L.offsetX + (a * c - b * s) / lenPx;
+        out.offsetY = L.offsetY + (a * s + b * c) / heightPx;
+      }
+    }
   }
+  if (L.swirl || L.swirlSpeed || L.ripple > 0) {
+    // The twist stays on the still image's middle, whatever Spin, Pulse and Drift do.
+    const cq = imageQ(out, 0.5 + (L.offsetX ?? 0), 0.5 + (L.offsetY ?? 0));
+    out.fx = fx.fxUniforms(L, tt, size, { center: { x: cq[0], y: cq[1] } });
+  } else delete out.fx;
+  // The view through it (mural-glass-view.js) bends with Ripple's phase, in cycles.
+  out.ripplePhase = (L.rippleSpeed * tt) % 1000;
   return out;
 }
 /**
@@ -720,15 +749,16 @@ export const edgeSoft = (free, es, gap) => (free && es > gap ? [es, (es - gap) /
  * it. With a bulb the image's edge against Fill is softened over gapU / gapV (shares of the wall).
  */
 export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, out = null, eye = false } = {}) {
-  const fill = look.repeat && !solid ? [1, 1, 1] : fillTransmission(look);
+  const mode = tileMode(look), tiles = mode !== "off";
+  const fill = tiles && !solid ? [1, 1, 1] : fillTransmission(look);
   if (solid) { if (out) out.fill = 1; return eye ? Array(3).fill(Math.max(...fill)) : fill; }
-  // Ripple bends where it reads the image and shimmers the light (not sight). Tint is in the texel (0.19.0).
-  const rip = eye ? null : rippleAt(look, u, v);
-  const glassy = T => (rip ? T.map(c => c * rip.k) : T);
-  if (rip) { u += rip.du; v += rip.dv; }
-  const q = imageQ(look, u, v, sway);
+  // 0.22.0: Swirl and Ripple (fx.js's warp) bend where it reads the image, and Ripple shimmers the light (not sight:
+  // it reads the still image). Tint is in the texel (0.19.0).
+  let q = imageQ(look, u, v, sway), k = 1;
+  if (!eye && look.fx) { const w = fx.fxWarpU({ x: q[0], y: q[1] }, look.fx); q = [w.x, w.y]; k = w.k; }
+  const glassy = T => (k !== 1 ? T.map(c => c * k) : T);
   let cov = 1;
-  if (look.repeat) for (let i = 0; i < 2; i++) q[i] -= Math.floor(q[i]);
+  if (tiles) { const t = fx.fxTile({ x: q[0], y: q[1] }, mode); q = [t.x, t.y]; }
   else {
     // The image's share here: how far inside its rect, in shares of the wall, over the gap.
     for (let i = 0; i < 2; i++) {
@@ -737,7 +767,7 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, o
       q[i] = Math.min(1, Math.max(0, q[i]));
     }
   }
-  if (out) out.fill = look.repeat ? 0 : 1 - cov;
+  if (out) out.fill = tiles ? 0 : 1 - cov;
   if (look.scaleX < 0) q[0] = 1 - q[0];
   if (look.scaleY < 0) q[1] = 1 - q[1];
   if (eye) {

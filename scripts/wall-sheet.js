@@ -19,7 +19,8 @@
  * shadow, so the wall must let light by); off puts back what it was. Either stays the user's to change.
  */
 
-import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, heightFromImageOn } from "./mural-geometry.js";
+import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, OLD_RIPPLE_WAVES, heightFromImageOn } from "./mural-geometry.js";
+import * as fx from "../kit/fx.js";
 import { pixelsFor, imageState } from "./card-preview.js";
 import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
 import { kit } from "./panel-kit.js";
@@ -50,9 +51,9 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "frost", "ripple", "fit", "repeat", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle"];
-const TEXT = new Set(["image", "sight", "fit", "fillColor", "tint"]);
-const BOOL = new Set(["enabled", "repeat", "heightFromImage", "face", "alphaInvert"]);
+const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", ...fx.FX_KEYS.filter(k => k !== "tile")];
+const TEXT = new Set(["image", "sight", "fit", "fillColor", "tint", "tile", "pulseShape"]);
+const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert"]);
 
 /**
  * A Placement row (0.10.1): the label (its hint behind a (?)) and the controls, in Placement's own two-column
@@ -200,8 +201,13 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     try { app._pwmCleanup?.(); } catch { /* the last render's own */ }
     const ac = new AbortController(), sig = { signal: ac.signal };
     const saved = doc.flags?.[MODULE_ID]?.mural ?? {};
-    // 0.19.0: the flags as saved (no reading of older looks).
-    const f = saved;
+    // 0.19.0: the flags as saved (no reading of older looks). 0.22.0: but a Ripple saved before 0.22.0 has no size:
+    // its waves were a third of the wall's height, so the sheet shows that size (in squares) and saves it with the rest.
+    const f = { ...saved };
+    if (Number(f.ripple) > 0 && (f.rippleSize === undefined || f.rippleSize === null || f.rippleSize === "") && (Number(f.blend) || 0) < 5) {
+      const h = sizeOf?.(doc, { ...f, door: Number(doc.door) > 0 })?.height, g = Number(canvas?.scene?.grid?.distance) || 5;
+      if (h > 0) f.rippleSize = Math.min(10, Math.max(0.1, Math.round(h / g / OLD_RIPPLE_WAVES * 100) / 100));
+    }
     const isDoorWall = () => Number(form.querySelector('select[name="door"]')?.value ?? doc.door) > 0;
     const sw = doc.flags?.[MODULE_ID]?.motion?.sway ?? {};
     const units = esc(canvas?.scene?.grid?.units || "ft");
@@ -246,12 +252,12 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       `, { hint: L("AlphaSectionHint") })}
       ${sub("pwm:effects", L("EffectsLegend"), `
         ${row(L("Frost"), L("FrostHint"), pctRange("frost", f))}
-        ${row(L("Ripple"), L("RippleHint"), pctRange("ripple", f))}
+        ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, f, { only: ["ripple", "rippleSize", "rippleSpeed", "rippleAngle"], text: k => L(`Fx_${k}`) })}
       `)}
       ${sub("pwm:placement", L("PlacementLegend"), pv.cardHtml({ side: `
         <div class="pwm-pgrid">
           ${prow(L("Fit"), L("FitHint"), `<select name="${field("fit")}" class="pwm-fit">${FITS.map(k => `<option value="${k}" ${fitNow === k ? "selected" : ""}>${esc(L(`Fit_${k}`))}</option>`).join("")}</select>`)}
-          ${prow(L("Repeat"), L("RepeatHint"), `<input type="checkbox" name="${field("repeat")}" ${f.repeat === true ? "checked" : ""}>`)}
+          ${prow(L("Fx_tile"), L("Fx_tileHint"), kit.ui.select(field("tile"), fx.tileOf(f.tile, f.repeat), fx.TILE_MODES.map(m => [m, esc(L(`Fx_tile_${m}`))])))}
           ${prow(L("Scale"), L("ScaleHint"), `${pair("scaleX", "scaleY", f, 0.05)}<button type="button" class="pwm-link" data-tooltip="${esc(L("LinkScale"))}" aria-pressed="${(f.scaleX ?? 1) === (f.scaleY ?? 1)}"><i class="fa-solid fa-link"></i></button>`)}
           ${prow(L("Offset"), L("OffsetHint"), pair("offsetX", "offsetY", f, 0.05))}
           ${prow(L("Rotation"), L("RotationHint"), lookRange("rotation", f, -180, 180, 1, 0, "°"))}
@@ -262,9 +268,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("Sway"), L("SwayHint"), range(swayField("amount"), sw.amount, 0, 5, 0.1, 0, units))}
         ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25))}
         ${row(L("Gust"), L("GustHint"), range(swayField("gust"), sw.gust, 0, 1, 0.05, 0.5))}
-        ${row(L("Spin"), L("SpinHint"), lookRange("spin", f, -90, 90, 0.5, 0, "°/s"))}
-        ${row(L("Drift"), L("DriftHint"), lookRange("drift", f, 0, 2, 0.01), { cls: "pwm-drift" })}
-        ${row(L("DriftAngle"), L("DriftAngleHint"), lookRange("driftAngle", f, 0, 360, 5, 0, "°"), { cls: "pwm-drift" })}
+        ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, f, { only: ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed"], text: k => L(`Fx_${k}`) })}
       `)}`;
     placeSection(form, section);
     // Slow Doors and Wall Height may add theirs after ours (hook order): look again once every module has had its
@@ -411,15 +415,15 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
 
     const status = section.querySelector(".pwm-status");
-    const fillRows = [...section.querySelectorAll(".pwm-fill")], repeatBox = section.querySelector(`[name="${field("repeat")}"]`);
+    const fillRows = [...section.querySelectorAll(".pwm-fill")], tileSelect = section.querySelector(`[name="${field("tile")}"]`);
     const sync = () => {
       // Fill is the wall outside the image: none with Tile (the image covers the wall).
-      const tiled = !!repeatBox?.checked;
+      const tiled = (tileSelect?.value ?? "off") !== "off";
       for (const r of fillRows) r.classList.toggle("pwm-na", tiled);
       section.querySelectorAll(".pwm-fill :is(input, color-picker)").forEach(el => { el.disabled = tiled; });
-      // Drift only moves an image that tiles (as Penumbra's gobos).
-      section.querySelectorAll(".pwm-drift").forEach(r => r.classList.toggle("pwm-na", !tiled));
     };
+    // Drift only moves an image that tiles (as Penumbra's gobos): the kit dims Drift and Direction while Tile is off.
+    kit.followSelect(section, section, tileSelect);
 
     /**
      * Why no shadow? (0.11.0): the first thing in the way, under the legend; when nothing is, how many lights cast
@@ -480,8 +484,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const phase = phaseOf(doc.id ?? "");
     const motionNow = v => {
       const sway = v.motion?.sway ?? {};
-      const spin = Number(v.spin) || 0, drift = Number(v.drift) || 0;
-      return { sway, on: swaying(sway) || !!spin || (!!drift && !!v.repeat) || Number(v.ripple) > 0 };
+      // 0.22.0: fx.js's motions (Spin, Drift with Tile, Pulse, Swirl speed, a travelling Ripple).
+      return { sway, on: swaying(sway) || fx.fxMoving(v) };
     };
     /**
      * What the card shows now (0.17.0: shared with the preview window, through the controller): drawCard's options
@@ -500,7 +504,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};
       const look = { ...values, ...fillDefault };
       const m = motionNow(values);
-      const t = m.on && Number.isFinite(now) ? now / 1000 : null;
+      // fx.js's clock (each wall a little out of step), the same as the shadows' on this client.
+      const t = m.on && Number.isFinite(now) ? fx.fxTime({ now, id: doc.id }) : null;
       const sway = t !== null && size.length > 0 ? swayOffset(m.sway, t * 1000, phase) / size.length : 0;
       const gridUnits = Number(canvas?.scene?.grid?.distance) || 5;
       // Sight from the image (0.12.0): the eye line and what sight does along the wall, under the card.
@@ -508,7 +513,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       return { opts: { pixels, look, length: size.length, height: size.height, band: size.band, t, sway, gridUnits, sight }, size, moving: m.on, values };
     };
     // Reset Placement: Fit, Tile, Scale, Offset and Rotation back to the image as it is, on the whole wall.
-    const resetPlacement = () => confirmReset().then(ok => { if (ok) setFields(form, { fit: "stretch", repeat: false, scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: "" }); return ok; });
+    const resetPlacement = () => confirmReset().then(ok => { if (ok) setFields(form, { fit: "stretch", tile: "off", scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: "" }); return ok; });
     // The wall itself changed (its heights saved, Slow Doors' door fields, which save at once): the card again.
     let closed = false;
     // 0.21.0 (the user): with the Mural box off, nothing outside the section redraws the card or the window (Wall

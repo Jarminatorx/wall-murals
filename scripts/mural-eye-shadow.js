@@ -156,7 +156,7 @@ function forSight(m, soft = 0) {
   // spread the image's sight shadow like light and wore it away: the user, at 5 %). The user: it "should sit on top
   // of the glass and not be affected by frost or ripples".
   // 0.19.0: sight reads the density only (wallTexel's eye texel); Frost and Ripple not on it.
-  out.look = { ...look, frost: 0, ripple: 0 };
+  out.look = { ...look, frost: 0, ripple: 0, fx: null };   // 0.22.0: nor Swirl (sight reads the still image)
   return out;
 }
 
