@@ -403,10 +403,10 @@ for (const alt of [45, 30, 60]) {
   const swo = G.animatedLook(G.lookFrom({ swirl: 90, offsetX: 0.25, repeat: true, scaleX: 0.25, spin: 45 }), 1, { lenPx: 400, heightPx: 100, grid: 100 });
   check("swirl: on the still image's middle as Spin turns it", G.imageQ(swo, 0.75, 0.5).every((v, i) => near(v, swo.fx.C[i])));
   // 0.23.0 (kit 1.9.0): Swirl speed turns the vortex (two readings, crossfaded); paused, the swirl as it stands.
-  const spd = G.lookFrom({ swirl: 0, swirlRadius: 1, swirlSpeed: 60 }), sArgs = { lenPx: 400, heightPx: 400, grid: 100 };
+  const spd = G.lookFrom({ swirl: 30, swirlRadius: 1, swirlSpeed: 60 }), sArgs = { lenPx: 400, heightPx: 400, grid: 100 };   // kit 1.10.0: Swirl speed needs Swirl
   const rd = (t, still = false) => { const L = G.animatedLook(spd, t, sArgs, { still }); return G.imageRead(L, 0.6, 0.5, 0, L.fx); };
-  const r0 = rd(0, true), r1 = rd(0.25), r2 = rd(0.75);
-  check("swirl speed: paused, one reading, the image as it stands", !r0.uv2 && near(r0.uv[0], 0.6) && near(r0.uv[1], 0.5), r0);
+  const r0 = rd(0, true), r1 = rd(0.25), r2 = rd(0.75), r00 = G.imageRead(G.animatedLook(G.lookFrom({ swirl: 30, swirlRadius: 1 }), 0, sArgs, { still: true }), 0.6, 0.5, 0, G.animatedLook(G.lookFrom({ swirl: 30, swirlRadius: 1 }), 0, sArgs, { still: true }).fx);
+  check("swirl speed: paused, one reading, the swirl as it stands", !r0.uv2 && near(r0.uv[0], r00.uv[0]) && near(r0.uv[1], r00.uv[1]), [r0, r00]);
   check("swirl speed: playing, the point near the middle reads a turned spot", r1.uv2 && Math.hypot(r1.uv[0] - 0.6, r1.uv[1] - 0.5) > 0.01, r1);
   check("swirl speed: it keeps turning (another spot later)", (r2.uv2 ? Math.hypot(r2.uv2[0] - r1.uv2[0], r2.uv2[1] - r1.uv2[1]) : 1) > 0.005 || Math.hypot(r2.uv[0] - r1.uv[0], r2.uv[1] - r1.uv[1]) > 0.005, [r1, r2]);
   check("drift: down the image at 90°", near(G.animatedLook({ ...base, spin: 0, driftAngle: 90 }, 0.2, { lenPx: 400, heightPx: 100, grid: 100 }).offsetY, 20 / 100));
@@ -566,7 +566,8 @@ for (const alt of [45, 30, 60]) {
   check("ripple: it moves with time", Math.abs(at(r1, 0, 0.3, 0.4).uv[0] - at(r1, 2, 0.3, 0.4).uv[0]) > 1e-3);
   let lo = 1, hi = 0;
   for (let i = 0; i < 200; i++) { const k = at(r1, 1, i / 200, (i * 7 % 200) / 200).k; lo = Math.min(lo, k); hi = Math.max(hi, k); }
-  check("ripple: shimmer between 0.75 and 1", lo >= 0.75 - 1e-9 && hi <= 1 && hi - lo > 0.15, `${lo} ${hi}`);
+  // Kit 1.10.0 (Ripple tint, default 1): the crests up to 12% lighter, the troughs as much darker.
+  check("ripple: shimmer between 0.88 and 1.12 (kit 1.10.0's Ripple tint)", lo >= 0.88 - 1e-9 && hi <= 1.12 + 1e-9 && hi > 1 && lo < 1 && hi - lo > 0.15, `${lo} ${hi}`);
   // Murals saved before 0.22.0 (no size): their old waves, a third of the wall high. On a square wall, exactly the
   // old formula (0.02 of the wall, 3 waves up it and 4 along it, 0.12 cycles a second).
   const old = G.lookFrom({ ripple: 0.8 });
@@ -577,9 +578,11 @@ for (const alt of [45, 30, 60]) {
     const du = 0.02 * 0.8 * Math.sin(T2 * 3 * v + ph), dv = 0.02 * 0.8 * Math.sin(T2 * 4 * u - 0.7 * ph);
     const k = 1 - 0.25 * 0.8 * (0.5 + 0.5 * Math.sin(T2 * 5 * u + ph) * Math.sin(T2 * 4 * v - 0.7 * ph));
     const r = at(old, t, u, v);
-    worst = Math.max(worst, Math.abs(r.uv[0] - (u + du)), Math.abs(r.uv[1] - (v + dv)), Math.abs(r.k - k));
+    // Kit 1.10.0: the shimmer is Ripple tint's now (lighter crests too); where the waves bend the image still matches.
+    void k;
+    worst = Math.max(worst, Math.abs(r.uv[0] - (u + du)), Math.abs(r.uv[1] - (v + dv)));
   }
-  check("ripple: an old mural on a square wall reads exactly as before 0.22.0", worst < 1e-6, worst);
+  check("ripple: an old mural on a square wall bends the image exactly as before 0.22.0", worst < 1e-6, worst);
   // A stripe image under Ripple: the light pattern bends (a texel near a stripe's edge reads the other side).
   const stripes = (u, v) => (Math.floor(u * 10) % 2 ? [0, 0, 0, 1] : [0, 0, 0, 0]);
   const sl = G.animatedLook(G.lookFrom({ ripple: 1, rippleSize: 1, blend: 5 }), 0, args), flat = G.lookFrom({});
@@ -695,6 +698,31 @@ for (const alt of [45, 30, 60]) {
   // The 48-square test scene at Quality 3: 8 px a texel for the scene, 2 for the view (the lattice was chunky).
   const old = G.maskLayout([null], scene, { minTexel: 2, maxSide: 1024 }), now = G.maskLayout([null], b, { minTexel: 2, maxSide: 2048 });
   check("view bound: Quality 3 at zoom 1, 2 px a texel (was 8)", old.texel === 8 && now.texel === 2, `${old.texel} → ${now.texel}`);
+}
+
+// ---- 0.24.0: Glass (Bars are glass, Gaps are glass) and the pane map ----
+{
+  const near3 = (a, b, e = 1e-6) => a.every((v, i) => Math.abs(v - b[i]) < e);
+  const blue = G.lookFrom({ tint: "#4080ff" }), t = G.paneTint(blue);
+  const bars = G.lookFrom({ tint: "#4080ff", glassParts: "bars" }), gaps = G.lookFrom({ tint: "#4080ff", glassParts: "gaps" });
+  check("glass: lookFrom reads glassParts (none by default; unknown → none)", G.lookFrom({}).glassParts === "none" && bars.glassParts === "bars" && G.lookFrom({ glassParts: "x" }).glassParts === "none");
+  const solid = [0.2, 0.2, 0.2, 1, 1], hole = [0, 0, 0, 0, 1], half = [0.2, 0.2, 0.2, 0.5, 1];
+  check("bars: a bar is glass in Tint, a gap clear, sight all through", near3(G.texelModel(solid, bars).T, t) && near3(G.texelModel(hole, bars).T, [1, 1, 1]) && G.texelModel(solid, bars).sight === 1 && G.texelSight(1, bars) === 1);
+  check("bars: the glass share is what the image draws", G.texelModel(solid, bars).glass === 1 && G.texelModel(hole, bars).glass === 0 && Math.abs(G.texelModel(half, bars).glass - 0.5) < 1e-9);
+  check("gaps: a bar solid, a gap glass in Tint; sight 1 − density", near3(G.texelModel(solid, gaps).T, [0, 0, 0]) && near3(G.texelModel(hole, gaps).T, t) && G.texelModel(solid, gaps).sight === 0 && G.texelModel(hole, gaps).sight === 1);
+  check("gaps: the overlay on a rim is the glass's colour, not dimmed (pane 0)", near3(G.texelModel([0.2, 0.2, 0.2, 0.5, 0], gaps).over, t) && near3(G.texelModel([0.2, 0.2, 0.2, 0.5, 1], gaps).over, t.map(c => c * 0.5)));
+  // None: the colour on a rim (pane 0) doesn't count; the overlay doesn't dim there.
+  const rim = [0.1, 0.1, 0.1, 0.5, 0], pane = [0.1, 0.1, 0.1, 0.5, 1];
+  check("none: a rim (pane 0) lets light by grey, uncoloured; a pane coloured", near3(G.texelModel(rim, blue).T, [0.5, 0.5, 0.5]) && G.texelModel(pane, blue).T[2] < 0.1);
+  check("none: the overlay on a rim is 1 (the eye shadow's crisp edge), on a pane its light", near3(G.texelModel(rim, blue).over, [1, 1, 1]) && near3(G.texelModel(pane, blue).over, G.texelModel(pane, blue).T));
+  check("none: Gain 0 on a rim: clear, no dark outline (the user's bars at Gain 0)", near3(G.texelModel(rim, G.lookFrom({ alphaGain: 0 })).T, [1, 1, 1]));
+  // The pane map: an anti-aliased edge between a hole and a solid is a rim; a flat pane is a pane.
+  const w = 8, h = 3, d = new Uint8ClampedArray(w * h * 4);
+  const al = [0, 0, 128, 255, 255, 128, 128, 128];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[(y * w + x) * 4 + 3] = al[x];
+  const P = G.paneMap(d, w, h);
+  check("pane map: the 128 between a hole and a solid is a rim (0), inside a flat 128 run a pane (1)", P[1 * w + 2] === 0 && P[1 * w + 7] === 1, Array.from(P.slice(w, 2 * w)).map(v => v.toFixed(2)).join(" "));
+  check("pane map: pixelReader hands it on (the 5th value)", G.pixelReader({ data: d, w, h })(7.5 / w, 0.5)[4] === 1);
 }
 
 if (fails.length) { console.log(fails.join("\n")); console.log(`geometry: ${passed} passed, ${fails.length} FAILED`); process.exit(1); }

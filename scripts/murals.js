@@ -22,18 +22,18 @@
  *
  * Settings (world): Mural height (walls with no top), Height of lights on the
  * floor (a light at floor level is treated as this high).
- * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight }.
+ * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, glassParts, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight }.
  */
 
 import * as fx from "../kit/fx.js";
-import { fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain } from "./mural-geometry.js";
+import { fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, glassPartsOf, drawScaled } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -273,20 +273,22 @@ function imageFor(src, max = quality().image) {
       try {
         const s = Math.min(1, max / Math.max(img.width, img.height));
         const w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s));
-        const c = document.createElement("canvas");
-        c.width = w; c.height = h;
+        // 0.24.0: shrunk in well-filtered steps (drawScaled): a one-step downscale aliased slanted edges (the rope).
+        const c = drawScaled(img, w, h);
         const g = c.getContext("2d", { willReadFrequently: true });
-        g.drawImage(img, 0, 0, w, h);
         // The image and its thickened copies (mural-geometry.js dilate), stacked: one texture, one read a step.
         const straight = g.getImageData(0, 0, w, h).data;
         e.pixels = { data: straight, w, h };   // for glassOf (0.10.0)
         const levels = dilate(straight, w, h, LEVELS);
         const atlas = document.createElement("canvas");
-        atlas.width = w; atlas.height = h * levels.length;
+        // 0.24.0: and the pane map (mural-geometry.js paneMap) as the last row.
+        atlas.width = w; atlas.height = h * (levels.length + 1);
         const ag = atlas.getContext("2d");
         levels.forEach((l, k) => ag.putImageData(new ImageData(l.data, w, h), 0, k * h));
+        ag.putImageData(new ImageData(paneRow(straight, w, h), w, h), 0, levels.length * h);
         e.texture = PIXI.Texture.from(atlas, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP });
         e.texture.penumbraLevels = levels.length;
+        e.texture.penumbraRows = levels.length + 1;
         // Its blurred copies (0.7.0, soft edges from a light's bulb): one atlas, level 0 left, the rest on its right.
         const pyr = blurPyramid(g.getImageData(0, 0, w, h).data, w, h), lay = pyramidLayout(pyr);
         const bc = document.createElement("canvas");
@@ -348,7 +350,7 @@ function currentMurals() {
     const texture = img.texture ?? [...images.values()].find(x => x.src === img.src && x.texture)?.texture;
     if (!texture) continue;
     const doorLen = Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]);
-    const imgH = (texture.height || 1) / (texture.penumbraLevels ?? 1);
+    const imgH = (texture.height || 1) / (texture.penumbraRows ?? texture.penumbraLevels ?? 1);
     let { bottom, top } = wallHeights(doc, f);
     // Height from the image (0.8.0): as tall as the image is for the wall's length (not on doors: a door is its wall).
     const fromImage = heightFromImageOn(f) && !isDoor(doc) ? heightFromImage(doorLen / k, texture.width || 1, imgH) : null;
@@ -960,6 +962,8 @@ export function tintsLight(wall) {
   const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
   if (!src) return false;
   const look = lookFrom(f);
+  // 0.24.0: Bars are glass: every part lets light by (the bars as glass, the gaps clear).
+  if (look.glassParts === "bars") return true;
   // Fill round the picture, not solid.
   const framed = !(look.tile ? look.tile !== "off" : look.repeat) && (look.fit !== "stretch" || Math.abs(look.scaleX) < 0.999 || Math.abs(look.scaleY) < 0.999 || Math.abs(look.offsetX) > 1e-3 || Math.abs(look.offsetY) > 1e-3 || Math.abs(look.rotation) > 1e-3);
   if (framed && look.fillOpacity < SEE_THROUGH) return true;
@@ -1001,7 +1005,21 @@ export function glassOf(wall) {
   // 0.19.0: glass = tintsLight (see-through somewhere); tint the colour grade's Tint (tintStrength 1 when it's set).
   const tint = f.tint || LOOK_DEFAULTS.tint;
   return { color: hex, strength: hi > 1e-6 ? 1 - lo / hi : 0, transmission: hi, mean, diffusion: look.frost,
-    glass: tintsLight(doc), tint, tintStrength: /^#?f{6}$/i.test(tint) ? 0 : 1, frost: look.frost, ripple: look.ripple };
+    glass: tintsLight(doc), tint, tintStrength: /^#?f{6}$/i.test(tint) ? 0 : 1, frost: look.frost, ripple: look.ripple,
+    glassParts: look.glassParts === "none" ? null : look.glassParts };
+}
+
+/**
+ * For Slow Doors (1.47.31's ask, built 0.24.0): which part of this wall's mural is glass: "bars" (what the picture
+ * draws is glass, the gaps clear), "gaps" (the picture solid, the gaps glass), or null (no mural, or Glass None: the
+ * picture as it is). Read it live, as tintsLight.
+ */
+export function glassParts(wall) {
+  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
+  const f = muralFlags(doc);
+  if (!f) return null;
+  const g = glassPartsOf(f);
+  return g === "none" ? null : g;
 }
 
 /**
@@ -1092,7 +1110,7 @@ Hooks.once("init", () => {
   // Sight from the image (0.12.0): mural-sight.js.
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers });
   // The view through glass (0.13.0): mural-glass-view.js.
-  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints });
+  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints, eyeGlassMask });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
   installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
@@ -1114,7 +1132,7 @@ Hooks.once("init", () => {
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
   });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, glassParts, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */

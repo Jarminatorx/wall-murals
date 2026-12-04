@@ -220,6 +220,17 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  *   about the wall's middle; negative mirrors), offsetX / offsetY (a share of the wall): where the image sits;
  * - fillColor, fillOpacity: the rest of the wall (no repeat), like Slow Doors' glass (fillTransmission).
  */
+/**
+ * Glass (0.24.0, the user: Slow Doors does no glass any more; "Bars are Glass or Gaps are Glass", for bars, a fence or
+ * any picture): which part of the image is glass. "none": the image as it is (its alpha the density, its part-see-through
+ * panes coloured: stained glass). "bars": what the image draws (its alpha) is glass: see-through, in Tint, frosted and
+ * rippled; the gaps clear. "gaps": what it draws is solid; the gaps between are glass, in Tint, frosted and rippled.
+ */
+export const GLASS_PARTS = Object.freeze(["none", "bars", "gaps"]);
+export const glassPartsOf = f => (GLASS_PARTS.includes(f?.glassParts) ? f.glassParts : "none");
+/** Thickness (0.24.0): a curved slider 0–100 (scene units), this at its middle. */
+export const THICKNESS_MID = 5;
+
 export const LOOK_DEFAULTS = Object.freeze({
   brightness: 1, saturation: 1, contrast: 1, vivid: 1, tint: "#ffffff", glow: 1,   // the colour grade (0.19.0)
   alphaLift: 0, alphaGain: 1, alphaGamma: 1, alphaInvert: false,                   // the alpha grade (0.19.0; Gamma 0.20.0)
@@ -355,7 +366,7 @@ export function lookFrom(o = {}) {
     // Ripple: on every mural (0.19.0).
     ...(() => { const t = [o.tintR, o.tintG, o.tintB].every(Number.isFinite) ? [o.tintR, o.tintG, o.tintB] : rgbOf(o.tint || LOOK_DEFAULTS.tint); return { tintR: t[0], tintG: t[1], tintB: t[2] }; })(),
     vivid: n(o.vivid, LOOK_DEFAULTS.vivid, 0, 1), glow: n(o.glow, LOOK_DEFAULTS.glow, 0, 2),
-    frost: n(o.frost, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9),
+    frost: n(o.frost, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9), glassParts: glassPartsOf(o),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
     blend: LOOK_VERSION, read: true
   };
@@ -428,7 +439,7 @@ export function imageQ(look, u, v, sway = 0) {
 }
 
 /** An image texel [r, g, b, a] (not premultiplied) after Brightness, Saturation and Contrast (the alpha as it is). */
-export function gradeTexel([r, g, b, a], look) {
+export function gradeTexel([r, g, b, a, ...rest], look) {
   const k = look.brightness;
   let c = [r * k, g * k, b * k];
   const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -438,7 +449,7 @@ export function gradeTexel([r, g, b, a], look) {
   // Vivid (0.18.0): the colour at full strength (its brightest channel 1), mixed back by Vivid. Light only.
   const vv = look.vivid ?? 0, hi = Math.max(...c);
   if (vv > 0 && hi > 1e-4) c = c.map(x => x + (x / hi - x) * vv);
-  return [...c, a];
+  return [...c, a, ...rest];   // 0.24.0: the pane weight (texelModel) carried along
 }
 
 /**
@@ -575,13 +586,78 @@ function clipLinear(f0, fv, a, b, r) {
  * One sample's transmission from an image texel [r, g, b, a] (not premultiplied; its colour already graded):
  * 0.19.0: (1 − density) × the colour of the glass (rgb × Tint), the colour counting only outside clear holes.
  */
-export function texelTransmission([r, g, b, a], look = LOOK_DEFAULTS) {
-  const { d, k } = alphaGrade(a, look), t = paneTint(look);
-  return [r, g, b].map((c, i) => Math.min(1, Math.max(0, (1 - d) * (1 - k + k * c * t[i]))));
+export function texelTransmission(texel, look = LOOK_DEFAULTS) { return texelModel(texel, look).T; }
+
+/**
+ * One texel, every way it's read (0.24.0): { T (the light through it, [r, g, b]), sight (how much sight gets by, 0–1),
+ * over (the overlay: what the view past it is multiplied by where it's seen, [r, g, b]), glass (its glass share, 0–1:
+ * where Frost and Ripple act on the view) }. `texel`: [r, g, b, a, pane] (colour graded; pane: paneMap's weight, 1 when
+ * not given). The shader's wallRead does the same sums.
+ * - Glass "none" (as 0.19.0): (1 − d) × the glass's colour (rgb × Tint) on the panes. 0.24.0: the colour counts only
+ *   where `pane` says it's a pane, not along the soft rim between a solid and a hole (the user: at Gain 0 "a dark outline
+ *   of the bars remains", and fog beyond had "a dark black outline": that rim read as dark glass), and the overlay
+ *   dims only by the panes (the rim is the eye shadow's crisp edge, not glass).
+ * - "bars": what the image draws (d) is glass in Tint, the rest clear: T = 1 − d (1 − Tint); sight all through.
+ * - "gaps": what the image draws is solid, the rest glass in Tint: T = (1 − d) Tint; sight 1 − d.
+ */
+export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
+  const { d, k } = alphaGrade(a, look), t = paneTint(look), mode = look.glassParts ?? "none";
+  const cl = x => Math.min(1, Math.max(0, x)), P = cl(pane);
+  if (mode === "bars") {
+    const T = t.map(c => cl(1 - d * (1 - c)));
+    return { T, sight: 1, over: T, glass: d };
+  }
+  if (mode === "gaps") return { T: t.map(c => cl((1 - d) * c)), sight: 1 - d, over: t.map(c => cl(c * (1 - P * d))), glass: 1 };
+  const kc = k * P;
+  const T = [r, g, b].map((c, i) => cl((1 - d) * (1 - kc + kc * c * t[i])));
+  return { T, sight: 1 - d, over: T.map(c => 1 - P * (1 - c)), glass: 1 };
 }
 
-/** How much sight gets by a texel (0.19.0): 1 − its density, whatever its colour (the eye shadow, sight runs). */
-export const texelSight = (a, look = LOOK_DEFAULTS) => 1 - alphaGrade(a, look).d;
+/** How much sight gets by a texel (0.19.0): 1 − its density, whatever its colour (the eye shadow, sight runs). 0.24.0: all of it through glass bars. */
+export const texelSight = (a, look = LOOK_DEFAULTS) => ((look.glassParts ?? "none") === "bars" ? 1 : 1 - alphaGrade(a, look).d);
+
+/**
+ * The pane map (0.24.0): per texel of straight RGBA `data` (w × h), 1 inside a pane (part see-through with its
+ * neighbours alike: stained glass), 0 along the soft rim where the image steps from a hole to a solid (its alpha
+ * spans most of 0–1 within a texel round it: an anti-aliased edge, not glass), between in between.
+ */
+export const PANE_RANGE = Object.freeze([0.3, 0.6]);
+/**
+ * Draw an image (or canvas) into a new canvas of w × h, well filtered (0.24.0, the user: the bars' eye shadow had a
+ * "ropy edge"): a browser's one-step downscale of a big picture aliases (a slanted bar's edge comes out stepped, and
+ * the eye shadow, magnified, shows it as a rope). Halve in steps, high-quality smoothing, then the last step.
+ */
+export function drawScaled(img, w, h, doc = globalThis.document) {
+  let src = img, sw = img.width, sh = img.height;
+  while (sw / 2 >= w * 1.0001 && sh / 2 >= h * 1.0001) {
+    const c = doc.createElement("canvas"); c.width = Math.max(1, Math.round(sw / 2)); c.height = Math.max(1, Math.round(sh / 2));
+    const g = c.getContext("2d"); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    g.drawImage(src, 0, 0, c.width, c.height);
+    src = c; sw = c.width; sh = c.height;
+  }
+  const out = doc.createElement("canvas"); out.width = w; out.height = h;
+  const g = out.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.drawImage(src, 0, 0, w, h);
+  return out;
+}
+
+/** The pane map as one more row of the image's texture (its weight in r, g, b; alpha 1): see murals.js imageFor. */
+export function paneRow(data, w, h) {
+  const P = paneMap(data, w, h), out = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const v = Math.round(P[i] * 255); out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = v; out[i * 4 + 3] = 255; }
+  return out;
+}
+export function paneMap(data, w, h) {
+  const P = new Float32Array(w * h);
+  const A = (x, y) => data[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4 + 3];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let lo = 255, hi = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const v = A(x + i, y + j); if (v < lo) lo = v; if (v > hi) hi = v; }
+    const range = (hi - lo) / 255;
+    P[y * w + x] = Math.min(1, Math.max(0, 1 - (range - PANE_RANGE[0]) / (PANE_RANGE[1] - PANE_RANGE[0])));
+  }
+  return P;
+}
 
 /**
  * How much light reaches floor point (px, py) past this mural: [r, g, b], 0–1.
@@ -1148,10 +1224,12 @@ export const eyeRow = (eye, bottom, top) => (top > bottom ? (top - eye) / (top -
 
 /** A straight-RGBA pixel buffer { data, w, h } as wallTexel's reader (nearest texel; values 0–1). */
 export function pixelReader(px) {
+  // 0.24.0: and the pane map (texelModel), worked out once per pixels.
+  px.pane ??= paneMap(px.data, px.w, px.h);
   return (u, v) => {
     const x = Math.min(px.w - 1, Math.max(0, Math.floor(u * px.w))), y = Math.min(px.h - 1, Math.max(0, Math.floor(v * px.h)));
     const o = (y * px.w + x) * 4;
-    return [px.data[o] / 255, px.data[o + 1] / 255, px.data[o + 2] / 255, px.data[o + 3] / 255];
+    return [px.data[o] / 255, px.data[o + 1] / 255, px.data[o + 2] / 255, px.data[o + 3] / 255, px.pane[y * px.w + x]];
   };
 }
 

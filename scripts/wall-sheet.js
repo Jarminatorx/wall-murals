@@ -3,14 +3,16 @@
  *
  * One panel-kit section (kit/kit.js, prefix "pwm"), as Slow Doors' panel: its legend carries the on/off box (after
  * the word "Mural", 0.12.0; flag `enabled`) and collapses it; inside, four collapsible sub-heads, each remembered per client:
- * - Image: Image (empty = no mural), Thickness, Height from image, Turn to face each light, Sight (0.12.0: as the
- *   wall, or from the image; the card shows the eye line and what sight does along the wall);
+ * - Image: Image (empty = no mural), Thickness (0.24.0: a curved slider, 0–100), Turn to face each light, Sight
+ *   (0.12.0: as the wall, or from the image; the card shows the eye line and what sight does along the wall), Glass
+ *   (0.24.0: None / Bars are glass / Gaps are glass), Frost (0.24.0: moved up from Effects);
  * - Colour (0.19.0, the colour grade): Brightness, Saturation, Contrast, Vivid, Tint, Glow;
- * - Alpha (0.19.0, the alpha grade): Invert (bars ↔ gaps), Lift, Gain: how dense each pixel is, for light and sight;
- * - Effects: Frost, Ripple (plain 0–1 numbers since 0.23.0; a hidden `blend` marks the look's version);
+ * - Alpha (0.19.0, the alpha grade): Invert (bars ↔ gaps), Lift, Gain, Gamma: how dense each pixel is, for light and sight;
  * - Placement: the card and, beside it, the panel kit's Placement rows (0.23.0, kit 1.9.0: kit.rows.placement, the same
  *   as Penumbra's gobos): Fit, Tile, Scale (linked), Offset, Rotation, Fill + Opacity;
- * - Motion: Sway, Speed, Gust, Spin, Drift, Direction, Pulse, Swirl (the card moves with them).
+ * - Motion (0.24.0, as Penumbra's Gobo): the kit's Spin, Drift, Pulse, Swirl and Ripple rows (each with its settings
+ *   under it, dimmed while it's 0), then Sway, Speed, Gust (the card moves with them).
+ * A hidden `blend` marks the look's version.
  * A status line under the legend says why there's no shadow when there isn't one.
  * The pop-out button opens the preview window (0.17.0, preview-window.js), which works through this sheet's card
  * controller (the kit's, kit.preview): the sheet stays the one source of truth.
@@ -20,12 +22,13 @@
  * shadow, so the wall must let light by); off puts back what it was. Either stays the user's to change.
  */
 
-import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, OLD_RIPPLE_WAVES, heightFromImageOn } from "./mural-geometry.js";
+import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, OLD_RIPPLE_WAVES, heightFromImageOn, GLASS_PARTS, glassPartsOf, THICKNESS_MID } from "./mural-geometry.js";
 import * as fx from "../kit/fx.js";
 import { pixelsFor, imageState } from "./card-preview.js";
 import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
 import { kit } from "./panel-kit.js";
 import { pv, PREVIEW_CSS } from "./preview-window.js";
+import { cardEye } from "./mural-sight.js";
 
 export { kit };
 
@@ -208,12 +211,13 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       <p class="pwm-note pwm-status" hidden></p>
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${sub("pwm:image", L("ImageLegend"), `
-        ${door ? row(L("Bars3D"), L("Bars3DHint"), '<input type="checkbox" class="pwm-bars3d">', { cls: "pwm-bars3d-row" }) : ""}
         ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`))}
-        ${row(L("Thickness"), L("ThicknessHint"), kit.ui.number(field("thickness"), val(f.thickness), { min: 0, step: 0.5, placeholder: "0", unit: units }))}
+        ${row(L("Thickness"), L("ThicknessHint"), kit.ui.range(field("thickness"), val(f.thickness), 0, 100, 0.5, units, { curve: { mid: THICKNESS_MID }, placeholder: 0 }))}
         <input type="hidden" name="${field("heightFromImage")}" value="false">
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
         ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "wall") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
+        ${row(L("Glass"), L("GlassHint"), `<select name="${field("glassParts")}" class="pwm-glass">${GLASS_PARTS.map(k => `<option value="${k}" ${glassPartsOf(f) === k ? "selected" : ""}>${esc(L(`Glass_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-glass-row" })}
+        ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
       `)}
       ${sub("pwm:colour", L("ColourLegend"), `
         ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
@@ -229,17 +233,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("AlphaGain"), L("AlphaGainHint"), lookRange("alphaGain", f, 0, 1, 0.05))}
         ${row(L("AlphaGamma"), L("AlphaGammaHint"), lookRange("alphaGamma", f, ALPHA_GAMMA[0], ALPHA_GAMMA[1], 0.05))}
       `, { hint: L("AlphaSectionHint") })}
-      ${sub("pwm:effects", L("EffectsLegend"), `
-        ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
-        ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, f, { only: ["ripple", "rippleSize", "rippleSpeed", "rippleAngle"], text: k => L(`Fx_${k}`) })}
-      `)}
       ${sub("pwm:placement", L("PlacementLegend"), pv.cardHtml({ side: placementRows(f, fitNow, door), sideGrid: true }), { grid: false })}
-      ${sub("pwm:motion", L("MotionLegend"), `
-        ${row(L("Sway"), L("SwayHint"), range(swayField("amount"), sw.amount, 0, 5, 0.1, 0, units))}
-        ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25), { cls: "pwm-row-sub" })}
-        ${row(L("Gust"), L("GustHint"), range(swayField("gust"), sw.gust, 0, 1, 0.05, 0.5), { cls: "pwm-row-sub" })}
-        ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, f, { only: ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed"], text: k => L(`Fx_${k}`) })}
-      `)}`;
+      ${sub("pwm:motion", L("MotionLegend"), motionRows(f, sw, units))}`;
     placeSection(form, section);
     // Slow Doors and Wall Height may add theirs after ours (hook order): look again once every module has had its
     // turn, and whenever the form's sections move.
@@ -306,38 +301,12 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
     lockFace();
     lockSight();
-    // 3D bars (0.15.19, Slow Doors' simpler setup; 0.16.1 for Slow Doors 1.47.28, which has no Bars Image any more):
-    // on a door with Slow Doors running, one switch for what 3D bars need: the mural on, Sight from the image, and a
-    // picture of its own (the Image field; empty, the door's own image, else the default). Off: the mural off. Ticked
-    // while all three hold; not saved itself (the fields are).
-    const bars3d = section.querySelector(".pwm-bars3d");
-    const enabledBox = () => section.querySelector(`:scope > legend [name="${field("enabled")}"]`) ?? section.querySelector(".pwm-legend-toggle");
+    // 0.24.0 (the user): the 3D bars box is gone (the Mural box, Sight and Image say it all). The @bars button only
+    // while an older Slow Doors still has a Bars Image for the door.
     const sdRuns = () => { const sd = game.modules?.get?.("slow-doors"); return !!sd && sd.active !== false && typeof sd.api?.doorPieces === "function"; };
     const barsImageNow = () => { try { return sdRuns() ? game.modules.get("slow-doors").api.doorPieces(doc)?.barsImage ?? null : null; } catch { return null; } };
-    const pictureNow = () => { const img = String(section.querySelector(`[name="${field("image")}"]`)?.value ?? "").trim(); return img ? doorImageOf(doc, img) : ""; };
-    const sync3d = () => {
-      if (!bars3d) return;
-      const r = bars3d.closest(".pwm-row");
-      if (r) r.hidden = !(isDoorWall() && sdRuns());
-      bars3d.checked = !!enabledBox()?.checked && !!pictureNow() && sightSel?.value === "image";
-      // @bars only while an older Slow Doors still has a Bars Image for the door.
-      const bb = section.querySelector(".pwm-bars-image");
-      if (bb) bb.hidden = !barsImageNow();
-    };
-    bars3d?.addEventListener("change", () => {
-      const fire = (el, ...types) => types.forEach(t => el?.dispatchEvent(new Event(t, { bubbles: true })));
-      const en = enabledBox();
-      if (bars3d.checked) {
-        const input = section.querySelector(`[name="${field("image")}"]`);
-        if (input && !pictureNow()) { input.value = String(doc?.animation?.texture ?? "").trim() ? "@door" : DEFAULT_IMAGE; fire(input, "input", "change"); }
-        if (sightSel && sightSel.value !== "image") { sightSel.value = "image"; fire(sightSel, "change"); }
-        if (en && !en.checked) { en.checked = true; fire(en, "change"); }
-      } else if (en?.checked) { en.checked = false; fire(en, "change"); }
-      sync3d();
-    });
+    const sync3d = () => { const bb = section.querySelector(".pwm-bars-image"); if (bb) bb.hidden = !barsImageNow(); };
     sync3d();
-    form.addEventListener("change", () => sync3d(), sig);
-    form.addEventListener("input", () => sync3d(), sig);
     form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); sync3d(); placeSection(form, section); kit.refit(app); }, sig);
 
     // On / off (0.11.0). On: the wall's Light restriction goes to None (the mural casts the shadow, so the wall must
@@ -487,8 +456,14 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // 0.13.1: a light's mask redrawn (an image finished loading, a light reached it): the status line again. It used
     // to look only once, 300 ms after an edit, so a new image still loading left "No light casts it" standing.
     const maskHook = Hooks.on("penumbraWallMurals.maskChanged", () => { if (section.isConnected) statusSoon(); });
-    // 0.21.0: the eye line follows the selected token (its eyes), so a token selected redraws the card.
-    const eyeHook = Hooks.on("controlToken", (t, on) => { if (on && section.isConnected) ctl.changed(); });
+    // 0.21.0: the eye line follows the selected token (its eyes), so a token selected redraws the card. 0.24.0 (the user:
+    // it only moved once a knob was touched): and whenever its eyes move (raised or lowered, moved, another token
+    // selected or released, Wall Height's token height), checked on each of those, redrawn only when they changed.
+    let eyeWas = null;
+    const eyeKey = () => { try { const c = cardEye(); return `${c.token?.document?.id ?? c.token?.id ?? ""}:${Number(c.eye ?? 0).toFixed(3)}`; } catch { return null; } };
+    const eyeCheck = () => { if (!section.isConnected) return; const k = eyeKey(); if (k !== eyeWas) { eyeWas = k; ctl.changed(); } };
+    eyeWas = eyeKey();
+    const eyeHooks = ["controlToken", "updateToken", "refreshToken", "canvasLevelChanged"].map(h => [h, Hooks.on(h, () => eyeCheck())]);
     // The card window goes with the sheet.
     // This render's listeners, hooks and timers, gone on the next render or the close (0.17.0).
     const cleanup = () => {
@@ -502,7 +477,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       Hooks.off("closeWallConfig", hookId);
       Hooks.off("updateWall", wallHook);
       Hooks.off("penumbraWallMurals.maskChanged", maskHook);
-      Hooks.off("controlToken", eyeHook);
+      for (const [h, id] of eyeHooks) Hooks.off(h, id);
       if (app._pwmCleanup === cleanup) app._pwmCleanup = null;
     };
     app._pwmCleanup = cleanup;
@@ -582,8 +557,32 @@ export function placementRows(f, fit, door) {
 export function menuDefaultOf(el) {
   const key = String(el?.name ?? el?.getAttribute?.("name") ?? "").split(".").pop();
   if (key === "tint" || key === "fillColor") return LOOK_DEFAULTS[key];
-  const box = el?.matches?.("input, select") ? el : null;
+  if (el?.type === "checkbox" || el?.tagName === "SELECT") return undefined;
+  // 0.24.0 (the user: Reset did nothing on Drift, Pulse speed, Swirl size): the kit's own rule, curved sliders too
+  // (their placeholder is on the box beside the slider, not on the named field).
+  const box = el?.closest?.(".pwm-wslide, .pwm-weighted-fields")?.querySelector?.(".pwm-wbox");
   return el?.hasAttribute?.("placeholder") || box?.placeholder ? "" : undefined;
+}
+
+/**
+ * The Motion rows (0.24.0, the user: "match the motion layout that is in Gobo, including Ripple"): the kit's motion rows
+ * in its own order (Spin, Drift, Pulse, Swirl, Ripple, each with its settings under it), then Murals' Sway. The same in
+ * the sheet and the window's panel.
+ */
+export const FX_SHOWN = ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint"];
+export function motionRows(f, sw, units) {
+  const row = kit.ui.row;
+  return `
+    ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, f, { only: FX_SHOWN, text: fxText })}
+    ${row(L("Sway"), L("SwayHint"), range(swayField("amount"), sw.amount, 0, 5, 0.1, 0, units))}
+    ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25), { cls: "pwm-row-sub", attrs: { "data-pwm-needs": swayField("amount") } })}
+    ${row(L("Gust"), L("GustHint"), range(swayField("gust"), sw.gust, 0, 1, 0.05, 0.5), { cls: "pwm-row-sub", attrs: { "data-pwm-needs": swayField("amount") } })}`;
+}
+
+/** The motion rows' texts: Murals' own lang keys, else the kit's (Ripple tint, 1.10.0, has none of ours). */
+function fxText(k) {
+  const key = `PENUMBRA_MURALS.Sheet.Fx_${k}`;
+  return game.i18n?.has?.(key) ? game.i18n.localize(key) : "";
 }
 
 export const _test = { readValues, KEYS, placeSection, DEFAULT_IMAGE };

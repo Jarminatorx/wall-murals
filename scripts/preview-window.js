@@ -21,7 +21,7 @@ import { MODULE_ID, LOOK_DEFAULTS, ALPHA_GAMMA } from "./mural-geometry.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
 import * as fx from "../kit/fx.js";
-import { localize as L, fieldName, esc, val, placementRows, menuDefaultOf } from "./wall-sheet.js";
+import { localize as L, fieldName, esc, val, placementRows, menuDefaultOf, motionRows, FX_SHOWN } from "./wall-sheet.js";
 
 /** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
 export const CARD_BOX_HEIGHT = 20;
@@ -179,21 +179,14 @@ function panel(ctl) {
     : `<input type="text" name="${F("image")}" value="${esc(raw("image"))}">`;
   const row = (label, hint, control, cls = "") => kit.ui.row(label, hint, control, { cls });
   // The sheet's values by field (the kit's rows read them as flags; Fit as the sheet shows it).
-  const FX_SHOWN = ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle"];
   const now = Object.fromEntries(["fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", ...FX_SHOWN].map(k => [k, raw(k)]));
   const sway = k => `flags.${MODULE_ID}.motion.sway.${k}`;
   const swayRaw = k => ctl.field(sway(k))?.value ?? "";
   const units = esc(globalThis.canvas?.scene?.grid?.units || "ft");
-  const swayRange = (k, min, max, step, dflt, unit = "") => kit.ui.range(sway(k), swayRaw(k), min, max, step, unit, { placeholder: String(dflt) });
   return `
     ${row(L("Image"), L("ImageHint"), `<div class="pwm-panel-img">${image}${door ? `<button type="button" class="pwm-panel-door" data-tooltip="${esc(L("UseDoorImage"))}">${icon("fa-solid fa-door-closed")}</button>` : ""}</div>`)}
     ${kit.ui.sub("pwm:pv:placement", L("PlacementLegend"), placementRows(now, now.fit || "stretch", door))}
-    ${kit.ui.sub("pwm:pv:motion", L("MotionLegend"), `
-      ${row(L("Sway"), L("SwayHint"), swayRange("amount", 0, 5, 0.1, 0, units))}
-      ${row(L("SwaySpeed"), L("SwaySpeedHint"), swayRange("speed", 0.05, 2, 0.05, 0.25), "pwm-row-sub")}
-      ${row(L("Gust"), L("GustHint"), swayRange("gust", 0, 1, 0.05, 0.5), "pwm-row-sub")}
-      ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, now, { only: FX_SHOWN, text: k => L(`Fx_${k}`) })}
-    `)}
+    ${kit.ui.sub("pwm:pv:motion", L("MotionLegend"), motionRows(now, { amount: swayRaw("amount"), speed: swayRaw("speed"), gust: swayRaw("gust") }, units))}
     ${kit.ui.sub("pwm:pv:colour", L("ColourLegend"), `
       ${row(L("Brightness"), L("BrightnessHint"), range("brightness", 0, 2, 0.05, LOOK_DEFAULTS.brightness))}
       ${row(L("Saturation"), L("SaturationHint"), range("saturation", 0, 2, 0.05, LOOK_DEFAULTS.saturation))}

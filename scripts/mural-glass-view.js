@@ -71,7 +71,10 @@ export function panes(eye = viewer()) {
     const eyeTints = !!deps.eyeTints?.(e.doc);
     if (eyeTints && !(L.frost > 0 || L.ripple > 0)) continue;
     const band = { bottom: castBottom(m), top: castTop(m) };
-    const base = { tint: eyeTints ? [1, 1, 1] : paneTint(L), frost: L.frost ?? 0, ripple: L.ripple ?? 0, phase: L.ripplePhase ?? 0, bottom: band.bottom, top: band.top };
+    // 0.24.0: Bars are glass, seen by the eye shadow: only what's seen through the bars is frosted and bent (its
+    // glass share, eyeGlassMask); the gaps stay clear.
+    const barsOnly = eyeTints && L.glassParts === "bars";
+    const base = { tint: eyeTints ? [1, 1, 1] : paneTint(L), frost: L.frost ?? 0, ripple: L.ripple ?? 0, phase: L.ripplePhase ?? 0, bottom: band.bottom, top: band.top, barsOnly };
     // A wall with Sight from the image: only its see-through stretches at eye level, but not while the eye shadow
     // runs (0.14.4): then what the image hides is Foundry's fog, in 3D, and the floor seen through any of the glass
     // is tinted (eye-level spans left floor seen past them untinted: a "hole" in the glass).
@@ -134,6 +137,9 @@ uniform vec3 uTint[${MAX_REGIONS}];
 uniform float uCount;
 uniform float uSoft;                // world px
 uniform float uMode;                // 0: mask and tint; 1: after the blur, divide by its blurred mask (see below)
+uniform sampler2D uGlass;           // 0.24.0: the eye shadow's glass share seen (1 − it, in r), over uGlassRect (world px)
+uniform vec4 uGlassRect;
+uniform float uBarsOnly[${MAX_REGIONS}];   // 1: this region's view is frosted and bent only through the glass (Bars are glass)
 float edgeIn(vec2 a, vec2 b, vec2 c, vec2 w) {
   vec2 n = normalize(vec2(b.y - a.y, a.x - b.x));
   if (dot(c - a, n) < 0.0) n = -n;
@@ -150,6 +156,10 @@ void main() {
     vec2 c = 0.25 * (p0 + p1 + p2 + p3);
     float d = min(min(edgeIn(p0, p1, c, w), edgeIn(p1, p2, c, w)), min(edgeIn(p2, p3, c, w), edgeIn(p3, p0, c, w)));
     float al = clamp(0.5 + d / uSoft, 0.0, 1.0);
+    if (uBarsOnly[i] > 0.5 && uGlassRect.z > 0.0) {
+      vec2 g = (w - uGlassRect.xy) / uGlassRect.zw;
+      al *= all(greaterThanEqual(g, vec2(0.0))) && all(lessThanEqual(g, vec2(1.0))) ? 1.0 - texture2D(uGlass, g).r : 0.0;
+    }
     if (al > best) { best = al; tint = uTint[i]; }
   }
   vec4 col = texture2D(uSampler, vTextureCoord);
@@ -202,7 +212,8 @@ function makeNode() {
       } catch (err) { stats.lastError = `grab: ${err?.message ?? err}`; o.grabbed = false; }
     }
   }
-  const regionFilter = mode => new PIXI.Filter(undefined, REGION_FRAG, { uView: new Float32Array(4), uQ: new Float32Array(MAX_REGIONS * 8), uTint: new Float32Array(MAX_REGIONS * 3), uCount: 0, uSoft: 1, uMode: mode });
+  const regionFilter = mode => new PIXI.Filter(undefined, REGION_FRAG, { uView: new Float32Array(4), uQ: new Float32Array(MAX_REGIONS * 8), uTint: new Float32Array(MAX_REGIONS * 3), uCount: 0, uSoft: 1, uMode: mode,
+    uGlass: PIXI.Texture.WHITE, uGlassRect: new Float32Array(4), uBarsOnly: new Float32Array(MAX_REGIONS) });
   class GlassView extends PIXI.Container {
     constructor() {
       super();
@@ -272,8 +283,12 @@ function makeNode() {
         S.sprite.updateTransform();
         const u = S.region.uniforms;
         u.uView.set([t.a, t.d, t.tx, t.ty]);
-        u.uQ.fill(0); u.uTint.fill(1);
-        rs.forEach((r, k) => { for (let c = 0; c < 8; c++) u.uQ[k * 8 + c] = r.points[c]; u.uTint.set(r.tint.slice(0, 3), k * 3); });
+        u.uQ.fill(0); u.uTint.fill(1); u.uBarsOnly.fill(0);
+        // 0.24.0: the eye shadow's glass share, for Bars-are-glass regions (none: the whole region, as before).
+        const gm = rs.some(r => r.barsOnly) ? deps.eyeGlassMask?.() ?? null : null;
+        u.uGlass = gm?.texture ?? PIXI.Texture.WHITE;
+        u.uGlassRect.set(gm ? gm.rect : [0, 0, 0, 0]);
+        rs.forEach((r, k) => { for (let c = 0; c < 8; c++) u.uQ[k * 8 + c] = r.points[c]; u.uTint.set(r.tint.slice(0, 3), k * 3); u.uBarsOnly[k] = r.barsOnly ? 1 : 0; });
         u.uCount = rs.length;
         u.uSoft = softPx() / Math.abs(t.a);
         const filters = [S.region];
@@ -288,7 +303,8 @@ function makeNode() {
         // The masked blur's second half, on the holder (full resolution, after Ripple too): the same regions, dividing
         // by the blurred mask, and the edge cut again. Without Frost it leaves the view as the regions drew it.
         { const v = S.renorm.uniforms;
-          v.uView.set(u.uView); v.uQ.set(u.uQ); v.uTint.set(u.uTint); v.uCount = u.uCount; v.uSoft = u.uSoft; }
+          v.uView.set(u.uView); v.uQ.set(u.uQ); v.uTint.set(u.uTint); v.uCount = u.uCount; v.uSoft = u.uSoft;
+          v.uGlass = u.uGlass; v.uGlassRect.set(u.uGlassRect); v.uBarsOnly.set(u.uBarsOnly); }
         if (r0.ripple > 0) {
           S.ripple ??= new PIXI.Filter(undefined, RIPPLE_FRAG, { uView: new Float32Array(3), uRip: new Float32Array(3) });
           S.ripple.uniforms.uView.set([t.a, t.tx, t.ty]);

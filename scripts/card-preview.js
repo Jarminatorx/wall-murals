@@ -13,7 +13,7 @@
  * 0.17.0: the preview window's view (image colours), the image past the wall, snap guides.
  */
 
-import { imageUv, imageRead, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, alphaGrade, tileMode } from "./mural-geometry.js";
+import { imageUv, imageRead, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, alphaGrade, tileMode, paneMap, drawScaled } from "./mural-geometry.js";
 
 /** Longest side of the image copy the preview reads. */
 const READ_MAX = 192;
@@ -31,10 +31,9 @@ export function pixelsFor(src, onLoad) {
       img.onload = () => {
         try {
           const s = Math.min(1, READ_MAX / Math.max(img.width, img.height));
-          const c = document.createElement("canvas");
-          c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s));
+          // 0.24.0: shrunk in well-filtered steps (mural-geometry.js drawScaled).
+          const c = drawScaled(img, Math.max(1, Math.round(img.width * s)), Math.max(1, Math.round(img.height * s)));
           const g = c.getContext("2d", { willReadFrequently: true });
-          g.drawImage(img, 0, 0, c.width, c.height);
           pixelCache.set(src, { data: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height });
         } catch (err) { pixelCache.set(src, { error: String(err) }); }
         resolve();
@@ -117,7 +116,9 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
   const texelAt = uv => {
     const x = Math.min(pixels.w - 1, Math.max(0, Math.floor(uv[0] * pixels.w))), y = Math.min(pixels.h - 1, Math.max(0, Math.floor(uv[1] * pixels.h)));
     const p = (y * pixels.w + x) * 4;
-    return gradeTexel([pixels.data[p] / 255, pixels.data[p + 1] / 255, pixels.data[p + 2] / 255, pixels.data[p + 3] / 255], L);
+    // 0.24.0: with the pane map (texelModel: no coloured rim between a solid and a hole).
+    pixels.pane ??= paneMap(pixels.data, pixels.w, pixels.h);
+    return gradeTexel([pixels.data[p] / 255, pixels.data[p + 1] / 255, pixels.data[p + 2] / 255, pixels.data[p + 3] / 255, pixels.pane[y * pixels.w + x]], L);
   };
   const tiles = tileMode(L) !== "off";
   const outsideT = tiles ? [1, 1, 1] : fillTransmission(L), solid = fillTransmission({ ...L, repeat: false }), pane = paneTint(L);

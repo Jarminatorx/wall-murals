@@ -240,6 +240,44 @@ const result = await page.evaluate(async havePenumbra => {
     check("eye band: from e ± δ, the far floor is seen past a rail thinner than 2δ", at(band, 250, 5000) > 225, at(band, 250, 5000));
     check("eye band: near the wall, the same either way (seen)", at(one, 250, 300) > 225 && at(band, 250, 300) > 225, `${at(one, 250, 300)} ${at(band, 250, 300)}`);
   }
+  // 0.24.0 (the user: a "ropy edge" on bars' eye shadow): a big picture shrunk in well-filtered steps (drawScaled)
+  // keeps a slanted bar's edge straight; one step of the browser's own downscale left it stepped.
+  {
+    const big = document.createElement("canvas"); big.width = 2048; big.height = 1024;
+    const bg = big.getContext("2d"); bg.fillStyle = "#000"; bg.translate(1024, 512); bg.rotate(0.05); bg.fillRect(-1200, -40, 2400, 80);
+    const edgeErr = c => {
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, ys = [];
+      for (let x = 8; x < c.width - 8; x++) {
+        let y = 0; while (y < c.height - 1 && d[(y * c.width + x) * 4 + 3] < 128) y++;
+        const a0 = d[((y - 1) * c.width + x) * 4 + 3] / 255, a1 = d[(y * c.width + x) * 4 + 3] / 255;
+        ys.push([x, y - 1 + (0.5 - a0) / Math.max(1e-3, a1 - a0)]);
+      }
+      const n = ys.length, mx = ys.reduce((s, p) => s + p[0], 0) / n, my = ys.reduce((s, p) => s + p[1], 0) / n;
+      const k = ys.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / ys.reduce((s, p) => s + (p[0] - mx) ** 2, 0);
+      return Math.max(...ys.map(([x, y]) => Math.abs(y - (my + k * (x - mx)))));
+    };
+    const stepped = G.drawScaled(big, 256, 128);
+    const one = document.createElement("canvas"); one.width = 256; one.height = 128; one.getContext("2d").drawImage(big, 0, 0, 256, 128);
+    const es = edgeErr(stepped), eo = edgeErr(one);
+    check("drawScaled: the size asked for", stepped.width === 256 && stepped.height === 128);
+    check("drawScaled: a slanted edge stays within a fifth of a texel of a straight line", es < 0.2, `stepped ${es.toFixed(3)} one step ${eo.toFixed(3)}`);
+  }
+  // 0.24.0 (the user: a token at a fence couldn't see the token beyond it): the eye leans either side (EYE_SIDE).
+  // Pickets 10 px wide every 20 px (a 50/50 fence, 64 px image on a 640 px wall); the eye 4 px in front, at a picket's
+  // middle: from one point, the floor straight beyond is hidden; leaning ±12 px (more than half a picket), seen.
+  {
+    const W = 64, data = new Uint8Array(W * 8 * 4);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < W; x++) if (x % 2 === 0) data[(y * W + x) * 4 + 3] = 255;
+    const fenceTex = PIXI.Texture.fromBuffer(data, W, 8, { scaleMode: PIXI.SCALE_MODES.NEAREST, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
+    const wall = mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });
+    const eye = G.pointRig({ x: 325, y: 196, z: 60, floor: 0, radius: 20000 });
+    const lay = G.maskLayout([null], [0, 200, 640, 600], { minTexel: 4, maxSide: 4096 });
+    const at = (px, x, y) => px[(Math.floor((y - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4];
+    const pass = side => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eye, [{ mural: wall, texture: fenceTex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey: true, eyeBand: 10, eyeSide: side }); const px = read(rt); rt.destroy(true); return px; };
+    const one = pass(0), lean = pass(12);
+    check("eye side: from one point at a picket, the floor straight beyond is hidden", at(one, 325, 600) < 30, at(one, 325, 600));
+    check("eye side: leaning either side, it's seen through the gaps", at(lean, 325, 600) > 225, at(lean, 325, 600));
+  }
   // 0.20.0: the eye shadow's two passes over one pane (a single colour at alpha 0.6, Gamma 0.5 → density 0.36):
   // Foundry's mask says seen; the overlay holds 1 − density × the pane's colour × Tint (no Vivid), as the CPU's.
   {
@@ -305,7 +343,27 @@ const result = await page.evaluate(async havePenumbra => {
   // 0.22.0: the motions on the panel kit's fx.js: the look at a moment (animatedLook), its warp at the one image read.
   const moved = (o, t) => { const m = mf(o); m.look = G.animatedLook(m.look, t, { lenPx: m.len, heightPx: m.top - m.bottom, grid: 100 }); return m; };
   const rippled = moved({ ax: 100, ay: 220, bx: 400, by: 220, bottom: 0, top: 140, ripple: 1, tint: "#ffe0a0" }, 3.1);
-  check("fx: the rippled test mural has its warp", !!rippled.look.fx && rippled.look.fx.B[3] === 0);
+  // 0.24.0: Glass (Bars are glass, Gaps are glass) and the pane map, the image texture with its pane row as murals.js
+  // builds it (the CPU reads the same map, bilinear as the GPU).
+  {
+    const paneData = G.paneRow(data, W, H);
+    const pcv = document.createElement("canvas"); pcv.width = W; pcv.height = H * (lv.length + 1);
+    lv.forEach((l, k) => pcv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(l.data), W, H), 0, k * H));
+    pcv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(paneData), W, H), 0, lv.length * H);
+    const stackedP = PIXI.Texture.from(pcv, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF });
+    stackedP.penumbraLevels = lv.length; stackedP.penumbraRows = lv.length + 1; stackedP.penumbraBlur = stacked.penumbraBlur;
+    const paneAt = samplerOf(paneData, false);
+    samplers.set(stackedP, (u, v, level = 0) => [...levelSamplers[level](u, v), paneAt(u, v)[0]]);
+    blurs.set(stackedP, blurOf);
+    const P = G.paneMap(data, W, H);
+    check("pane map: the test image has both panes and rims", P.some(v => v > 0.99) && P.some(v => v < 0.01), [Math.min(...P), Math.max(...P)]);
+    const win = { ax: 120, ay: 220, bx: 380, by: 220, bottom: 0, top: 140 };
+    compare("lamp, Glass None with the pane map", lampHigh, [mf({ ...win, tint: "#ffd080" })], stackedP, bound);
+    compare("lamp, Bars are glass (tinted)", lampHigh, [mf({ ...win, glassParts: "bars", tint: "#60a0ff" })], stackedP, bound);
+    compare("lamp, Gaps are glass (tinted)", lampHigh, [mf({ ...win, glassParts: "gaps", tint: "#60a0ff" })], stackedP, bound);
+    compare("lamp, thick Gaps are glass with Frost", lampHigh, [mf({ ...win, thickness: 20, glassParts: "gaps", tint: "#a0ffa0", frost: 0.5 })], stackedP, bound);
+  }
+  check("fx: the rippled test mural has its warp (standing, Ripple tint 1: kit 1.10.0)", !!rippled.look.fx && rippled.look.fx.B[3] === 1);
   compare("lamp with a bulb, rippled glass (an old mural's waves)", soft, [rippled], stacked, bound, { lightSamples: 8 });
   const travelling = moved({ ax: 100, ay: 220, bx: 400, by: 250, bottom: 0, top: 140, ripple: 0.8, rippleSize: 0.7, rippleSpeed: 0.3, rippleAngle: 30, blend: 5, tint: "#a0e0ff" }, 2.2);
   compare("lamp, a travelling Ripple", lampHigh, [travelling], stacked, bound);

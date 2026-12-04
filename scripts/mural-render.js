@@ -17,6 +17,8 @@ import * as fx from "../kit/fx.js";
 
 /** The warp's uniforms with nothing to warp (fx.js: mode −1). */
 const FX_STILL = Object.freeze({ A: [0, 0.8, 0, 1], B: [0, 1, 0, -1], C: [0.5, 0.5, 1, 1], D: [0, 0, 0, 0] });
+/** 0.24.0: Glass (mural-geometry.js GLASS_PARTS) as the shader's uGlass. */
+const GLASS_INDEX = Object.freeze({ none: 0, bars: 1, gaps: 2 });
 
 /** 0.15.16: half the width of the eye shadow's ramp at SIGHT.limited (below it, no sight). */
 export const EYE_CUT_W = 0.05;
@@ -41,6 +43,7 @@ varying vec2 vWorld;
 uniform float uKind;      // 0 point, 1 directional
 uniform vec3 uLight;      // point: the lamp (px); directional: unit vector towards the light
 uniform float uEyeBand;   // 0.21.1 (EWH 0.6.2): the eye passes: the eye as heights e ± this (px); 0 = one eye height
+uniform float uEyeSide;   // 0.24.0: and either side of it, across the line of sight, by this (px)
 uniform float uFloor;
 uniform vec2 uA;          // the wall's end a
 uniform vec2 uE;          // unit vector a → b
@@ -79,8 +82,12 @@ uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall p
 ${fx.fxUniformsGlsl("uFx")}uniform float uSS;         // 0.15.15: 1 = four samples a texel (a rotated grid), averaged: the eye shadow's edges
 uniform float uTexel;      // the mask's texel (world px), for uSS
 uniform float uGrey;       // 0.14.0: the eye shadow: 0 light; 1 its mask for Foundry's vision (0.20.0: seen or not, by
-                           // SIGHT.limited); 2 its overlay (0.20.0): what each pane lets by, in its colour, 1 where hidden
-float gMode;               // 0.20.0: what wallT reads now: 1 the density (sight), 0 the colour (light, the overlay)
+                           // SIGHT.limited); 2 its overlay (0.20.0): what each pane lets by, in its colour, 1 where hidden;
+                           // 3 (0.24.0) the glass share seen (Frost and Ripple on the view): 1 − it, 1 where hidden
+float gMode;               // what wallT reads now: 0 the light, 1 sight, 2 (0.24.0) the overlay, 3 the glass share
+uniform float uGlass;      // 0.24.0: Glass: 0 none, 1 bars are glass, 2 gaps are glass (mural-geometry.js texelModel)
+uniform float uRows;       // 0.24.0: rows stacked in uImage: the copies (uLevels), then the pane map (paneMap) if uPane
+uniform float uPane;       // 0.24.0: 1 = the last row is the pane map
 uniform float uSoft;       // 0.13.3: soft edges' width on the floor (px; 0 none)
 uniform float uSoftFront;  // 0.15.0: how far the fade at the wall's line reaches in front of it (px)
 uniform vec3 uSoftFree;    // 0.13.3: end a, end b, top and bottom: fade out past the edge (1) or not (0)
@@ -110,7 +117,9 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
     q = clamp(q, 0.0, 1.0);
   }
   fillW = uFxTile > 0.5 ? 0.0 : 1.0 - cov;
-  if (gMode > 0.5 && !(cov > 0.0)) return vec3(fg);
+  bool sight = gMode > 0.5 && gMode < 1.5;
+  if (sight && !(cov > 0.0)) return vec3(fg);
+  if (gMode > 2.5 && !(cov > 0.0)) return vec3(1.0);   // Fill is no glass
   if (!(cov > 0.0)) return fill;
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
@@ -123,7 +132,7 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
   } else {
     // Level "level" of the stacked copies (never bleeding into the next: clamped half a texel inside).
     q.y = clamp(q.y, 0.5 / uTexSize.y, 1.0 - 0.5 / uTexSize.y);
-    vec4 c = texture2D(uImage, vec2(q.x, (level + q.y) / uLevels));
+    vec4 c = texture2D(uImage, vec2(q.x, (level + q.y) / uRows));
     rgb = uPremult > 0.5 ? (c.a > 1e-4 ? c.rgb / c.a : vec3(0.0)) : c.rgb;
     a = c.a;
   }
@@ -131,20 +140,31 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
   float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
   float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
   float dens = clamp(uAlpha.x + (uAlpha.y - uAlpha.x) * ag, 0.0, 1.0);
-  if (gMode > 0.5) {
-    // mural-geometry.js wallTexel (eye): sight is 1 − the density, whatever the colour.
-    float gi = 1.0 - dens;
+  if (sight) {
+    // mural-geometry.js texelSight: 1 − the density, whatever the colour; all of it through glass bars (0.24.0).
+    float gi = uGlass > 0.5 && uGlass < 1.5 ? 1.0 : 1.0 - dens;
     return vec3(cov >= 1.0 ? gi : mix(fg, gi, cov));
   }
-  rgb *= uGrade.x;
-  float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-  rgb = l + (rgb - l) * uGrade.y;
-  rgb = clamp((rgb - 0.5) * uGrade.z + 0.5, 0.0, 1.0);
-  float hiC = max(rgb.r, max(rgb.g, rgb.b));
-  if (uVivid > 0.0 && hiC > 1e-4) rgb += (rgb / hiC - rgb) * uVivid;
-  // mural-geometry.js texelTransmission: (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids).
-  float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0);
-  vec3 img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
+  // 0.24.0: the pane map (texelModel): 1 in a pane, 0 along the soft rim between a solid and a hole.
+  float pane = uPane > 0.5 ? texture2D(uImage, vec2(q.x, (uRows - 1.0 + clamp(q.y, 0.5 / uTexSize.y, 1.0 - 0.5 / uTexSize.y)) / uRows)).r : 1.0;
+  vec3 img;
+  if (gMode > 2.5) img = vec3(1.0 - (uGlass > 0.5 && uGlass < 1.5 ? dens : 1.0));   // 1 − the glass share
+  else if (uGlass > 0.5 && uGlass < 1.5) img = clamp(vec3(1.0) - dens * (vec3(1.0) - uTint), 0.0, 1.0);
+  else if (uGlass > 1.5) img = clamp(gMode > 1.5 ? uTint * (1.0 - pane * dens) : (1.0 - dens) * uTint, 0.0, 1.0);
+  else {
+    rgb *= uGrade.x;
+    float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    rgb = l + (rgb - l) * uGrade.y;
+    rgb = clamp((rgb - 0.5) * uGrade.z + 0.5, 0.0, 1.0);
+    float hiC = max(rgb.r, max(rgb.g, rgb.b));
+    if (uVivid > 0.0 && hiC > 1e-4) rgb += (rgb / hiC - rgb) * uVivid;
+    // mural-geometry.js texelModel: (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids,
+    // not the rim between them: 0.24.0); the overlay dims by the panes only.
+    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * pane;
+    img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
+    if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
+  }
+  if (gMode > 2.5) return cov >= 1.0 ? img : mix(vec3(1.0), img, cov);
   return cov >= 1.0 ? img : fill + (img - fill) * cov;
 }
 /** mural-geometry.js wallTexel (with gradeTexel, texelTransmission, fillTransmission): the light through the wall at w. */
@@ -152,7 +172,7 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   // mural-geometry.js fillTransmission: mix(1, colour, o).
   vec3 fill = uFxTile > 0.5 && uSolid < 0.5 ? vec3(1.0) : mix(vec3(1.0), uFill.rgb, uFill.a);
   float fg = max(fill.r, max(fill.g, fill.b));
-  if (uSolid > 0.5) { fillW = 1.0; return gMode > 0.5 ? vec3(fg) : fill; }
+  if (uSolid > 0.5) { fillW = 1.0; return gMode > 2.5 ? vec3(1.0) : gMode > 0.5 && gMode < 1.5 ? vec3(fg) : fill; }
   // mural-geometry.js imageQ: Sway, Offset, Rotation (in the wall's own units), Scale about the middle.
   w.x -= uSway * (1.0 - w.y) * (1.0 - w.y);
   vec2 d = w - 0.5 - uOffset;
@@ -174,7 +194,7 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
     sum += t1 * wt; fw += f1 * wt;
   }
   fillW = fw;
-  return gMode > 0.5 ? sum : sum * shim;
+  return gMode > 0.5 ? sum : sum * shim;   // the shimmer is the light's only
 }
 void clipLinear(float f0, float fv, float a, float b, inout float lo, inout float hi) {
   if (abs(fv) < 1e-9) { if (f0 < a || f0 > b) { lo = 1.0; hi = 0.0; } return; }
@@ -274,18 +294,21 @@ vec4 shadeAt(vec2 P) {
     // throughRay in the whole shader. GLSL inlines each call site (and Windows' Direct3D compiler unrolls the loops),
     // and 0.21.1 had sixteen copies of the ray march (three for the eye band, one for the overlay's colour, times
     // four supersamples in main): minutes to compile. The band's heights and the colour ray are now turns of one loop.
-    // j 0–2: the eye at e − δ, e, e + δ (0.21.1; only e when there's no band); j 3: the overlay's colour along the
-    // clearest of them (0.20.0). The clearest wins.
+    // j 0–2: the eye at e − δ, e, e + δ (0.21.1; only e when there's no band); j 3–4 (0.24.0): either side of it,
+    // across the line of sight (uEyeSide); j 5: the overlay's colour along the clearest of them (0.20.0). The clearest
+    // wins.
     bool band = uGrey > 0.5 && uEyeBand > 0.0 && uKind < 0.5;
     float best = -1.0, fl = 0.0;
     vec4 r = vec4(0.0);
     vec3 vB = V;
-    for (int j = 0; j < 4; j++) {
-      bool colour = j == 3;
+    vec2 across = normalize(vec2(-V.y, V.x) + vec2(1e-6, 0.0));
+    for (int j = 0; j < 6; j++) {
+      bool colour = j == 5;
       if (colour && uGrey < 1.5) break;
       if (!colour && !band && j != 1) continue;
-      vec3 Vj = colour ? vB : V + vec3(0.0, 0.0, float(j - 1) * uEyeBand);
-      gMode = colour ? 0.0 : (uGrey > 0.5 ? 1.0 : 0.0);
+      if (j > 2 && j < 5 && !(uEyeSide > 0.0)) continue;
+      vec3 Vj = colour ? vB : j < 3 ? V + vec3(0.0, 0.0, float(j - 1) * uEyeBand) : V + vec3(across * (j == 3 ? -uEyeSide : uEyeSide), 0.0);
+      gMode = colour ? (uGrey > 2.5 ? 3.0 : 2.0) : (uGrey > 0.5 ? 1.0 : 0.0);
       float flj;
       vec4 rj = throughRay(O, Vj, n, flj);
       if (colour) { sumC += rj.rgb; continue; }
@@ -308,6 +331,7 @@ vec4 shadeAt(vec2 P) {
     // (cut at Limited); how much a pane lets by, and its colour, is the overlay's (uGrey 2), on the finished picture.
     float s = smoothstep(${(SIGHT.limited - EYE_CUT_W).toFixed(3)}, ${(SIGHT.limited + EYE_CUT_W).toFixed(3)}, g);
     if (uGrey > 1.5) {
+      // 2: the overlay; 3 (0.24.0): 1 − the glass share seen (sumC: 1 − the glass share along the clearest eye ray).
       vec3 o = mix(vec3(1.0), clamp(sumC / n, 0.0, 1.0), s);
       return vec4(vec3(1.0) - flSum / n * (vec3(1.0) - o), 1.0);
     }
@@ -407,7 +431,7 @@ export class MuralPainter {
    * (mural-geometry pointRig / directionalRig), from `items`: [{ mural,
    * texture (PIXI.Texture), footprint (flat polygon, or null = the whole rect) }].
    */
-  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeBand = 0 } = {}) {
+  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeBand = 0, eyeSide = 0 } = {}) {
     const r = this.renderer;
     const base = rt.baseTexture;
     if (base.clear?.setValue) base.clear.setValue([1, 1, 1, 1]); else base.clearColor = [1, 1, 1, 1];
@@ -420,7 +444,7 @@ export class MuralPainter {
     for (const it of items) if (it.group != null) groups.set(it.group, [...(groups.get(it.group) ?? []), it]);
     for (const [k, g] of groups) if (g.length < 2) groups.delete(k);
     // An item may bring its own rig (0.15.12: the eye shadow, each mural over its own wall's floor).
-    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey, supersample, eyeBand });
+    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey, supersample, eyeBand, eyeSide });
     for (const it of items) if (!groups.has(it.group)) draw(it, rt, blend, false);
     for (const g of groups.values()) {
       const sum = this.scratchFor(layout.tw, layout.th);
@@ -437,7 +461,7 @@ export class MuralPainter {
   }
 
   /** One mural into `target`: multiplied into a mask, or (add) what it stops added into a line group's scratch. */
-  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false, supersample = false, eyeBand = 0 }) {
+  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false, supersample = false, eyeBand = 0, eyeSide = 0 }) {
     const r = this.renderer;
     {
       if (!texture?.baseTexture || texture.baseTexture.destroyed) return;
@@ -450,15 +474,16 @@ export class MuralPainter {
       const point = rig.kind === "point", look = m.look ?? LOOK_DEFAULTS;
       const shader = new PIXI.Shader(this.program, {
         uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]),
-        uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor, uEyeBand: grey && eyeBand > 0 ? eyeBand : 0,
+        uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor, uEyeBand: grey && eyeBand > 0 ? eyeBand : 0, uEyeSide: grey && eyeBand > 0 && eyeSide > 0 ? eyeSide : 0,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
         uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uAlpha: new Float32Array([look.alphaLift ?? 0, look.alphaGain ?? 1, look.alphaInvert ? 1 : 0, look.alphaGamma ?? 1]), uTint: new Float32Array(paneTint(look)), uSolid: m.solid ? 1 : 0,
         uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
-        uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
+        uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraRows ?? texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1,
+        uRows: texture.penumbraRows ?? texture.penumbraLevels ?? 1, uPane: (texture.penumbraRows ?? 0) > (texture.penumbraLevels ?? 1) ? 1 : 0, uGlass: GLASS_INDEX[look.glassParts] ?? 0, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uVivid: grey ? 0 : look.vivid ?? 0,
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
-        uAdd: add ? 1 : 0, uGrey: grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
+        uAdd: add ? 1 : 0, uGrey: grey === "glass" ? 3 : grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
         uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C), uFxD: new Float32Array((look.fx ?? FX_STILL).D ?? FX_STILL.D),
         uFxTile: fx.tileIndex(tileMode(look)),
         uSoft: m.soft ?? 0, uSoftFront: m.softFront > 0 ? m.softFront : (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),

@@ -300,12 +300,12 @@ const result = await page.evaluate(async () => {
   const fs = form.querySelector("fieldset.pwm-mural");
   // 0.11.0: one kit section, its four sub-heads in order, after the restrictions (here their row), before the footer.
   const subs = [...fs.querySelectorAll(".pwm-sub")].map(d => d.dataset.pwmKey);
-  check("sheet: one kit section with Image, Colour, Alpha, Effects, Placement, Motion", form.querySelectorAll("fieldset").length === 1 && fs.classList.contains("pwm-section") && subs.join() === "pwm:image,pwm:colour,pwm:alpha,pwm:effects,pwm:placement,pwm:motion", subs.join());
+  check("sheet: one kit section with Image, Colour, Alpha, Placement, Motion", form.querySelectorAll("fieldset").length === 1 && fs.classList.contains("pwm-section") && subs.join() === "pwm:image,pwm:colour,pwm:alpha,pwm:placement,pwm:motion", subs.join());
   check("sheet: after the restrictions (the last wall section here), before the footer", !!fs.previousElementSibling?.querySelector('[name="light"]') && fs.nextElementSibling?.classList.contains("form-footer"));
-  check("sheet: the sub-heads collapse (kit chevrons)", fs.querySelectorAll(".pwm-sub-head > .pwm-chev").length === 6 && !!fs.querySelector(":scope > legend > .pwm-chev"));
+  check("sheet: the sub-heads collapse (kit chevrons)", fs.querySelectorAll(".pwm-sub-head > .pwm-chev").length === 5 && !!fs.querySelector(":scope > legend > .pwm-chev"));
   check("sheet: sway's fields in the motion flag", ["amount", "speed", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
-  const keys = ["enabled", "image", "blend", "thickness", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "frost", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed"];
+  const keys = ["enabled", "image", "blend", "thickness", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "frost", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint", "glassParts", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
   check("sheet: one field per name (kit sliders: the number box saves)", new Set(names).size === names.length);
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
@@ -1186,6 +1186,29 @@ const result = await page.evaluate(async () => {
       const r2 = CP.drawCard(c2, { pixels: null, look: {}, length: 20, height: 3, box: { length: 20, height: 20 }, width: 260, maxHeight: 320, frame: 6, sight: { eye: 5, v: -0.7, runs: [{ from: 0, to: 1, kind: "open" }] } });
       check("sight: eyes over a low wall, the eye line drawn above it", Number.isFinite(r2.eyeY) && r2.eyeY < r2.inner.y && r2.eyeY > 0, JSON.stringify([r2.eyeY, r2.inner]));
     }
+    // 0.24.0 (the user: the eye line only moved once a knob was touched): a selected token raised moves it, no edit.
+    {
+      const rowOf = () => { const d = cg.getImageData(0, 0, cardCnv.width, cardCnv.height).data;
+        for (let y = 0; y < cardCnv.height; y++) for (let x = 0; x < cardCnv.width; x++) { const o = (y * cardCnv.width + x) * 4; if (d[o + 1] > 200 && d[o] < 100 && d[o + 2] < 160) return y; } return null; };
+      const before = rowOf();
+      const tk = { document: { id: "eyeTok", elevation: 0, width: 1, height: 1, flags: {}, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 300, y: 300 } }, center: { x: 300, y: 300 }, destroyed: false };
+      const was = canvas.tokens.controlled;
+      canvas.tokens.controlled = [tk]; canvas.tokens.placeables = [...(canvas.tokens.placeables ?? []), tk];
+      Hooks.callAll("controlToken", tk, true);
+      await sleep(80);
+      const sel1 = rowOf();
+      tk.document.elevation = 1;
+      Hooks.callAll("updateToken", tk.document, { elevation: 1 });
+      await sleep(80);
+      const raised = rowOf();
+      check("0.24: the card's eye line follows the selected token raised, with no edit", Number.isFinite(sel1) && Number.isFinite(raised) && raised < sel1, `${before} → selected ${sel1} → raised ${raised}`);
+      tk.document.elevation = 0;
+      Hooks.callAll("refreshToken", tk);
+      await sleep(80);
+      check("0.24: and back down on its refresh", rowOf() === sel1, `${rowOf()} vs ${sel1}`);
+      canvas.tokens.controlled = was; canvas.tokens.placeables = canvas.tokens.placeables.filter(t => t !== tk);
+      Hooks.callAll("controlToken", tk, false);
+    }
     const doorSel = sf.querySelector('select[name="door"]');
     doorSel.value = "1"; doorSel.dispatchEvent(new Event("change", { bubbles: true }));
     check("sight: on a door without Slow Doors' image bars (no Slow Doors, not @door), dimmed with a note, still settable", !sel.disabled && sel.closest(".pwm-row")?.classList.contains("pwm-na") && sel.closest(".pwm-row")?.dataset.tooltip?.includes("SightDoorOff"));
@@ -1252,6 +1275,16 @@ const result = await page.evaluate(async () => {
     Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { frost: 0, tint: "#ffffff" } } } });
     await until(() => lim().length === 0 && regs().length === 0);
     check("glass: no Tint or Frost: no view, the window open, still see-through", api.tintsLight(gw) === true && regs().length === 0 && lim().length === 0);
+    // 0.24.0: Glass (Slow Doors' glassParts ask): null with None; "bars" / "gaps" as set; Bars are glass lets light by.
+    check("0.24: glassParts null with Glass None", api.glassParts(gw) === null && (api.glassOf(gw) ?? {}).glassParts === null);
+    mural.glassParts = "bars";
+    Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { glassParts: "bars" } } } });
+    check("0.24: glassParts bars, tintsLight true, glassOf says bars", api.glassParts(gw) === "bars" && api.glassParts("g1") === "bars" && api.tintsLight(gw) === true && api.glassOf(gw)?.glassParts === "bars");
+    mural.glassParts = "gaps";
+    check("0.24: glassParts gaps", api.glassParts(gw) === "gaps");
+    mural.glassParts = "none";
+    Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { glassParts: "none" } } } });
+    check("0.24: glassParts null for a wall with no mural", api.glassParts("nope") === null);
     // 0.19.0: no image, no mural (no plain pane).
     const pane = wallDoc("p1", [600, 1400, 800, 1400], { "penumbra-wall-murals": { mural: { image: "", tint: "#ff0000" } }, "wall-height": { bottom: 0, top: 10 } });
     walls.push({ document: pane });
@@ -1290,13 +1323,25 @@ const result = await page.evaluate(async () => {
     Hooks.callAll("renderWallConfig", { document: gdoc, element: gform, setPosition() {} }, gform);
     const rows = key => [...gform.querySelectorAll(`[data-pwm-key="${key}"] .pwm-grid > .pwm-row`)].map(r => r.textContent.trim().replace(/\s+/g, " ").split(" ")[0].split(".").pop());
     check("sheet: Alpha's rows: Invert, Lift, Gain, Gamma (0.20.0)", rows("pwm:alpha").join() === "AlphaInvert,AlphaLift,AlphaGain,AlphaGamma", rows("pwm:alpha").join());
-    check("sheet: Effects' rows: Frost, then the kit's Ripple rows", rows("pwm:effects").join() === "Frost,Fx_ripple,Fx_rippleSize,Fx_rippleSpeed,Fx_rippleAngle", rows("pwm:effects").join());
+    // 0.24.0 (the user): Frost under Image (after Sight and Glass); Ripple in Motion, laid out as the gobo's.
+    check("sheet: Image's rows: Image, Thickness, Face, Sight, Glass, Frost", rows("pwm:image").join() === "Image,Thickness,Face,Sight,Glass,Frost", rows("pwm:image").join());
+    const mrows = [...gform.querySelectorAll('[data-pwm-key="pwm:motion"] .pwm-grid > .pwm-row')].map(r => [...r.classList].find(c => c.startsWith("pwm-fx-"))?.slice(7) ?? r.querySelector("[name]")?.name.split(".").pop());
+    check("sheet: Motion's rows as the gobo's (Spin … Ripple tint), then Sway", mrows.join() === "spin,drift,driftAngle,pulse,pulseSpeed,pulseShape,swirl,swirlRadius,swirlSpeed,ripple,rippleSize,rippleSpeed,rippleAngle,rippleTint,amount,speed,gust", mrows.join());
+    {
+      const WS = await import("http://t/scripts/wall-sheet.js");
+      const fld = k => gform.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
+      const resettable = ["drift", "pulseSpeed", "swirlRadius", "spin", "rippleSize", "thickness", "frost"];
+      check("0.24: right-click Reset on curved sliders too (Drift, Pulse speed, Swirl size…)", resettable.every(k => WS.menuDefaultOf(fld(k)) === ""), resettable.map(k => `${k}:${WS.menuDefaultOf(fld(k))}`).join(" "));
+      check("0.24: Tint resets to white; selects and boxes have no Reset", WS.menuDefaultOf(fld("tint")) === "#ffffff" && WS.menuDefaultOf(fld("glassParts")) === undefined && WS.menuDefaultOf(fld("alphaInvert")) === undefined);
+      check("0.24: Glass select None / Bars / Gaps, None by default", [...fld("glassParts").options].map(o => o.value).join() === "none,bars,gaps" && fld("glassParts").value === "none");
+    }
     check("sheet: Colour's rows end Tint, Glow", rows("pwm:colour").join() === "Brightness,Saturation,Contrast,Vivid,Tint,Glow", rows("pwm:colour").join());
     check("sheet: no Glass box", !gform.querySelector(".pwm-glass-on") && !gform.querySelector('[name="flags.penumbra-wall-murals.mural.glassOn"]'));
     const { kit } = await import("http://t/scripts/wall-sheet.js");
     // 0.23.0 (kit 1.9.0, the user: plain numbers over %): Frost, Ripple and Vivid are 0–1 rows; no % anywhere in the section.
     const box = k => gform.querySelector(`.pwm-mural [name="flags.penumbra-wall-murals.mural.${k}"]`);
-    const span = k => { const b = box(k); return b ? [Number(b.min), Number(b.max)] : null; };
+    // The row's slider (kit 1.10: the named field can be a hidden box behind a curved slider; Ripple's ends are the kit's).
+    const span = k => { const r = box(k)?.closest(".pwm-row")?.querySelector('input[type="range"]'); const w = kit.weightedOf?.(box(k)); return w ? [w.valueAt(0), w.valueAt(1)] : r ? [Number(r.min), Number(r.max)] : null; };
     check("sheet: Frost, Ripple, Vivid as plain 0–1 numbers; Tint's default white",
       ["frost", "ripple", "vivid"].every(k => span(k)?.join() === "0,1")
       && gform.querySelector('[data-pwm-key="pwm:colour"] [name="flags.penumbra-wall-murals.mural.tint"]')?.value === "#ffffff",
@@ -1323,7 +1368,7 @@ const result = await page.evaluate(async () => {
     {
       const lg = gform.querySelector("fieldset.pwm-mural > legend"), box = lg?.querySelector(".pwm-legend-toggle");
       check("kit 1.6: the legend's box after the word Mural, named enabled", !!box && lg.querySelector(".pwm-legend-title")?.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING && box.name === "flags.penumbra-wall-murals.mural.enabled");
-      check("kit 1.6: sub-heads are the kit's (same keys)", [...gform.querySelectorAll("fieldset.pwm-mural .pwm-sub")].map(d => d.dataset.pwmKey).join() === "pwm:image,pwm:colour,pwm:alpha,pwm:effects,pwm:placement,pwm:motion" && !!gform.querySelector('.pwm-sub[data-pwm-key="pwm:placement"] .pwm-pv-place'));
+      check("kit 1.6: sub-heads are the kit's (same keys)", [...gform.querySelectorAll("fieldset.pwm-mural .pwm-sub")].map(d => d.dataset.pwmKey).join() === "pwm:image,pwm:colour,pwm:alpha,pwm:placement,pwm:motion" && !!gform.querySelector('.pwm-sub[data-pwm-key="pwm:placement"] .pwm-pv-place'));
     }
     // Kit 1.6: Game Settings: this module's rows compact, with their short description; another module's untouched.
     {
@@ -1661,6 +1706,18 @@ const result = await page.evaluate(async () => {
       check("tokens: one beside it is seen", vis.testVisibility(beside.center, { object: beside }) === true);
       check("tokens: a tall one behind it is seen (its head over the disc)", vis.testVisibility(tall.center, { object: tall }) === true);
       check("tokens: one on the viewer's side is seen", vis.testVisibility(near.center, { object: near }) === true);
+      // 0.24.0 (the user: a token pressed to a fence couldn't see one beyond it): the eye leans either side. Pickets 10 px
+      // wide every 20 px; the eyes 4 px from the fence, in front of a picket: from one point blocked, leaning seen.
+      {
+        const G = await import("http://t/scripts/mural-geometry.js");
+        const W = 64, px = { data: new Uint8ClampedArray(W * 8 * 4), w: W, h: 8 };
+        for (let y = 0; y < 8; y++) for (let x = 0; x < W; x++) if (x % 2 === 0) px.data[(y * W + x) * 4 + 3] = 255;
+        const m = G.muralFrom({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });
+        const list = [{ m, read: G.pixelReader(px), eye: { x: 325, y: 196 } }];
+        const p = { x: 325, y: 600, z: 30 };
+        check("0.24: token test, from one point at a picket the token beyond is blocked", ES.sightBetween(60, p, list) < 0.15, ES.sightBetween(60, p, list));
+        check("0.24: token test, leaning either side it's seen", ES.seenFrom(60, p, list) === true);
+      }
       // 0.15.20 (the user: with glass on a door, other doors' icons showed in the dark beyond it): a door's icon
       // (DoorControl: its wall) Foundry would show is hidden when the murals block every line to it.
       {
@@ -1746,24 +1803,14 @@ const result = await page.evaluate(async () => {
         document.body.append(f3);
         const d3 = { id: "b3", door: 1, c: [0, 0, 200, 0], animation: { texture: disc }, flags: { "penumbra-wall-murals": { mural: { image: "", enabled: false } } } };
         Hooks.callAll("renderWallConfig", { document: d3, element: f3, setPosition() {} }, f3);
-        const sw = f3.querySelector(".pwm-bars3d"), q = k => f3.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
-        check("3D bars: shown on a Slow Doors door (no Bars Image needed), off; no @bars button", !!sw && !sw.closest(".pwm-row").hidden && sw.checked === false && f3.querySelector(".pwm-bars-image")?.hidden === true);
-        sw.checked = true; sw.dispatchEvent(new Event("change", { bubbles: true }));
-        check("3D bars: one tick turns the mural on, Image @door (empty before), Sight from the image, Light None", q("enabled").checked && q("image").value === "@door" && q("sight").value === "image" && f3.querySelector('[name="light"]').value === "0", `${q("enabled").checked} ${q("image").value} ${q("sight").value}`);
-        q("sight").value = "wall"; q("sight").dispatchEvent(new Event("change", { bubbles: true }));
-        check("3D bars: shows off once one of the three changes", sw.checked === false);
-        q("sight").value = "image"; q("sight").dispatchEvent(new Event("change", { bubbles: true }));
-        q("image").value = disc; q("image").dispatchEvent(new Event("change", { bubbles: true }));
-        check("3D bars: any picture of its own keeps it ticked", sw.checked === true);
-        sw.checked = false; sw.dispatchEvent(new Event("change", { bubbles: true }));
-        check("3D bars: untick turns the mural off", q("enabled").checked === false);
+        const q = k => f3.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
+        // 0.24.0 (the user): no 3D bars box; the Mural box, Sight and Image do it.
+        check("0.24: no 3D bars box on a door; no @bars button", !f3.querySelector(".pwm-bars3d") && f3.querySelector(".pwm-bars-image")?.hidden === true);
+        q("image").value = "@door"; q("image").dispatchEvent(new Event("change", { bubbles: true }));
+        check("0.24: an image on a door turns the mural on", q("enabled").checked === true);
         Hooks.callAll("closeWallConfig", { document: d3 });
         f3.remove();
         const sdWas3 = mods["slow-doors"]; delete mods["slow-doors"];
-        const f4 = document.createElement("form"); f4.innerHTML = `<footer class="form-footer"></footer>`; document.body.append(f4);
-        Hooks.callAll("renderWallConfig", { document: { ...d3, id: "b4" }, element: f4, setPosition() {} }, f4);
-        check("3D bars: hidden without Slow Doors", f4.querySelector(".pwm-bars3d")?.closest(".pwm-row")?.hidden === true);
-        Hooks.callAll("closeWallConfig", { document: { id: "b4" } }); f4.remove();
         mods["slow-doors"] = sdWas3;
       }
       // 0.15.8 (Slow Doors' probe): a moving leaf. Its pieces change (edgesChanged) and Slow Doors' sweep asks before

@@ -60,7 +60,8 @@ function screenMask() {
 
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null,
-  ort: null, overlay: null };   // 0.20.0: the overlay (what each pane lets by, in its colour) and its sprite
+  ort: null, overlay: null,     // 0.20.0: the overlay (what each pane lets by, in its colour) and its sprite
+  grt: null, glassOn: false };  // 0.24.0: the glass share seen (Bars are glass with Frost or Ripple: the glass view's mask)
 export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, doorsAnnounced: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
@@ -118,8 +119,16 @@ export const EYE_SOFT = 0;
  * it. A floor point (and a token) is seen if the clearest of e − δ, e, e + δ sees it. Near the wall the band shrinks
  * to nothing (crisp contact shadows); far off it is ±δ, so a bar thinner than 2δ no longer hides all behind it.
  */
-export const EYE_BAND = 0.25;
+export const EYE_BAND = 0.5;
 const eyeBandPx = () => EYE_BAND * (deps?.pxPerUnit?.() ?? 1);
+/**
+ * 0.24.0 (the user: a token pressed up to a fence couldn't see the token beyond it at all; a rail at eye height hid
+ * too much): the eye is a small area, not a point: up and down by EYE_BAND (was 0.25 ft) and to either side, across
+ * the line of sight, by EYE_SIDE (scene units, ft): five eye points, the clearest wins (a head that can bob and lean
+ * past a picket or a rail). Near the wall's far side the spread shrinks to nothing (contact shadows stay crisp).
+ */
+export const EYE_SIDE = 0.5;
+const eyeSidePx = () => EYE_SIDE * (deps?.pxPerUnit?.() ?? 1);
 
 /**
  * Where the viewer looks over a wall from (0.21.1, EWH 0.6.2 "Lean"): Enhanced Wall Height's
@@ -228,6 +237,15 @@ export function doorReport() {
   return out;
 }
 
+/**
+ * The glass share seen (0.24.0), for the glass view: { texture (1 − the share, in r), rect (world px) } over the eye
+ * shadow's area, or null (no Bars-are-glass mural with Frost or Ripple, or the eye shadow isn't running).
+ */
+export function glassMask() {
+  if (!deps || state.failed || !state.glassOn || !state.grt || state.grt.destroyed || !state.layout || !active()) return null;
+  return { texture: state.grt, rect: state.layout.rect };
+}
+
 /** Foundry's vision mask, if this Foundry has one we can draw into. */
 const visionMask = () => { const v = canvas?.masks?.vision; return v && typeof v.addChild === "function" ? v : null; };
 
@@ -284,7 +302,10 @@ export function plan({ bound: over = null } = {}) {
     const r = V.x === rig.x && V.y === rig.y ? rig : pointRig({ x: V.x, y: V.y, z: rig.z, floor: rig.floor, radius: rig.radius });
     const m = forSight(e.face ? faceLight(e.mural, r) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
     if (!m || !relevant(m, r)) continue;
-    items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r });
+    // 0.24.0: Bars are glass with Frost or Ripple: the view through only the bars is frosted and bent (glassMask).
+    const L0 = e.mural?.look ?? {};
+    const glassView = L0.glassParts === "bars" && ((L0.frost ?? 0) > 0 || (L0.ripple ?? 0) > 0);
+    items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r, glassView });
     sigs.push(`${e.sig}|${src}|v${r.x.toFixed(2)},${r.y.toFixed(2)}`);
   }
   if (!items.length) return pending ? { pending } : null;
@@ -299,8 +320,9 @@ export function plan({ bound: over = null } = {}) {
   }
   const layout = maskLayout(items.map(i => i.footprint), bound, over ? EYE_MASK : screenMask());
   if (!layout) return null;
-  const key = `${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}`;
-  return { rig, items, layout, key, pending };
+  const glassView = items.some(i => i.glassView);
+  const key = `${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}`;
+  return { rig, items, layout, key, pending, glassView };
 }
 
 /** Bring the eye shadow up to date (each frame, before the canvas renders; cheap when nothing changed). */
@@ -339,8 +361,15 @@ export function update() {
       if (!state.ort || state.ort.destroyed) state.ort = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
       else if (state.ort.width !== layout.tw || state.ort.height !== layout.th) state.ort.resize(layout.tw, layout.th);
       try {
-        state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss, eyeBand: eyeBandPx() });
-        state.painter.paint(state.ort, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "overlay", supersample: ss, eyeBand: eyeBandPx() });
+        state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss, eyeBand: eyeBandPx(), eyeSide: eyeSidePx() });
+        state.painter.paint(state.ort, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "overlay", supersample: ss, eyeBand: eyeBandPx(), eyeSide: eyeSidePx() });
+        // 0.24.0: the glass share seen, only while a Bars-are-glass mural has Frost or Ripple (one more pass).
+        if (p.glassView) {
+          if (!state.grt || state.grt.destroyed) state.grt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
+          else if (state.grt.width !== layout.tw || state.grt.height !== layout.th) state.grt.resize(layout.tw, layout.th);
+          state.painter.paint(state.grt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "glass", supersample: ss, eyeBand: eyeBandPx(), eyeSide: eyeSidePx() });
+        }
+        state.glassOn = !!p.glassView;
       }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
       if (gl) gl.finish();
@@ -651,6 +680,7 @@ function off() {
     if (m && "renderDirty" in m) m.renderDirty = true;
   }
   state.on = false;
+  state.glassOn = false;
   state.key = null;
 }
 
@@ -718,7 +748,7 @@ function fogMask() {
     else if (fog.rt.width !== layout.tw || fog.rt.height !== layout.th) fog.rt.resize(layout.tw, layout.th);
     state.painter ??= new MuralPainter(renderer);
     const prev = renderer.renderTexture?.current ?? null;
-    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true, eyeBand: eyeBandPx() }); }
+    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true, eyeBand: eyeBandPx(), eyeSide: eyeSidePx() }); }
     finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
     fog.key = p.key;
     fog.layout = layout;
@@ -798,11 +828,13 @@ function commitWithEye(wrapped, ...args) {
  * Of the light let through, how much sight gets by from the eyes at height `ez` (px) to `p` (x, y, z px): the product
  * over murals, each from its own lean point (0.21.1: `eye` on each item, EWH's leanPoint, else the eye's x, y).
  */
-function sightBetween(ez, p, list) {
+function sightBetween(ez, p, list, side = 0) {
   let t = 1;
   for (const { m, read, eye } of list) {
     // The ray runs from the lower point (a lamp's floor) up to the higher (the lamp): symmetric, so either way round.
-    const a = { x: eye.x, y: eye.y, z: ez };
+    // 0.24.0: the eye moved `side` px across the line of sight (EYE_SIDE).
+    const dx = p.x - eye.x, dy = p.y - eye.y, dl = Math.hypot(dx, dy) || 1;
+    const a = { x: eye.x - dy / dl * side, y: eye.y + dx / dl * side, z: ez };
     const [lo, hi] = a.z <= p.z ? [a, p] : [p, a];
     if (!crossesInPlan(m, lo, hi)) continue;
     const rig = pointRig({ x: hi.x, y: hi.y, z: Math.max(hi.z, lo.z + 1), floor: lo.z, radius: Infinity });
@@ -813,8 +845,9 @@ function sightBetween(ez, p, list) {
   return t;
 }
 
-/** Seen from any of the eye's heights (0.21.1: e, e − δ, e + δ; EYE_BAND)? */
-const seenFrom = (ez, p, list) => [0, -1, 1].some(j => sightBetween(ez + j * eyeBandPx(), p, list) >= SIGHT.limited);
+/** Seen from any of the eye's points (0.21.1: e, e − δ, e + δ, EYE_BAND; 0.24.0: and either side, EYE_SIDE)? */
+const EYE_POINTS = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]];
+const seenFrom = (ez, p, list) => EYE_POINTS.some(([j, i]) => sightBetween(ez + j * eyeBandPx(), p, list, i * eyeSidePx()) >= SIGHT.limited);
 
 /** Does the segment lo → hi cross the mural's wall in plan (with its thickness)? A cheap test before the sums. */
 function crossesInPlan(m, a, b) {
@@ -896,6 +929,7 @@ function tearDown() {
   state.overlay?.destroy();
   state.ort?.destroy(true);
   state.overlay = state.ort = null;
+  state.grt?.destroy(true); state.grt = null; state.glassOn = false;
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;
   fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;
@@ -1057,4 +1091,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween };
+export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom };
