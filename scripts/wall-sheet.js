@@ -79,6 +79,8 @@ const CSS = `
 .pwm-section .pwm-row > .pwm-ctl > button { flex: 0 0 auto; width: 28px; padding: 0; margin: 0; }
 .pwm-section .pwm-status { margin: 0.1rem 0 0; }
 .pwm-section .pwm-status.pwm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
+.pwm-top-locked input { opacity: 0.5; pointer-events: none; }
+.pwm-top-note { flex: 0 0 100%; margin: 0.15rem 0 0; font-size: var(--font-size-12, 12px); opacity: 0.75; }
 `;
 
 function injectCSS() {
@@ -169,7 +171,7 @@ function keepPlaced(form, section) {
 }
 
 /** Add the Mural section to a Wall config sheet (once per render). `preview(id, values | null)`: the live preview. */
-export function addWallSection(app, element, { preview, sizeOf, castersOf, sightOf } = {}) {
+export function addWallSection(app, element, { preview, sizeOf, castersOf, sightOf, imageTopOf } = {}) {
   try {
     const doc = app?.document;
     if (!doc || !game.user?.isGM) return;
@@ -402,6 +404,30 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       return { top: all.find(el => /top$/i.test(el.name)), bottom: all.find(el => /bottom$/i.test(el.name)) };
     };
     const opened = (() => { const h = heightFields(); return { top: h.top?.value, bottom: h.bottom?.value }; })();
+    /**
+     * 0.26.0 (the user): with Fit "Wall height from image" (Mural on, not a door), Wall Height's Wall Top is the image's
+     * height for the wall's length: filled in here (saved with Update; the GM's client keeps it so when the wall is
+     * dragged longer), greyed out, with a note under it. Any other Fit: the field is the user's again.
+     */
+    const lockTop = () => {
+      const el = heightFields().top;
+      if (!el) return;
+      const grp = el.closest(".form-group") ?? el.parentElement;
+      const values = readValues(form);
+      const on = muralOn() && heightFromImageOn(values) && !isDoorWall();
+      if (on) {
+        const bf = Number(heightFields().bottom?.value);
+        const t = imageTopOf?.(doc, values, heightFields().bottom?.value !== "" && Number.isFinite(bf) ? bf : null, () => { if (!closed) { lockTop(); ctl.changed(); } }) ?? null;
+        if (t !== null && Number(el.value) !== t) el.value = String(t);
+      }
+      el.readOnly = on;
+      el.setAttribute("aria-readonly", on ? "true" : "false");
+      el.title = on ? L("TopLocked") : "";
+      grp?.classList.toggle("pwm-top-locked", on);
+      let note = grp?.querySelector(":scope > .pwm-top-note");
+      if (on && grp && !note) { note = document.createElement("p"); note.className = "pwm-top-note hint"; note.textContent = L("TopLocked"); grp.append(note); }
+      if (!on) note?.remove();
+    };
     const editedHeights = () => {
       const h = heightFields(), out = {};
       for (const k of ["top", "bottom"]) {
@@ -493,6 +519,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     let frame = 0;
     const onEdit = ev => {
       if (ev?.target?.name === field("image") || ev?.target?.closest?.("file-picker")) { imageEdited(); lockSight(); }
+      lockTop();
       ctl.edits = (ctl.edits ?? 0) + 1;
       sync();
       statusSoon();
@@ -507,6 +534,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // The kit's card and window (0.22.0): how they read this sheet. Outside Placement only with the Mural box on.
     // 0.23.0: Scale's link is the kit's (ui.pair; the window's panel works the sheet's).
     ctl.pwm = { opts: cardOpts, isDoor: isDoorWall };
+    lockTop();
     const fullName = k => (k.includes(".") ? k : field(k));
     pv.bind(app, {
       root: section, scope: win, defaults: LOOK_DEFAULTS, live: muralOn,

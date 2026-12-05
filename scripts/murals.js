@@ -31,7 +31,7 @@ import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
-import { pixelsFor } from "./card-preview.js";
+import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, seenMask as eyeSeenMask, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
 
@@ -262,6 +262,38 @@ export function wallHeights(doc, f = muralFlags(doc)) {
   return { bottom, top };
 }
 
+/**
+ * Fit "Wall height from image" sets the wall's Wall Top (0.26.0, the user): the wall's bottom + its length × the
+ * image's height ÷ width (scene units, to 0.01), or null (not that Fit, a door, no image size yet: `onLoad` runs once
+ * there is one). `f`: the mural's settings (saved, or the sheet's); `bottom`: the wall's bottom if not as saved.
+ */
+export function imageTopOf(doc, f, bottom = null, onLoad = null) {
+  if (!f || f.enabled === false || !heightFromImageOn(f) || isDoor(doc) || !Array.isArray(doc?.c) || doc.c.length < 4) return null;
+  const n = naturalOf(imageSrc(doc, { ...f, enabled: true }), onLoad);
+  const h = n ? heightFromImage(Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]) / pxPerUnit(), n.w, n.h) : null;
+  if (!h) return null;
+  const b = Number.isFinite(bottom) ? bottom : wallHeights(doc, f).bottom;
+  return Math.round((b + h) * 100) / 100;
+}
+
+/**
+ * Keep a wall's Wall Top on its image's height (0.26.0): Wall Height's flag, written by the active GM only (once), when
+ * the wall's length, bottom, image or Fit change, or its image loads. Its own write comes back as the same top: no loop.
+ */
+function syncImageTop(doc) {
+  try {
+    if (!doc?.id || deletedWalls.has(doc.id) || !game.modules?.get?.("wall-height")?.active) return;
+    const gm = game.users?.activeGM;
+    if (gm ? !gm.isSelf : !game.user?.isGM) return;
+    const f = doc.flags?.[MODULE_ID]?.[FLAG];
+    const t = imageTopOf(doc, f, null, () => syncImageTop(doc));
+    if (t === null) return;
+    const cur = num(doc.flags?.["wall-height"]?.top);
+    if (cur !== null && Math.abs(cur - t) < 0.005) return;
+    doc.update({ "flags.wall-height.top": t })?.catch?.(err => console.warn(`${MODULE_ID} | Wall Top from the image`, err));
+  } catch (err) { console.warn(`${MODULE_ID} | Wall Top from the image`, err); }
+}
+
 const murals = { list: [], dirty: true, level: null };
 const images = new Map();   // src -> { texture, promise, error }
 
@@ -276,6 +308,7 @@ function imageFor(src, max = quality().image) {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
+      naturalSizes.set(src, { w: img.width, h: img.height });
       try {
         const s = Math.min(1, max / Math.max(img.width, img.height));
         const w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s));
@@ -1098,7 +1131,13 @@ Hooks.once("init", () => {
     murals.dirty = true; queueAll();
     setTimeout(() => { murals.dirty = true; queueAll(); }, 60);
   });
-  Hooks.on("updateWall", (doc, changes) => { if (touchesMural(doc, changes) || murals.list.some(e => e.wall === doc.id)) { murals.dirty = true; queueAll(); } });
+  Hooks.on("updateWall", (doc, changes) => {
+    if (touchesMural(doc, changes) || murals.list.some(e => e.wall === doc.id)) { murals.dirty = true; queueAll(); }
+    // 0.26.0: its length, bottom, image or Fit changed: Wall Top follows the image (dragging an end on the canvas too).
+    if (changes?.c || changes?.flags?.[MODULE_ID] || changes?.flags?.["wall-height"]) syncImageTop(doc);
+  });
+  Hooks.on("createWall", doc => syncImageTop(doc));
+  Hooks.on("canvasReady", () => { for (const w of canvas?.walls?.placeables ?? []) syncImageTop(w.document); });
   // A door moving (Slow Doors): its pieces again, and only the lights near it (or casting it) redrawn.
   Hooks.on("slowDoors.edgesChanged", door => {
     const doc = door?.document ?? door ?? null;
@@ -1106,7 +1145,7 @@ Hooks.once("init", () => {
     murals.dirty = true;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
   });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview }));
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, imageTopOf }));
   // Panel kit 1.6: this module's rows in Game Settings, one compact line each (description behind a (?), the
   // `.Short` description after the title).
   Hooks.on("renderSettingsConfig", (app, element) => {
@@ -1142,4 +1181,4 @@ Hooks.once("init", () => {
 });
 
 /** For tests. */
-export const _test = { wallFloor, eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf };
+export const _test = { wallFloor, eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop };

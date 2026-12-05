@@ -934,6 +934,46 @@ const result = await page.evaluate(async () => {
     flushAll();
   }
 
+  // ---- 0.26.0 (the user): Fit "Wall height from image" sets Wall Top (greyed, with a note), kept as the wall changes ----
+  {
+    const fh = document.createElement("form");
+    fh.innerHTML = `<div class="form-group"><input type="number" name="flags.wall-height.top" value="5"></div><div class="form-group"><input type="number" name="flags.wall-height.bottom" value="2"></div><footer class="form-footer"></footer>`;
+    document.body.append(fh);
+    // A 400 px (20 ft) wall, the 64 × 32 image: 10 ft tall, so Wall Top 2 + 10.
+    const hdoc = { id: "hfi", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3, fit: "height" } }, "wall-height": { bottom: 2, top: 5 } } };
+    const happ = { document: hdoc };
+    Hooks.callAll("renderWallConfig", happ, fh);
+    await new Promise(r => setTimeout(r, 80)); await new Promise(r => requestAnimationFrame(r));
+    const top = fh.querySelector('[name="flags.wall-height.top"]'), grp = top.closest(".form-group");
+    check("0.26 sheet: Wall height from image fills Wall Top (bottom + length × h ÷ w)", Number(top.value) === 12, top.value);
+    check("0.26 sheet: Wall Top greyed out and locked, with a note", top.readOnly && grp.classList.contains("pwm-top-locked") && !!grp.querySelector(".pwm-top-note")?.textContent.includes("TopLocked"), grp.outerHTML.slice(0, 300));
+    const bot = fh.querySelector('[name="flags.wall-height.bottom"]');
+    bot.value = "4"; bot.dispatchEvent(new Event("input", { bubbles: true }));
+    check("0.26 sheet: a new Wall Bottom moves Wall Top with it", Number(top.value) === 14, top.value);
+    const fitSel = fh.querySelector('[name="flags.penumbra-wall-murals.mural.fit"]');
+    fitSel.value = "stretch"; fitSel.dispatchEvent(new Event("change", { bubbles: true }));
+    check("0.26 sheet: another Fit, Wall Top the user's again", !top.readOnly && !grp.classList.contains("pwm-top-locked") && !grp.querySelector(".pwm-top-note"));
+    Hooks.callAll("closeWallConfig", happ);
+    fh.remove();
+    // The canvas: the GM's client writes Wall Height's flag, and again when the wall is dragged longer.
+    const ups = [];
+    hdoc.update = u => { ups.push(u); hdoc.flags["wall-height"].top = u["flags.wall-height.top"]; return Promise.resolve(hdoc); };
+    mods["wall-height"] = { active: true };
+    M._test.syncImageTop(hdoc);
+    check("0.26 canvas: Wall Top written from the image", ups.length === 1 && ups[0]["flags.wall-height.top"] === 12, JSON.stringify(ups));
+    hdoc.c = [0, 0, 600, 0];
+    Hooks.callAll("updateWall", hdoc, { c: hdoc.c });
+    check("0.26 canvas: the wall made longer, Wall Top follows", ups.length === 2 && ups[1]["flags.wall-height.top"] === 17, JSON.stringify(ups));
+    Hooks.callAll("updateWall", hdoc, { flags: { "wall-height": { top: 17 } } });
+    check("0.26 canvas: its own write comes back as no change (no loop)", ups.length === 2, ups.length);
+    game.user.isGM = false; hdoc.c = [0, 0, 800, 0]; Hooks.callAll("updateWall", hdoc, { c: hdoc.c });
+    check("0.26 canvas: a player's client writes nothing", ups.length === 2, ups.length);
+    game.user.isGM = true;
+    hdoc.flags["penumbra-wall-murals"].mural.fit = "stretch"; M._test.syncImageTop(hdoc);
+    check("0.26 canvas: another Fit leaves Wall Top alone", ups.length === 2, ups.length);
+    delete mods["wall-height"];
+  }
+
   // ---- 0.10.0: the card follows the wall's heights at once; a warning for a wall with no top; glassOf ----
   {
     const fw = document.createElement("form");

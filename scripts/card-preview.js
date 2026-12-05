@@ -20,6 +20,20 @@ const READ_MAX = 192;
 const pixelCache = new Map();   // src -> { data, w, h } | { error } | Promise
 
 /** The image's pixels (straight alpha, ≤ READ_MAX px), loaded once per path; null while loading or on error. */
+/**
+ * Images' own sizes (0.26.0: Fit "Wall height from image" sets Wall Top from them): src → { w, h }, recorded by every
+ * loader here and in murals.js, so the sheet and the canvas work the height out from the same numbers.
+ */
+export const naturalSizes = new Map();
+/** An image's own size, or null while it loads (`onLoad` runs once it has). */
+export function naturalOf(src, onLoad) {
+  if (!src) return null;
+  const n = naturalSizes.get(src);
+  if (n) return n;
+  pixelsFor(src, onLoad);
+  return naturalSizes.get(src) ?? null;
+}
+
 export function pixelsFor(src, onLoad) {
   if (!src) return null;
   const e = pixelCache.get(src);
@@ -29,6 +43,7 @@ export function pixelsFor(src, onLoad) {
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.onload = () => {
+        naturalSizes.set(src, { w: img.width, h: img.height });
         try {
           const s = Math.min(1, READ_MAX / Math.max(img.width, img.height));
           // 0.24.0: shrunk in well-filtered steps (mural-geometry.js drawScaled).

@@ -1,10 +1,18 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.25.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.26.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.26.0 (2026-12-04: Fit "Wall height from image" sets Wall Top)
+
+- **The user:** yes, Fit "Wall height from image" should set the wall's Wall Top, follow the wall's length live as it's dragged on the canvas, and the Wall Top field should be greyed out with a note.
+- **Sheet:** with that Fit (Mural on, not a door), Wall Height's Wall Top field is filled with the wall's bottom + its length × the image's height ÷ width (to 0.01), made read-only and greyed (`.pwm-top-locked`), with a note under it ("Locked to the Mural image's height"; lang `TopLocked`). It follows the Wall Bottom field as it's edited; another Fit gives the field back. It saves with Update (a read-only field still submits).
+- **Canvas:** the active GM's client keeps Wall Height's `flags.wall-height.top` on the image's height (`syncImageTop`): when a wall's ends move (dragging an end on the canvas), its bottom, image or Fit change, it's made, the scene loads, or its image finishes loading. Its own write comes back unchanged (no loop); players write nothing; only with Wall Height active (without it there's no Wall Top, and the mural keeps its own height as before).
+- **The image's size:** from the image itself (`naturalSizes` in card-preview.js, filled by both loaders), so the sheet and the canvas agree to the hundredth.
+- **Tests:** mock 423 (+9: fills, locks and notes Wall Top; follows Wall Bottom; another Fit unlocks; the canvas writes it, follows a longer wall, no loop, players don't write, another Fit leaves it), the rest as 0.25.0.
 
 ## 0.25.0 (2026-12-04: the user's notes on 0.24.0; an eye with a size)
 
