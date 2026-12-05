@@ -1689,7 +1689,8 @@ const result = await page.evaluate(async () => {
     ES.update();
     // 0.20.0: Foundry's mask says seen (above Limited); the overlay holds how much: 1 − the density (a solid disc: no colour).
     check("eye shadow: a thinned disc is seen in Foundry's mask (above Limited)", shade(1400, 900) > 235, shade(1400, 900));
-    check("eye shadow overlay: the thinned disc lets 1 − its density by (0x30)", Math.abs(oshade(1400, 900) - 0x30) < 14 && Math.abs(oshade(1400, 900, 1) - oshade(1400, 900)) < 3, `${oshade(1400, 900)} ${oshade(1400, 900, 1)}`);
+    // 0.27.0: read well inside the disc (the eye, 2 ft across, sees past its edge near 1400, 900).
+    check("eye shadow overlay: the thinned disc lets 1 − its density by (0x30)", Math.abs(oshade(1400, 600) - 0x30) < 14 && Math.abs(oshade(1400, 600, 1) - oshade(1400, 600)) < 3, `${oshade(1400, 600)} ${oshade(1400, 600, 1)}`);
     check("eye shadow overlay: 1 beside the disc's shadow and nearer the wall", oshade(1220, 900) > 250 && oshade(1400, 1120) > 250, `${oshade(1220, 900)} ${oshade(1400, 1120)}`);
     check("eye shadow overlay: placed over the picture, multiplying", !!ES.state.overlay && ES.state.overlay.visible && ES.state.overlay.blendMode >= 7000, String(ES.state.overlay?.blendMode));
     // 0.21.0 (the user, v14: wall lines, doors and icons tinted; a wedge past the window): the environment's last
@@ -1710,7 +1711,7 @@ const result = await page.evaluate(async () => {
     for (const fr of [0.05, 0.3, 0.75]) {
       ew.flags["penumbra-wall-murals"].mural.frost = fr;
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
-      check(`eye shadow: Frost ${fr} doesn't wear it away`, Math.abs(oshade(1400, 900) - 0x30) < 14 && shade(1400, 900) > 235 && oshade(1220, 900) > 240, `${oshade(1400, 900)} ${shade(1400, 900)} ${oshade(1220, 900)}`);
+      check(`eye shadow: Frost ${fr} doesn't wear it away`, Math.abs(oshade(1400, 600) - 0x30) < 14 && shade(1400, 600) > 235 && oshade(1220, 900) > 240, `${oshade(1400, 600)} ${shade(1400, 600)} ${oshade(1220, 900)}`);
     }
     // 0.21.0 (the user: Invert worked for light, not for sight): ticked, the disc (alpha 1) is clear and the clear
     // image round it solid, in Foundry's mask and the overlay alike.
@@ -1769,8 +1770,8 @@ const result = await page.evaluate(async () => {
       check("tokens: a tall one behind it is seen (its head over the disc)", vis.testVisibility(tall.center, { object: tall }) === true);
       check("tokens: one on the viewer's side is seen", vis.testVisibility(near.center, { object: near }) === true);
       // 0.24.0 (the user: a token pressed to a fence couldn't see one beyond it). 0.25.0: the eye has a size, what it
-      // sees averaged over it. Pickets 10 px wide every 20 px; the eye 4 px from the fence, in front of a picket: from
-      // one point blocked, averaged over the eye about half seen (seen).
+      // sees averaged over it (0.27.0: what its clearest part sees). Pickets 10 px wide every 20 px; the eye 4 px from
+      // the fence, in front of a picket: from one point blocked, from the eye's clearest part seen.
       {
         const G = await import("http://t/scripts/mural-geometry.js");
         const W = 64, px = { data: new Uint8ClampedArray(W * 8 * 4), w: W, h: 8 };
@@ -1780,7 +1781,7 @@ const result = await page.evaluate(async () => {
         const p = { x: 325, y: 600, z: 30 };
         check("0.24: token test, from one point at a picket the token beyond is blocked", ES.sightBetween(60, p, list) < 0.15, ES.sightBetween(60, p, list));
         const avg = ES.eyeSees(60, p, list);
-        check("0.25: token test, averaged over the eye, part of the fence is seen through", avg > 0.2 && avg < 0.8, avg);
+        check("0.27: token test, the clearest part of the eye sees through the fence", avg > 0.9, avg);
         check("0.25: token test, so the token beyond is seen", ES.seenFrom(60, p, list) === true);
       }
       // 0.15.20 (the user: with glass on a door, other doors' icons showed in the dark beyond it): a door's icon

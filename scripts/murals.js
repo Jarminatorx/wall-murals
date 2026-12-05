@@ -26,7 +26,7 @@
  */
 
 import * as fx from "../kit/fx.js";
-import { fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, glassPartsOf, drawScaled, eyeRow } from "./mural-geometry.js";
+import { fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, openPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, glassPartsOf, drawScaled, eyeRow } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -334,6 +334,14 @@ function imageFor(src, max = quality().image) {
         bc.width = lay.W; bc.height = lay.H;
         pyr.forEach((l, k) => bc.getContext("2d").putImageData(new ImageData(l.data, l.w, l.h), lay.rects[k][0], lay.rects[k][1]));
         e.texture.penumbraBlur = { texture: PIXI.Texture.from(bc, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP }), ...lay };
+        // 0.27.0: its opened copies (the clearest of each four; Invert's clearest too), for the eye shadow's eye.
+        for (const inv of [false, true]) {
+          const opy = openPyramid(straight, w, h, inv), olay = pyramidLayout(opy);
+          const oc = document.createElement("canvas");
+          oc.width = olay.W; oc.height = olay.H;
+          opy.forEach((l, k) => oc.getContext("2d").putImageData(new ImageData(l.data, l.w, l.h), olay.rects[k][0], olay.rects[k][1]));
+          e.texture[inv ? "penumbraOpenInv" : "penumbraOpen"] = { texture: PIXI.Texture.from(oc, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP }), ...olay };
+        }
       } catch (err) { e.error = String(err); console.error(`${MODULE_ID} | image ${src}`, err); }
       murals.dirty = true;
       queueAll();

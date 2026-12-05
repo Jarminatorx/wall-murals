@@ -171,6 +171,34 @@ export function blurPyramid(data, w, h, levels = BLUR_LEVELS) {
   return out;
 }
 
+/**
+ * The image's "opened" copies (0.27.0, the eye with a size): each level half the last, each texel the clearest of the
+ * four it covers (least alpha; most with `invert`, Invert's clearest), colour and all. The eye shadow reads them across
+ * the eye's span on the wall (mural-render.js wallRead): what the clearest part of the eye sees through, where a
+ * blurred copy would average bars finer than a reading into grey (the user: a rail at eye height still hid the far
+ * floor; averaging left bright rims). Straight RGBA, as blurPyramid; laid out by pyramidLayout.
+ */
+export function openPyramid(data, w, h, invert = false, levels = BLUR_LEVELS) {
+  const out = [{ data: Uint8ClampedArray.from(data), w, h }];
+  let cur = out[0].data, cw = w, ch = h;
+  const clearer = invert ? (a, b) => a > b : (a, b) => a < b;
+  for (let k = 1; k < levels; k++) {
+    const nw = Math.max(1, Math.ceil(cw / 2)), nh = Math.max(1, Math.ceil(ch / 2));
+    const next = new Uint8ClampedArray(nw * nh * 4);
+    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+      let best = -1;
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const o = (Math.min(ch - 1, 2 * y + dy) * cw + Math.min(cw - 1, 2 * x + dx)) * 4;
+        if (best < 0 || clearer(cur[o + 3], cur[best + 3])) best = o;
+      }
+      next.set(cur.subarray(best, best + 4), (y * nw + x) * 4);
+    }
+    out.push({ data: next, w: nw, h: nh });
+    cur = next; cw = nw; ch = nh;
+  }
+  return out;
+}
+
 /** Where each blurred copy sits in one atlas: level 0 on the left, the rest stacked on its right. { W, H, rects: [[x, y, w, h]] }. */
 export function pyramidLayout(levels) {
   const rects = [[0, 0, levels[0].w, levels[0].h]];

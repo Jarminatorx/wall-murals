@@ -42,7 +42,7 @@ precision highp float;
 varying vec2 vWorld;
 uniform float uKind;      // 0 point, 1 directional
 uniform vec3 uLight;      // point: the lamp (px); directional: unit vector towards the light
-uniform float uEyeSize;   // 0.25.0: the eye shadow's eye is a disc this wide (px): what it sees is averaged over it
+uniform float uEyeSize;   // 0.25.0: the eye shadow's eye is a disc this wide (px). 0.27.0: what its clearest part sees
 uniform float uFloor;
 uniform vec2 uA;          // the wall's end a
 uniform vec2 uE;          // unit vector a → b
@@ -124,8 +124,35 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
   vec3 rgb; float a;
   if (uBlurLevels > 0.5 && lod > 0.0 && lod >= level) {
-    float l = clamp(lod, 0.0, uBlurLevels - 1.0), k0 = floor(l), k1 = min(uBlurLevels - 1.0, k0 + 1.0);
-    vec4 c = mix(blurCopy(q, k0), blurCopy(q, k1), l - k0);
+    // 0.27.0 (the user: a rail at eye height still hid the far floor; averaging left bright rims): the eye shadow's
+    // passes read the opened copies (bulbUniforms: each texel the clearest of the block it covers) at nine points
+    // across the eye's span on the image (3 × 3, a third of it apart, each block a sixth of it: a reading reaches its
+    // neighbours, so together they take in the span), the clearest: what the clearest part of the eye sees, Invert
+    // counted. Other passes: one reading of the blurred copies, the average.
+    bool open = uGrey > 0.5 && uEyeSize > 0.0;
+    float l = clamp(open ? lod - log2(6.0) : lod, 0.0, uBlurLevels - 1.0), k0 = floor(l), k1 = min(uBlurLevels - 1.0, k0 + 1.0);
+    vec2 span = gapW / max(abs(uScale), vec2(1e-3)) / 3.0;
+    // The clearest in each of the two copies read, then between them (the clearest of a blend would blend away
+    // a gap the finer copy holds).
+    vec4 c0 = vec4(0.0), c1 = vec4(0.0);
+    float d0 = 2.0, d1 = 2.0;
+    for (int s = 0; s < 9; s++) {
+      float fs = float(s), row = floor(fs / 3.0);
+      if (!open && s > 0) break;
+      vec2 o = open ? vec2(fs - 3.0 * row - 1.0, row - 1.0) * span : vec2(0.0);
+      vec4 x0 = blurCopy(q + o, k0), x1 = blurCopy(q + o, k1);
+      float e0 = uAlpha.z > 0.5 ? 1.0 - x0.a : x0.a, e1 = uAlpha.z > 0.5 ? 1.0 - x1.a : x1.a;
+      if (e0 < d0) { d0 = e0; c0 = x0; }
+      if (e1 < d1) { d1 = e1; c1 = x1; }
+    }
+    vec4 c = mix(c0, c1, l - k0);
+    // A reading between a hole and a solid comes back a faint ghost of the solid (the copies are smoothed): in the
+    // clearest reading that's the edge of a hole, not a pane. Faint is clear there (Invert: faint holes solid).
+    if (open) {
+      float ca = uAlpha.z > 0.5 ? 1.0 - c.a : c.a;
+      float keep = smoothstep(0.1, 0.3, ca);
+      c = uAlpha.z > 0.5 ? vec4(c.rgb, 1.0 - ca * keep) : c * keep;
+    }
     a = c.a;
     rgb = a > 1e-4 ? c.rgb / a : vec3(0.0);
   } else {
@@ -222,10 +249,11 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   // mural-geometry.js frostWidth (0.12.0): Frost's spread over the way from the wall to this point, if wider.
   gap = max(gap, uFrost * tw * length(V));
   // 0.25.0 (the user: the eye as five points made odd shapes and popped; a token at a fence still blocked): the eye
-  // has a size (EYE_SIZE). From a floor point, the rays to every part of the eye cross the wall over a stretch that
-  // wide × tw (the share of the way to the eye where they cross): what's seen is the image averaged over it, the same
-  // blurred copy and soft ends a bulb's light gets. Pressed to a fence it averages to see-through; further back the
-  // stripes come back crisp; it changes smoothly as the eye moves.
+  // has a size (EYE_RADIUS). From a floor point, the rays to every part of the eye cross the wall over a stretch that
+  // wide × tw (the share of the way to the eye where they cross). 0.27.0 (the user: a rail at eye height still hid the
+  // far floor, and averaging dimmed what's seen, leaving bright rims): what's seen is the clearest part of that stretch
+  // (wallRead: nine blurred readings across it, the clearest), not its average. Pressed to a fence: see-through; further back the stripes come
+  // back crisp; it changes smoothly as the eye moves.
   if (uGrey > 0.5 && uKind < 0.5) gap = max(gap, uEyeSize * tw);
   // mural-geometry.js soft edges (0.13.3).
   float es = uSoft > 0.0 ? uSoft * (uKind < 0.5 ? max(0.0, 1.0 - tw) : 1.0) : 0.0;
@@ -369,9 +397,12 @@ void main() {
   gl_FragColor = vec4(T * A, A);
 }`;
 
-/** The bulb's uniforms (0.7.0): its size, how many points, and the image's blurred copies (texture.penumbraBlur). */
-function bulbUniforms(rig, texture, lightSamples) {
-  const blur = texture.penumbraBlur, rects = new Float32Array(BLUR_LEVELS * 4);
+/**
+ * The bulb's uniforms (0.7.0): its size, how many points, and the image's blurred copies (texture.penumbraBlur).
+ * 0.27.0: the eye shadow's passes (`open`) read the opened copies instead (openPyramid; Invert's own).
+ */
+function bulbUniforms(rig, texture, lightSamples, open = false, invert = false) {
+  const blur = (open && (invert ? texture.penumbraOpenInv : texture.penumbraOpen)) || texture.penumbraBlur, rects = new Float32Array(BLUR_LEVELS * 4);
   if (blur) blur.rects.forEach((r, k) => { if (k < BLUR_LEVELS) rects.set(r, k * 4); });
   const base = blur?.texture?.baseTexture;
   return {
@@ -484,7 +515,7 @@ export class MuralPainter {
         uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C), uFxD: new Float32Array((look.fx ?? FX_STILL).D ?? FX_STILL.D),
         uFxTile: fx.tileIndex(tileMode(look)),
         uSoft: m.soft ?? 0, uSoftFront: m.softFront > 0 ? m.softFront : (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
-        ...bulbUniforms(muralRig(m, rig), texture, lightSamples)
+        ...bulbUniforms(muralRig(m, rig), texture, lightSamples, !!grey && eyeSize > 0, !!m.look?.alphaInvert)
       });
       const state = PIXI.State.for2d();
       state.blendMode = blendMode;

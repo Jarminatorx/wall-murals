@@ -115,14 +115,15 @@ export const EYE_SOFT = 0;
 
 /**
  * The eye has a size (0.25.0; replaces 0.21.1's three heights and 0.24.0's five points, the clearest winning: the user,
- * "odd shapes", popping as a token moved along a wall, a token beyond a fence still blocked). The eye is a disc
- * EYE_SIZE scene units (ft) across, about a head; what it sees of a floor point is averaged over the disc (the shader:
- * the image blurred by EYE_SIZE × the share of the way to the eye where the rays cross the wall, as a bulb's soft
- * light; the token test: seven points over the disc, averaged). Pressed to a fence it averages to see-through, a few
- * feet back the stripes are crisp again, and it changes smoothly as the eye moves. Still cut seen-or-not at Limited.
+ * "odd shapes", popping as a token moved along a wall, a token beyond a fence still blocked). 0.27.0 (the user): a
+ * radius of EYE_RADIUS scene units (ft), room for a head to bob; and what it sees of a floor point is what its clearest
+ * part sees (the shader: the image's opened copies read over the eye's span on the wall, EYE_RADIUS × 2 × the share
+ * of the way to the eye where the rays cross it; the token test: thirteen points over the disc, the clearest). A rail
+ * thinner than the eye no longer hides the far floor; pressed to a fence it's see-through; a few feet back the stripes
+ * are crisp; it changes smoothly as the eye moves. Still cut seen-or-not at Limited.
  */
-export const EYE_SIZE = 1;
-const eyeSizePx = () => EYE_SIZE * (deps?.pxPerUnit?.() ?? 1);
+export const EYE_RADIUS = 1;
+const eyeSizePx = () => 2 * EYE_RADIUS * (deps?.pxPerUnit?.() ?? 1);
 
 /**
  * Where the viewer looks over a wall from (0.21.1, EWH 0.6.2 "Lean"): Enhanced Wall Height's
@@ -835,7 +836,7 @@ function sightBetween(ez, p, list, side = 0) {
   let t = 1;
   for (const { m, read, eye } of list) {
     // The ray runs from the lower point (a lamp's floor) up to the higher (the lamp): symmetric, so either way round.
-    // 0.24.0: the eye moved `side` px across the line of sight (0.25.0: a point of its disc, EYE_SIZE).
+    // 0.24.0: the eye moved `side` px across the line of sight (0.25.0: a point of its disc, EYE_RADIUS).
     const dx = p.x - eye.x, dy = p.y - eye.y, dl = Math.hypot(dx, dy) || 1;
     const a = { x: eye.x - dy / dl * side, y: eye.y + dx / dl * side, z: ez };
     const [lo, hi] = a.z <= p.z ? [a, p] : [p, a];
@@ -849,11 +850,17 @@ function sightBetween(ez, p, list, side = 0) {
 }
 
 /**
- * How much of the eye sees p (0.25.0): the light between them averaged over seven points of the eye's disc (EYE_SIZE:
- * its middle and six round it, across the line of sight and up and down), as the shader's blur. Seen from Limited up.
+ * How much of the eye sees p (0.25.0; 0.27.0: its clearest part, as the shader): the light between them from thirteen
+ * points of the eye's disc (EYE_RADIUS: its middle, six half way out, six at its rim), the most any lets by.
  */
-const EYE_POINTS = [[0, 0], ...[0, 1, 2, 3, 4, 5].map(k => [Math.sin(k * Math.PI / 3) * 0.7, Math.cos(k * Math.PI / 3) * 0.7])];
-const eyeSees = (ez, p, list) => EYE_POINTS.reduce((t, [j, i]) => t + sightBetween(ez + j * eyeSizePx() / 2, p, list, i * eyeSizePx() / 2), 0) / EYE_POINTS.length;
+const EYE_POINTS = [[0, 0], ...[0, 1, 2, 3, 4, 5].map(k => [Math.sin(k * Math.PI / 3) * 0.5, Math.cos(k * Math.PI / 3) * 0.5]),
+  ...[0, 1, 2, 3, 4, 5].map(k => [Math.sin((k + 0.5) * Math.PI / 3), Math.cos((k + 0.5) * Math.PI / 3)])];
+const eyeSees = (ez, p, list) => {
+  const r = eyeSizePx() / 2;
+  let best = 0;
+  for (const [j, i] of EYE_POINTS) { best = Math.max(best, sightBetween(ez + j * r, p, list, i * r)); if (best >= 1) break; }
+  return best;
+};
 const seenFrom = (ez, p, list) => eyeSees(ez, p, list) >= SIGHT.limited;
 
 /** Does the segment lo → hi cross the mural's wall in plan (with its thickness)? A cheap test before the sums. */

@@ -1,10 +1,22 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.26.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.27.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.27.0 (2026-12-05: the eye sees with its clearest part; a 1 ft radius)
+
+- **The user's look at 0.25.0** (the glass lab's grille, a token at the wall): better than the five points, but a thin horizontal rail at eye height still hid all the far floor, and bright rims ran along the bars' shadows.
+  - **Why:** the far floor is all seen through the wall at about eye height, so through the rail. Averaged over the eye, the rail and the bars round it let 10–30 % by, near the Limited cut, so mostly hidden. And the averaging dimmed what was seen (the overlay), while the overlay stops at the cut and Foundry blurs the hidden edge: a strip past the cut, partly seen and not dimmed, the bright rim.
+- **Now the eye sees with its clearest part** (the user agreed): a floor point is seen as well as the clearest part of the eye sees it.
+  - **Shader:** the eye shadow's passes (sight, overlay, glass share) read the image's **opened copies** (`openPyramid`: each level's texel the clearest of the four it covers, colour and all; an Invert set of its own) at nine points across the eye's span on the wall (3 × 3, a third of it apart, each copy's block a sixth of it), the clearest of each copy read, then blended. A faint ghost of a solid in that reading (the copies are smoothed between a hole and a bar) counts as clear, so it isn't taken for a dark pane. The light still averages (blurred copies).
+  - **Token test:** thirteen points over the eye's disc (middle, six half way, six at the rim), the most any lets by.
+- **The eye's radius is 1 ft** (`EYE_RADIUS`; the user: room for a head to bob), 2 ft across; it was 1 ft across.
+- **Results (render test, the user's grille: bars half the width, a rail at eye height):** a point eye: far floor hidden; the eye: seen, and the overlay leaves it undimmed (no rims); near the wall the bars' stripes stay. A rail thicker than about 2 ft at eye height still hides it.
+- **Cost:** the eye shadow reads 18 texels a step where it read 2 (only where the eye spans more than a texel); one more pair of small image copies per image.
+- **Tests:** geometry 245 (+3 opened copies), render 145 (+4 the grille and rail), glass view 26, mock 423 (the token test's clearest point; the thinned-disc overlay checks read well inside the disc, as a 2 ft eye sees past its edge near the old point).
 
 ## 0.26.0 (2026-12-04: Fit "Wall height from image" sets Wall Top)
 

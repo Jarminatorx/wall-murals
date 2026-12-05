@@ -223,14 +223,18 @@ const result = await page.evaluate(async havePenumbra => {
     check("eye shadow, four samples a texel: its edges have in-between greys", mid(four) > 2 * mid(one) + 50, `one ${mid(one)} four ${mid(four)}`);
     check("eye shadow, four samples a texel: the inside unchanged", same / both > 0.995 && four.filter(v => v < 5).length > 1000, `${same}/${both}`);
   }
-  // 0.25.0: the eye has a size (EYE_SIZE: the image averaged over it, by the blurred copies). A texture with its
-  // blurred copies, as murals.js builds it.
+  // 0.25.0: the eye has a size (0.27.0: EYE_RADIUS, what its clearest part sees). A texture with its blurred
+  // and opened copies, as murals.js builds them.
   const eyeTex = (data, w, h) => {
     const t = PIXI.Texture.fromBuffer(data, w, h, { scaleMode: PIXI.SCALE_MODES.NEAREST, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
     const pyr = G.blurPyramid(data, w, h), pl = G.pyramidLayout(pyr);
     const c = document.createElement("canvas"); c.width = pl.W; c.height = pl.H;
     pyr.forEach((l, k) => c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(l.data), l.w, l.h), pl.rects[k][0], pl.rects[k][1]));
     t.penumbraBlur = { texture: PIXI.Texture.from(c, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF }), ...pl };
+    const opy = G.openPyramid(data, w, h), ol = G.pyramidLayout(opy);
+    const oc = document.createElement("canvas"); oc.width = ol.W; oc.height = ol.H;
+    opy.forEach((l, k) => oc.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(l.data), l.w, l.h), ol.rects[k][0], ol.rects[k][1]));
+    t.penumbraOpen = { texture: PIXI.Texture.from(oc, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF }), ...ol };
     return t;
   };
   // A thin opaque rail at eye height (rows 37–39 of 64 on a 150 px wall, the eye at 60 px): far floor behind it is
@@ -289,6 +293,25 @@ const result = await page.evaluate(async havePenumbra => {
     check("eye size: an eye a picket and gap wide sees through the fence", at(wide, 325, 600) > 225, at(wide, 325, 600));
     const back = pass(G.pointRig({ x: 325, y: -200, z: 60, floor: 0, radius: 20000 }), 20);
     check("eye size: from 400 px back the fence's stripes stay crisp (behind a picket hidden, behind a gap seen)", at(back, 325, 204) < 30 && at(back, 335, 204) > 225, `${at(back, 325, 204)} ${at(back, 335, 204)}`);
+  }
+  // 0.27.0 (the user: a horizontal rail at eye height still hid the far floor; bright rims): the user's grille, vertical
+  // bars half the width in three rows, a rail between them right at the eye's height (150 px wall, the eye at 75 px,
+  // the rail rows 30–33 of 64: 9 px). From an eye 40 px across, the far floor is seen and the overlay leaves it as it
+  // is (the clearest part of the eye sees a gap, no averaged grey); from a point eye the rail hides it.
+  {
+    const W = 64, H = 64, data = new Uint8Array(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((y >= 30 && y <= 33) || x % 4 < 2) data[(y * W + x) * 4 + 3] = 255;
+    const grille = eyeTex(data, W, H);
+    const wall = mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });
+    const eye = G.pointRig({ x: 320, y: 100, z: 75.5, floor: 0, radius: 20000 });
+    const lay = G.maskLayout([null], [0, 200, 640, 5000], { minTexel: 4, maxSide: 4096 });
+    const at = (px, x, y) => px[(Math.floor((y - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4];
+    const pass = (size, grey) => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eye, [{ mural: wall, texture: grille, footprint: null }], { maxSteps: 8, lightSamples: 1, grey, supersample: false, eyeSize: size }); const px = read(rt); rt.destroy(true); return px; };
+    const one = pass(0, true), wide = pass(40, true), over = pass(40, "overlay");
+    check("0.27 eye: from a point eye the rail at eye height hides the far floor", at(one, 320, 4500) < 30, at(one, 320, 4500));
+    check("0.27 eye: from an eye 40 px across, the far floor is seen past the rail", at(wide, 320, 4500) > 200, at(wide, 320, 4500));
+    check("0.27 eye: and the overlay doesn't grey it (no averaging, no bright rims)", at(over, 320, 4500) > 200, at(over, 320, 4500));
+    check("0.27 eye: near the wall, the bars' stripes stay (one hidden, the next seen)", at(wide, 325, 206) < 60 && at(wide, 345, 206) > 200, `${at(wide, 325, 206)} ${at(wide, 345, 206)}`);
   }
   // 0.20.0: the eye shadow's two passes over one pane (a single colour at alpha 0.6, Gamma 0.5 → density 0.36):
   // Foundry's mask says seen; the overlay holds 1 − density × the pane's colour × Tint (no Vivid), as the CPU's.
