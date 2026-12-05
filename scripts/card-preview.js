@@ -192,13 +192,14 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
       g.beginPath(); g.moveTo(X + r.from * w, y); g.lineTo(X + r.to * w, y); g.stroke();
     }
     g.restore();
-  } else if (sight && Number.isFinite(sight.v)) {
+  } else if (sight && Number.isFinite(sight.v)) {   // (an eyeOnly line too)
     // 0.21.0 (the user: below a 4 ft top the line vanished): eyes over the top (or under the bottom) see past the
     // wall: the line still shows where the eyes are, dashed, in the frame (at its edge when beyond it).
     const y = Math.min(H - 1.5, Math.max(1.5, Math.round(Y + sight.v * (h - 1)) + 0.5));
     eyeY = y;
     g.save();
-    g.lineWidth = 2 * q; g.setLineDash([6 * q, 4 * q]); g.strokeStyle = SIGHT_COLOURS.open;
+    // 0.25.0: the eye's height alone (a door, Sight as the wall): white, not sight's green.
+    g.lineWidth = 2 * q; g.setLineDash([6 * q, 4 * q]); g.strokeStyle = sight.eyeOnly ? "rgba(255,255,255,0.9)" : SIGHT_COLOURS.open;
     g.beginPath(); g.moveTo(X, y); g.lineTo(X + w, y); g.stroke();
     g.restore();
   }

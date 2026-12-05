@@ -140,6 +140,9 @@ uniform float uMode;                // 0: mask and tint; 1: after the blur, divi
 uniform sampler2D uGlass;           // 0.24.0: the eye shadow's glass share seen (1 − it, in r), over uGlassRect (world px)
 uniform vec4 uGlassRect;
 uniform float uBarsOnly[${MAX_REGIONS}];   // 1: this region's view is frosted and bent only through the glass (Bars are glass)
+uniform sampler2D uSeen;            // 0.25.0: the eye shadow's mask (r), over uSeenRect (world px), seen from uSeenCut
+uniform vec4 uSeenRect;
+uniform float uSeenCut;
 float edgeIn(vec2 a, vec2 b, vec2 c, vec2 w) {
   vec2 n = normalize(vec2(b.y - a.y, a.x - b.x));
   if (dot(c - a, n) < 0.0) n = -n;
@@ -161,6 +164,13 @@ void main() {
       al *= all(greaterThanEqual(g, vec2(0.0))) && all(lessThanEqual(g, vec2(1.0))) ? 1.0 - texture2D(uGlass, g).r : 0.0;
     }
     if (al > best) { best = al; tint = uTint[i]; }
+  }
+  // 0.25.0 (the user: Frost should not blur the eye shadow): only what the eye shadow lets be seen is frosted. What it
+  // hides keeps its own crisp edge (the copy isn't drawn there), and the masked blur averages only what's seen.
+  if (uSeenRect.z > 0.0) {
+    vec2 g = (w - uSeenRect.xy) / uSeenRect.zw;
+    if (all(greaterThanEqual(g, vec2(0.0))) && all(lessThanEqual(g, vec2(1.0))))
+      best *= smoothstep(uSeenCut - 0.03, uSeenCut + 0.03, texture2D(uSeen, g).r);
   }
   vec4 col = texture2D(uSampler, vTextureCoord);
   if (uMode > 0.5) {
@@ -213,7 +223,8 @@ function makeNode() {
     }
   }
   const regionFilter = mode => new PIXI.Filter(undefined, REGION_FRAG, { uView: new Float32Array(4), uQ: new Float32Array(MAX_REGIONS * 8), uTint: new Float32Array(MAX_REGIONS * 3), uCount: 0, uSoft: 1, uMode: mode,
-    uGlass: PIXI.Texture.WHITE, uGlassRect: new Float32Array(4), uBarsOnly: new Float32Array(MAX_REGIONS) });
+    uGlass: PIXI.Texture.WHITE, uGlassRect: new Float32Array(4), uBarsOnly: new Float32Array(MAX_REGIONS),
+    uSeen: PIXI.Texture.WHITE, uSeenRect: new Float32Array(4), uSeenCut: 0 });
   class GlassView extends PIXI.Container {
     constructor() {
       super();
@@ -288,6 +299,10 @@ function makeNode() {
         const gm = rs.some(r => r.barsOnly) ? deps.eyeGlassMask?.() ?? null : null;
         u.uGlass = gm?.texture ?? PIXI.Texture.WHITE;
         u.uGlassRect.set(gm ? gm.rect : [0, 0, 0, 0]);
+        const sm = deps.eyeSeenMask?.() ?? null;
+        u.uSeen = sm?.texture ?? PIXI.Texture.WHITE;
+        u.uSeenRect.set(sm ? sm.rect : [0, 0, 0, 0]);
+        u.uSeenCut = sm?.cut ?? 0;
         rs.forEach((r, k) => { for (let c = 0; c < 8; c++) u.uQ[k * 8 + c] = r.points[c]; u.uTint.set(r.tint.slice(0, 3), k * 3); u.uBarsOnly[k] = r.barsOnly ? 1 : 0; });
         u.uCount = rs.length;
         u.uSoft = softPx() / Math.abs(t.a);
@@ -304,7 +319,8 @@ function makeNode() {
         // by the blurred mask, and the edge cut again. Without Frost it leaves the view as the regions drew it.
         { const v = S.renorm.uniforms;
           v.uView.set(u.uView); v.uQ.set(u.uQ); v.uTint.set(u.uTint); v.uCount = u.uCount; v.uSoft = u.uSoft;
-          v.uGlass = u.uGlass; v.uGlassRect.set(u.uGlassRect); v.uBarsOnly.set(u.uBarsOnly); }
+          v.uGlass = u.uGlass; v.uGlassRect.set(u.uGlassRect); v.uBarsOnly.set(u.uBarsOnly);
+          v.uSeen = u.uSeen; v.uSeenRect.set(u.uSeenRect); v.uSeenCut = u.uSeenCut; }
         if (r0.ripple > 0) {
           S.ripple ??= new PIXI.Filter(undefined, RIPPLE_FRAG, { uView: new Float32Array(3), uRip: new Float32Array(3) });
           S.ripple.uniforms.uView.set([t.a, t.tx, t.ty]);

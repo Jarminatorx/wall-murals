@@ -223,22 +223,31 @@ const result = await page.evaluate(async havePenumbra => {
     check("eye shadow, four samples a texel: its edges have in-between greys", mid(four) > 2 * mid(one) + 50, `one ${mid(one)} four ${mid(four)}`);
     check("eye shadow, four samples a texel: the inside unchanged", same / both > 0.995 && four.filter(v => v < 5).length > 1000, `${same}/${both}`);
   }
-  // 0.21.1 (EWH 0.6.2): the eye as a small height range. A thin opaque rail at eye height (rows 37–39 of 64 on a
-  // 150 px wall, the eye at 60 px): far floor behind it is hidden from one eye height, seen from e ± δ (δ wider than
-  // the rail); floor near the wall (crossing far below the rail) the same either way.
+  // 0.25.0: the eye has a size (EYE_SIZE: the image averaged over it, by the blurred copies). A texture with its
+  // blurred copies, as murals.js builds it.
+  const eyeTex = (data, w, h) => {
+    const t = PIXI.Texture.fromBuffer(data, w, h, { scaleMode: PIXI.SCALE_MODES.NEAREST, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
+    const pyr = G.blurPyramid(data, w, h), pl = G.pyramidLayout(pyr);
+    const c = document.createElement("canvas"); c.width = pl.W; c.height = pl.H;
+    pyr.forEach((l, k) => c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(l.data), l.w, l.h), pl.rects[k][0], pl.rects[k][1]));
+    t.penumbraBlur = { texture: PIXI.Texture.from(c, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF }), ...pl };
+    return t;
+  };
+  // A thin opaque rail at eye height (rows 37–39 of 64 on a 150 px wall, the eye at 60 px): far floor behind it is
+  // hidden from a point eye, seen from an eye 20 px across (wider than the rail); near the wall, seen either way.
   {
     const H = 64, data = new Uint8Array(8 * H * 4);
     for (let y = 0; y < H; y++) for (let x = 0; x < 8; x++) if (y >= 37 && y <= 39) data[(y * 8 + x) * 4 + 3] = 255;
-    const railTex = PIXI.Texture.fromBuffer(data, 8, H, { scaleMode: PIXI.SCALE_MODES.NEAREST, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
+    const railTex = eyeTex(data, 8, H);
     const wall = mf({ ax: 0, ay: 200, bx: 500, by: 200, bottom: 0, top: 150 });
     const eye = G.pointRig({ x: 250, y: 40, z: 60, floor: 0, radius: 20000 });
     const lay = G.maskLayout([null], [0, 0, 500, 6000], { minTexel: 10, maxSide: 4096 });
     const at = (px, x, y) => px[(Math.floor((y - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4];
-    const pass = band => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eye, [{ mural: wall, texture: railTex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey: true, eyeBand: band }); const px = read(rt); rt.destroy(true); return px; };
-    const one = pass(0), band = pass(10);
-    check("eye band: from one eye height, the rail hides the far floor", at(one, 250, 5000) < 30, at(one, 250, 5000));
-    check("eye band: from e ± δ, the far floor is seen past a rail thinner than 2δ", at(band, 250, 5000) > 225, at(band, 250, 5000));
-    check("eye band: near the wall, the same either way (seen)", at(one, 250, 300) > 225 && at(band, 250, 300) > 225, `${at(one, 250, 300)} ${at(band, 250, 300)}`);
+    const pass = size => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eye, [{ mural: wall, texture: railTex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey: true, eyeSize: size }); const px = read(rt); rt.destroy(true); return px; };
+    const one = pass(0), wide = pass(20);
+    check("eye size: from a point eye, the rail hides the far floor", at(one, 250, 5000) < 30, at(one, 250, 5000));
+    check("eye size: from an eye wider than the rail, the far floor is seen past it", at(wide, 250, 5000) > 225, at(wide, 250, 5000));
+    check("eye size: near the wall, the same either way (seen)", at(one, 250, 300) > 225 && at(wide, 250, 300) > 225, `${at(one, 250, 300)} ${at(wide, 250, 300)}`);
   }
   // 0.24.0 (the user: a "ropy edge" on bars' eye shadow): a big picture shrunk in well-filtered steps (drawScaled)
   // keeps a slanted bar's edge straight; one step of the browser's own downscale left it stepped.
@@ -262,21 +271,24 @@ const result = await page.evaluate(async havePenumbra => {
     check("drawScaled: the size asked for", stepped.width === 256 && stepped.height === 128);
     check("drawScaled: a slanted edge stays within a fifth of a texel of a straight line", es < 0.2, `stepped ${es.toFixed(3)} one step ${eo.toFixed(3)}`);
   }
-  // 0.24.0 (the user: a token at a fence couldn't see the token beyond it): the eye leans either side (EYE_SIDE).
-  // Pickets 10 px wide every 20 px (a 50/50 fence, 64 px image on a 640 px wall); the eye 4 px in front, at a picket's
-  // middle: from one point, the floor straight beyond is hidden; leaning ±12 px (more than half a picket), seen.
+  // 0.25.0 (the user: a token at a fence couldn't see the token beyond it): the eye's size averages the fence. Pickets
+  // 10 px wide every 20 px (64 px image on a 640 px wall); the eye 4 px in front, at a picket's middle: from a point
+  // eye, the floor straight beyond is hidden; from an eye 20 px across (a whole picket and gap) it's seen. Far back
+  // (eye 400 px off) the stripes stay crisp: a point behind a picket hidden, one behind a gap seen.
   {
     const W = 64, data = new Uint8Array(W * 8 * 4);
     for (let y = 0; y < 8; y++) for (let x = 0; x < W; x++) if (x % 2 === 0) data[(y * W + x) * 4 + 3] = 255;
-    const fenceTex = PIXI.Texture.fromBuffer(data, W, 8, { scaleMode: PIXI.SCALE_MODES.NEAREST, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
+    const fenceTex = eyeTex(data, W, 8);
     const wall = mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });
-    const eye = G.pointRig({ x: 325, y: 196, z: 60, floor: 0, radius: 20000 });
     const lay = G.maskLayout([null], [0, 200, 640, 600], { minTexel: 4, maxSide: 4096 });
     const at = (px, x, y) => px[(Math.floor((y - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4];
-    const pass = side => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eye, [{ mural: wall, texture: fenceTex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey: true, eyeBand: 10, eyeSide: side }); const px = read(rt); rt.destroy(true); return px; };
-    const one = pass(0), lean = pass(12);
-    check("eye side: from one point at a picket, the floor straight beyond is hidden", at(one, 325, 600) < 30, at(one, 325, 600));
-    check("eye side: leaning either side, it's seen through the gaps", at(lean, 325, 600) > 225, at(lean, 325, 600));
+    const pass = (eye, size) => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eye, [{ mural: wall, texture: fenceTex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey: true, eyeSize: size }); const px = read(rt); rt.destroy(true); return px; };
+    const close = G.pointRig({ x: 325, y: 196, z: 60, floor: 0, radius: 20000 });
+    const one = pass(close, 0), wide = pass(close, 20);
+    check("eye size: pressed to a fence, a point eye at a picket sees nothing straight beyond", at(one, 325, 600) < 30, at(one, 325, 600));
+    check("eye size: an eye a picket and gap wide sees through the fence", at(wide, 325, 600) > 225, at(wide, 325, 600));
+    const back = pass(G.pointRig({ x: 325, y: -200, z: 60, floor: 0, radius: 20000 }), 20);
+    check("eye size: from 400 px back the fence's stripes stay crisp (behind a picket hidden, behind a gap seen)", at(back, 325, 204) < 30 && at(back, 335, 204) > 225, `${at(back, 325, 204)} ${at(back, 335, 204)}`);
   }
   // 0.20.0: the eye shadow's two passes over one pane (a single colour at alpha 0.6, Gamma 0.5 → density 0.36):
   // Foundry's mask says seen; the overlay holds 1 − density × the pane's colour × Tint (no Vivid), as the CPU's.

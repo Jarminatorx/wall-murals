@@ -42,8 +42,7 @@ precision highp float;
 varying vec2 vWorld;
 uniform float uKind;      // 0 point, 1 directional
 uniform vec3 uLight;      // point: the lamp (px); directional: unit vector towards the light
-uniform float uEyeBand;   // 0.21.1 (EWH 0.6.2): the eye passes: the eye as heights e ± this (px); 0 = one eye height
-uniform float uEyeSide;   // 0.24.0: and either side of it, across the line of sight, by this (px)
+uniform float uEyeSize;   // 0.25.0: the eye shadow's eye is a disc this wide (px): what it sees is averaged over it
 uniform float uFloor;
 uniform vec2 uA;          // the wall's end a
 uniform vec2 uE;          // unit vector a → b
@@ -222,6 +221,12 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   if (n > 1.0 && uBulb > 0.0) gap = 2.0 * tw * (uKind < 0.5 ? uBulb : length(V) * uBulb) / sqrt(n);
   // mural-geometry.js frostWidth (0.12.0): Frost's spread over the way from the wall to this point, if wider.
   gap = max(gap, uFrost * tw * length(V));
+  // 0.25.0 (the user: the eye as five points made odd shapes and popped; a token at a fence still blocked): the eye
+  // has a size (EYE_SIZE). From a floor point, the rays to every part of the eye cross the wall over a stretch that
+  // wide × tw (the share of the way to the eye where they cross): what's seen is the image averaged over it, the same
+  // blurred copy and soft ends a bulb's light gets. Pressed to a fence it averages to see-through; further back the
+  // stripes come back crisp; it changes smoothly as the eye moves.
+  if (uGrey > 0.5 && uKind < 0.5) gap = max(gap, uEyeSize * tw);
   // mural-geometry.js soft edges (0.13.3).
   float es = uSoft > 0.0 ? uSoft * (uKind < 0.5 ? max(0.0, 1.0 - tw) : 1.0) : 0.0;
   vec2 eA = edgeSoft(uSoftFree.x, es, gap), eB = edgeSoft(uSoftFree.y, es, gap), eZ = edgeSoft(uSoftFree.z, es, gap);
@@ -294,26 +299,18 @@ vec4 shadeAt(vec2 P) {
     // throughRay in the whole shader. GLSL inlines each call site (and Windows' Direct3D compiler unrolls the loops),
     // and 0.21.1 had sixteen copies of the ray march (three for the eye band, one for the overlay's colour, times
     // four supersamples in main): minutes to compile. The band's heights and the colour ray are now turns of one loop.
-    // j 0–2: the eye at e − δ, e, e + δ (0.21.1; only e when there's no band); j 3–4 (0.24.0): either side of it,
-    // across the line of sight (uEyeSide); j 5: the overlay's colour along the clearest of them (0.20.0). The clearest
-    // wins.
-    bool band = uGrey > 0.5 && uEyeBand > 0.0 && uKind < 0.5;
-    float best = -1.0, fl = 0.0;
+    // j 0: the ray (0.25.0: the eye's size is in throughRay's blur, not more rays); j 1: the overlay's colour (or the
+    // glass share) along the same ray (0.20.0). One loop, one call site.
+    float fl = 0.0;
     vec4 r = vec4(0.0);
-    vec3 vB = V;
-    vec2 across = normalize(vec2(-V.y, V.x) + vec2(1e-6, 0.0));
-    for (int j = 0; j < 6; j++) {
-      bool colour = j == 5;
+    for (int j = 0; j < 2; j++) {
+      bool colour = j == 1;
       if (colour && uGrey < 1.5) break;
-      if (!colour && !band && j != 1) continue;
-      if (j > 2 && j < 5 && !(uEyeSide > 0.0)) continue;
-      vec3 Vj = colour ? vB : j < 3 ? V + vec3(0.0, 0.0, float(j - 1) * uEyeBand) : V + vec3(across * (j == 3 ? -uEyeSide : uEyeSide), 0.0);
       gMode = colour ? (uGrey > 2.5 ? 3.0 : 2.0) : (uGrey > 0.5 ? 1.0 : 0.0);
       float flj;
-      vec4 rj = throughRay(O, Vj, n, flj);
+      vec4 rj = throughRay(O, V, n, flj);
       if (colour) { sumC += rj.rgb; continue; }
-      float gj = max(rj.r, max(rj.g, rj.b));
-      if (gj > best) { best = gj; r = rj; fl = flj; vB = Vj; }
+      r = rj; fl = flj;
     }
     flSum += fl;
     if (uGrey < 0.5) r = vec4(vec3(1.0) - fl * (vec3(1.0) - r.rgb), r.a * fl);
@@ -431,7 +428,7 @@ export class MuralPainter {
    * (mural-geometry pointRig / directionalRig), from `items`: [{ mural,
    * texture (PIXI.Texture), footprint (flat polygon, or null = the whole rect) }].
    */
-  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeBand = 0, eyeSide = 0 } = {}) {
+  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeSize = 0 } = {}) {
     const r = this.renderer;
     const base = rt.baseTexture;
     if (base.clear?.setValue) base.clear.setValue([1, 1, 1, 1]); else base.clearColor = [1, 1, 1, 1];
@@ -444,7 +441,7 @@ export class MuralPainter {
     for (const it of items) if (it.group != null) groups.set(it.group, [...(groups.get(it.group) ?? []), it]);
     for (const [k, g] of groups) if (g.length < 2) groups.delete(k);
     // An item may bring its own rig (0.15.12: the eye shadow, each mural over its own wall's floor).
-    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey, supersample, eyeBand, eyeSide });
+    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey, supersample, eyeSize });
     for (const it of items) if (!groups.has(it.group)) draw(it, rt, blend, false);
     for (const g of groups.values()) {
       const sum = this.scratchFor(layout.tw, layout.th);
@@ -461,7 +458,7 @@ export class MuralPainter {
   }
 
   /** One mural into `target`: multiplied into a mask, or (add) what it stops added into a line group's scratch. */
-  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false, supersample = false, eyeBand = 0, eyeSide = 0 }) {
+  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false, supersample = false, eyeSize = 0 }) {
     const r = this.renderer;
     {
       if (!texture?.baseTexture || texture.baseTexture.destroyed) return;
@@ -474,7 +471,7 @@ export class MuralPainter {
       const point = rig.kind === "point", look = m.look ?? LOOK_DEFAULTS;
       const shader = new PIXI.Shader(this.program, {
         uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]),
-        uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor, uEyeBand: grey && eyeBand > 0 ? eyeBand : 0, uEyeSide: grey && eyeBand > 0 && eyeSide > 0 ? eyeSide : 0,
+        uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor, uEyeSize: grey && eyeSize > 0 ? eyeSize : 0,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
         uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uAlpha: new Float32Array([look.alphaLift ?? 0, look.alphaGain ?? 1, look.alphaInvert ? 1 : 0, look.alphaGamma ?? 1]), uTint: new Float32Array(paneTint(look)), uSolid: m.solid ? 1 : 0,
         uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),

@@ -114,21 +114,15 @@ function groundOf(t) {
 export const EYE_SOFT = 0;
 
 /**
- * The eye as a small height range (0.21.1, EWH 0.6.2): heights e ± EYE_BAND scene units (ft). From one eye height,
- * a line to far floor crosses the wall almost exactly at eye height, so a thin rail there hid all the floor beyond
- * it. A floor point (and a token) is seen if the clearest of e − δ, e, e + δ sees it. Near the wall the band shrinks
- * to nothing (crisp contact shadows); far off it is ±δ, so a bar thinner than 2δ no longer hides all behind it.
+ * The eye has a size (0.25.0; replaces 0.21.1's three heights and 0.24.0's five points, the clearest winning: the user,
+ * "odd shapes", popping as a token moved along a wall, a token beyond a fence still blocked). The eye is a disc
+ * EYE_SIZE scene units (ft) across, about a head; what it sees of a floor point is averaged over the disc (the shader:
+ * the image blurred by EYE_SIZE × the share of the way to the eye where the rays cross the wall, as a bulb's soft
+ * light; the token test: seven points over the disc, averaged). Pressed to a fence it averages to see-through, a few
+ * feet back the stripes are crisp again, and it changes smoothly as the eye moves. Still cut seen-or-not at Limited.
  */
-export const EYE_BAND = 0.5;
-const eyeBandPx = () => EYE_BAND * (deps?.pxPerUnit?.() ?? 1);
-/**
- * 0.24.0 (the user: a token pressed up to a fence couldn't see the token beyond it at all; a rail at eye height hid
- * too much): the eye is a small area, not a point: up and down by EYE_BAND (was 0.25 ft) and to either side, across
- * the line of sight, by EYE_SIDE (scene units, ft): five eye points, the clearest wins (a head that can bob and lean
- * past a picket or a rail). Near the wall's far side the spread shrinks to nothing (contact shadows stay crisp).
- */
-export const EYE_SIDE = 0.5;
-const eyeSidePx = () => EYE_SIDE * (deps?.pxPerUnit?.() ?? 1);
+export const EYE_SIZE = 1;
+const eyeSizePx = () => EYE_SIZE * (deps?.pxPerUnit?.() ?? 1);
 
 /**
  * Where the viewer looks over a wall from (0.21.1, EWH 0.6.2 "Lean"): Enhanced Wall Height's
@@ -246,6 +240,15 @@ export function glassMask() {
   return { texture: state.grt, rect: state.layout.rect };
 }
 
+/**
+ * What the eye shadow sees now (0.25.0), for the view through glass: { texture (grey, r), rect (world px), cut }. The
+ * glass view frosts only what's seen, so Frost never blurs the eye shadow's edge (the user). Null when not running.
+ */
+export function seenMask() {
+  if (!deps || state.failed || !state.rt || state.rt.destroyed || !state.layout || !active()) return null;
+  return { texture: state.rt, rect: state.layout.rect, cut: SIGHT.limited };
+}
+
 /** Foundry's vision mask, if this Foundry has one we can draw into. */
 const visionMask = () => { const v = canvas?.masks?.vision; return v && typeof v.addChild === "function" ? v : null; };
 
@@ -361,13 +364,13 @@ export function update() {
       if (!state.ort || state.ort.destroyed) state.ort = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
       else if (state.ort.width !== layout.tw || state.ort.height !== layout.th) state.ort.resize(layout.tw, layout.th);
       try {
-        state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss, eyeBand: eyeBandPx(), eyeSide: eyeSidePx() });
-        state.painter.paint(state.ort, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "overlay", supersample: ss, eyeBand: eyeBandPx(), eyeSide: eyeSidePx() });
+        state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss, eyeSize: eyeSizePx() });
+        state.painter.paint(state.ort, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "overlay", supersample: ss, eyeSize: eyeSizePx() });
         // 0.24.0: the glass share seen, only while a Bars-are-glass mural has Frost or Ripple (one more pass).
         if (p.glassView) {
           if (!state.grt || state.grt.destroyed) state.grt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
           else if (state.grt.width !== layout.tw || state.grt.height !== layout.th) state.grt.resize(layout.tw, layout.th);
-          state.painter.paint(state.grt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "glass", supersample: ss, eyeBand: eyeBandPx(), eyeSide: eyeSidePx() });
+          state.painter.paint(state.grt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "glass", supersample: ss, eyeSize: eyeSizePx() });
         }
         state.glassOn = !!p.glassView;
       }
@@ -748,7 +751,7 @@ function fogMask() {
     else if (fog.rt.width !== layout.tw || fog.rt.height !== layout.th) fog.rt.resize(layout.tw, layout.th);
     state.painter ??= new MuralPainter(renderer);
     const prev = renderer.renderTexture?.current ?? null;
-    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true, eyeBand: eyeBandPx(), eyeSide: eyeSidePx() }); }
+    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true, eyeSize: eyeSizePx() }); }
     finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
     fog.key = p.key;
     fog.layout = layout;
@@ -832,7 +835,7 @@ function sightBetween(ez, p, list, side = 0) {
   let t = 1;
   for (const { m, read, eye } of list) {
     // The ray runs from the lower point (a lamp's floor) up to the higher (the lamp): symmetric, so either way round.
-    // 0.24.0: the eye moved `side` px across the line of sight (EYE_SIDE).
+    // 0.24.0: the eye moved `side` px across the line of sight (0.25.0: a point of its disc, EYE_SIZE).
     const dx = p.x - eye.x, dy = p.y - eye.y, dl = Math.hypot(dx, dy) || 1;
     const a = { x: eye.x - dy / dl * side, y: eye.y + dx / dl * side, z: ez };
     const [lo, hi] = a.z <= p.z ? [a, p] : [p, a];
@@ -845,9 +848,13 @@ function sightBetween(ez, p, list, side = 0) {
   return t;
 }
 
-/** Seen from any of the eye's points (0.21.1: e, e − δ, e + δ, EYE_BAND; 0.24.0: and either side, EYE_SIDE)? */
-const EYE_POINTS = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]];
-const seenFrom = (ez, p, list) => EYE_POINTS.some(([j, i]) => sightBetween(ez + j * eyeBandPx(), p, list, i * eyeSidePx()) >= SIGHT.limited);
+/**
+ * How much of the eye sees p (0.25.0): the light between them averaged over seven points of the eye's disc (EYE_SIZE:
+ * its middle and six round it, across the line of sight and up and down), as the shader's blur. Seen from Limited up.
+ */
+const EYE_POINTS = [[0, 0], ...[0, 1, 2, 3, 4, 5].map(k => [Math.sin(k * Math.PI / 3) * 0.7, Math.cos(k * Math.PI / 3) * 0.7])];
+const eyeSees = (ez, p, list) => EYE_POINTS.reduce((t, [j, i]) => t + sightBetween(ez + j * eyeSizePx() / 2, p, list, i * eyeSizePx() / 2), 0) / EYE_POINTS.length;
+const seenFrom = (ez, p, list) => eyeSees(ez, p, list) >= SIGHT.limited;
 
 /** Does the segment lo → hi cross the mural's wall in plan (with its thickness)? A cheap test before the sums. */
 function crossesInPlan(m, a, b) {
@@ -1091,4 +1098,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom };
+export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };

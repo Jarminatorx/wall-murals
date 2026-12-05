@@ -55,8 +55,8 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", ...fx.FX_KEYS.filter(k => k !== "tile")];
-const TEXT = new Set(["image", "sight", "fit", "fillColor", "tint", "tile", "pulseShape"]);
+const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", ...fx.FX_KEYS.filter(k => k !== "tile")];
+const TEXT = new Set(["image", "sight", "glassParts", "fit", "fillColor", "tint", "tile", "pulseShape"]);
 const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert"]);
 
 /**
@@ -442,7 +442,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       const sway = t !== null && size.length > 0 ? swayOffset(m.sway, t * 1000, phase) / size.length : 0;
       const gridUnits = Number(canvas?.scene?.grid?.distance) || 5;
       // Sight from the image (0.12.0): the eye line and what sight does along the wall, under the card.
-      const sight = values.sight === "image" && !isDoorWall() ? sightOf?.(doc, { ...values, ...editedHeights() }) ?? null : null;
+      // 0.25.0: else the eye's height alone (eyeOnly; the window's Eye line, not the sheet's card).
+      const sight = sightOf?.(doc, { ...values, ...editedHeights(), door: isDoorWall() }) ?? null;
       return { opts: { pixels, look, length: size.length, height: size.height, band: size.band, t, sway, gridUnits, sight }, size, moving: m.on, values };
     };
     // Reset Placement: Fit, Tile, Scale, Offset and Rotation back to the image as it is, on the whole wall.

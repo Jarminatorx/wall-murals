@@ -26,14 +26,14 @@
  */
 
 import * as fx from "../kit/fx.js";
-import { fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, glassPartsOf, drawScaled } from "./mural-geometry.js";
+import { fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, glassPartsOf, drawScaled, eyeRow } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, seenMask as eyeSeenMask, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -218,8 +218,14 @@ function sightPreview(doc, values) {
   const bottom = values.wallBottom !== undefined ? values.wallBottom : h.bottom;
   // 0.21.0: the card's eye: the selected token's, else the one selected last (the Walls layer releases it).
   const { eye, token } = cardEye();
-  const s = sightFor(doc, f, pixelsFor(src), { bottom, top }, eye);
-  return s ? { ...s, who: token?.name ?? token?.document?.name ?? null } : s;
+  const who = token?.name ?? token?.document?.name ?? null;
+  const s = f.sight === "image" && !isDoor(doc) ? sightFor(doc, f, pixelsFor(src), { bottom, top }, eye) : null;
+  if (s) return { ...s, who };
+  // 0.25.0 (the user: no eye line in the window): a door, Sight as the wall, or the image still loading: the eye's
+  // height alone (eyeOnly), over the card as it stands (a door's: from its bottom to Door Top).
+  const size = cardSizeOf(doc, values);
+  const t = size.height > 0 ? bottom + size.height : top;
+  return Number.isFinite(eye) && t > bottom ? { eye, v: eyeRow(eye, bottom, t), runs: [], who, eyeOnly: true } : null;
 }
 
 /** The API's sightOf(wall): its sight runs at this client's eye level now, or null (not from its image). */
@@ -969,7 +975,7 @@ export function tintsLight(wall) {
   if (framed && look.fillOpacity < SEE_THROUGH) return true;
   const px = imageFor(src).pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
   if (!px) return false;
-  const key = `${src}|${look.alphaInvert}|${look.alphaLift}|${look.alphaGain}|${look.alphaGamma}`;
+  const key = `${src}|${look.alphaInvert}|${look.alphaLift}|${look.alphaGain}|${look.alphaGamma}|${look.glassParts}`;
   if (!seeThroughCache.has(key)) {
     let any = false;
     for (let i = 3; i < px.data.length && !any; i += 4) if (alphaGrade(px.data[i] / 255, look).d <= SEE_THROUGH) any = true;
@@ -1110,7 +1116,7 @@ Hooks.once("init", () => {
   // Sight from the image (0.12.0): mural-sight.js.
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers });
   // The view through glass (0.13.0): mural-glass-view.js.
-  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints, eyeGlassMask });
+  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints, eyeGlassMask, eyeSeenMask });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
   installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).

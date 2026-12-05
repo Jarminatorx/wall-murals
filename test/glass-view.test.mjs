@@ -164,6 +164,20 @@ const out = await page.evaluate(async () => {
   V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, eyeLevel: () => 150 });
   renderer.render(stage);
   check("view: eyes over the glass, nothing drawn", V.stats.regions === 0);
+  // 6. (0.25.0, the user: Frost should not blur the eye shadow) With the eye shadow's mask: right of x 100 hidden. The
+  // copy isn't drawn there (its own edge stays), and the blur near it averages only what's seen (no white bar in it).
+  {
+    const mc = document.createElement("canvas"); mc.width = W; mc.height = H;
+    const mg = mc.getContext("2d"); mg.fillStyle = "#000"; mg.fillRect(0, 0, W, H); mg.fillStyle = "#fff"; mg.fillRect(0, 0, 100, H);
+    const seen = PIXI.Texture.from(mc);
+    look = G.lookFrom({ frost: 0.25 });
+    V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, eyeLevel: () => 50, eyeSeenMask: () => ({ texture: seen, rect: [0, 0, W, H], cut: 0.15 }) });
+    renderer.render(stage);
+    at = readScreen();
+    check("0.25 view: where the eye shadow hides, Frost leaves the picture as it is", near(at(140, 40), sceneAt(140, 40)) && near(at(102, 40), [255, 255, 255]), `${at(140, 40)} ${at(102, 40)}`);
+    check("0.25 view: next to it, the blur takes in only what's seen (no hidden bar bleeds in)", at(94, 40)[2] < 80, `${at(94, 40)}`);
+    check("0.25 view: no errors", !V.stats.lastError, V.stats.lastError);
+  }
   check("view: no errors", !V.stats.lastError, V.stats.lastError);
   return res;
 });

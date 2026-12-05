@@ -308,6 +308,12 @@ const result = await page.evaluate(async () => {
   const keys = ["enabled", "image", "blend", "thickness", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "frost", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint", "glassParts", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
   check("sheet: one field per name (kit sliders: the number box saves)", new Set(names).size === names.length);
+  // 0.25.0 (the user: Glass's three settings looked the same): every mural field reaches the live preview (Glass didn't).
+  { const SK = (await import("http://t/scripts/wall-sheet.js"))._test.KEYS, pre = "flags.penumbra-wall-murals.mural.";
+    const missed = names.filter(n => n.startsWith(pre)).map(n => n.slice(pre.length)).filter(k => !SK.includes(k));
+    check("0.25: every mural field is in the live preview's values", missed.length === 0, missed.join(","));
+    const v = (await import("http://t/scripts/wall-sheet.js"))._test.readValues(form);
+    check("0.25: the live preview reads Glass", "glassParts" in v, Object.keys(v).join(",")); }
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
   const enable = fs.querySelector(":scope > legend .pwm-legend-toggle");
   check("sheet: the legend's box is on for a mural saved before 0.11.0", enable?.checked === true);
@@ -483,6 +489,22 @@ const result = await page.evaluate(async () => {
       check("window 0.21: the snap chip is HTML over the card", !!chip && !chip.hidden && chip.textContent.includes("SnapMiddle"), chip?.outerHTML);
       const texts = [...(svg?.querySelectorAll("text") ?? [])].map(t => t.textContent);
       check("window 0.21: the wall's length as a wall (two handles) and its height dotted, both labelled", svg?.querySelectorAll(":scope > circle").length === 2 && !!svg.querySelector("line[stroke-dasharray]") && texts.some(t => t.startsWith("20")) && texts.length >= 2, JSON.stringify(texts));
+    }
+    // 0.25.0 (the user: no eye line in the preview with its box on): Sight from the image draws it and its label.
+    {
+      const ss = form.querySelector('[name="flags.penumbra-wall-murals.mural.sight"]'), was = ss.value;
+      ss.value = "wall"; ss.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(r => setTimeout(r, 120)); await frames(2); pv.stage.draw();
+      const t0 = [...(winEl.querySelector(".pwm-pv-dims")?.querySelectorAll("text") ?? [])].map(t => t.textContent);
+      check("0.25 window: Sight as the wall, the eye's height still drawn and labelled", Number.isFinite(pv.stage.last?.eyeY) && t0.some(t => t.includes("EyeLine")), JSON.stringify([pv.stage.last?.eyeY, t0]));
+      const cl0 = CC._test.controls.get(sheetApp)?.card?.last;
+      check("0.25 card: the sheet's card draws no eye-height-only line", !Number.isFinite(cl0?.eyeY), cl0?.eyeY);
+      ss.value = "image"; ss.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(r => setTimeout(r, 120)); await frames(2); pv.stage.draw();
+      const texts = [...(winEl.querySelector(".pwm-pv-dims")?.querySelectorAll("text") ?? [])].map(t => t.textContent);
+      check("0.25 window: Sight from the image, the eye line drawn and labelled", Number.isFinite(pv.stage.last?.eyeY) && texts.some(t => t.includes("EyeLine")), JSON.stringify([pv.stage.last?.eyeY, texts, pv.view?.eye ?? null]));
+      ss.value = was; ss.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(r => setTimeout(r, 120)); await frames(2);
     }
     wcv.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: down.clientX + 3, altKey: true }));
     check("snap: Alt drags freely", Math.abs(Number(sOx.value) - round3(3 * k / w)) < 1e-3 && !pv.stage.guides, `${sOx.value} want ${round3(3 * k / w)} k ${k} w ${w}`);
@@ -1706,8 +1728,9 @@ const result = await page.evaluate(async () => {
       check("tokens: one beside it is seen", vis.testVisibility(beside.center, { object: beside }) === true);
       check("tokens: a tall one behind it is seen (its head over the disc)", vis.testVisibility(tall.center, { object: tall }) === true);
       check("tokens: one on the viewer's side is seen", vis.testVisibility(near.center, { object: near }) === true);
-      // 0.24.0 (the user: a token pressed to a fence couldn't see one beyond it): the eye leans either side. Pickets 10 px
-      // wide every 20 px; the eyes 4 px from the fence, in front of a picket: from one point blocked, leaning seen.
+      // 0.24.0 (the user: a token pressed to a fence couldn't see one beyond it). 0.25.0: the eye has a size, what it
+      // sees averaged over it. Pickets 10 px wide every 20 px; the eye 4 px from the fence, in front of a picket: from
+      // one point blocked, averaged over the eye about half seen (seen).
       {
         const G = await import("http://t/scripts/mural-geometry.js");
         const W = 64, px = { data: new Uint8ClampedArray(W * 8 * 4), w: W, h: 8 };
@@ -1716,7 +1739,9 @@ const result = await page.evaluate(async () => {
         const list = [{ m, read: G.pixelReader(px), eye: { x: 325, y: 196 } }];
         const p = { x: 325, y: 600, z: 30 };
         check("0.24: token test, from one point at a picket the token beyond is blocked", ES.sightBetween(60, p, list) < 0.15, ES.sightBetween(60, p, list));
-        check("0.24: token test, leaning either side it's seen", ES.seenFrom(60, p, list) === true);
+        const avg = ES.eyeSees(60, p, list);
+        check("0.25: token test, averaged over the eye, part of the fence is seen through", avg > 0.2 && avg < 0.8, avg);
+        check("0.25: token test, so the token beyond is seen", ES.seenFrom(60, p, list) === true);
       }
       // 0.15.20 (the user: with glass on a door, other doors' icons showed in the dark beyond it): a door's icon
       // (DoorControl: its wall) Foundry would show is hidden when the murals block every line to it.

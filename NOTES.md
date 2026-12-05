@@ -1,10 +1,22 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.24.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.25.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.25.0 (2026-12-04: the user's notes on 0.24.0; an eye with a size)
+
+- **The eye has a size** (the user: the five eye points made odd shapes north of a wall, the shadow jumped as a token moved along a wall, and a token beyond a fence was still hidden; "can you think of a better solution?"). 0.24.0's five points (clearest wins) and 0.21.1's three heights are gone. The eye is a disc `EYE_SIZE` 1 ft across; what it sees is **averaged** over the disc, the way a bulb gives a soft shadow:
+  - **Eye shadow:** one ray per floor texel again (plus the overlay's), and `throughRay` reads the image blurred by `uEyeSize × tw` (tw: the share of the way to the eye where the ray crosses the wall), with the same blurred copies and soft ends a bulb's light uses. Pressed to a fence, the pickets average to see-through; a few feet back the stripes are crisp again; it changes smoothly as the eye moves. Still cut seen-or-not at Limited (0.15), as before.
+  - **Token test:** `eyeSees` averages the light over seven points of the disc (its middle and six round it); seen from Limited up (`seenFrom`).
+  - Cost: fewer rays than 0.24.0 (two a texel, was six).
+- **Glass did nothing in the sheet's preview** (the user: None, Bars and Gaps looked the same): the live preview reads a fixed list of the sheet's fields, and Glass wasn't on it, so the canvas and card showed None until Update. Added (and the image cache key includes it); a mock check now fails if any mural field is missing from that list.
+- **Frost no longer blurs the eye shadow** (the user): the view through glass copies the finished picture, so its Frost blurred the eye shadow's edge too. The eye shadow now hands the glass view what it sees (`seenMask`: its mask, rect and the Limited cut); the glass view frosts only what's seen, and its masked blur averages only seen parts, so hidden floor keeps its crisp edge and nothing hidden bleeds into the blur (glass view test).
+- **The eye line in the window** (the user: none with the Eye line box on): it was drawn only for Sight from the image on a plain wall. Now, on a door or with Sight as the wall (or while the image loads), the window draws the eye's height alone: a white dashed line with its label (`eyeOnly`). The sheet's own card still draws only sight's coloured line.
+- **Still asked of the user:** should Fit "Wall height from image" set the wall's Wall Top?
+- **Tests:** geometry 242, render 141 (the rail and fence eye tests now for the eye's size: a point eye pressed to a fence sees nothing beyond, a 20 px eye sees through, from 400 px back the stripes stay crisp), glass view 26 (+3: Frost leaves the hidden side as it is and doesn't blur it in), mock 414 (+6: the token test's average, the live preview reads Glass and every mural field, the window's eye line with Sight from the image and as the wall, the card without it).
 
 ## 0.24.0 (2026-12-04: the user's notes on 0.23.0; panel kit 1.10.1; Glass)
 
