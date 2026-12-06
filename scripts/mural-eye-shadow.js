@@ -29,7 +29,7 @@
  * This client only; nothing saved. Setting: Eye shadows (client, on).
  */
 
-import { MODULE_ID, SIGHT, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES } from "./mural-geometry.js";
+import { MODULE_ID, SIGHT, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES, segDist } from "./mural-geometry.js";
 import { MuralPainter, multiplyBlend } from "./mural-render.js";
 import { viewer, eyeLevel, EYE } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
@@ -124,6 +124,20 @@ export const EYE_SOFT = 0;
  */
 export const EYE_RADIUS = 1;
 const eyeSizePx = () => 2 * EYE_RADIUS * (deps?.pxPerUnit?.() ?? 1);
+
+/**
+ * How big the eye is for one mural (0.28.0, the user: the clearest part ate bars into spikes, and from further off
+ * they came out eroded; "like EWH's lean": none from EYE_FADE scene units (ft) off, ramping up as the token nears).
+ * The token's middle's distance to the wall in plan: full EYE_RADIUS against it, none at EYE_FADE and beyond,
+ * straight between. Diameter in px (0 = a point eye).
+ */
+export const EYE_FADE = 15;
+export function eyeSizeAt(eye, doc) {
+  if (!Array.isArray(doc?.c) || doc.c.length < 4) return eyeSizePx();
+  const k = deps?.pxPerUnit?.() ?? 1, d = segDist(eye.x, eye.y, doc.c[0], doc.c[1], doc.c[2], doc.c[3]) / k;
+  const w = Math.min(1, Math.max(0, 1 - d / EYE_FADE));
+  return eyeSizePx() * w;
+}
 
 /**
  * Where the viewer looks over a wall from (0.21.1, EWH 0.6.2 "Lean"): Enhanced Wall Height's
@@ -309,7 +323,8 @@ export function plan({ bound: over = null } = {}) {
     // 0.24.0: Bars are glass with Frost or Ripple: the view through only the bars is frosted and bent (glassMask).
     const L0 = e.mural?.look ?? {};
     const glassView = L0.glassParts === "bars" && ((L0.frost ?? 0) > 0 || (L0.ripple ?? 0) > 0);
-    items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r, glassView });
+    const eyeSize = eyeSizeAt(er.eye, e.doc);
+    items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r, glassView, eyeSize });
     sigs.push(`${e.sig}|${src}|v${r.x.toFixed(2)},${r.y.toFixed(2)}`);
   }
   if (!items.length) return pending ? { pending } : null;
@@ -325,7 +340,7 @@ export function plan({ bound: over = null } = {}) {
   const layout = maskLayout(items.map(i => i.footprint), bound, over ? EYE_MASK : screenMask());
   if (!layout) return null;
   const glassView = items.some(i => i.glassView);
-  const key = `${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}`;
+  const key = `${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}|e${items.map(it => it.eyeSize.toFixed(2)).join(",")}`;
   return { rig, items, layout, key, pending, glassView };
 }
 
@@ -832,13 +847,15 @@ function commitWithEye(wrapped, ...args) {
  * Of the light let through, how much sight gets by from the eyes at height `ez` (px) to `p` (x, y, z px): the product
  * over murals, each from its own lean point (0.21.1: `eye` on each item, EWH's leanPoint, else the eye's x, y).
  */
-function sightBetween(ez, p, list, side = 0) {
+function sightBetween(ez, p, list, side = 0, up = 0) {
   let t = 1;
-  for (const { m, read, eye } of list) {
+  for (const { m, read, eye, r = 0 } of list) {
+    // 0.28.0: (up, side) a point of the eye's disc as a share of its radius here (EYE_FADE: per mural).
+    const sd = side * r, ezm = ez + up * r;
     // The ray runs from the lower point (a lamp's floor) up to the higher (the lamp): symmetric, so either way round.
     // 0.24.0: the eye moved `side` px across the line of sight (0.25.0: a point of its disc, EYE_RADIUS).
     const dx = p.x - eye.x, dy = p.y - eye.y, dl = Math.hypot(dx, dy) || 1;
-    const a = { x: eye.x - dy / dl * side, y: eye.y + dx / dl * side, z: ez };
+    const a = { x: eye.x - dy / dl * sd, y: eye.y + dx / dl * sd, z: ezm };
     const [lo, hi] = a.z <= p.z ? [a, p] : [p, a];
     if (!crossesInPlan(m, lo, hi)) continue;
     const rig = pointRig({ x: hi.x, y: hi.y, z: Math.max(hi.z, lo.z + 1), floor: lo.z, radius: Infinity });
@@ -856,9 +873,8 @@ function sightBetween(ez, p, list, side = 0) {
 const EYE_POINTS = [[0, 0], ...[0, 1, 2, 3, 4, 5].map(k => [Math.sin(k * Math.PI / 3) * 0.5, Math.cos(k * Math.PI / 3) * 0.5]),
   ...[0, 1, 2, 3, 4, 5].map(k => [Math.sin((k + 0.5) * Math.PI / 3), Math.cos((k + 0.5) * Math.PI / 3)])];
 const eyeSees = (ez, p, list) => {
-  const r = eyeSizePx() / 2;
   let best = 0;
-  for (const [j, i] of EYE_POINTS) { best = Math.max(best, sightBetween(ez + j * r, p, list, i * r)); if (best >= 1) break; }
+  for (const [j, i] of EYE_POINTS) { best = Math.max(best, sightBetween(ez, p, list, i, j)); if (best >= 1) break; }
   return best;
 };
 const seenFrom = (ez, p, list) => eyeSees(ez, p, list) >= SIGHT.limited;
@@ -890,7 +906,7 @@ export function hidesToken(token) {
   for (const { e, src } of sightMurals()) {
     const px = pixelsFor(src);
     if (!px) return false;   // its image not read yet: Foundry's answer stands
-    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px), eye: leanOf(er, e.doc) });
+    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px), eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc) / 2 });
   }
   if (!list.length) return false;
   const E = er.eye, dx = c.x - E.x, dy = c.y - E.y, dl = Math.hypot(dx, dy) || 1;
@@ -924,7 +940,7 @@ export function hidesDoor(control, point) {
     if ((e.wall ?? e.doc?.id) === wall.id) continue;
     const px = pixelsFor(src);
     if (!px) return false;
-    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px), eye: leanOf(er, e.doc) });
+    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px), eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc) / 2 });
   }
   if (!list.length) return false;
   for (const f of [0.05, 0.5, 0.95]) {
@@ -1105,4 +1121,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };
+export const _test = { eyeSizeAt, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };

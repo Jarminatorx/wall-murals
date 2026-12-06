@@ -1,10 +1,18 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.27.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.28.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.28.0 (2026-12-06: the eye's size fades with distance, as EWH's lean)
+
+- **The user's look at 0.27.0** (glass lab grille, token a couple of squares back, then further): right idea, but it ate too much of the image: the bars' shadows came out as spikes near the wall, and from further off the bars looked eroded. The user: use a distance falloff like EWH's lean, none from 15 ft off, ramping up as the token nears.
+- **Now:** each mural's eye size is set by the token's distance to that wall in plan (`eyeSizeAt`): the full 1 ft radius against the wall, none at `EYE_FADE` 15 ft and beyond, straight between. The shader takes it per mural (`items[].eyeSize`); the token test per mural too (each list entry's `r`; the thirteen points are shares of it). From 15 ft off the eye is a point, as before 0.25.0.
+- **Not yet EWH's own curve:** EWH doesn't say how far its lean fades over; 15 ft and a straight ramp are the user's numbers. Flagged to EWH in the checklist: a way to read its lean's fade would keep the two in step.
+- **Trade-off:** from 15 ft off a rail right at eye height hides the far floor again (a point eye); nearer, less and less.
+- **Tests:** mock 427 (+4: full size at the wall, half at 7.5 ft, none from 15 ft, a point eye far off), the rest as 0.27.0.
 
 ## 0.27.0 (2026-12-05: the eye sees with its clearest part; a 1 ft radius)
 

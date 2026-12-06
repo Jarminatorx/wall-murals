@@ -1777,12 +1777,20 @@ const result = await page.evaluate(async () => {
         const W = 64, px = { data: new Uint8ClampedArray(W * 8 * 4), w: W, h: 8 };
         for (let y = 0; y < 8; y++) for (let x = 0; x < W; x++) if (x % 2 === 0) px.data[(y * W + x) * 4 + 3] = 255;
         const m = G.muralFrom({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });
-        const list = [{ m, read: G.pixelReader(px), eye: { x: 325, y: 196 } }];
+        const r = ES.eyeSizeAt({ x: 325, y: 196 }, { c: [0, 200, 640, 200] }) / 2;
+        const list = [{ m, read: G.pixelReader(px), eye: { x: 325, y: 196 }, r }];
         const p = { x: 325, y: 600, z: 30 };
         check("0.24: token test, from one point at a picket the token beyond is blocked", ES.sightBetween(60, p, list) < 0.15, ES.sightBetween(60, p, list));
         const avg = ES.eyeSees(60, p, list);
         check("0.27: token test, the clearest part of the eye sees through the fence", avg > 0.9, avg);
         check("0.25: token test, so the token beyond is seen", ES.seenFrom(60, p, list) === true);
+        // 0.28.0 (the user: as EWH's lean, none from 15 ft off, ramping up as the token nears): the eye's size by
+        // distance to the wall (EYE_FADE). Mock: 20 px a ft.
+        check("0.28: against the wall the eye is its full 2 ft", Math.abs(ES.eyeSizeAt({ x: 325, y: 200 }, { c: [0, 200, 640, 200] }) - 40) < 1e-9);
+        check("0.28: 7.5 ft off, half that", Math.abs(ES.eyeSizeAt({ x: 325, y: 50 }, { c: [0, 200, 640, 200] }) - 20) < 1e-9);
+        check("0.28: 15 ft off and further, a point", ES.eyeSizeAt({ x: 325, y: -100 }, { c: [0, 200, 640, 200] }) === 0 && ES.eyeSizeAt({ x: 325, y: -400 }, { c: [0, 200, 640, 200] }) === 0);
+        const far = [{ ...list[0], eye: { x: 325, y: -200 }, r: 0 }];
+        check("0.28: from 20 ft back, a point eye: through a picket blocked, as one point", ES.eyeSees(60, { x: 330, y: 600, z: 30 }, far) === ES.sightBetween(60, { x: 330, y: 600, z: 30 }, far));
       }
       // 0.15.20 (the user: with glass on a door, other doors' icons showed in the dark beyond it): a door's icon
       // (DoorControl: its wall) Foundry would show is hidden when the murals block every line to it.
