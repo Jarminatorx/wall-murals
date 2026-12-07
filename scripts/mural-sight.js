@@ -38,13 +38,22 @@ const gridDist = () => Number(canvas?.scene?.grid?.distance ?? canvas?.dimension
 const isDoor = doc => Number(doc?.door) > 0;
 const wantsSight = f => f?.sight === "image";
 
-/** The viewer's eye level (scene units, absolute). */
-/** Whose eyes: the controlled token, else (for a player) the first token they own that has vision; else null. */
+/**
+ * Whose eyes (0.29.0, several, as Foundry's own vision): the controlled tokens that have vision (if none of them has,
+ * the first controlled one, as before); with none controlled, for a player, every token they own that has vision;
+ * else none. In that order (the first is viewer()).
+ */
+const sees = t => t?.hasSight ?? !!t?.document?.sight?.enabled;
+export function viewers() {
+  const tokens = canvas?.tokens, controlled = tokens?.controlled ?? [];
+  if (controlled.length) { const s = controlled.filter(sees); return s.length ? s : [controlled[0]]; }
+  if (game.user?.isGM) return [];
+  return (tokens?.placeables ?? []).filter(p => p.isOwner && p.document?.sight?.enabled);
+}
+
+/** The first of them: the eye level of sight's flat pieces and the card's eye line. */
 export function viewer() {
-  const tokens = canvas?.tokens;
-  let t = tokens?.controlled?.[0] ?? null;
-  if (!t && !game.user?.isGM) t = tokens?.placeables?.find(p => p.isOwner && p.document?.sight?.enabled) ?? null;
-  return t;
+  return viewers()[0] ?? null;
 }
 
 export function eyeLevel() {

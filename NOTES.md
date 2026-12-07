@@ -1,10 +1,23 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.28.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.29.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.29.0 (2026-12-06: several eyes)
+
+- **The user:** "roll with" 0.28.0's eye ("the best yet"); next, several tokens at once (the main gap before 1.0). Built while the user was away; not yet seen in Foundry.
+- **Whose eyes** (`viewers()` in mural-sight.js): as Foundry's own vision: the controlled tokens that have vision (if none has, the first controlled, as before); none controlled, a player's own tokens with vision; a GM with none controlled, none. At most `MAX_EYES` 4 (in that order). `viewer()` is the first (the card's eye line and sight's flat pieces stay on it).
+- **The eye shadow:** each eye's masks are painted on their own (its own lean, eye height, floor and eye size per mural), its line of sight (its vision's `los` polygon) written into the mask's alpha, then one pass (`combineInto`) takes at each texel the eye that sees most among those whose los reaches it: its mask, its overlay and its glass share. Where no eye's los reaches, 1 (Foundry's vision hides it anyway). One eye: painted straight in, as before (no extra passes). The fog's commit the same.
+- **Token and door tests** (`hidesToken`, `hidesDoor`): hidden only if every eye whose los reaches the point is blocked by murals; none of the eye tokens is ever hidden.
+- **Slow Doors:** `coversDoorSight(wall, viewer)` is true for any of the eyes' tokens; doorSightChanged fires when the set of eyes changes.
+- **Limits:**
+  - An eye counts wherever its los reaches, not only within its vision range; a floor point lit only by its own light but outside that eye's range could be shown by it. Rare; Foundry's own vision still has the last say for what isn't in any los.
+  - The view through glass (Frost / Ripple regions, mural-glass-view.js) still follows the first eye only.
+  - Cost: each eye costs one eye shadow (two or three passes), plus one combining pass per mask; four eyes, about four times one.
+- **Tests:** mock 436 (+9: two eyes; the floor behind the disc seen by the second eye where its los reaches, the overlay with it; a token there not hidden; with the second eye's los only round itself, hidden again, and the token hidden; the second eye never hidden; back to one eye as before; the fog's key check updated to the new key), the rest as 0.28.0.
 
 ## 0.28.0 (2026-12-06: the eye's size fades with distance, as EWH's lean)
 

@@ -1484,6 +1484,29 @@ const result = await page.evaluate(async () => {
     check("eye shadow: the floor behind the disc hidden (beyond where the disc's lower half lands)", shade(1400, 900) < 20, shade(1400, 900));
     check("eye shadow: nearer the wall (seen under the disc), seen", shade(1400, 1120) > 240, shade(1400, 1120));
     check("eye shadow: beside the disc's shadow, seen (round, not a wedge)", shade(1220, 900) > 240 && shade(1580, 900) > 240, `${shade(1220, 900)} ${shade(1580, 900)}`);
+    // 0.29.0: several eyes. A second controlled token off to the side (its line to the floor behind the disc passes
+    // the wall's end): where its line of sight reaches, that floor is seen; with its los only round itself, not.
+    {
+      const box = (x0, y0, x1, y1) => ({ points: [x0, y0, x1, y0, x1, y1, x0, y1], contains: (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 });
+      const v2 = { document: { id: "v2", x: 950, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-height": { tokenHeight: 12 } }, sight: { enabled: true } }, isOwner: true, hasSight: true, vision: { data: { x: 1000, y: 1450 }, los: box(0, 0, 3000, 3000) }, center: { x: 1000, y: 1450 } };
+      const other = { document: { id: "o9", x: 1350, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1400, y: 900 } };
+      const redraw = () => { ES.state.key = null; ES.update(); };
+      canvas.tokens.controlled = [viewer, v2];
+      redraw();
+      check("0.29 eyes: two controlled tokens, two eyes", ES.eyeRigs().length === 2, ES.eyeRigs().length);
+      check("0.29 eyes: the floor behind the disc seen by the second eye (its los reaches it)", shade(1400, 900) > 240, shade(1400, 900));
+      check("0.29 eyes: the overlay leaves it as seen (the seeing eye's)", oshade(1400, 900) > 240, oshade(1400, 900));
+      check("0.29 eyes: a token there not hidden (the second eye sees it)", ES.hidesToken(other) === false);
+      v2.vision.los = box(900, 1350, 1100, 1550);
+      redraw();
+      check("0.29 eyes: the second eye's los only round itself: the floor behind the disc hidden again", shade(1400, 900) < 20, shade(1400, 900));
+      check("0.29 eyes: outside both eyes' murals, still seen", shade(1220, 900) > 240, shade(1220, 900));
+      check("0.29 eyes: and the token there hidden (the first eye blocked, the second can't see there)", ES.hidesToken(other) === true);
+      check("0.29 eyes: the second eye itself never hidden", ES.hidesToken(v2) === false);
+      canvas.tokens.controlled = [viewer];
+      redraw();
+      check("0.29 eyes: back to one eye, as before", shade(1400, 900) < 20 && shade(1400, 1120) > 240, `${shade(1400, 900)} ${shade(1400, 1120)}`);
+    }
     // Against the CPU: the same lamp-at-the-eyes sums.
     {
       const p = ES.plan(), it = p.items.find(i => i.mural.ax === 1200);
@@ -1570,7 +1593,7 @@ const result = await page.evaluate(async () => {
         viewer.vision.data.x = 1300; viewer.center.x = 1300;   // moved; the ticker hasn't run
         new foundry.canvas.perception.FogManager().commit();
         const fk = ES2._test.fog.key ?? "";
-        check("fog: the commit's mask is for the eyes now, not the ticker's last", fk.startsWith("1300.00,") && ES.state.key === key0, `${fk.slice(0, 30)} | ${String(key0).slice(0, 30)}`);
+        check("fog: the commit's mask is for the eyes now, not the ticker's last", fk.includes("eye 1300.00,") && ES.state.key === key0, `${fk.slice(0, 80)} | ${String(key0).slice(0, 80)}`);
         const fr = ES2._test.fog.layout?.rect ?? [];
         check("fog: the commit's mask covers the vision's bounds", fr[0] <= 1100 && fr[1] <= 500 && fr[0] + fr[2] >= 1700 && fr[1] + fr[3] >= 1200, JSON.stringify(fr));
         viewer.vision.data.x = 1400; viewer.center.x = 1400;

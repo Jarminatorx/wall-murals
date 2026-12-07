@@ -31,7 +31,7 @@
 
 import { MODULE_ID, SIGHT, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES, segDist } from "./mural-geometry.js";
 import { MuralPainter, multiplyBlend } from "./mural-render.js";
-import { viewer, eyeLevel, EYE } from "./mural-sight.js";
+import { viewer, viewers, eyeLevelOf, EYE } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 
 /** Fixed, whatever the Quality (shared rule 1): the image copy, the mask's finest texel and longest side. */
@@ -69,9 +69,20 @@ const timing = { on: false, force: false, every: 0, sync: false, last: 0, update
 const isDoor = doc => Number(doc?.door) > 0;
 const gridDist = () => Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 5;
 
-/** The eye as a lamp: { rig, eye: { x, y, z } (px), token } or null (no viewer, or Token Vision off). */
-export function eyeRig() {
-  const t = viewer();
+/**
+ * Several eyes (0.29.0, the user: next after the eye's size): every token whose vision this client draws (mural-sight
+ * viewers(): the controlled ones with vision, else a player's own), at most MAX_EYES. Each gets its own eye shadow;
+ * a point is seen where any of them sees it, counting only the eyes whose line of sight (their vision's los) reaches
+ * it, as Foundry's own vision is the union of its sources'.
+ */
+export const MAX_EYES = 4;
+export function eyeRigs() {
+  if (canvas?.visibility?.tokenVision === false) return [];
+  return viewers().slice(0, MAX_EYES).map(t => eyeRig(t)).filter(Boolean);
+}
+
+/** An eye as a lamp: { rig, eye: { x, y, z } (px), token } or null (no viewer, or Token Vision off). The first viewer's by default. */
+export function eyeRig(t = viewer()) {
   if (!t || canvas?.visibility?.tokenVision === false) return null;
   const k = deps.pxPerUnit(), d = t.document ?? {};
   // Where its vision is drawn from (the vision source follows the token as it animates), else its centre.
@@ -80,7 +91,7 @@ export function eyeRig() {
   // The floor the eyes look down on (0.15.6): the level's floor, not the token's own elevation. A token raised 5 ft
   // sees the same ground through a low window, from higher up (the user: with the floor at its elevation, a window
   // low on the wall sank under it and only its top corner let sight by). Never above the token's feet.
-  const floor = Math.min(groundOf(t), Number(d.elevation) || 0) * k, z = Math.max(eyeLevel() * k, floor + 1);
+  const floor = Math.min(groundOf(t), Number(d.elevation) || 0) * k, z = Math.max(eyeLevelOf(t) * k, floor + 1);
   const dims = canvas.dimensions ?? {}, reach = Math.hypot(dims.width ?? 4000, dims.height ?? 4000);
   return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z }, token: t };
 }
@@ -151,9 +162,11 @@ function leanOf(er, doc) {
   const api = game.modules?.get?.("enhanced-wall-height");
   const fn = api?.active ? api.api?.leanPoint : null;
   if (!src || typeof fn !== "function" || !Array.isArray(doc?.c)) return { x: eye.x, y: eye.y };
+  // 0.29.0: several eyes share the cache (each its own key on the wall's); emptied when it grows.
   const k = `${eye.x.toFixed(2)},${eye.y.toFixed(2)}|${er.token?.document?.id ?? ""}`;
-  if (leanCache.key !== k) { leanCache.key = k; leanCache.map.clear(); }
-  const wk = `${doc.id}:${doc.c.join(",")}`;
+  if (leanCache.map.size > 400) leanCache.map.clear();
+  leanCache.key = k;
+  const wk = `${k}|${doc.id}:${doc.c.join(",")}`;
   let v = leanCache.map.get(wk);
   if (!v) {
     try {
@@ -269,7 +282,7 @@ const visionMask = () => { const v = canvas?.masks?.vision; return v && typeof v
 
 /** Is the eye shadow running now (on, a viewer, a vision mask to draw into)? Then it's a mural's only sight. */
 export function active() {
-  return !!deps && deps.enabled?.() !== false && !!visionMask() && !!eyeRig();
+  return !!deps && deps.enabled?.() !== false && !!visionMask() && eyeRigs().length > 0;
 }
 
 /** Does the eye shadow speak for this wall's sight now (mural-sight.js then puts no flat pieces on it)? */
@@ -305,29 +318,35 @@ function viewBound() {
  */
 export function plan({ bound: over = null } = {}) {
   if (!deps || deps.enabled?.() === false) return null;
-  const er = eyeRig();
-  if (!er) return null;
-  const { rig } = er, items = [], sigs = [];
+  const ers = eyeRigs();
+  if (!ers.length) return null;
+  const murals = sightMurals(), eyes = [], all = [], sigs = [];
   let pending = 0;
-  for (const { e, src } of sightMurals()) {
-    const img = deps.imageFor(src, EYE_IMAGE);
-    if (!img?.texture) { if (!img?.error) pending++; continue; }
-    // The floor (0.21.1, the user's decision 11-28, as EWH and Slow Doors have it): the token's own level (groundOf:
-    // EWH's floorAt for its vision source, else its sweep's level's base), for every mural. 0.15.12 used each wall's
-    // own lowest floor (a wall from the ground up, seen from Level 2, hid floor below the viewer's own).
-    // The lean (0.21.1, EWH 0.6.2): each wall cast from where the viewer looks over it from (leanOf), at the eyes' height.
-    const V = leanOf(er, e.doc);
-    const r = V.x === rig.x && V.y === rig.y ? rig : pointRig({ x: V.x, y: V.y, z: rig.z, floor: rig.floor, radius: rig.radius });
-    const m = forSight(e.face ? faceLight(e.mural, r) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
-    if (!m || !relevant(m, r)) continue;
-    // 0.24.0: Bars are glass with Frost or Ripple: the view through only the bars is frosted and bent (glassMask).
-    const L0 = e.mural?.look ?? {};
-    const glassView = L0.glassParts === "bars" && ((L0.frost ?? 0) > 0 || (L0.ripple ?? 0) > 0);
-    const eyeSize = eyeSizeAt(er.eye, e.doc);
-    items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r, glassView, eyeSize });
-    sigs.push(`${e.sig}|${src}|v${r.x.toFixed(2)},${r.y.toFixed(2)}`);
+  for (const er of ers) {
+    const { rig } = er, items = [];
+    for (const { e, src } of murals) {
+      const img = deps.imageFor(src, EYE_IMAGE);
+      if (!img?.texture) { if (!img?.error && er === ers[0]) pending++; continue; }
+      // The floor (0.21.1, the user's decision 11-28, as EWH and Slow Doors have it): the token's own level (groundOf:
+      // EWH's floorAt for its vision source, else its sweep's level's base), for every mural. 0.15.12 used each wall's
+      // own lowest floor (a wall from the ground up, seen from Level 2, hid floor below the viewer's own).
+      // The lean (0.21.1, EWH 0.6.2): each wall cast from where the viewer looks over it from (leanOf), at the eyes' height.
+      const V = leanOf(er, e.doc);
+      const r = V.x === rig.x && V.y === rig.y ? rig : pointRig({ x: V.x, y: V.y, z: rig.z, floor: rig.floor, radius: rig.radius });
+      const m = forSight(e.face ? faceLight(e.mural, r) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
+      if (!m || !relevant(m, r)) continue;
+      // 0.24.0: Bars are glass with Frost or Ripple: the view through only the bars is frosted and bent (glassMask).
+      const L0 = e.mural?.look ?? {};
+      const glassView = L0.glassParts === "bars" && ((L0.frost ?? 0) > 0 || (L0.ripple ?? 0) > 0);
+      const eyeSize = eyeSizeAt(er.eye, e.doc);
+      items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r, glassView, eyeSize });
+      sigs.push(`${e.sig}|${src}|v${r.x.toFixed(2)},${r.y.toFixed(2)}|e${eyeSize.toFixed(2)}`);
+    }
+    eyes.push({ er, items });
+    all.push(...items);
+    sigs.push(`eye ${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}${ers.length > 1 ? `|los ${losSig(er)}` : ""}`);
   }
-  if (!items.length) return pending ? { pending } : null;
+  if (!all.length) return pending ? { pending } : null;
   const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };
   let bound = [s.x, s.y, s.width, s.height];
   const v = over ?? viewBound();
@@ -337,11 +356,129 @@ export function plan({ bound: over = null } = {}) {
     if (!(x1 > x0 && y1 > y0)) return null;
     bound = [x0, y0, x1 - x0, y1 - y0];
   }
-  const layout = maskLayout(items.map(i => i.footprint), bound, over ? EYE_MASK : screenMask());
+  const layout = maskLayout(all.map(i => i.footprint), bound, over ? EYE_MASK : screenMask());
   if (!layout) return null;
-  const glassView = items.some(i => i.glassView);
-  const key = `${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}|${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}|e${items.map(it => it.eyeSize.toFixed(2)).join(",")}`;
-  return { rig, items, layout, key, pending, glassView };
+  const glassView = all.some(i => i.glassView);
+  const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}`;
+  // rig, items: the first eye's and every eye's murals (for the probe, timing and callers that ask "anything?").
+  return { rig: ers[0].rig, items: all, eyes, layout, key, pending, glassView };
+}
+
+/** A cheap signature of an eye's line of sight (its vision's los polygon), so the mask redraws when it changes. */
+function losSig(er) {
+  const pts = er.token?.vision?.los?.points;
+  if (!pts?.length) return "none";
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) a = (a * 31 + Math.round(pts[i])) % 1000000007;
+  return `${pts.length}:${a}`;
+}
+
+/*
+ * Several eyes (0.29.0): each eye's masks are painted on their own, its line of sight put in the mask's alpha (1 where
+ * its los reaches, 0 elsewhere), then one pass takes, at each texel, the eye that sees most among those whose los
+ * reaches it: its mask, its overlay, its glass share. Where no eye's los reaches, 1 (Foundry's own vision decides:
+ * it hides that anyway). One eye: painted straight in, as before.
+ */
+const COMBINE_VERT = `
+attribute vec2 aVertexPosition; attribute vec2 aUvs;
+uniform mat3 projectionMatrix; uniform mat3 translationMatrix;
+varying vec2 vUv;
+void main() { vUv = aUvs; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`;
+const COMBINE_FRAG = `
+precision mediump float;
+varying vec2 vUv;
+uniform float uN;
+${[0, 1, 2, 3].map(k => `uniform sampler2D uM${k}; uniform sampler2D uV${k};`).join("\n")}
+void main() {
+  float best = -1.0;
+  vec4 val = vec4(1.0);
+${[0, 1, 2, 3].map(k => `  if (uN > ${k}.5) { vec4 m = texture2D(uM${k}, vUv); if (m.a > 0.5 && m.r > best) { best = m.r; val = texture2D(uV${k}, vUv); } }`).join("\n")}
+  gl_FragColor = best < 0.0 ? vec4(1.0) : vec4(val.rgb, 1.0);
+}`;
+
+/** Blends for the los in a mask's alpha: alpha to 0 (colour kept), then 1 where the los polygon is drawn. */
+function alphaBlend(renderer, id, srcA) {
+  const key = `_penumbraMuralAlpha${id}`;
+  if (renderer[key] != null) return renderer[key];
+  const gl = renderer.gl;
+  renderer.state.blendModes[id] = [gl.ZERO, gl.ONE, srcA ? gl.ONE : gl.ZERO, gl.ZERO];
+  const pm = PIXI.utils?.premultiplyBlendMode;
+  if (pm) { pm[0][id] = id; pm[1][id] = id; }
+  renderer[key] = id;
+  return id;
+}
+
+const eyePool = [];   // [{ m, o, g }] render textures per eye past the first
+const combine = { mesh: null, los: null };
+
+function poolRt(i, k, layout) {
+  const e = (eyePool[i] ??= {});
+  let rt = e[k];
+  if (!rt || rt.destroyed) rt = e[k] = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
+  else if (rt.width !== layout.tw || rt.height !== layout.th) rt.resize(layout.tw, layout.th);
+  return rt;
+}
+
+/** An eye's line of sight into the alpha of its mask `rt` (its vision's los polygon; none known: everywhere). */
+function losInto(rt, er, layout, renderer) {
+  const g = (combine.los ??= new PIXI.Graphics());
+  const [x, y, w, h] = layout.rect, sx = layout.tw / w, sy = layout.th / h;
+  g.clear();
+  g.beginFill(0xffffff, 1).drawRect(0, 0, layout.tw, layout.th).endFill();
+  g.blendMode = alphaBlend(renderer, 7276, false);
+  renderer.render(g, { renderTexture: rt, clear: false });
+  g.clear();
+  const pts = er.token?.vision?.los?.points;
+  g.beginFill(0xffffff, 1);
+  if (pts?.length >= 6) g.drawPolygon(pts.map((v, k) => (k % 2 ? (v - y) * sy : (v - x) * sx)));
+  else g.drawRect(0, 0, layout.tw, layout.th);
+  g.endFill();
+  g.blendMode = alphaBlend(renderer, 7277, true);
+  renderer.render(g, { renderTexture: rt, clear: false });
+}
+
+/** One pass: the eye that sees most, where its los reaches; `values` the textures whose value is taken (masks, overlays, glass). */
+function combineInto(target, masks, values, layout, renderer) {
+  if (!combine.mesh || combine.mesh.destroyed) {
+    const geom = new PIXI.Geometry().addAttribute("aVertexPosition", [0, 0, 1, 0, 1, 1, 0, 1], 2).addAttribute("aUvs", [0, 0, 1, 0, 1, 1, 0, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
+    const st = PIXI.State.for2d();
+    st.blend = false;
+    combine.mesh = new PIXI.Mesh(geom, PIXI.Shader.from(COMBINE_VERT, COMBINE_FRAG, { uN: 0 }), st);
+  }
+  const u = combine.mesh.shader.uniforms;
+  u.uN = masks.length;
+  for (let k = 0; k < 4; k++) { u[`uM${k}`] = masks[k] ?? masks[0]; u[`uV${k}`] = values[k] ?? values[0]; }
+  combine.mesh.scale.set(layout.tw, layout.th);
+  renderer.render(combine.mesh, { renderTexture: target, clear: true });
+}
+
+/**
+ * Paint what the plan asks into `out` ({ rt, ort?, grt? }): one eye straight in; several, each on its own and then
+ * combined (above).
+ */
+function paintEyes(p, layout, ss, out, renderer) {
+  const P = state.painter, o = { maxSteps: MAX_SAMPLES, lightSamples: 1, supersample: ss, eyeSize: eyeSizePx() };
+  stats.eyes = p.eyes.length;
+  if (p.eyes.length === 1) {
+    const it = p.eyes[0].items;
+    P.paint(out.rt, layout, p.rig, it, { ...o, grey: true });
+    if (out.ort) P.paint(out.ort, layout, p.rig, it, { ...o, grey: "overlay" });
+    if (out.grt) P.paint(out.grt, layout, p.rig, it, { ...o, grey: "glass" });
+    return;
+  }
+  const M = [], O = [], G = [];
+  p.eyes.forEach(({ er, items }, i) => {
+    const m = poolRt(i, "m", layout);
+    P.paint(m, layout, er.rig, items, { ...o, grey: true });
+    losInto(m, er, layout, renderer);
+    M.push(m);
+    if (out.ort) { const t = poolRt(i, "o", layout); P.paint(t, layout, er.rig, items, { ...o, grey: "overlay" }); O.push(t); }
+    if (out.grt) { const t = poolRt(i, "g", layout); P.paint(t, layout, er.rig, items, { ...o, grey: "glass" }); G.push(t); }
+  });
+  combineInto(out.rt, M, M, layout, renderer);
+  if (out.ort) combineInto(out.ort, M, O, layout, renderer);
+  if (out.grt) combineInto(out.grt, M, G, layout, renderer);
+  stats.eyes = p.eyes.length;
 }
 
 /** Bring the eye shadow up to date (each frame, before the canvas renders; cheap when nothing changed). */
@@ -358,7 +495,7 @@ export function update() {
     if (!p || !mask) {
       if (!mask && deps?.enabled?.() !== false && eyeRig()) stats.noMask++;
       if (timing.on) timing.update.push(performance.now() - tu);
-      setDoors(act ? coveredIds() : null, act ? eyeRig()?.token ?? null : null);
+      setDoors(act ? coveredIds() : null, act ? eyeTokens() : null);
       return off();
     }
     let redraw = p.key !== state.key || !state.rt || state.rt.destroyed;
@@ -380,14 +517,13 @@ export function update() {
       if (!state.ort || state.ort.destroyed) state.ort = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
       else if (state.ort.width !== layout.tw || state.ort.height !== layout.th) state.ort.resize(layout.tw, layout.th);
       try {
-        state.painter.paint(state.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: ss, eyeSize: eyeSizePx() });
-        state.painter.paint(state.ort, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "overlay", supersample: ss, eyeSize: eyeSizePx() });
         // 0.24.0: the glass share seen, only while a Bars-are-glass mural has Frost or Ripple (one more pass).
         if (p.glassView) {
           if (!state.grt || state.grt.destroyed) state.grt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
           else if (state.grt.width !== layout.tw || state.grt.height !== layout.th) state.grt.resize(layout.tw, layout.th);
-          state.painter.paint(state.grt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: "glass", supersample: ss, eyeSize: eyeSizePx() });
         }
+        // 0.29.0: every eye's (paintEyes).
+        paintEyes(p, layout, ss, { rt: state.rt, ort: state.ort, grt: p.glassView ? state.grt : null }, renderer);
         state.glassOn = !!p.glassView;
       }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
@@ -400,7 +536,7 @@ export function update() {
     } else stats.kept++;
     attach(mask);
     state.failed = false;
-    setDoors(coveredIds(), eyeRig()?.token ?? null);
+    setDoors(coveredIds(), eyeTokens());
     if (timing.on) timing.update.push(performance.now() - tu);
   } catch (err) {
     stats.error = String(err);
@@ -422,7 +558,9 @@ const doors = { ids: new Set(), viewer: null, announced: new Set() };
 function setDoors(ids, viewer) {
   const next = new Set(ids ?? []), was = doors.ids;
   const changed = new Set();
-  const sameViewer = (doors.viewer?.document ?? doors.viewer) === (viewer?.document ?? viewer);
+  // 0.29.0: `viewer` is the eyes' tokens (a list): the same eyes if the same tokens, in order.
+  const idsOf = v => (Array.isArray(v) ? v : v ? [v] : []).map(t => t?.document?.id ?? t?.id ?? "").join(",");
+  const sameViewer = idsOf(doors.viewer) === idsOf(viewer);
   for (const id of next) if (!was.has(id) || !sameViewer) changed.add(id);
   for (const id of was) if (!next.has(id) || !sameViewer) changed.add(id);
   doors.ids = next;
@@ -463,8 +601,8 @@ function tokenDocOf(v) {
 export function coversDoorSight(wall, viewer) {
   const id = typeof wall === "string" ? wall : wall?.document?.id ?? wall?.id;
   if (!id || !viewer || !deps || state.failed || !active()) return false;
-  const t = eyeRig()?.token;
-  if (!t || !sameToken(viewer, t)) return false;
+  // 0.29.0: any of the eyes' tokens (each has its own eye shadow in the mask).
+  if (!eyeTokens().some(t => sameToken(viewer, t))) return false;
   return coveredNow(id);
 }
 
@@ -483,6 +621,11 @@ function coveredNow(id) {
     if (deps.imageFor(src, EYE_IMAGE)?.texture) return piecesMapped(e.doc);
   }
   return false;
+}
+
+/** The tokens the eye shadow is drawn from now (0.29.0: several). */
+function eyeTokens() {
+  return eyeRigs().map(er => er.token).filter(Boolean);
 }
 
 /** Every door coveredNow says yes to (for doorSightChanged). */
@@ -544,6 +687,7 @@ function probeRow() {
     eye: (() => { const e = eyeRig(); return e ? [r(e.eye.x), r(e.eye.y), Math.round(e.eye.z / deps.pxPerUnit() * 10) / 10, Math.round(e.rig.floor / deps.pxPerUnit() * 10) / 10] : null; })(),
     current: !!p?.key && p.key === state.key,
     covers: coversDoorSight(id, eyeRig()?.token ?? null),
+    eyes: eyeRigs().length,
     sprite: !!state.sprite && state.sprite.parent === visionMask() && state.sprite.visible,
     maskRenders: probe.maskRenders, maskWithSprite: probe.maskWithSprite, draws: stats.draws - probe.draws
   };
@@ -767,7 +911,7 @@ function fogMask() {
     else if (fog.rt.width !== layout.tw || fog.rt.height !== layout.th) fog.rt.resize(layout.tw, layout.th);
     state.painter ??= new MuralPainter(renderer);
     const prev = renderer.renderTexture?.current ?? null;
-    try { state.painter.paint(fog.rt, layout, p.rig, p.items, { maxSteps: MAX_SAMPLES, lightSamples: 1, grey: true, supersample: true, eyeSize: eyeSizePx() }); }
+    try { paintEyes(p, layout, true, { rt: fog.rt }, renderer); }
     finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
     fog.key = p.key;
     fog.layout = layout;
@@ -893,29 +1037,45 @@ function crossesInPlan(m, a, b) {
  * view. False when it can't be told (no viewer, the viewer itself, nothing in the way).
  */
 export function hidesToken(token) {
-  if (!deps || !active() || !token || token === viewer()) return false;
-  const er = eyeRig();
-  if (!er) return false;
+  if (!deps || !active() || !token) return false;
+  const ers = eyeRigs();
+  // One of the eyes itself: never hidden (it's where they look from).
+  if (!ers.length || ers.some(er => er.token === token)) return false;
   const k = deps.pxPerUnit(), d = token.document ?? {};
   const size = canvas.dimensions?.size ?? 100;
   const c = token.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * size / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * size / 2 };
   const th = Number(d.flags?.["wall-height"]?.tokenHeight);
   const h = (th > 0 ? th : Math.max(Number(d.width) || 1, Number(d.height) || 1) * gridDist()) * k;
   const z0 = (Number(d.elevation) || 0) * k;
-  const list = [];
+  const murals = [];
   for (const { e, src } of sightMurals()) {
     const px = pixelsFor(src);
     if (!px) return false;   // its image not read yet: Foundry's answer stands
-    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px), eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc) / 2 });
+    murals.push({ e, read: pixelReader(px) });
   }
-  if (!list.length) return false;
-  const E = er.eye, dx = c.x - E.x, dy = c.y - E.y, dl = Math.hypot(dx, dy) || 1;
-  const sx = -dy / dl, sy = dx / dl, half = (Number(d.width) || 1) * size / 3;
-  for (const o of [0, -half, half]) for (const f of [0.05, 0.5, EYE]) {
-    const p = { x: c.x + sx * o, y: c.y + sy * o, z: z0 + f * h };
-    if (seenFrom(E.z, p, list)) return false;
+  if (!murals.length) return false;
+  // 0.29.0: hidden only if every eye whose line of sight reaches it is blocked (an eye that can't see it at all for
+  // plain walls doesn't count; none reaches it: Foundry hides it anyway, or something else shows it: leave it).
+  let reached = 0;
+  for (const er of ers) {
+    if (!losReaches(er, c)) continue;
+    reached++;
+    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc) / 2 }));
+    const E = er.eye, dx = c.x - E.x, dy = c.y - E.y, dl = Math.hypot(dx, dy) || 1;
+    const sx = -dy / dl, sy = dx / dl, half = (Number(d.width) || 1) * size / 3;
+    for (const o of [0, -half, half]) for (const f of [0.05, 0.5, EYE]) {
+      const p = { x: c.x + sx * o, y: c.y + sy * o, z: z0 + f * h };
+      if (seenFrom(E.z, p, list)) return false;
+    }
   }
-  return true;
+  return reached > 0;
+}
+
+/** Does this eye's line of sight (its vision's los polygon) reach the point? Unknown: yes. */
+function losReaches(er, pt) {
+  const los = er.token?.vision?.los;
+  if (!los || typeof los.contains !== "function") return true;
+  try { return los.contains(pt.x, pt.y); } catch { return true; }
 }
 
 /**
@@ -929,24 +1089,31 @@ export function hidesToken(token) {
 export function hidesDoor(control, point) {
   const wall = control?.wall?.document ?? control?.wall ?? null;
   if (!deps || !active() || !wall || !point) return false;
-  const er = eyeRig();
-  if (!er) return false;
+  const ers = eyeRigs();
+  if (!ers.length) return false;
   const k = deps.pxPerUnit(), wh = wall.flags?.["wall-height"] ?? {};
   const b = Number(wh.bottom), t = Number(wh.top);
   const bottom = (Number.isFinite(b) && wh.bottom !== null && wh.bottom !== "" ? b : deps.wallFloor?.(wall) ?? 0) * k;
   const top = Number.isFinite(t) && wh.top !== null && wh.top !== "" ? t * k : bottom + 2 * gridDist() * k;
-  const list = [];
+  const murals = [];
   for (const { e, src } of sightMurals()) {
     if ((e.wall ?? e.doc?.id) === wall.id) continue;
     const px = pixelsFor(src);
     if (!px) return false;
-    list.push({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read: pixelReader(px), eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc) / 2 });
+    murals.push({ e, read: pixelReader(px) });
   }
-  if (!list.length) return false;
-  for (const f of [0.05, 0.5, 0.95]) {
-    if (seenFrom(er.eye.z, { x: point.x, y: point.y, z: bottom + f * (top - bottom) }, list)) return false;
+  if (!murals.length) return false;
+  // 0.29.0: as hidesToken, over every eye whose line of sight reaches it.
+  let reached = 0;
+  for (const er of ers) {
+    if (!losReaches(er, point)) continue;
+    reached++;
+    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc) / 2 }));
+    for (const f of [0.05, 0.5, 0.95]) {
+      if (seenFrom(er.eye.z, { x: point.x, y: point.y, z: bottom + f * (top - bottom) }, list)) return false;
+    }
   }
-  return true;
+  return reached > 0;
 }
 
 function tearDown() {
@@ -963,6 +1130,9 @@ function tearDown() {
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;
   fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;
+  for (const e of eyePool) for (const rt of Object.values(e)) rt?.destroy?.(true);
+  eyePool.length = 0;
+  combine.mesh?.destroy(); combine.los?.destroy(); combine.mesh = combine.los = null;
   doors.ids = new Set(); doors.viewer = null; doors.announced = new Set();
   leanCache.key = null; leanCache.map.clear();
   state.sprite = state.rt = state.painter = null;
@@ -1121,4 +1291,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { eyeSizeAt, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };
+export const _test = { eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };
