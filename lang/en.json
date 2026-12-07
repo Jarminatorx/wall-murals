@@ -80,7 +80,7 @@
       "Fit_fit": "Fit",
       "Fit_cover": "Cover",
       "Fit_height": "Wall height from image",
-      "TopLocked": "Locked to the Mural image's height (Fit: Wall height from image).",
+      "TopLocked": "Wall Top is disabled: it follows the Mural image's height (Fit: Wall height from image), set when you press Update.",
       "Fill": "Fill",
       "FillHint": "The wall outside the image (Tile off). The light takes this colour by Fill's Opacity: black is a solid wall, a colour a glass of that colour.",
       "FillOpacity": "Opacity",

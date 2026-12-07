@@ -79,8 +79,8 @@ const CSS = `
 .pwm-section .pwm-row > .pwm-ctl > button { flex: 0 0 auto; width: 28px; padding: 0; margin: 0; }
 .pwm-section .pwm-status { margin: 0.1rem 0 0; }
 .pwm-section .pwm-status.pwm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
-.pwm-top-locked input { opacity: 0.5; pointer-events: none; }
-.pwm-top-note { flex: 0 0 100%; margin: 0.15rem 0 0; font-size: var(--font-size-12, 12px); opacity: 0.75; }
+.pwm-top-locked { opacity: 0.4; pointer-events: none; filter: grayscale(1); }
+.pwm-top-note { flex: 0 0 100%; margin: 0.15rem 0 0.35rem; font-size: var(--font-size-12, 12px); color: var(--color-level-warning, #ee9b3a); }
 `;
 
 function injectCSS() {
@@ -406,26 +406,33 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const opened = (() => { const h = heightFields(); return { top: h.top?.value, bottom: h.bottom?.value }; })();
     /**
      * 0.26.0 (the user): with Fit "Wall height from image" (Mural on, not a door), Wall Height's Wall Top is the image's
-     * height for the wall's length: filled in here (saved with Update; the GM's client keeps it so when the wall is
-     * dragged longer), greyed out, with a note under it. Any other Fit: the field is the user's again.
+     * height for the wall's length. 0.30.0 (the user: writing it into Wall Height's slider live made both sliders
+     * chunky, and stuck below zero): the sheet no longer touches its value. The Wall Top row is disabled (greyed, not
+     * submitted) with a warning under it; on Update the GM's client sets Wall Top from the image (murals.js
+     * syncImageTop, as when the wall is dragged). Any other Fit: the row is the user's again, as it was.
      */
+    const topBox = () => {
+      const h = heightFields(), el = h.top;
+      if (!el) return null;
+      // The smallest box round Wall Top that doesn't hold Wall Bottom too (its form group, unless they share one).
+      let box = el;
+      while (box.parentElement && box.parentElement !== form && !(h.bottom && box.parentElement.contains(h.bottom)) && !box.classList?.contains("form-group")) box = box.parentElement;
+      return box;
+    };
     const lockTop = () => {
-      const el = heightFields().top;
-      if (!el) return;
-      const grp = el.closest(".form-group") ?? el.parentElement;
+      const box = topBox();
+      if (!box) return;
       const values = readValues(form);
       const on = muralOn() && heightFromImageOn(values) && !isDoorWall();
-      if (on) {
-        const bf = Number(heightFields().bottom?.value);
-        const t = imageTopOf?.(doc, values, heightFields().bottom?.value !== "" && Number.isFinite(bf) ? bf : null, () => { if (!closed) { lockTop(); ctl.changed(); } }) ?? null;
-        if (t !== null && Number(el.value) !== t) el.value = String(t);
+      const controls = [box, ...box.querySelectorAll("input, select, button, range-picker, textarea")].filter(c => "disabled" in c);
+      for (const c of controls) {
+        if (on && !c.dataset.pwmLocked) { c.dataset.pwmLocked = c.disabled ? "was" : "1"; c.disabled = true; }
+        else if (!on && c.dataset.pwmLocked) { c.disabled = c.dataset.pwmLocked === "was"; delete c.dataset.pwmLocked; }
       }
-      el.readOnly = on;
-      el.setAttribute("aria-readonly", on ? "true" : "false");
-      el.title = on ? L("TopLocked") : "";
-      grp?.classList.toggle("pwm-top-locked", on);
-      let note = grp?.querySelector(":scope > .pwm-top-note");
-      if (on && grp && !note) { note = document.createElement("p"); note.className = "pwm-top-note hint"; note.textContent = L("TopLocked"); grp.append(note); }
+      box.classList.toggle("pwm-top-locked", on);
+      box.title = on ? L("TopLocked") : "";
+      let note = form.querySelector(".pwm-top-note");
+      if (on && !note) { note = document.createElement("p"); note.className = "pwm-top-note hint"; note.textContent = L("TopLocked"); box.after(note); }
       if (!on) note?.remove();
     };
     const editedHeights = () => {

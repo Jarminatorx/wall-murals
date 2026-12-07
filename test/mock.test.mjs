@@ -497,6 +497,18 @@ const result = await page.evaluate(async () => {
       await new Promise(r => setTimeout(r, 120)); await frames(2); pv.stage.draw();
       const t0 = [...(winEl.querySelector(".pwm-pv-dims")?.querySelectorAll("text") ?? [])].map(t => t.textContent);
       check("0.25 window: Sight as the wall, the eye's height still drawn and labelled", Number.isFinite(pv.stage.last?.eyeY) && t0.some(t => t.includes("EyeLine")), JSON.stringify([pv.stage.last?.eyeY, t0]));
+      // 0.30.0 (the user: the eye line vanished with Door on): the same with the wall a door.
+      {
+        const dsel = form.querySelector('select[name="door"]'), dwas = dsel?.value, docWas = sheetApp.document.door;
+        if (dsel) { dsel.value = "1"; } sheetApp.document.door = 1;
+        (dsel ?? ss).dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise(r => setTimeout(r, 120)); await frames(2); pv.stage.draw();
+        const td = [...(winEl.querySelector(".pwm-pv-dims")?.querySelectorAll("text") ?? [])].map(t => t.textContent);
+        check("0.30 window: on a door, the eye's height still drawn and labelled", Number.isFinite(pv.stage.last?.eyeY) && td.some(t => t.includes("EyeLine")), JSON.stringify([pv.stage.last?.eyeY, td, !!dsel]));
+        if (dsel) dsel.value = dwas; sheetApp.document.door = docWas;
+        (dsel ?? ss).dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise(r => setTimeout(r, 120)); await frames(2);
+      }
       const cl0 = CC._test.controls.get(sheetApp)?.card?.last;
       check("0.25 card: the sheet's card draws no eye-height-only line", !Number.isFinite(cl0?.eyeY), cl0?.eyeY);
       ss.value = "image"; ss.dispatchEvent(new Event("change", { bubbles: true }));
@@ -945,14 +957,19 @@ const result = await page.evaluate(async () => {
     Hooks.callAll("renderWallConfig", happ, fh);
     await new Promise(r => setTimeout(r, 80)); await new Promise(r => requestAnimationFrame(r));
     const top = fh.querySelector('[name="flags.wall-height.top"]'), grp = top.closest(".form-group");
-    check("0.26 sheet: Wall height from image fills Wall Top (bottom + length × h ÷ w)", Number(top.value) === 12, top.value);
-    check("0.26 sheet: Wall Top greyed out and locked, with a note", top.readOnly && grp.classList.contains("pwm-top-locked") && !!grp.querySelector(".pwm-top-note")?.textContent.includes("TopLocked"), grp.outerHTML.slice(0, 300));
+    // 0.30.0 (the user: writing Wall Top live made Wall Height's sliders chunky and stuck): the row disabled, its value left.
+    check("0.30 sheet: Wall height from image leaves Wall Top's value alone", top.value === "5", top.value);
+    check("0.30 sheet: Wall Top disabled and greyed, with a warning under it", top.disabled && grp.classList.contains("pwm-top-locked") && fh.querySelectorAll(".pwm-top-note").length === 1 && fh.querySelector(".pwm-top-note").textContent.includes("TopLocked"), grp.outerHTML.slice(0, 200));
     const bot = fh.querySelector('[name="flags.wall-height.bottom"]');
-    bot.value = "4"; bot.dispatchEvent(new Event("input", { bubbles: true }));
-    check("0.26 sheet: a new Wall Bottom moves Wall Top with it", Number(top.value) === 14, top.value);
+    bot.value = "-4"; bot.dispatchEvent(new Event("input", { bubbles: true }));
+    check("0.30 sheet: Wall Bottom moves freely (below zero too), Wall Top untouched", top.value === "5" && !bot.disabled && bot.value === "-4", `${top.value} ${bot.value}`);
     const fitSel = fh.querySelector('[name="flags.penumbra-wall-murals.mural.fit"]');
     fitSel.value = "stretch"; fitSel.dispatchEvent(new Event("change", { bubbles: true }));
-    check("0.26 sheet: another Fit, Wall Top the user's again", !top.readOnly && !grp.classList.contains("pwm-top-locked") && !grp.querySelector(".pwm-top-note"));
+    check("0.30 sheet: another Fit, Wall Top the user's again", !top.disabled && !grp.classList.contains("pwm-top-locked") && !fh.querySelector(".pwm-top-note"));
+    fitSel.value = "height"; fitSel.dispatchEvent(new Event("change", { bubbles: true }));
+    top.disabled = false;   // a disabled field Wall Height had of its own stays so
+    fitSel.value = "stretch"; fitSel.dispatchEvent(new Event("change", { bubbles: true }));
+    check("0.30 sheet: on and off again, as it was", !top.disabled);
     Hooks.callAll("closeWallConfig", happ);
     fh.remove();
     // The canvas: the GM's client writes Wall Height's flag, and again when the wall is dragged longer.

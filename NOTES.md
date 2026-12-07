@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.29.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.30.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.30.0 (2026-12-07: the user's checks; Wall Top locked, not written)
+
+- **The user's checks:** Glass None / Bars / Gaps live: good. Frost keeps the eye shadow's edge sharp: good. Dragging a wall end with "Wall height from image": works.
+- **Wall Height's sliders** (the user: with "Wall height from image" on, Wall Bottom's slider chunky; slid below zero, both sliders stuck; hard to get back after switching Fit; "can the Wall Top become totally greyed out and get a warning that it is disabled"): 0.26.0 wrote the image's top into Wall Height's Wall Top field on every Wall Bottom input, fighting its sliders. Now the sheet leaves Wall Top's value alone: its row (the smallest box round it that doesn't hold Wall Bottom) is disabled (greyed, not submitted), with a warning under it (lang `TopLocked`). Wall Bottom moves freely. On Update the GM's client sets Wall Top from the image (`syncImageTop`, as when a wall end is dragged). Another Fit gives the row back exactly as it was (a control Wall Height had disabled itself stays so).
+- **The window's eye line on a door** (the user: it vanishes when Door is turned on): not reproduced headless (the mock now checks it on a door: drawn and labelled). Asked the user which door and what they see.
+- **Tests:** mock 438 (the 0.26 sheet checks now: Wall Top's value left, disabled with a warning, Bottom free below zero, another Fit restores it, on and off again as it was; plus the window's eye line on a door), the rest as 0.29.0.
 
 ## 0.29.0 (2026-12-06: several eyes)
 
