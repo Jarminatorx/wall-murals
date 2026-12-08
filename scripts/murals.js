@@ -504,6 +504,17 @@ function doorOf(doc, heights) {
   return { pieces: coreDoorLeaves(doc, OPEN_STATE()).filter(carriesImage).map(p => (raised ? { ...p, ...raised } : p)), doorway: null };
 }
 
+/**
+ * An open door with nothing of its leaves in the doorway to cast (0.32.0, the user: an open Ascend / Descend / Slide
+ * door said "No light casts it yet"): the sheet says the door's open instead.
+ */
+function doorOpenClear(doc) {
+  try {
+    if (!isDoor(doc) || doc.ds !== OPEN_STATE()) return false;
+    return doorOf(doc, wallHeights(doc, doc.flags?.[MODULE_ID]?.[FLAG] ?? {})).pieces.length === 0;
+  } catch { return false; }
+}
+
 /** A doorway band { bottom, top } within the wall's heights, or null (none given, or the whole wall). */
 function bandOf(b, heights) {
   const lo = num(b?.bottom), hi = num(b?.top);
@@ -1154,7 +1165,7 @@ Hooks.once("init", () => {
     murals.dirty = true;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
   });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, imageTopOf }));
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, imageTopOf, doorOpenClear }));
   // Panel kit 1.6: this module's rows in Game Settings, one compact line each (description behind a (?), the
   // `.Short` description after the title).
   Hooks.on("renderSettingsConfig", (app, element) => {
@@ -1190,4 +1201,4 @@ Hooks.once("init", () => {
 });
 
 /** For tests. */
-export const _test = { wallFloor, eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop };
+export const _test = { wallFloor, eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear };

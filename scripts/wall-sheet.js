@@ -171,7 +171,7 @@ function keepPlaced(form, section) {
 }
 
 /** Add the Mural section to a Wall config sheet (once per render). `preview(id, values | null)`: the live preview. */
-export function addWallSection(app, element, { preview, sizeOf, castersOf, sightOf, imageTopOf } = {}) {
+export function addWallSection(app, element, { preview, sizeOf, castersOf, sightOf, imageTopOf, doorOpenClear } = {}) {
   try {
     const doc = app?.document;
     if (!doc || !game.user?.isGM) return;
@@ -380,6 +380,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       else if (src && imageState(src) === "error") msg = L("StatusImageError");
       else if (blocks) msg = L("LightNote");
       else if ((v.alphaGain ?? 1) <= 0 && (v.alphaLift ?? 0) <= 0 && (v.repeat || fo <= 0)) msg = L("StatusClear");
+      else if (n === 0 && doorOpenClear?.(doc)) { msg = L("StatusDoorOpen"); warn = false; }
       else if (n === 0) msg = L("StatusNoLight");
       else if (n > 0) { msg = game.i18n.format("PENUMBRA_MURALS.Sheet.StatusCasting", { n }); warn = false; icon = "fa-circle-check"; }
       if (warn && msg) icon = "fa-triangle-exclamation";

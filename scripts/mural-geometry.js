@@ -718,14 +718,24 @@ export function withSolid(T, solid) {
 }
 export const solidAlpha = solid => 1 - 0.5 * solid;
 
-/** Straight RGBA from blurred copy `lod` (fractional: between two copies, mixed premultiplied). */
-function blurred(blur, u, v, lod, levels) {
+/**
+ * Straight RGBA from blurred copy `lod` (fractional: between two copies, mixed premultiplied), and (0.32.0) how much
+ * it may count as a pane: the image's own sharp alpha there (blurPaneW). A blurred reading where a solid meets a hole
+ * is part-alpha in the solid's colour, and read as a dark pane it darkened every soft edge (the user's dark lines).
+ */
+function blurred(blur, u, v, lod, levels, invert = false) {
   const l = Math.min(levels - 1, Math.max(0, lod)), k0 = Math.floor(l), k1 = Math.min(levels - 1, k0 + 1), f = l - k0;
   const a = blur(u, v, k0), b = f > 0 ? blur(u, v, k1) : a;
   const A = a[3] * (1 - f) + b[3] * f;
   const rgb = [0, 1, 2].map(c => (A > 1e-4 ? (a[c] * a[3] * (1 - f) + b[c] * b[3] * f) / A : 0));
-  return [...rgb, A];
+  return [...rgb, A, blurPaneW(blur(u, v, 0)[3], invert)];
 }
+
+/** Whether colour may count at a sharp alpha (texelModel's rule: not a clear hole, not a solid). */
+export const blurPaneW = (a, invert = false) => {
+  const g = invert ? 1 - a : a;
+  return Math.min(1, Math.max(0, Math.min(g / HOLE_ALPHA, (1 - g) / SOLID_EDGE)));
+};
 
 /** A box filter's share of an edge `inside` px inside it, `width` wide (0 wide: a hard edge). */
 const ramp = (inside, width) => (width > 0 ? Math.min(1, Math.max(0, 0.5 + inside / width)) : inside >= 0 ? 1 : 0);
@@ -813,7 +823,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   // The thickened copy that keeps each step from jumping over a feature (`sample(u, v, level)`).
   const level = thin ? 0 : levelFor(texelsCrossed(m, look, span, ve, V[2], texW, texH) / ns, levels);
   const lod = gapLod(m, look, gap, texW, texH);
-  const read = (u, v) => (blur && lod > 0 && lod >= level ? blurred(blur, u, v, lod, blurLevels) : sample(u, v, level));
+  const read = (u, v) => (blur && lod > 0 && lod >= level ? blurred(blur, u, v, lod, blurLevels, !!look.alphaInvert) : sample(u, v, level));
   const gapU = gap * Math.abs((m.u1 ?? 1) - (m.u0 ?? 0)) / m.len, gapV = gap / (m.top - m.bottom);
   // A solid: the image pushed straight through the thickness. The light through it is the least that gets
   // past any step (a solid feature anywhere on the way stops it: crisp, one continuous shadow), darkened

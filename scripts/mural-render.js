@@ -123,6 +123,7 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
   vec3 rgb; float a;
+  float paneW = 1.0, holeW = 1.0;   // 0.32.0: how much a blurred reading may count as a pane, and as not a hole (below)
   if (uBlurLevels > 0.5 && lod > 0.0 && lod >= level) {
     // 0.27.0 (the user: a rail at eye height still hid the far floor; averaging left bright rims): the eye shadow's
     // passes read the opened copies (bulbUniforms: each texel the clearest of the block it covers) at nine points
@@ -136,13 +137,14 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
     // a gap the finer copy holds).
     vec4 c0 = vec4(0.0), c1 = vec4(0.0);
     float d0 = 2.0, d1 = 2.0;
+    vec2 oBest = vec2(0.0);
     for (int s = 0; s < 9; s++) {
       float fs = float(s), row = floor(fs / 3.0);
       if (!open && s > 0) break;
       vec2 o = open ? vec2(fs - 3.0 * row - 1.0, row - 1.0) * span : vec2(0.0);
       vec4 x0 = blurCopy(q + o, k0), x1 = blurCopy(q + o, k1);
       float e0 = uAlpha.z > 0.5 ? 1.0 - x0.a : x0.a, e1 = uAlpha.z > 0.5 ? 1.0 - x1.a : x1.a;
-      if (e0 < d0) { d0 = e0; c0 = x0; }
+      if (e0 < d0) { d0 = e0; c0 = x0; oBest = o; }
       if (e1 < d1) { d1 = e1; c1 = x1; }
     }
     vec4 c = mix(c0, c1, l - k0);
@@ -155,6 +157,15 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
     }
     a = c.a;
     rgb = a > 1e-4 ? c.rgb / a : vec3(0.0);
+    // 0.32.0 (the user: dark lines along the edges of shadows, and at Gain 0): a blurred reading where a solid meets a
+    // hole is part-alpha with the solid's colour, so it read as a dark pane: the light and the overlay were darkened
+    // along every soft edge. Whether colour counts is the image's own there (its sharp copy where the reading was
+    // taken: a pane, not a hole or a solid), as texelModel has it. And the overlay doesn't dim where the eye's
+    // clearest reading was taken in a hole (its part-alpha is the smoothing, not something seen through).
+    float ao = blurCopy(q + oBest, 0.0).a;
+    float aoG = uAlpha.z > 0.5 ? 1.0 - ao : ao;
+    paneW = clamp(min(aoG / ${HOLE_ALPHA.toFixed(4)}, (1.0 - aoG) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0);
+    if (open) holeW = clamp(aoG / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0);
   } else {
     // Level "level" of the stacked copies (never bleeding into the next: clamped half a texel inside).
     q.y = clamp(q.y, 0.5 / uTexSize.y, 1.0 - 0.5 / uTexSize.y);
@@ -172,7 +183,7 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
     return vec3(cov >= 1.0 ? gi : mix(fg, gi, cov));
   }
   // 0.24.0: the pane map (texelModel): 1 in a pane, 0 along the soft rim between a solid and a hole.
-  float pane = uPane > 0.5 ? texture2D(uImage, vec2(q.x, (uRows - 1.0 + clamp(q.y, 0.5 / uTexSize.y, 1.0 - 0.5 / uTexSize.y)) / uRows)).r : 1.0;
+  float pane = (uPane > 0.5 ? texture2D(uImage, vec2(q.x, (uRows - 1.0 + clamp(q.y, 0.5 / uTexSize.y, 1.0 - 0.5 / uTexSize.y)) / uRows)).r : 1.0) * holeW;
   vec3 img;
   if (gMode > 2.5) img = vec3(1.0 - (uGlass > 0.5 && uGlass < 1.5 ? dens : 1.0));   // 1 − the glass share
   else if (uGlass > 0.5 && uGlass < 1.5) img = clamp(vec3(1.0) - dens * (vec3(1.0) - uTint), 0.0, 1.0);
@@ -186,7 +197,7 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
     if (uVivid > 0.0 && hiC > 1e-4) rgb += (rgb / hiC - rgb) * uVivid;
     // mural-geometry.js texelModel: (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids,
     // not the rim between them: 0.24.0); the overlay dims by the panes only.
-    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * pane;
+    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * pane * paneW;
     img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
     if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
   }
