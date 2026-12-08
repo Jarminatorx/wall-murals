@@ -1,10 +1,18 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.32.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.33.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.33.0 (2026-12-07: the eye shadow's overlay read sharp; open door status for core doors)
+
+- **The user's look at 0.32.0** (five screenshots): black outlines still along the bars, on a plain wall; on a core Descend door (light blocked by the door) only the outlines, over darkness; Gain 0.7 darker, Gain 0 like the plain wall's outlines over dark grey; with Slow Doors as the plain wall; a player's side just the lines and dark blobs. And no new message on an open core door.
+- **Why the lines:** they were the eye shadow's overlay (it multiplies the finished picture, so it draws over darkness too, and at Gain 0, where sight passes everything, it still drew them). It read the image smoothed (bilinear, and blurred for the eye's span), so at every bar's edge it read a part-alpha texel in the bar's black: a dark pane. 0.32.0 fixed that only in the blurred readings; the bilinear ones (near the wall, or a point eye) kept it. Reproduced headless: a grille with art's part-alpha edge texels, the whole floor scanned: ~20 000 seen texels dimmed (to black near the eye; at Gain 0 too).
+- **Now** (mural-render.js wallRead, the overlay pass of the eye shadow only): the overlay reads the image sharp, its own texels (nearest), across the eye's span the clearest (as sight does); a texel the eye can't see through itself (below Limited: an opaque bar) is seen round, so it leaves the picture as it is; a pane colours it, a thinned solid (Gain < 1) dims it. The colour sums moved into `colourOf` / `densOf` (two call sites, small). Headless: no seen texel dimmed, near, far and at Gain 0 (the wall's own line aside).
+- **Open door status:** core doors' open leaves are raised, lowered or slid out and clipped away when drawn, so 0.32.0's "nothing in the doorway" test missed them. Now any open door with nothing casting says "The door is open, so its mural casts nothing right now."
+- **Tests:** render 151 (+3: the whole-floor overlay scan, near, far, Gain 0), mock 442 (open-door checks reworked), the rest as 0.32.0.
 
 ## 0.32.0 (2026-12-07: dark rims; an open door's status)
 

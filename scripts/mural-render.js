@@ -107,6 +107,39 @@ ${fx.FX_WARP_GLSL}
  * One reading of the image at q (after the warp, before Tile): mural-geometry.js wallTexel's read. 0.23.0: called once,
  * inside wallT's two-pass loop (Swirl speed's second reading), so it's inlined once (0.21.2's lesson).
  */
+/** mural-geometry.js alphaGrade: the density of a texel of alpha a (Invert, Gamma, Lift, Gain). */
+float densOf(float a) {
+  float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
+  float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
+  return clamp(uAlpha.x + (uAlpha.y - uAlpha.x) * ag, 0.0, 1.0);
+}
+/**
+ * mural-geometry.js texelModel: what a texel (straight rgb, alpha a) does to the light (gMode 0), the overlay (2) or
+ * the glass share (3); pane: the pane map's weight; paneW: whether colour may count (0.32.0); dens: its density.
+ */
+vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
+  float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
+  dens = densOf(a);
+  vec3 img;
+  if (gMode > 2.5) img = vec3(1.0 - (uGlass > 0.5 && uGlass < 1.5 ? dens : 1.0));   // 1 − the glass share
+  else if (uGlass > 0.5 && uGlass < 1.5) img = clamp(vec3(1.0) - dens * (vec3(1.0) - uTint), 0.0, 1.0);
+  else if (uGlass > 1.5) img = clamp(gMode > 1.5 ? uTint * (1.0 - pane * dens) : (1.0 - dens) * uTint, 0.0, 1.0);
+  else {
+    rgb *= uGrade.x;
+    float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    rgb = l + (rgb - l) * uGrade.y;
+    rgb = clamp((rgb - 0.5) * uGrade.z + 0.5, 0.0, 1.0);
+    float hiC = max(rgb.r, max(rgb.g, rgb.b));
+    if (uVivid > 0.0 && hiC > 1e-4) rgb += (rgb / hiC - rgb) * uVivid;
+    // (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids, not the rim between them:
+    // 0.24.0); the overlay dims by the panes only.
+    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * pane * paneW;
+    img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
+    if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
+  }
+  return img;
+}
+
 vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, out float fillW) {
   float cov = 1.0;
   if (uFxTile > 0.5) q = fxTile(q, uFxTile);
@@ -122,6 +155,32 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
   if (!(cov > 0.0)) return fill;
   if (uScale.x < 0.0) q.x = 1.0 - q.x;
   if (uScale.y < 0.0) q.y = 1.0 - q.y;
+  // 0.33.0 (the user: still black outlines along the bars, over darkness too, at Gain 0 as well): the eye shadow's
+  // overlay is what the eye sees through, read sharp: the image's own texels (nearest, no smoothing between a bar
+  // and a hole), across the eye's span the clearest (as its sight). A texel it can't see through itself (below
+  // Limited: an opaque bar) is seen round, so it leaves the picture as it is; a pane colours it, a thinned solid dims
+  // it. Smoothed readings (bilinear, blurred) made a bar's edge a dark part-pane, and every edge a black line.
+  if (gMode > 1.5 && gMode < 2.5 && uGrey > 0.5) {
+    bool openO = uEyeSize > 0.0 && lod > 0.0;
+    vec2 spanO = gapW / max(abs(uScale), vec2(1e-3)) / 3.0;
+    vec3 bestImg = vec3(1.0);
+    float bestT = -1.0;
+    for (int s = 0; s < 9; s++) {
+      if (!openO && s > 0) break;
+      float fs = float(s), row = floor(fs / 3.0);
+      vec2 qs = clamp(q + (openO ? vec2(fs - 3.0 * row - 1.0, row - 1.0) * spanO : vec2(0.0)), 0.0, 1.0);
+      vec2 qn = (min(floor(qs * uTexSize), uTexSize - 1.0) + 0.5) / uTexSize;
+      vec4 cs = texture2D(uImage, vec2(qn.x, qn.y / uRows));
+      vec3 rs = uPremult > 0.5 ? (cs.a > 1e-4 ? cs.rgb / cs.a : vec3(0.0)) : cs.rgb;
+      float ps = uPane > 0.5 ? texture2D(uImage, vec2(qn.x, (uRows - 1.0 + qn.y) / uRows)).r : 1.0;
+      float ds;
+      vec3 im = colourOf(rs, cs.a, ps, 1.0, ds);
+      float ts = uGlass > 0.5 && uGlass < 1.5 ? 1.0 : 1.0 - ds;
+      if (ts > bestT) { bestT = ts; bestImg = im; }
+    }
+    vec3 imgO = bestT < ${SIGHT.limited.toFixed(4)} ? vec3(1.0) : bestImg;
+    return cov >= 1.0 ? imgO : fill + (imgO - fill) * cov;
+  }
   vec3 rgb; float a;
   float paneW = 1.0, holeW = 1.0;   // 0.32.0: how much a blurred reading may count as a pane, and as not a hole (below)
   if (uBlurLevels > 0.5 && lod > 0.0 && lod >= level) {
@@ -174,33 +233,16 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
     a = c.a;
   }
   // mural-geometry.js alphaGrade (0.19.0): the density, and whether the colour counts (not in a clear hole).
-  float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
-  float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
-  float dens = clamp(uAlpha.x + (uAlpha.y - uAlpha.x) * ag, 0.0, 1.0);
+  float dens;
   if (sight) {
+    dens = densOf(a);
     // mural-geometry.js texelSight: 1 − the density, whatever the colour; all of it through glass bars (0.24.0).
     float gi = uGlass > 0.5 && uGlass < 1.5 ? 1.0 : 1.0 - dens;
     return vec3(cov >= 1.0 ? gi : mix(fg, gi, cov));
   }
   // 0.24.0: the pane map (texelModel): 1 in a pane, 0 along the soft rim between a solid and a hole.
   float pane = (uPane > 0.5 ? texture2D(uImage, vec2(q.x, (uRows - 1.0 + clamp(q.y, 0.5 / uTexSize.y, 1.0 - 0.5 / uTexSize.y)) / uRows)).r : 1.0) * holeW;
-  vec3 img;
-  if (gMode > 2.5) img = vec3(1.0 - (uGlass > 0.5 && uGlass < 1.5 ? dens : 1.0));   // 1 − the glass share
-  else if (uGlass > 0.5 && uGlass < 1.5) img = clamp(vec3(1.0) - dens * (vec3(1.0) - uTint), 0.0, 1.0);
-  else if (uGlass > 1.5) img = clamp(gMode > 1.5 ? uTint * (1.0 - pane * dens) : (1.0 - dens) * uTint, 0.0, 1.0);
-  else {
-    rgb *= uGrade.x;
-    float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-    rgb = l + (rgb - l) * uGrade.y;
-    rgb = clamp((rgb - 0.5) * uGrade.z + 0.5, 0.0, 1.0);
-    float hiC = max(rgb.r, max(rgb.g, rgb.b));
-    if (uVivid > 0.0 && hiC > 1e-4) rgb += (rgb / hiC - rgb) * uVivid;
-    // mural-geometry.js texelModel: (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids,
-    // not the rim between them: 0.24.0); the overlay dims by the panes only.
-    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * pane * paneW;
-    img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
-    if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
-  }
+  vec3 img = colourOf(rgb, a, pane, paneW, dens);
   if (gMode > 2.5) return cov >= 1.0 ? img : mix(vec3(1.0), img, cov);
   return cov >= 1.0 ? img : fill + (img - fill) * cov;
 }

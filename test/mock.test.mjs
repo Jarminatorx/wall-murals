@@ -954,9 +954,9 @@ const result = await page.evaluate(async () => {
     const was = mods["slow-doors"];
     const d = { id: "od1", door: 1, ds: 1, c: [0, 0, 200, 0], flags: {} };
     mods["slow-doors"] = { active: true, api: { doorPieces: () => ({ state: "open", open: true, pieces: [] }) } };
-    check("0.32 status: an open door with nothing in its doorway is 'open', not 'no light'", M._test.doorOpenClear(d) === true);
-    mods["slow-doors"].api.doorPieces = () => ({ state: "open", open: true, pieces: [{ segment: [0, 0, 0, 100], u: [0, 1] }] });
-    check("0.32 status: an open door whose leaves still cast: as before", M._test.doorOpenClear(d) === false);
+    check("0.32 status: an open door is 'open', not 'no light' (when nothing casts)", M._test.doorOpenClear(d) === true);
+    delete mods["slow-doors"];
+    check("0.33 status: a core open door (Ascend, Descend, Slide) too", M._test.doorOpenClear(d) === true);
     check("0.32 status: a shut door or a plain wall: as before", M._test.doorOpenClear({ ...d, ds: 0 }) === false && M._test.doorOpenClear({ ...d, door: 0 }) === false);
     if (was) mods["slow-doors"] = was; else delete mods["slow-doors"];
   }

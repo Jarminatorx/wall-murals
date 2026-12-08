@@ -122,7 +122,7 @@
       "StatusNoBarsImage": "@bars, but Slow Doors has no Bars Image for this door (Slow Doors 1.47.28 and later have none): pick a picture in Image instead.",
       "StatusImageError": "The image couldn't be loaded. Check its path.",
       "StatusClear": "Alpha Gain and Lift 0: the mural lets all light through, so it casts no shadow.",
-      "StatusDoorOpen": "The door is open: nothing of it stands in the doorway, so there's nothing to cast until it closes.",
+      "StatusDoorOpen": "The door is open, so its mural casts nothing right now.",
       "StatusNoLight": "No light casts it yet: a light has to reach this wall (in range, on its level).",
       "StatusCasting": "Casting for {n} light(s).",
       "PreviewTitle": "Mural preview",

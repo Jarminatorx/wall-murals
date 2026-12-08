@@ -505,14 +505,12 @@ function doorOf(doc, heights) {
 }
 
 /**
- * An open door with nothing of its leaves in the doorway to cast (0.32.0, the user: an open Ascend / Descend / Slide
- * door said "No light casts it yet"): the sheet says the door's open instead.
+ * An open door (0.32.0, the user: an open Ascend / Descend / Slide door said "No light casts it yet"): when nothing
+ * casts, the sheet says the door's open instead. 0.33.0: any open door (core's open leaves are raised, lowered or slid
+ * out of the wall and clipped away when drawn, so asking for pieces in the doorway missed them).
  */
 function doorOpenClear(doc) {
-  try {
-    if (!isDoor(doc) || doc.ds !== OPEN_STATE()) return false;
-    return doorOf(doc, wallHeights(doc, doc.flags?.[MODULE_ID]?.[FLAG] ?? {})).pieces.length === 0;
-  } catch { return false; }
+  return isDoor(doc) && doc?.ds === OPEN_STATE();
 }
 
 /** A doorway band { bottom, top } within the wall's heights, or null (none given, or the whole wall). */

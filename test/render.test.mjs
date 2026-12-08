@@ -321,6 +321,36 @@ const result = await page.evaluate(async havePenumbra => {
     const ov = row(run({}, eye, { grey: "overlay", eyeSize: 40, lightSamples: 1 }), 500);
     check("0.32 eye: the overlay through black bars doesn't darken what's seen (no dark rims)", Math.min(...ov) > 240, Math.min(...ov));
   }
+  // 0.33.0 (the user: still black outlines, over darkness too: the eye shadow's overlay): a grille as art has it (bars
+  // with a soft, part-alpha edge texel, three rows, rails), as murals.js builds it (pane row, blurred and opened
+  // copies). Over the whole floor behind it, from eyes near and far: where the eye shadow says seen, the overlay
+  // leaves the picture as it is (no dark lines). The wall's own line (its first texels) aside.
+  {
+    const W = 96, H = 48, data = new Uint8Array(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const xm = x % 8, rail = y % 16;
+      let a = xm < 3 ? 255 : xm === 3 || xm === 7 ? 128 : 0;
+      if (rail === 7 || rail === 8) a = 255; else if (rail === 6 || rail === 9) a = Math.max(a, 128);
+      data[(y * W + x) * 4 + 3] = a;
+    }
+    const e = eyeTex(data, W, H), pcv = document.createElement("canvas"); pcv.width = W; pcv.height = 2 * H;
+    pcv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data), W, H), 0, 0);
+    pcv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(G.paneRow(data, W, H)), W, H), 0, H);
+    const tex = PIXI.Texture.from(pcv, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF });
+    tex.penumbraLevels = 1; tex.penumbraRows = 2; tex.penumbraBlur = e.penumbraBlur; tex.penumbraOpen = e.penumbraOpen;
+    const lay = G.maskLayout([null], [0, 200, 640, 1200], { minTexel: 2, maxSide: 4096 });
+    for (const [name, ey, gain] of [["near", 160, 1], ["far", -100, 1], ["near, Gain 0", 160, 0]]) {
+      const eye = G.pointRig({ x: 300, y: ey, z: 100, floor: 0, radius: 20000 });
+      const wall = mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150, alphaGain: gain });
+      const pass = grey => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eye, [{ mural: wall, texture: tex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey, eyeSize: ey > 0 ? 40 * (1 - 40 / 300) : 0 }); const px = read(rt); rt.destroy(true); return px; };
+      const sight = pass(true), over = pass("overlay");
+      let bad = 0, seen = 0, worst = 255;
+      const where = [];
+      for (let i = 0; i < sight.length; i += 4) if (sight[i] > 0.15 * 255 && Math.floor(i / 4 / lay.tw) * lay.texel + lay.rect[1] > 204) { seen++; if (over[i] < 235) { bad++; worst = Math.min(worst, over[i]); if (where.length < 6) { const t = i / 4; where.push(`${lay.rect[0] + (t % lay.tw) * lay.texel},${lay.rect[1] + Math.floor(t / lay.tw) * lay.texel}:${sight[i]}/${over[i]}`); } } }
+
+      check(`0.33 eye overlay (${name}): no dark lines where seen`, bad === 0 && seen > 1000, `${bad} of ${seen} seen texels dimmed (worst ${worst}) ${where.join(" ")}`);
+    }
+  }
   // 0.27.0 (the user: a horizontal rail at eye height still hid the far floor; bright rims): the user's grille, vertical
   // bars half the width in three rows, a rail between them right at the eye's height (150 px wall, the eye at 75 px,
   // the rail rows 30–33 of 64: 9 px). From an eye 40 px across, the far floor is seen and the overlay leaves it as it
