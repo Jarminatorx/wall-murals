@@ -957,6 +957,12 @@ const result = await page.evaluate(async () => {
     check("0.32 status: an open door is 'open', not 'no light' (when nothing casts)", M._test.doorOpenClear(d) === true);
     delete mods["slow-doors"];
     check("0.33 status: a core open door (Ascend, Descend, Slide) too", M._test.doorOpenClear(d) === true);
+    mods["slow-doors"] = { active: true, api: { doorPieces: () => ({ state: "moving", live: true, pieces: [] }) } };
+    check("0.34 status: a moving door (Slow Doors says so) is between answers", M._test.doorMoving({ ...d, ds: 0 }) === true);
+    delete mods["slow-doors"];
+    check("0.34 status: a shut door that hasn't moved lately: not moving", M._test.doorMoving({ ...d, id: "od2", ds: 0 }) === false);
+    Hooks.callAll("updateWall", { ...d, id: "od3", ds: 0 }, { ds: 0 });
+    check("0.34 status: a core door just shut: moving for a moment", M._test.doorMoving({ ...d, id: "od3", ds: 0 }) === true);
     check("0.32 status: a shut door or a plain wall: as before", M._test.doorOpenClear({ ...d, ds: 0 }) === false && M._test.doorOpenClear({ ...d, door: 0 }) === false);
     if (was) mods["slow-doors"] = was; else delete mods["slow-doors"];
   }

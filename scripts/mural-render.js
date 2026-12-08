@@ -144,8 +144,11 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
   float cov = 1.0;
   if (uFxTile > 0.5) q = fxTile(q, uFxTile);
   else {
+    // 0.34.0 (the user: black lines where a door meets the walls beside it): the image's edge blends into Fill over
+    // the gap (a bulb's spread) from its edge outwards only, not half inside: where the image runs to the wall's end
+    // (Stretch), a door's solid Fill used to darken the image's last stretch inside, a dark line along the shadow.
     vec2 inside = min(q, 1.0 - q) * abs(uScale);
-    cov = ramp(inside.x, gapW.x) * ramp(inside.y, gapW.y);
+    cov = ramp(inside.x + 0.5 * gapW.x, gapW.x) * ramp(inside.y + 0.5 * gapW.y, gapW.y);
     q = clamp(q, 0.0, 1.0);
   }
   fillW = uFxTile > 0.5 ? 0.0 : 1.0 - cov;

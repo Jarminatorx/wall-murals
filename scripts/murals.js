@@ -513,6 +513,24 @@ function doorOpenClear(doc) {
   return isDoor(doc) && doc?.ds === OPEN_STATE();
 }
 
+/**
+ * Is this door swinging, sliding or rising now (0.34.0, the user: "No light casts it" showed while a door closed)?
+ * Slow Doors' doorPieces says so (live, or state "moving"); else for a short while after its state changed (core's
+ * own animation), DOOR_MOVING_MS.
+ */
+const DOOR_MOVING_MS = 2500;
+const doorChanged = new Map();
+function doorMoving(doc) {
+  if (!isDoor(doc)) return false;
+  try {
+    const sd = game.modules?.get?.("slow-doors");
+    const got = sd?.active !== false && typeof sd?.api?.doorPieces === "function" ? sd.api.doorPieces(doc) : null;
+    if (got && (got.live || got.state === "moving")) return true;
+  } catch { /* as below */ }
+  const t = doorChanged.get(doc.id);
+  return t !== undefined && performance.now() - t < DOOR_MOVING_MS;
+}
+
 /** A doorway band { bottom, top } within the wall's heights, or null (none given, or the whole wall). */
 function bandOf(b, heights) {
   const lo = num(b?.bottom), hi = num(b?.top);
@@ -1151,6 +1169,7 @@ Hooks.once("init", () => {
   });
   Hooks.on("updateWall", (doc, changes) => {
     if (touchesMural(doc, changes) || murals.list.some(e => e.wall === doc.id)) { murals.dirty = true; queueAll(); }
+    if (changes && "ds" in changes) doorChanged.set(doc.id, performance.now());
     // 0.26.0: its length, bottom, image or Fit changed: Wall Top follows the image (dragging an end on the canvas too).
     if (changes?.c || changes?.flags?.[MODULE_ID] || changes?.flags?.["wall-height"]) syncImageTop(doc);
   });
@@ -1163,7 +1182,7 @@ Hooks.once("init", () => {
     murals.dirty = true;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
   });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, imageTopOf, doorOpenClear }));
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, imageTopOf, doorOpenClear, doorMoving }));
   // Panel kit 1.6: this module's rows in Game Settings, one compact line each (description behind a (?), the
   // `.Short` description after the title).
   Hooks.on("renderSettingsConfig", (app, element) => {
@@ -1199,4 +1218,4 @@ Hooks.once("init", () => {
 });
 
 /** For tests. */
-export const _test = { wallFloor, eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear };
+export const _test = { wallFloor, eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };

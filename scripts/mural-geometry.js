@@ -906,7 +906,9 @@ function wallRead(look, q, mode, fill, gapU, gapV, read, eye, out) {
     // The image's share here: how far inside its rect, in shares of the wall, over the gap.
     for (let i = 0; i < 2; i++) {
       const s = Math.abs(i ? look.scaleY : look.scaleX), inside = Math.min(q[i], 1 - q[i]) * s;
-      cov *= ramp(inside, i ? gapV : gapU);
+      // 0.34.0: blending into Fill from the image's edge outwards only (the shader's note).
+      const g = i ? gapV : gapU;
+      cov *= ramp(inside + g / 2, g);
       q[i] = Math.min(1, Math.max(0, q[i]));
     }
   }

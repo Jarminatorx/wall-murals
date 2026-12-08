@@ -321,6 +321,25 @@ const result = await page.evaluate(async havePenumbra => {
     const ov = row(run({}, eye, { grey: "overlay", eyeSize: 40, lightSamples: 1 }), 500);
     check("0.32 eye: the overlay through black bars doesn't darken what's seen (no dark rims)", Math.min(...ov) > 240, Math.min(...ov));
   }
+  // 0.34.0 (the user: black lines where a door meets the walls beside it): a clear image stretched over the whole
+  // wall with solid Fill (a door's default) under a bulb: nothing stops the light, so no dark line at its ends.
+  {
+    const W = 32, H = 16, data = new Uint8Array(W * H * 4);
+    const clear = eyeTex(data, W, H);
+    const lay = G.maskLayout([null], [-700, 200, 2040, 400], { minTexel: 4, maxSide: 4096 });
+    const lamp = { ...G.pointRig({ x: 320, y: 0, z: 150, floor: 0, radius: 20000 }), bulb: 40 };
+    const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 });
+    painter.paint(rt, lay, lamp, [{ mural: mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 100, fillColor: "#000000", fillOpacity: 1 }), texture: clear, footprint: null }], { maxSteps: 8, lightSamples: 8 });
+    const px = read(rt); rt.destroy(true);
+    let lo = 255, at = 0, alo = 255, aat = 0;
+    for (let x = -650; x < 1290; x += 4) {
+      const i = (Math.floor((400 - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4;
+      if (px[i] < lo) { lo = px[i]; at = x; }
+      if (px[i + 3] < alo) { alo = px[i + 3]; aat = x; }
+    }
+    // Light (rgb) and the share stopped by Fill (alpha: 1 − ½ × solid, read as a wall's darkness).
+    check("0.34 light: a clear image over the wall with solid Fill: no dark line at its ends", lo > 240 && alo > 245, `rgb ${lo} at x ${at}, alpha ${alo} at x ${aat}`);
+  }
   // 0.33.0 (the user: still black outlines, over darkness too: the eye shadow's overlay): a grille as art has it (bars
   // with a soft, part-alpha edge texel, three rows, rails), as murals.js builds it (pane row, blurred and opened
   // copies). Over the whole floor behind it, from eyes near and far: where the eye shadow says seen, the overlay

@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.33.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.34.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.34.0 (2026-12-07: a door's ends; no warning while a door moves)
+
+- **The user:** 0.33.0 "way better". Left: black lines where a door meets the walls beside it (doors only, not plain walls); and "No light casts it…" showing while a door closes.
+- **The door's ends:** under a bulb the image's edge blended into Fill over the bulb's spread, half of it inside the image. Where the image runs to the wall's end (Stretch), that put a door's solid Fill (its default) over the image's last stretch: a thin dark line along each end's shadow edge (light and the Fill share both). Plain walls' Fill is clear by default, so no line. Now the blend runs from the image's edge outwards only (wallRead `ramp(inside + gap/2, gap)`, CPU twin the same). Reproduced headless before the fix (a clear image, solid Fill, a 40 px bulb: rgb 235 and the Fill share at the end's shadow edge), clean after.
+- **While a door moves:** the sheet says nothing when nothing casts and the door is moving (Slow Doors' doorPieces live / "moving"; else for 2.5 s after its state changed, core's own animation), and looks again half a second later (`doorMoving`).
+- **Tests:** render 152 (+1 the door's ends), mock 445 (+3 moving door), the rest as 0.33.0.
 
 ## 0.33.0 (2026-12-07: the eye shadow's overlay read sharp; open door status for core doors)
 
