@@ -71,7 +71,7 @@ function draw(canvas, ctx) {
   if (ctx.where === "card") {
     // A fixed box (0.10.2): the card is the size a 20 ft wall of this length would be; the wall drawn in it to scale.
     // Drawn at the card's own width (the kit shows it narrower when its column is), so it looks as it always has.
-    const r = drawCard(canvas, { ...opts, sight: opts.sight?.eyeOnly ? null : opts.sight, box: { length: size.length, height: CARD_BOX_HEIGHT }, width: CARD.width, maxHeight: ctx.height, frame: ctx.frame });
+    const r = drawCard(canvas, { ...opts, box: { length: size.length, height: CARD_BOX_HEIGHT }, width: CARD.width, maxHeight: ctx.height, frame: ctx.frame });
     return { ...r, scale: r.inner.w / Math.max(1e-6, size.length), wall: size, size: sizeText, note, moving, axis: axisOf(r) };
   }
   const v = ctx.view, sight = v.eye ? opts.sight : null;

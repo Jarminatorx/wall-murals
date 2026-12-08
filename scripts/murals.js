@@ -219,12 +219,13 @@ function sightPreview(doc, values) {
   // 0.21.0: the card's eye: the selected token's, else the one selected last (the Walls layer releases it).
   const { eye, token } = cardEye();
   const who = token?.name ?? token?.document?.name ?? null;
-  const s = f.sight === "image" && !isDoor(doc) ? sightFor(doc, f, pixelsFor(src), { bottom, top }, eye) : null;
-  if (s) return { ...s, who };
-  // 0.25.0 (the user: no eye line in the window): a door, Sight as the wall, or the image still loading: the eye's
-  // height alone (eyeOnly), over the card as it stands (a door's: from its bottom to Door Top).
+  // 0.31.0 (the user: the card's eye line vanished as soon as Door was set): on a door too, over the card as it
+  // stands (from its bottom to Door Top), what sight does along the eye line.
   const size = cardSizeOf(doc, values);
   const t = size.height > 0 ? bottom + size.height : top;
+  const s = f.sight === "image" ? sightFor(doc, f, pixelsFor(src), { bottom, top: t }, eye) : null;
+  if (s) return { ...s, who };
+  // 0.25.0: Sight as the wall, or the image still loading: the eye's height alone (eyeOnly).
   return Number.isFinite(eye) && t > bottom ? { eye, v: eyeRow(eye, bottom, t), runs: [], who, eyeOnly: true } : null;
 }
 

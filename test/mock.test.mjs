@@ -505,12 +505,15 @@ const result = await page.evaluate(async () => {
         await new Promise(r => setTimeout(r, 120)); await frames(2); pv.stage.draw();
         const td = [...(winEl.querySelector(".pwm-pv-dims")?.querySelectorAll("text") ?? [])].map(t => t.textContent);
         check("0.30 window: on a door, the eye's height still drawn and labelled", Number.isFinite(pv.stage.last?.eyeY) && td.some(t => t.includes("EyeLine")), JSON.stringify([pv.stage.last?.eyeY, td, !!dsel]));
+        CC._test.controls.get(sheetApp)?.card?.draw?.();
+        const cd = CC._test.controls.get(sheetApp)?.card?.last;
+        check("0.31 card: on a door, the sheet's card draws the eye line too", Number.isFinite(cd?.eyeY), JSON.stringify(cd ? Object.keys(cd) : null));
         if (dsel) dsel.value = dwas; sheetApp.document.door = docWas;
         (dsel ?? ss).dispatchEvent(new Event("change", { bubbles: true }));
         await new Promise(r => setTimeout(r, 120)); await frames(2);
       }
       const cl0 = CC._test.controls.get(sheetApp)?.card?.last;
-      check("0.25 card: the sheet's card draws no eye-height-only line", !Number.isFinite(cl0?.eyeY), cl0?.eyeY);
+      check("0.31 card: the sheet's card draws the eye's height too (Sight as the wall)", Number.isFinite(cl0?.eyeY), cl0?.eyeY);
       ss.value = "image"; ss.dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise(r => setTimeout(r, 120)); await frames(2); pv.stage.draw();
       const texts = [...(winEl.querySelector(".pwm-pv-dims")?.querySelectorAll("text") ?? [])].map(t => t.textContent);
