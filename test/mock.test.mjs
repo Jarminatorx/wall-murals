@@ -508,6 +508,13 @@ const result = await page.evaluate(async () => {
         CC._test.controls.get(sheetApp)?.card?.draw?.();
         const cd = CC._test.controls.get(sheetApp)?.card?.last;
         check("0.31 card: on a door, the sheet's card draws the eye line too", Number.isFinite(cd?.eyeY), JSON.stringify(cd ? Object.keys(cd) : null));
+        // 0.36.0: with Sight from the image, the window's line on a door is sight's own (green / amber / red runs).
+        ss.value = "image"; ss.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise(r => setTimeout(r, 120)); await frames(2);
+        const ctlD = CC._test.controls.get(sheetApp), ds = (ctlD?.pwm ?? ctlD?.ctl?.pwm)?.opts?.()?.sight;
+        check("0.36 window: on a door with Sight from the image, the eye line is sight's runs", !!ds && !ds.eyeOnly && ds.runs?.length > 0, JSON.stringify(ds ? { eyeOnly: ds.eyeOnly, runs: ds.runs?.length } : Object.keys(ctlD ?? {})));
+        ss.value = "wall"; ss.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise(r => setTimeout(r, 120)); await frames(2);
         if (dsel) dsel.value = dwas; sheetApp.document.door = docWas;
         (dsel ?? ss).dispatchEvent(new Event("change", { bubbles: true }));
         await new Promise(r => setTimeout(r, 120)); await frames(2);
