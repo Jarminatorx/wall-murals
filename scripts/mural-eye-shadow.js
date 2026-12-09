@@ -374,42 +374,48 @@ function losSig(er) {
 }
 
 /*
- * Several eyes (0.29.0): each eye's masks are painted on their own, its line of sight put in the mask's alpha (1 where
- * its los reaches, 0 elsewhere), then one pass takes, at each texel, the eye that sees most among those whose los
- * reaches it: its mask, its overlay, its glass share. Where no eye's los reaches, 1 (Foundry's own vision decides:
- * it hides that anyway). One eye: painted straight in, as before.
+ * Several eyes (0.29.0): each eye's masks are painted on their own and its line of sight (its vision's los polygon)
+ * drawn into a texture of its own (white where it reaches); then one pass takes, at each texel, the eye that sees
+ * most among those whose los reaches it (its mask), and writes which eye that was; a second pass takes that eye's
+ * overlay and glass share. Where no eye's los reaches, 1 (Foundry's own vision decides: it hides that anyway). One
+ * eye: painted straight in, as before.
+ * 0.35.0 (the user: with two tokens selected, no vision blocking at all): 0.29.0 wrote the los into the mask's
+ * alpha with custom blend modes on a Graphics; Foundry's own batch renderer drew it as a plain fill, painting every
+ * mask white (all seen). Now only plain drawing and shaders: the los on its own texture, at most 8 textures a pass.
  */
 const COMBINE_VERT = `
 attribute vec2 aVertexPosition; attribute vec2 aUvs;
 uniform mat3 projectionMatrix; uniform mat3 translationMatrix;
 varying vec2 vUv;
 void main() { vUv = aUvs; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`;
-const COMBINE_FRAG = `
+// Pass 1: uOut 0, the best mask; uOut 1, which eye (k + 1) / 4, 0 for none.
+const PICK_FRAG = `
 precision mediump float;
 varying vec2 vUv;
-uniform float uN;
-${[0, 1, 2, 3].map(k => `uniform sampler2D uM${k}; uniform sampler2D uV${k};`).join("\n")}
+uniform float uN, uOut;
+${[0, 1, 2, 3].map(k => `uniform sampler2D uM${k}; uniform sampler2D uL${k};`).join("\n")}
 void main() {
-  float best = -1.0;
+  float best = -1.0, who = 0.0;
   vec4 val = vec4(1.0);
-${[0, 1, 2, 3].map(k => `  if (uN > ${k}.5) { vec4 m = texture2D(uM${k}, vUv); if (m.a > 0.5 && m.r > best) { best = m.r; val = texture2D(uV${k}, vUv); } }`).join("\n")}
-  gl_FragColor = best < 0.0 ? vec4(1.0) : vec4(val.rgb, 1.0);
+${[0, 1, 2, 3].map(k => `  if (uN > ${k}.5 && texture2D(uL${k}, vUv).r > 0.5) { vec4 m = texture2D(uM${k}, vUv); if (m.r > best) { best = m.r; val = m; who = ${k + 1}.0; } }`).join("\n")}
+  if (uOut > 0.5) gl_FragColor = vec4(vec3(who / 4.0), 1.0);
+  else gl_FragColor = best < 0.0 ? vec4(1.0) : vec4(val.rgb, 1.0);
+}`;
+// Pass 2: the chosen eye's value (overlay or glass share), 1 where none.
+const TAKE_FRAG = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uPick;
+${[0, 1, 2, 3].map(k => `uniform sampler2D uV${k};`).join("\n")}
+void main() {
+  float who = floor(texture2D(uPick, vUv).r * 4.0 + 0.5);
+  vec4 val = vec4(1.0);
+${[0, 1, 2, 3].map(k => `  if (who == ${k + 1}.0) val = texture2D(uV${k}, vUv);`).join("\n")}
+  gl_FragColor = vec4(val.rgb, 1.0);
 }`;
 
-/** Blends for the los in a mask's alpha: alpha to 0 (colour kept), then 1 where the los polygon is drawn. */
-function alphaBlend(renderer, id, srcA) {
-  const key = `_penumbraMuralAlpha${id}`;
-  if (renderer[key] != null) return renderer[key];
-  const gl = renderer.gl;
-  renderer.state.blendModes[id] = [gl.ZERO, gl.ONE, srcA ? gl.ONE : gl.ZERO, gl.ZERO];
-  const pm = PIXI.utils?.premultiplyBlendMode;
-  if (pm) { pm[0][id] = id; pm[1][id] = id; }
-  renderer[key] = id;
-  return id;
-}
-
-const eyePool = [];   // [{ m, o, g }] render textures per eye past the first
-const combine = { mesh: null, los: null };
+const eyePool = [];   // [{ m, o, g, l }] render textures per eye
+const combine = { pick: null, take: null, los: null, pickRt: null };
 
 function poolRt(i, k, layout) {
   const e = (eyePool[i] ??= {});
@@ -419,37 +425,54 @@ function poolRt(i, k, layout) {
   return rt;
 }
 
-/** An eye's line of sight into the alpha of its mask `rt` (its vision's los polygon; none known: everywhere). */
+/** An eye's line of sight into `rt`: white where its vision's los polygon reaches, black elsewhere (none known: everywhere). */
 function losInto(rt, er, layout, renderer) {
   const g = (combine.los ??= new PIXI.Graphics());
   const [x, y, w, h] = layout.rect, sx = layout.tw / w, sy = layout.th / h;
-  g.clear();
-  g.beginFill(0xffffff, 1).drawRect(0, 0, layout.tw, layout.th).endFill();
-  g.blendMode = alphaBlend(renderer, 7276, false);
-  renderer.render(g, { renderTexture: rt, clear: false });
+  const base = rt.baseTexture;
+  if (base.clear?.setValue) base.clear.setValue([0, 0, 0, 1]); else base.clearColor = [0, 0, 0, 1];
   g.clear();
   const pts = er.token?.vision?.los?.points;
   g.beginFill(0xffffff, 1);
   if (pts?.length >= 6) g.drawPolygon(pts.map((v, k) => (k % 2 ? (v - y) * sy : (v - x) * sx)));
   else g.drawRect(0, 0, layout.tw, layout.th);
   g.endFill();
-  g.blendMode = alphaBlend(renderer, 7277, true);
-  renderer.render(g, { renderTexture: rt, clear: false });
+  renderer.render(g, { renderTexture: rt, clear: true });
 }
 
-/** One pass: the eye that sees most, where its los reaches; `values` the textures whose value is taken (masks, overlays, glass). */
-function combineInto(target, masks, values, layout, renderer) {
-  if (!combine.mesh || combine.mesh.destroyed) {
-    const geom = new PIXI.Geometry().addAttribute("aVertexPosition", [0, 0, 1, 0, 1, 1, 0, 1], 2).addAttribute("aUvs", [0, 0, 1, 0, 1, 1, 0, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
-    const st = PIXI.State.for2d();
-    st.blend = false;
-    combine.mesh = new PIXI.Mesh(geom, PIXI.Shader.from(COMBINE_VERT, COMBINE_FRAG, { uN: 0 }), st);
-  }
-  const u = combine.mesh.shader.uniforms;
+function quad(frag, uniforms) {
+  const geom = new PIXI.Geometry().addAttribute("aVertexPosition", [0, 0, 1, 0, 1, 1, 0, 1], 2).addAttribute("aUvs", [0, 0, 1, 0, 1, 1, 0, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
+  const st = PIXI.State.for2d();
+  st.blend = false;
+  return new PIXI.Mesh(geom, PIXI.Shader.from(COMBINE_VERT, frag, uniforms), st);
+}
+
+function drawQuad(mesh, target, layout, renderer) {
+  mesh.scale.set(layout.tw, layout.th);
+  renderer.render(mesh, { renderTexture: target, clear: true });
+}
+
+/** Pass 1 into `target` (the best mask) and the pick texture (which eye). */
+function pickInto(target, masks, los, layout, renderer) {
+  if (!combine.pick || combine.pick.destroyed) combine.pick = quad(PICK_FRAG, { uN: 0, uOut: 0 });
+  const u = combine.pick.shader.uniforms;
   u.uN = masks.length;
-  for (let k = 0; k < 4; k++) { u[`uM${k}`] = masks[k] ?? masks[0]; u[`uV${k}`] = values[k] ?? values[0]; }
-  combine.mesh.scale.set(layout.tw, layout.th);
-  renderer.render(combine.mesh, { renderTexture: target, clear: true });
+  for (let k = 0; k < 4; k++) { u[`uM${k}`] = masks[k] ?? masks[0]; u[`uL${k}`] = los[k] ?? los[0]; }
+  u.uOut = 0;
+  drawQuad(combine.pick, target, layout, renderer);
+  if (!combine.pickRt || combine.pickRt.destroyed) combine.pickRt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1, scaleMode: PIXI.SCALE_MODES.NEAREST });
+  else if (combine.pickRt.width !== layout.tw || combine.pickRt.height !== layout.th) combine.pickRt.resize(layout.tw, layout.th);
+  u.uOut = 1;
+  drawQuad(combine.pick, combine.pickRt, layout, renderer);
+}
+
+/** Pass 2: the picked eye's `values` (overlays or glass shares) into `target`. */
+function takeInto(target, values, layout, renderer) {
+  if (!combine.take || combine.take.destroyed) combine.take = quad(TAKE_FRAG, {});
+  const u = combine.take.shader.uniforms;
+  u.uPick = combine.pickRt;
+  for (let k = 0; k < 4; k++) u[`uV${k}`] = values[k] ?? values[0];
+  drawQuad(combine.take, target, layout, renderer);
 }
 
 /**
@@ -466,19 +489,20 @@ function paintEyes(p, layout, ss, out, renderer) {
     if (out.grt) P.paint(out.grt, layout, p.rig, it, { ...o, grey: "glass" });
     return;
   }
-  const M = [], O = [], G = [];
+  const M = [], L = [], O = [], G = [];
   p.eyes.forEach(({ er, items }, i) => {
     const m = poolRt(i, "m", layout);
     P.paint(m, layout, er.rig, items, { ...o, grey: true });
-    losInto(m, er, layout, renderer);
     M.push(m);
+    const l = poolRt(i, "l", layout);
+    losInto(l, er, layout, renderer);
+    L.push(l);
     if (out.ort) { const t = poolRt(i, "o", layout); P.paint(t, layout, er.rig, items, { ...o, grey: "overlay" }); O.push(t); }
     if (out.grt) { const t = poolRt(i, "g", layout); P.paint(t, layout, er.rig, items, { ...o, grey: "glass" }); G.push(t); }
   });
-  combineInto(out.rt, M, M, layout, renderer);
-  if (out.ort) combineInto(out.ort, M, O, layout, renderer);
-  if (out.grt) combineInto(out.grt, M, G, layout, renderer);
-  stats.eyes = p.eyes.length;
+  pickInto(out.rt, M, L, layout, renderer);
+  if (out.ort) takeInto(out.ort, O, layout, renderer);
+  if (out.grt) takeInto(out.grt, G, layout, renderer);
 }
 
 /** Bring the eye shadow up to date (each frame, before the canvas renders; cheap when nothing changed). */
@@ -1132,7 +1156,8 @@ function tearDown() {
   fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;
   for (const e of eyePool) for (const rt of Object.values(e)) rt?.destroy?.(true);
   eyePool.length = 0;
-  combine.mesh?.destroy(); combine.los?.destroy(); combine.mesh = combine.los = null;
+  combine.pick?.destroy(); combine.take?.destroy(); combine.los?.destroy(); combine.pickRt?.destroy(true);
+  combine.pick = combine.take = combine.los = combine.pickRt = null;
   doors.ids = new Set(); doors.viewer = null; doors.announced = new Set();
   leanCache.key = null; leanCache.map.clear();
   state.sprite = state.rt = state.painter = null;

@@ -1535,6 +1535,13 @@ const result = await page.evaluate(async () => {
       check("0.29 eyes: the floor behind the disc seen by the second eye (its los reaches it)", shade(1400, 900) > 240, shade(1400, 900));
       check("0.29 eyes: the overlay leaves it as seen (the seeing eye's)", oshade(1400, 900) > 240, oshade(1400, 900));
       check("0.29 eyes: a token there not hidden (the second eye sees it)", ES.hidesToken(other) === false);
+      // 0.35.0 (the user: two tokens selected, no blocking at all): both on the same side, both behind the disc:
+      // what neither sees stays hidden; what one sees is seen.
+      v2.vision.data = { x: 1450, y: 1450 }; v2.center = { x: 1450, y: 1450 };
+      redraw();
+      check("0.35 eyes: two eyes the same side, the floor behind the disc from both: still hidden", shade(1400, 900) < 20, shade(1400, 900));
+      check("0.35 eyes: two eyes the same side, open floor: seen", shade(1220, 900) > 240, shade(1220, 900));
+      v2.vision.data = { x: 1000, y: 1450 }; v2.center = { x: 1000, y: 1450 };
       v2.vision.los = box(900, 1350, 1100, 1550);
       redraw();
       check("0.29 eyes: the second eye's los only round itself: the floor behind the disc hidden again", shade(1400, 900) < 20, shade(1400, 900));
