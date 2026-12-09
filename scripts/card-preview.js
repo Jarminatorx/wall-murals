@@ -14,6 +14,7 @@
  */
 
 import { imageUv, imageRead, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, alphaGrade, tileMode, paneMap, drawScaled } from "./mural-geometry.js";
+import { isPatternSrc, patternCanvas } from "./pattern.js";
 
 /** Longest side of the image copy the preview reads. */
 const READ_MAX = 192;
@@ -39,9 +40,13 @@ export function pixelsFor(src, onLoad) {
   const e = pixelCache.get(src);
   if (e && !(e instanceof Promise)) return e.data ? e : null;
   if (!e) {
+    // 0.36.0: a pattern's pictures: only the last few kept (each setting draws one).
+    if (isPatternSrc(src)) { const ids = [...pixelCache.keys()].filter(isPatternSrc); for (const id of ids.slice(0, Math.max(0, ids.length - 12))) pixelCache.delete(id); }
     const p = new Promise(resolve => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
+      // 0.36.0: a pattern (pattern.js) is drawn here, in place of a file loaded; then the same as an image.
+      const pat = isPatternSrc(src) ? patternCanvas(src) : null;
+      const img = pat ?? new Image();
+      if (!pat) img.crossOrigin = "anonymous";
       img.onload = () => {
         naturalSizes.set(src, { w: img.width, h: img.height });
         try {
@@ -54,7 +59,7 @@ export function pixelsFor(src, onLoad) {
         resolve();
       };
       img.onerror = () => { pixelCache.set(src, { error: "failed to load" }); resolve(); };
-      img.src = src;
+      if (pat) queueMicrotask(() => img.onload()); else img.src = src;
     });
     pixelCache.set(src, p);
   }

@@ -29,6 +29,7 @@ import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
 import { kit } from "./panel-kit.js";
 import { pv, PREVIEW_CSS } from "./preview-window.js";
 import { cardEye } from "./mural-sight.js";
+import { PATTERNS, PATTERN_DEFAULTS, patternOf } from "./pattern.js";
 
 export { kit };
 
@@ -55,9 +56,9 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", ...fx.FX_KEYS.filter(k => k !== "tile")];
-const TEXT = new Set(["image", "sight", "glassParts", "fit", "fillColor", "tint", "tile", "pulseShape"]);
-const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert"]);
+const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "patternOn", "pattern", "patternSize", "patternGap", "patternAngle", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
+const TEXT = new Set(["image", "sight", "glassParts", "fit", "fillColor", "tint", "tile", "pulseShape", "pattern"]);
+const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert", "patternOn"]);
 
 /**
  * Placement's texts (0.23.0, kit 1.9.0's rows.placement): its keys onto the sheet's own lang keys, so the labels and
@@ -80,6 +81,9 @@ const CSS = `
 .pwm-section .pwm-status { margin: 0.1rem 0 0; }
 .pwm-section .pwm-status.pwm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
 .pwm-top-locked { opacity: 0.4; pointer-events: none; filter: grayscale(1); }
+.pwm-pattern-sub .pwm-pattern-on { margin: 0 0 0 0.4em; vertical-align: middle; }
+.pwm-pattern-sub.pwm-pattern-off > .pwm-grid { opacity: 0.45; }
+.pwm-section .pwm-dim { opacity: 0.45; }
 .pwm-top-note { flex: 0 0 100%; margin: 0.15rem 0 0.35rem; font-size: var(--font-size-12, 12px); color: var(--color-level-warning, #ee9b3a); }
 `;
 
@@ -171,7 +175,7 @@ function keepPlaced(form, section) {
 }
 
 /** Add the Mural section to a Wall config sheet (once per render). `preview(id, values | null)`: the live preview. */
-export function addWallSection(app, element, { preview, sizeOf, castersOf, sightOf, imageTopOf, doorOpenClear, doorMoving } = {}) {
+export function addWallSection(app, element, { preview, sizeOf, castersOf, sightOf, imageTopOf, doorOpenClear, doorMoving, srcOf } = {}) {
   try {
     const doc = app?.document;
     if (!doc || !game.user?.isGM) return;
@@ -213,7 +217,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       <p class="pwm-note pwm-status" hidden></p>
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${sub("pwm:image", L("ImageLegend"), `
-        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`))}
+        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`), { cls: "pwm-image-row" })}
         ${row(L("Thickness"), L("ThicknessHint"), kit.ui.range(field("thickness"), val(f.thickness), 0, 100, 0.5, units, { curve: { mid: THICKNESS_MID }, placeholder: 0 }))}
         <input type="hidden" name="${field("heightFromImage")}" value="false">
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
@@ -221,6 +225,13 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("Glass"), L("GlassHint"), `<select name="${field("glassParts")}" class="pwm-glass">${GLASS_PARTS.map(k => `<option value="${k}" ${glassPartsOf(f) === k ? "selected" : ""}>${esc(L(`Glass_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-glass-row" })}
         ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
       `)}
+      ${sub("pwm:pattern", `${L("PatternLegend")}<input type="checkbox" name="${field("patternOn")}" class="pwm-pattern-on" data-tooltip="${esc(L("PatternOnHint"))}" ${f.patternOn === true ? "checked" : ""}>`, `
+        ${row(L("Pattern"), L("PatternHint"), `<select name="${field("pattern")}" class="pwm-pattern">${PATTERNS.map(k => `<option value="${k}" ${(f.pattern ?? PATTERN_DEFAULTS.pattern) === k ? "selected" : ""}>${esc(L(`Pattern_${k}`))}</option>`).join("")}</select>`)}
+        ${row(L("PatternSize"), L("PatternSizeHint"), range(field("patternSize"), f.patternSize, 0.05, 5, 0.05, PATTERN_DEFAULTS.patternSize, units))}
+        ${row(L("PatternGap"), L("PatternGapHint"), range(field("patternGap"), f.patternGap, 0, 10, 0.05, PATTERN_DEFAULTS.patternGap, units))}
+        ${row(L("PatternAngle"), L("PatternAngleHint"), range(field("patternAngle"), f.patternAngle, -90, 90, 1, PATTERN_DEFAULTS.patternAngle, "°"), { cls: "pwm-pattern-angle" })}
+        ${row(L("PatternSeed"), L("PatternSeedHint"), range(field("patternSeed"), f.patternSeed, 1, 100, 1, PATTERN_DEFAULTS.patternSeed), { cls: "pwm-pattern-seed" })}
+      `, { hint: L("PatternSectionHint"), cls: "pwm-pattern-sub" })}
       ${sub("pwm:colour", L("ColourLegend"), `
         ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
         ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
@@ -243,6 +254,23 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); kit.refit(app); } }, 0);
     // Kit 1.6: the legend and the sub-heads collapse, and the legend's box dims the body while it's off (pwm-off).
     kit.ui.finish(app, root, section);
+    // 0.36.0: the Pattern sub-group's own box (in its title: clicking it doesn't fold the group). Off: its rows dim;
+    // on: it stands in for the Image (that row dims). Angle for bars, grid and dots; Seed for the splatter.
+    {
+      const patOn = section.querySelector(".pwm-pattern-on"), patSub = section.querySelector(".pwm-pattern-sub");
+      patOn?.addEventListener("click", ev => ev.stopPropagation());
+      const syncPattern = () => {
+        const onP = !!patOn?.checked, kind = section.querySelector(".pwm-pattern")?.value ?? "bars";
+        patSub?.classList.toggle("pwm-pattern-off", !onP);
+        section.querySelector(".pwm-image-row")?.classList.toggle("pwm-dim", onP);
+        const a = section.querySelector(".pwm-pattern-angle"), sd = section.querySelector(".pwm-pattern-seed");
+        if (a) a.hidden = kind === "splatter";
+        if (sd) sd.hidden = kind !== "splatter";
+      };
+      section.addEventListener("change", syncPattern);
+      section.addEventListener("input", syncPattern);
+      syncPattern();
+    }
     // Kit 1.6.4: right-click a row for Copy, Paste and Reset to default (Placement's kit rows too); the legend or a
     // sub-group title resets all of it. One clipboard with Slow Doors. Colours (Tint, Fill) reset to their defaults;
     // other fields that show their default as a placeholder reset to blank.
@@ -364,17 +392,20 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
      * Why no shadow? (0.11.0): the first thing in the way, under the legend; when nothing is, how many lights cast
      * it. Lights pick a change up a frame or two later, so it looks again shortly after an edit.
      */
+    // 0.36.0: what the mural shows as its picture now: its pattern when on (murals.js imageSrc, the sheet's values),
+    // else the image ("@door": the door's own).
+    const srcNow = (values = readValues(form)) => (srcOf ? srcOf(doc, { ...values, ...editedHeights(), door: isDoorWall() }) : doorImageOf(doc, String(values.image ?? "").trim()));
     const showStatus = () => {
       const v = readValues(form);
       const img = String(v.image ?? "").trim();
-      const src = doorImageOf(doc, img);
+      const src = srcNow(v);
       const light = form.querySelector('[name="light"]');
       const blocks = Number(light ? light.value : doc.light) !== NONE;
       const fo = v.fillOpacity ?? (isDoorWall() ? 1 : 0);
       const n = castersOf?.(doc.id);
       let msg = "", warn = true, icon = "fa-circle-info";
       if (!v.enabled) { msg = L("StatusOff"); warn = false; }
-      else if (!img) msg = L("StatusNoImage");
+      else if (!img && !patternOf(v)) msg = L("StatusNoImage");
       else if (img === "@door" && !src) msg = L("StatusNoDoorImage");
       else if (img === "@bars" && !src) msg = L("StatusNoBarsImage");
       else if (src && imageState(src) === "error") msg = L("StatusImageError");
@@ -466,8 +497,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       // The wall's heights as the sheet has them now (Wall Height's fields, before saving).
       const size = sizeOf?.(doc, { ...values, ...editedHeights(), door: isDoorWall() }) ?? { length: 0, height: 0, units: "" };
       // "@door": the door's own image (core's door animation texture), as the shadows use it.
-      const img = String(values.image ?? "").trim();
-      const pixels = pixelsFor(doorImageOf(doc, img), () => { ctl.changed(); showStatus(); });
+      const pixels = pixelsFor(srcNow(values), () => { ctl.changed(); showStatus(); });
       // Height from the image (0.8.0): the card as tall as the image is for the wall's length.
       if (heightFromImageOn(values) && pixels && !isDoorWall() && size.length > 0) size.height = size.length * pixels.h / pixels.w;
       const fillDefault = isDoorWall() && (values.fillOpacity === null || values.fillOpacity === undefined) ? { fillOpacity: 1 } : {};

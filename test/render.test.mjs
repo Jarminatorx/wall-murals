@@ -321,6 +321,23 @@ const result = await page.evaluate(async havePenumbra => {
     const ov = row(run({}, eye, { grey: "overlay", eyeSize: 40, lightSamples: 1 }), 500);
     check("0.32 eye: the overlay through black bars doesn't darken what's seen (no dark rims)", Math.min(...ov) > 240, Math.min(...ov));
   }
+  // 0.36.0 (the user: patterns must respect Invert and the rest as an image does): a pattern's picture (bars) drawn
+  // as murals.js draws it, then cast: bars block, gaps pass; with Invert the other way round; at Gain 0, nothing.
+  {
+    const PT = await import("http://t/scripts/pattern.js");
+    const z = PT.patternSize(8, 4), data = PT.makePattern({ pattern: "bars", size: 1, gap: 1, angle: 0 }, z.W, z.H, z.ppu);
+    const tex = eyeTex(data, z.W, z.H);
+    const lay = G.maskLayout([null], [0, 200, 640, 400], { minTexel: 4, maxSide: 4096 });
+    const lamp = G.pointRig({ x: 320, y: 0, z: 300, floor: 0, radius: 20000 });
+    const cast = look => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, lamp, [{ mural: mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 100, ...look }), texture: tex, footprint: null }], { maxSteps: 8, lightSamples: 1 }); const px = read(rt); rt.destroy(true); return px; };
+    const at = (px, x, y) => px[(Math.floor((y - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4];
+    // 8 ft of pattern over 640 px: 80 px a ft; a 1 ft bar at the wall's middle (x 280–360), gaps either side. Floor
+    // 50 px past the wall: the shadow there is about 1.2 × as wide, still centred.
+    const plain = cast({}), inv = cast({ alphaInvert: true }), none = cast({ alphaGain: 0 });
+    check("0.36 pattern: a bar blocks, the gap beside it passes", at(plain, 320, 250) < 30 && at(plain, 200, 250) > 225, `${at(plain, 320, 250)} ${at(plain, 200, 250)}`);
+    check("0.36 pattern: Invert swaps them", at(inv, 320, 250) > 225 && at(inv, 200, 250) < 30, `${at(inv, 320, 250)} ${at(inv, 200, 250)}`);
+    check("0.36 pattern: Gain 0, nothing stopped", at(none, 320, 250) > 240 && at(none, 200, 250) > 240, `${at(none, 320, 250)} ${at(none, 200, 250)}`);
+  }
   // 0.34.0 (the user: black lines where a door meets the walls beside it): a clear image stretched over the whole
   // wall with solid Fill (a door's default) under a bulb: nothing stops the light, so no dark line at its ends.
   {

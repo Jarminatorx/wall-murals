@@ -34,6 +34,7 @@ import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, e
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, seenMask as eyeSeenMask, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { isPatternSrc, patternCanvas, patternOf, patternSrc } from "./pattern.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";
@@ -299,15 +300,33 @@ const murals = { list: [], dirty: true, level: null };
 const images = new Map();   // src -> { texture, promise, error }
 
 /** The image's small copy (≤ Quality's image size, no mipmaps), loaded once per path and size. */
+/**
+ * Patterns' pictures kept (0.36.0): each setting draws a new one (dragging a slider, many), so only the last few stay;
+ * an older one goes (its textures freed) once no mural draws it.
+ */
+const PATTERNS_KEPT = 12;
+function dropOldPatterns() {
+  const ids = [...images.keys()].filter(id => isPatternSrc(id));
+  for (const id of ids.slice(0, Math.max(0, ids.length - PATTERNS_KEPT))) {
+    const e = images.get(id);
+    if (murals.list.some(m => m.texture === e?.texture)) continue;
+    images.delete(id);
+    try { for (const t of [e?.texture?.penumbraBlur?.texture, e?.texture?.penumbraOpen?.texture, e?.texture?.penumbraOpenInv?.texture, e?.texture]) t?.destroy(true); } catch { /* gone */ }
+  }
+}
+
 function imageFor(src, max = quality().image) {
   const id = `${src}|${max}`;
   let e = images.get(id);
   if (e) return e;
   e = { src, max, texture: null, error: null, promise: null };
   images.set(id, e);
+  if (isPatternSrc(src)) dropOldPatterns();
   e.promise = new Promise(resolve => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
+    // 0.36.0: a pattern (pattern.js) is drawn here, in place of a file loaded; then the same as an image.
+    const pat = isPatternSrc(src) ? patternCanvas(src) : null;
+    const img = pat ?? new Image();
+    if (!pat) img.crossOrigin = "anonymous";
     img.onload = () => {
       naturalSizes.set(src, { w: img.width, h: img.height });
       try {
@@ -350,7 +369,7 @@ function imageFor(src, max = quality().image) {
       resolve();
     };
     img.onerror = () => { e.error = "failed to load"; console.warn(`${MODULE_ID} | image failed to load: ${src}`); resolve(); };
-    img.src = src;
+    if (pat) queueMicrotask(() => img.onload()); else img.src = src;
   });
   return e;
 }
@@ -543,6 +562,13 @@ function bandOf(b, heights) {
 /** A mural's image: its own, or ("@door") the door's own image (core's door animation texture). */
 export const DOOR_IMAGE = "@door";
 export function imageSrc(doc, f = muralFlags(doc)) {
+  // 0.36.0: a pattern stands in for the image: its picture the wall's shape (a door's: its doorway), in scene units.
+  const ps = patternOf(f);
+  if (ps) {
+    const size = cardSizeOf(doc, { ...f, fit: "stretch" });
+    const h = size.band ? size.height * (size.band.to - size.band.from) : size.height;
+    return size.length > 0 && h > 0 ? patternSrc(ps, size.length, h) : null;
+  }
   const img = String(f?.image ?? "").trim();
   // 0.15.7: "@bars", Slow Doors' Bars Image for this door (doorPieces' barsImage).
   if (img === DOOR_IMAGE || img === "@bars") return doorImageOf(doc, img) || null;
@@ -1182,7 +1208,7 @@ Hooks.once("init", () => {
     murals.dirty = true;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
   });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, imageTopOf, doorOpenClear, doorMoving }));
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, imageTopOf, doorOpenClear, doorMoving, srcOf: (doc, values) => imageSrc(doc, { ...(doc.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values, enabled: true }) }));
   // Panel kit 1.6: this module's rows in Game Settings, one compact line each (description behind a (?), the
   // `.Short` description after the title).
   Hooks.on("renderSettingsConfig", (app, element) => {

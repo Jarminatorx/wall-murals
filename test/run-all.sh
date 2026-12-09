@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.." || exit 1
 fail=0
 run() { echo "== $*"; node "$@" > /tmp/murals-test.log 2>&1 || { cat /tmp/murals-test.log; fail=1; }; tail -1 /tmp/murals-test.log; }
 run test/geometry.test.mjs
+run test/pattern.test.mjs
 run test/render.test.mjs
 run test/glass-view.test.mjs
 run test/mock.test.mjs
