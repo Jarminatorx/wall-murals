@@ -324,12 +324,15 @@ const result = await page.evaluate(async () => {
     const wallSub = form.querySelector('.pwm-sub[data-pwm-key="pwm:wall"]');
     check("0.37 sheet: a Source in the Image group; Thickness, Face, Sight, Glass, Frost in Wall", !!srcSel?.closest('.pwm-sub[data-pwm-key="pwm:image"]') && ["thickness", "face", "sight", "glassParts", "frost"].every(k => wallSub?.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`)));
     check("0.37 sheet: no Angle, no box", !form.querySelector('[name$=".patternAngle"]') && !form.querySelector('[name$=".patternOn"]'));
-    check("0.37 sheet: Image source: the Image row shows, the pattern rows hide, Fit and Tile live", srcSel.value === "image" && !imgRow.hidden && patRows.every(r => r.hidden) && !fitRow.classList.contains("pwm-locked-by-pattern") && !tileRow.classList.contains("pwm-locked-by-pattern"));
+    const off = r => r.classList.contains("pwm-locked-by-pattern") && !r.hidden;
+    const driftOff = () => form.querySelector('[name="flags.penumbra-wall-murals.mural.drift"]').closest(".pwm-row").classList.contains("pwm-na");
+    check("0.38 sheet: Image source: the Image row live, the pattern rows greyed in place (not hidden), Fit and Tile live", srcSel.value === "image" && !off(imgRow) && patRows.every(off) && !fitRow.classList.contains("pwm-locked-by-pattern") && !tileRow.classList.contains("pwm-locked-by-pattern"));
     srcSel.value = "pattern"; srcSel.dispatchEvent(new Event("change", { bubbles: true }));
-    check("0.37 sheet: Pattern source: its rows show (not Seed for bars), the Image row hides", imgRow.hidden && patRows.filter(r => r !== seedRow).every(r => !r.hidden) && seedRow.hidden);
+    check("0.38 sheet: Pattern source: its rows live (Seed greyed for bars), the Image row greyed in place", off(imgRow) && patRows.filter(r => r !== seedRow).every(r => !off(r) && !r.hidden) && off(seedRow));
+    check("0.38 sheet: a pattern tiles: Drift live though Tile says off", form.querySelector('[name="flags.penumbra-wall-murals.mural.tile"]').value === "off" && !driftOff());
     check("0.37 sheet: Pattern greys out Fit and Tile", fitRow.classList.contains("pwm-locked-by-pattern") && tileRow.classList.contains("pwm-locked-by-pattern"));
     sel.value = "splatter"; sel.dispatchEvent(new Event("change", { bubbles: true }));
-    check("0.37 sheet: splatter shows Seed", !seedRow.hidden);
+    check("0.37 sheet: splatter: Seed live", !off(seedRow));
     sel.value = "grid"; sel.dispatchEvent(new Event("change", { bubbles: true }));
     const v = (await import("http://t/scripts/wall-sheet.js"))._test.readValues(form);
     check("0.36 sheet: the live preview reads the pattern", v.source === "pattern" && v.pattern === "grid" && "patternSize" in v && "patternSeed" in v, JSON.stringify(v).slice(0, 200));
@@ -344,7 +347,7 @@ const result = await page.evaluate(async () => {
     check("0.36: the pattern's picture loads as an image does (texture, blurred and opened copies)", !!pe?.texture && !!pe.texture.penumbraBlur && !!pe.texture.penumbraOpen && !pe.error, pe?.error);
     sel.value = "bars"; sel.dispatchEvent(new Event("change", { bubbles: true }));
     srcSel.value = "image"; srcSel.dispatchEvent(new Event("change", { bubbles: true }));
-    check("0.37 sheet: back to Image: its row back, Fit and Tile live", !imgRow.hidden && !fitRow.classList.contains("pwm-locked-by-pattern"));
+    check("0.37 sheet: back to Image: its row back, Fit and Tile live; Drift greyed again (Tile off)", !off(imgRow) && !fitRow.classList.contains("pwm-locked-by-pattern") && driftOff());
   }
   check("sheet: image value", fs.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === image);
   const enable = fs.querySelector(":scope > legend .pwm-legend-toggle");

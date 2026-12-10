@@ -261,11 +261,12 @@ vec3 wallT(vec2 w, float level, float lod, vec2 gapW, inout float fillW) {
   vec2 dw = vec2(d.x * uRot.z, d.y);
   d = vec2((uRot.x * dw.x + uRot.y * dw.y) / uRot.z, -uRot.y * dw.x + uRot.x * dw.y);
   vec2 q = d / max(abs(uScale), vec2(1e-3)) + 0.5;
-  // 0.22.0: Swirl and Ripple (fx.js, its one call site: 0.21.2's lesson), light only; then Tile (in wallRead).
+  // 0.22.0: Swirl and Ripple (fx.js, its one call site: 0.21.2's lesson); then Tile (in wallRead).
   // 0.23.0 (kit 1.9.0): Swirl speed turns the vortex: two readings crossfaded (fxWarp2), the second only while it's on.
   float shim = 1.0, flow = 0.0;
   vec2 qB = q;
-  if (uGrey < 0.5) { q = fxWarp2(q, uFxA, uFxB, uFxC, uFxD, qB, shim); if (uFxD.w > 0.5) flow = clamp(uFxD.z, 0.0, 1.0); }
+  // 0.38.0 (the user): the eye shadow bends with them too (its shimmer is the light's only, below).
+  q = fxWarp2(q, uFxA, uFxB, uFxC, uFxD, qB, shim); if (uFxD.w > 0.5) flow = clamp(uFxD.z, 0.0, 1.0);
   vec3 sum = vec3(0.0);
   float fw = 0.0;
   for (int pass = 0; pass < 2; pass++) {

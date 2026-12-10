@@ -344,6 +344,14 @@ const result = await page.evaluate(async havePenumbra => {
     check("0.37 pattern: Rotation 90 lays the bars along the wall (the floor row even)", Math.max(...turned) - Math.min(...turned) < 40, `${Math.min(...turned)} ${Math.max(...turned)}`);
     const dark = up.map(v => v < 60), firstD = dark.indexOf(true), lastD = dark.lastIndexOf(true);
     check("0.37 pattern: upright, stripes to both ends", firstD >= 0 && firstD < 20 && lastD > up.length - 20, `${firstD} ${lastD} of ${up.length}`);
+    // 0.38.0 (the user: Swirl bent the light's shadow but not sight's): the eye shadow bends with Swirl too.
+    {
+      const eyeRig = G.pointRig({ x: 320, y: 120, z: 50, floor: 0, radius: 20000 });
+      const sight = extra => { const m = mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 100, source: "pattern", pattern: "bars", patternSize: 1, patternGap: 1, ...extra }); m.look = G.animatedLook(G.placeLook(m.look, 6.4, 1, { w: 8, h: 1.25 }), 0, { lenPx: 640, heightPx: 100, grid: 80 }, { still: true }); const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, eyeRig, [{ mural: m, texture: tex, footprint: null }], { maxSteps: 8, lightSamples: 1, grey: true }); const px = read(rt); rt.destroy(true); return px; };
+      const a0 = sight({}), a1 = sight({ swirl: 180, swirlRadius: 2 });
+      let diff = 0; for (let i = 0; i < a0.length; i += 4) diff = Math.max(diff, Math.abs(a0[i] - a1[i]));
+      check("0.38 sight: Swirl bends the eye shadow", diff > 100, diff);
+    }
     check("0.36 pattern: Gain 0, nothing stopped", at(none, 320, 250) > 240 && at(none, 232, 250) > 240, `${at(none, 320, 250)} ${at(none, 232, 250)}`);
   }
   // 0.34.0 (the user: black lines where a door meets the walls beside it): a clear image stretched over the whole

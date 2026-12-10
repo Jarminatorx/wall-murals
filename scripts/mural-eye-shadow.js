@@ -187,7 +187,9 @@ function forSight(m, soft = 0) {
   // spread the image's sight shadow like light and wore it away: the user, at 5 %). The user: it "should sit on top
   // of the glass and not be affected by frost or ripples".
   // 0.19.0: sight reads the density only (wallTexel's eye texel); Frost and Ripple not on it.
-  out.look = { ...look, frost: 0, ripple: 0, fx: null };   // 0.22.0: nor Swirl (sight reads the still image)
+  // 0.38.0 (the user: Swirl bent the light's shadow, not sight's; Ripple bent the whole view, grid and tokens, not the
+  // shadow): the motions bend sight's shadow as the light's (Swirl and Ripple, the warp `fx`); Frost still not.
+  out.look = { ...look, frost: 0 };
   return out;
 }
 
@@ -337,7 +339,7 @@ export function plan({ bound: over = null } = {}) {
       if (!m || !relevant(m, r)) continue;
       // 0.24.0: Bars are glass with Frost or Ripple: the view through only the bars is frosted and bent (glassMask).
       const L0 = e.mural?.look ?? {};
-      const glassView = L0.glassParts === "bars" && ((L0.frost ?? 0) > 0 || (L0.ripple ?? 0) > 0);
+      const glassView = L0.glassParts === "bars" && (L0.frost ?? 0) > 0   // 0.38.0: Ripple no longer bends the view;
       const eyeSize = eyeSizeAt(er.eye, e.doc);
       items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r, glassView, eyeSize });
       sigs.push(`${e.sig}|${src}|v${r.x.toFixed(2)},${r.y.toFixed(2)}|e${eyeSize.toFixed(2)}`);

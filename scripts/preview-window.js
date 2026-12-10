@@ -207,13 +207,23 @@ function panel(ctl) {
 /** The panel's own button: the door's image (Scale's link is the kit's since 0.23.0). */
 function panelWired(el, ctl) {
   el.querySelector(".pwm-panel-door")?.addEventListener("click", ev => { ev.preventDefault(); ctl.setRaw(F("image"), "@door", "input"); ctl.setRaw(F("image"), "@door", "change"); });
-  // Drift and Direction dim while Tile is off, as in the sheet.
-  kit.followSelect(el, el, el.querySelector(`[name="${F("tile")}"]`));
+  // Drift and Direction dim while Tile is off, as in the sheet (0.38.0: a pattern always tiles).
+  const tile = el.querySelector(`[name="${F("tile")}"]`);
+  el._pwmFollowTile = kit.followSelect(el, el, () => ({ value: isPattern(ctl) ? "repeat" : (tile?.value ?? "off") }));
+  el.addEventListener("change", e => { if (e.target === tile) el._pwmFollowTile?.(); });
+  el.addEventListener("input", e => { if (e.target === tile) el._pwmFollowTile?.(); });
 }
+
+/** 0.38.0: the sheet's Source is a pattern (the window has no Source row: it greys what a pattern doesn't use). */
+const isPattern = ctl => ctl.field("source")?.value === "pattern";
 
 /** After the panel mirrors the sheet: Colour's and Alpha's title lines (so they can stay folded). */
 function panelRefresh(el, ctl) {
   const v = ctl.values();
+  // 0.38.0: with a pattern, the Image row, Fit and Tile grey out (as in the sheet); Drift follows its tiling.
+  const pat = isPattern(ctl);
+  for (const k of ["image", "fit", "tile"]) el.querySelector(`[name="${F(k)}"]`)?.closest(".pwm-row")?.classList.toggle("pwm-locked-by-pattern", pat);
+  el._pwmFollowTile?.();
   const note = el.querySelector('[data-pwm-key="pwm:pv:colour"] .pwm-sub-note');
   if (note) note.textContent = `${L("Brightness")} ${fmt(v.brightness ?? LOOK_DEFAULTS.brightness)} · ${L("Tint")} ${v.tint || LOOK_DEFAULTS.tint}`;
   const an = el.querySelector('[data-pwm-key="pwm:pv:alpha"] .pwm-sub-note');

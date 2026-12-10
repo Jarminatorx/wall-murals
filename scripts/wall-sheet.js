@@ -82,7 +82,7 @@ const CSS = `
 .pwm-section .pwm-status.pwm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
 .pwm-top-locked { opacity: 0.4; pointer-events: none; filter: grayscale(1); }
 .pwm-section [hidden] { display: none !important; }
-.pwm-section .pwm-locked-by-pattern { opacity: 0.4; pointer-events: none; }
+.pwm-locked-by-pattern { opacity: 0.4; pointer-events: none; }
 .pwm-top-note { flex: 0 0 100%; margin: 0.15rem 0 0.35rem; font-size: var(--font-size-12, 12px); color: var(--color-level-warning, #ee9b3a); }
 `;
 
@@ -253,14 +253,15 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); kit.refit(app); } }, 0);
     // Kit 1.6: the legend and the sub-heads collapse, and the legend's box dims the body while it's off (pwm-off).
     kit.ui.finish(app, root, section);
-    // 0.37.0 (the user: Image or Pattern, and what both use together): Image's Source picks the image or a pattern,
-    // and shows only its rows (Seed for the splatter only). A pattern tiles itself over the wall: Placement's Fit and
+    // 0.37.0 (the user: Image or Pattern, and what both use together): Image's Source picks the image or a pattern;
+    // 0.38.0: the other source's rows grey out in place (Seed for the splatter only). A pattern tiles itself over the wall: Placement's Fit and
     // Tile don't apply (dimmed, kept as they are for the image).
     {
       const syncPattern = () => {
         const isPat = section.querySelector(".pwm-source")?.value === "pattern", kind = section.querySelector(".pwm-pattern")?.value ?? "bars";
-        for (const r of section.querySelectorAll(".pwm-src-image")) r.hidden = isPat;
-        for (const r of section.querySelectorAll(".pwm-src-pattern")) r.hidden = !isPat || (r.classList.contains("pwm-pattern-seed") && kind !== "splatter");
+        // 0.38.0 (the user: rows shouldn't move about): every row stays; what doesn't apply greys out.
+        for (const r of section.querySelectorAll(".pwm-src-image")) r.classList.toggle("pwm-locked-by-pattern", isPat);
+        for (const r of section.querySelectorAll(".pwm-src-pattern")) r.classList.toggle("pwm-locked-by-pattern", !isPat || (r.classList.contains("pwm-pattern-seed") && kind !== "splatter"));
         for (const k of ["fit", "tile"]) {
           const el = section.querySelector(`[name="${field(k)}"]`);
           const r = el?.closest(".pwm-row, .pwm-place-row, .form-group") ?? el?.parentElement;
@@ -380,14 +381,18 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
 
     const status = section.querySelector(".pwm-status");
     const fillRows = [...section.querySelectorAll(".pwm-place-fill")], tileSelect = section.querySelector(`[name="${field("tile")}"]`);
+    // 0.38.0 (the user): a pattern always tiles (its Tile row greyed, kept as set for the image): Fill and Drift follow that.
+    const isPat = () => section.querySelector(".pwm-source")?.value === "pattern";
+    const tileNow = () => isPat() ? "repeat" : (tileSelect?.value ?? "off");
     const sync = () => {
       // Fill is the wall outside the image: none with Tile (the image covers the wall).
-      const tiled = (tileSelect?.value ?? "off") !== "off";
+      const tiled = tileNow() !== "off";
       for (const r of fillRows) r.classList.toggle("pwm-na", tiled);
       section.querySelectorAll(".pwm-place-fill :is(input, color-picker)").forEach(el => { el.disabled = tiled; });
     };
     // Drift only moves an image that tiles (as Penumbra's gobos): the kit dims Drift and Direction while Tile is off.
-    kit.followSelect(section, section, tileSelect);
+    const followTile = kit.followSelect(section, section, () => ({ value: tileNow() }));
+    for (const ev of ["change", "input"]) section.addEventListener(ev, e => { if (e.target === tileSelect || e.target?.classList?.contains("pwm-source")) { followTile(); sync(); } });
 
     /**
      * Why no shadow? (0.11.0): the first thing in the way, under the legend; when nothing is, how many lights cast

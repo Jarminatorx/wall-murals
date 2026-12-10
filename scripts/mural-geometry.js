@@ -884,11 +884,11 @@ export function wallTexel(look, u, v, sway, gapU, gapV, read, { solid = false, o
   const mode = tileMode(look), tiles = mode !== "off";
   const fill = tiles && !solid ? [1, 1, 1] : fillTransmission(look);
   if (solid) { if (out) out.fill = 1; return eye ? Array(3).fill(Math.max(...fill)) : fill; }
-  // 0.22.0: Swirl and Ripple (fx.js's warp) bend where it reads the image, and Ripple shimmers the light (not sight:
-  // it reads the still image). Tint is in the texel (0.19.0). 0.23.0 (kit 1.9.0): Swirl speed turns the vortex, a
+  // 0.22.0: Swirl and Ripple (fx.js's warp) bend where it reads the image, and Ripple shimmers the light. 0.38.0 (the
+  // user: Swirl bent the light's shadow but not sight's): sight reads the bent image too; the shimmer stays the light's. Tint is in the texel (0.19.0). 0.23.0 (kit 1.9.0): Swirl speed turns the vortex, a
   // second reading mixed in (the shader's wallRead, twice in a loop).
   let q = imageQ(look, u, v, sway), k = 1, q2 = null, mix = 0;
-  if (!eye && look.fx) {
+  if (look.fx) {
     const w = fx.fxWarpU({ x: q[0], y: q[1] }, look.fx);
     q = [w.x, w.y]; k = w.k;
     if (w.flow) { q2 = [w.x2, w.y2]; mix = Math.min(1, Math.max(0, w.mix)); }

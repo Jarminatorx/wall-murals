@@ -65,16 +65,18 @@ export function panes(eye = viewer()) {
   for (const e of deps.currentMurals()) {
     const m = e.mural, L = m?.look;
     const tinted = L && (L.tintR < 0.999 || L.tintG < 0.999 || L.tintB < 0.999);
-    if (!L || m.solid || !(tinted || L.frost > 0 || L.ripple > 0)) continue;
+    // 0.38.0 (the user: Ripple bent the grid, tokens and all seen through, not just the shadow): Ripple is a motion of
+    // the image now (light and sight shadows); the view through is tinted and frosted, never bent.
+    if (!L || m.solid || !(tinted || L.frost > 0)) continue;
     if (sdDraws && Number(e.doc?.door) > 0) continue;
     // 0.20.0: the eye shadow's overlay tints this view already (pane by pane): only Frost and Ripple here.
     const eyeTints = !!deps.eyeTints?.(e.doc);
-    if (eyeTints && !(L.frost > 0 || L.ripple > 0)) continue;
+    if (eyeTints && !(L.frost > 0)) continue;
     const band = { bottom: castBottom(m), top: castTop(m) };
     // 0.24.0: Bars are glass, seen by the eye shadow: only what's seen through the bars is frosted and bent (its
     // glass share, eyeGlassMask); the gaps stay clear.
     const barsOnly = eyeTints && L.glassParts === "bars";
-    const base = { tint: eyeTints ? [1, 1, 1] : paneTint(L), frost: L.frost ?? 0, ripple: L.ripple ?? 0, phase: L.ripplePhase ?? 0, bottom: band.bottom, top: band.top, barsOnly };
+    const base = { tint: eyeTints ? [1, 1, 1] : paneTint(L), frost: L.frost ?? 0, ripple: 0, phase: 0, bottom: band.bottom, top: band.top, barsOnly };
     // A wall with Sight from the image: only its see-through stretches at eye level, but not while the eye shadow
     // runs (0.14.4): then what the image hides is Foundry's fog, in 3D, and the floor seen through any of the glass
     // is tinted (eye-level spans left floor seen past them untinted: a "hole" in the glass).

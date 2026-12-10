@@ -146,7 +146,8 @@ const out = await page.evaluate(async () => {
   look = G.lookFrom({ tint: "#ff8000", ripple: 0.5 });
   const f0 = V.stats.frames;
   renderer.render(stage);
-  check("view: Ripple draws, no error", V.stats.frames > f0 && !V.stats.lastError && node.slots.some(S => S.sprite.visible && S.sprite.filters?.includes(S.ripple)), V.stats.lastError);
+  // 0.38.0 (the user: Ripple bent the grid and tokens seen through): the view through is never bent; Ripple is the image's.
+  check("view: Ripple doesn't bend the view (tinted, no ripple filter)", V.stats.frames > f0 && !V.stats.lastError && !node.slots.some(S => S.sprite.visible && S.sprite.filters?.includes(S.ripple)) && node.slots.some(S => S.sprite.visible), V.stats.lastError);
   look = G.lookFrom({ tint: "#ff8000" });
 
   // 5. No viewer (a GM with nothing selected): plain, nothing drawn. Glass off: nothing either.
