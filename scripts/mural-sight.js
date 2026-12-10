@@ -99,7 +99,7 @@ export function sightFor(doc, f, pixels, heights, eye = eyeLevel()) {
   const fromImage = heightFromImageOn(f) && !isDoor(doc) ? heightFromImage(lenUnits, pixels.w, pixels.h) : null;
   if (fromImage) top = bottom + fromImage;
   if (!(top > bottom) || !(lenUnits > 0)) return null;
-  const look = placeLook(lookFrom(f), lenUnits / (top - bottom), pixels.w / pixels.h);
+  const look = placeLook(lookFrom(f), lenUnits / (top - bottom), pixels.w / pixels.h, { w: lenUnits, h: top - bottom });
   const g = gridDist(), v = eyeRow(eye, bottom, top);
   const columns = Math.max(32, Math.min(512, Math.ceil(lenUnits / g * 16)));
   const profile = sightProfile(look, pixelReader(pixels), { columns, v, vBand: SIGHT.eyeBand * g / (top - bottom) });

@@ -325,18 +325,26 @@ const result = await page.evaluate(async havePenumbra => {
   // as murals.js draws it, then cast: bars block, gaps pass; with Invert the other way round; at Gain 0, nothing.
   {
     const PT = await import("http://t/scripts/pattern.js");
-    const z = PT.patternSize(8, 4), data = PT.makePattern({ pattern: "bars", size: 1, gap: 1, angle: 0 }, z.W, z.H, z.ppu);
+    // 0.37.0: one tile (a 1 ft bar in a 2 ft period), repeated over an 8 ft wall as murals.js places it.
+    const spec = { pattern: "bars", size: 1, gap: 1, seed: 1 }, z = PT.patternSize(spec), data = PT.makePattern(spec, z.W, z.H, z.ppu);
     const tex = eyeTex(data, z.W, z.H);
     const lay = G.maskLayout([null], [0, 200, 640, 400], { minTexel: 4, maxSide: 4096 });
     const lamp = G.pointRig({ x: 320, y: 0, z: 300, floor: 0, radius: 20000 });
-    const cast = look => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); painter.paint(rt, lay, lamp, [{ mural: mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 100, ...look }), texture: tex, footprint: null }], { maxSteps: 8, lightSamples: 1 }); const px = read(rt); rt.destroy(true); return px; };
+    const cast = look => { const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 }); const m = mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 100, source: "pattern", pattern: "bars", patternSize: 1, patternGap: 1, ...look }); m.look = G.placeLook(m.look, 6.4, 1, { w: 8, h: 1.25 }); painter.paint(rt, lay, lamp, [{ mural: m, texture: tex, footprint: null }], { maxSteps: 8, lightSamples: 1 }); const px = read(rt); rt.destroy(true); return px; };
     const at = (px, x, y) => px[(Math.floor((y - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4];
-    // 8 ft of pattern over 640 px: 80 px a ft; a 1 ft bar at the wall's middle (x 280–360), gaps either side. Floor
-    // 50 px past the wall: the shadow there is about 1.2 × as wide, still centred.
+    // 8 ft over 640 px: 80 px a ft; tiles centred on the wall, so a 1 ft bar at its middle (x 280–360) and every 2 ft,
+    // gaps between (x 200–280). Floor 50 px past the wall: the shadow there is about 1.2 × as wide, still centred.
     const plain = cast({}), inv = cast({ alphaInvert: true }), none = cast({ alphaGain: 0 });
-    check("0.36 pattern: a bar blocks, the gap beside it passes", at(plain, 320, 250) < 30 && at(plain, 200, 250) > 225, `${at(plain, 320, 250)} ${at(plain, 200, 250)}`);
-    check("0.36 pattern: Invert swaps them", at(inv, 320, 250) > 225 && at(inv, 200, 250) < 30, `${at(inv, 320, 250)} ${at(inv, 200, 250)}`);
-    check("0.36 pattern: Gain 0, nothing stopped", at(none, 320, 250) > 240 && at(none, 200, 250) > 240, `${at(none, 320, 250)} ${at(none, 200, 250)}`);
+    check("0.36 pattern: a bar blocks, the gap beside it passes", at(plain, 320, 250) < 30 && at(plain, 232, 250) > 225, `${at(plain, 320, 250)} ${at(plain, 232, 250)}`);
+    check("0.36 pattern: Invert swaps them", at(inv, 320, 250) > 225 && at(inv, 232, 250) < 30, `${at(inv, 320, 250)} ${at(inv, 232, 250)}`);
+    // 0.37.0 (the user: Angle out, Rotation instead): turned 90° the bars lie along the wall: the floor row even, no
+    // stripes; upright, the stripes run right to both ends (an endless pattern, not a picture cropped).
+    const rowOf = px => { const o = []; for (let x = 8; x < 632; x += 4) o.push(at(px, x, 250)); return o; };
+    const turned = rowOf(cast({ rotation: 90 })), up = rowOf(plain);
+    check("0.37 pattern: Rotation 90 lays the bars along the wall (the floor row even)", Math.max(...turned) - Math.min(...turned) < 40, `${Math.min(...turned)} ${Math.max(...turned)}`);
+    const dark = up.map(v => v < 60), firstD = dark.indexOf(true), lastD = dark.lastIndexOf(true);
+    check("0.37 pattern: upright, stripes to both ends", firstD >= 0 && firstD < 20 && lastD > up.length - 20, `${firstD} ${lastD} of ${up.length}`);
+    check("0.36 pattern: Gain 0, nothing stopped", at(none, 320, 250) > 240 && at(none, 232, 250) > 240, `${at(none, 320, 250)} ${at(none, 232, 250)}`);
   }
   // 0.34.0 (the user: black lines where a door meets the walls beside it): a clear image stretched over the whole
   // wall with solid Fill (a door's default) under a bulb: nothing stops the light, so no dark line at its ends.

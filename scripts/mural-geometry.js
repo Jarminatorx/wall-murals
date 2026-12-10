@@ -30,6 +30,7 @@
  */
 
 import * as fx from "../kit/fx.js";
+import { patternOf, patternTileOf } from "./pattern.js";
 
 export const MODULE_ID = "penumbra-wall-murals";
 
@@ -357,7 +358,7 @@ export const FITS = Object.freeze(["stretch", "fit", "cover", "height"]);
  * Wall height from the image (0.21.0, a Fit since the user asked; was the Height From Image box, 0.8.0): the wall as tall
  * as the image is for its length, the image on it as it is (stretched by nothing). The old box still counts. Not on doors.
  */
-export const heightFromImageOn = f => f?.fit === "height" || f?.heightFromImage === true || f?.heightFromImage === "true";
+export const heightFromImageOn = f => !patternOf(f) && (f?.fit === "height" || f?.heightFromImage === true || f?.heightFromImage === "true");
 
 /** "#rrggbb" (or "#rgb") → [r, g, b] 0–1; anything else → white. */
 export function rgbOf(hex) {
@@ -396,7 +397,12 @@ export function lookFrom(o = {}) {
     vivid: n(o.vivid, LOOK_DEFAULTS.vivid, 0, 1), glow: n(o.glow, LOOK_DEFAULTS.glow, 0, 2),
     frost: n(o.frost, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9), glassParts: glassPartsOf(o),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
-    blend: LOOK_VERSION, read: true
+    blend: LOOK_VERSION, read: true,
+    // 0.37.0: a pattern is a tile repeated over the wall: its size in scene units (placeLook), Tile repeat, no Fit.
+    ...(() => {
+      const t = Array.isArray(o.patternTile) ? o.patternTile : (() => { const z = patternTileOf(patternOf(o)); return z ? [z.tw, z.th] : null; })();
+      return t ? { patternTile: t, fit: "stretch", tile: "repeat", repeat: true } : {};
+    })()
   };
 }
 
@@ -405,9 +411,11 @@ export function lookFrom(o = {}) {
  * Fit: the whole image inside the wall, its shape kept (bars of fill on two sides). Cover: the wall filled, its shape
  * kept (two sides cut off). Stretch (and unknown shapes): as it is.
  */
-export function placeLook(look, wallAspect, imageAspect) {
+export function placeLook(look, wallAspect, imageAspect, wall = null) {
   // The wall's shape, for Rotation (0.10.0): turning the image keeps its shape on a wall that isn't square.
   if (wallAspect > 0) look = { ...look, aspect: wallAspect };
+  // 0.37.0: a pattern's tile in scene units on a wall `wall` ({ w, h } scene units): Scale shrinks or grows it further.
+  if (look.patternTile && wall?.w > 0 && wall?.h > 0) return { ...look, scaleX: look.scaleX * look.patternTile[0] / wall.w, scaleY: look.scaleY * look.patternTile[1] / wall.h };
   if ((look.fit !== "fit" && look.fit !== "cover") || !(wallAspect > 0) || !(imageAspect > 0)) return look;   // stretch, height (0.21.0)
   const r = imageAspect / wallAspect;   // > 1: the image is wider than the wall, for its height
   const out = { ...look };

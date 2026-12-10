@@ -56,9 +56,9 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "patternOn", "pattern", "patternSize", "patternGap", "patternAngle", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
-const TEXT = new Set(["image", "sight", "glassParts", "fit", "fillColor", "tint", "tile", "pulseShape", "pattern"]);
-const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert", "patternOn"]);
+const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "source", "pattern", "patternSize", "patternGap", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
+const TEXT = new Set(["image", "sight", "glassParts", "fit", "fillColor", "tint", "tile", "pulseShape", "pattern", "source"]);
+const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert"]);
 
 /**
  * Placement's texts (0.23.0, kit 1.9.0's rows.placement): its keys onto the sheet's own lang keys, so the labels and
@@ -81,9 +81,8 @@ const CSS = `
 .pwm-section .pwm-status { margin: 0.1rem 0 0; }
 .pwm-section .pwm-status.pwm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
 .pwm-top-locked { opacity: 0.4; pointer-events: none; filter: grayscale(1); }
-.pwm-pattern-sub .pwm-pattern-on { margin: 0 0 0 0.4em; vertical-align: middle; }
-.pwm-pattern-sub.pwm-pattern-off > .pwm-grid { opacity: 0.45; }
-.pwm-section .pwm-dim { opacity: 0.45; }
+.pwm-section [hidden] { display: none !important; }
+.pwm-section .pwm-locked-by-pattern { opacity: 0.4; pointer-events: none; }
 .pwm-top-note { flex: 0 0 100%; margin: 0.15rem 0 0.35rem; font-size: var(--font-size-12, 12px); color: var(--color-level-warning, #ee9b3a); }
 `;
 
@@ -217,21 +216,21 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       <p class="pwm-note pwm-status" hidden></p>
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${sub("pwm:image", L("ImageLegend"), `
-        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`), { cls: "pwm-image-row" })}
+        ${row(L("Source"), L("SourceHint"), `<select name="${field("source")}" class="pwm-source">${["image", "pattern"].map(k => `<option value="${k}" ${(patternOf(f) ? "pattern" : "image") === k ? "selected" : ""}>${esc(L(`Source_${k}`))}</option>`).join("")}</select>`)}
+        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`), { cls: "pwm-image-row pwm-src-image" })}
+        ${row(L("Pattern"), L("PatternHint"), `<select name="${field("pattern")}" class="pwm-pattern">${PATTERNS.map(k => `<option value="${k}" ${(f.pattern ?? PATTERN_DEFAULTS.pattern) === k ? "selected" : ""}>${esc(L(`Pattern_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-src-pattern" })}
+        ${row(L("PatternSize"), L("PatternSizeHint"), range(field("patternSize"), f.patternSize, 0.05, 5, 0.05, PATTERN_DEFAULTS.patternSize, units), { cls: "pwm-src-pattern" })}
+        ${row(L("PatternGap"), L("PatternGapHint"), range(field("patternGap"), f.patternGap, 0, 10, 0.05, PATTERN_DEFAULTS.patternGap, units), { cls: "pwm-src-pattern" })}
+        ${row(L("PatternSeed"), L("PatternSeedHint"), range(field("patternSeed"), f.patternSeed, 1, 100, 1, PATTERN_DEFAULTS.patternSeed), { cls: "pwm-src-pattern pwm-pattern-seed" })}
+      `, { hint: L("ImageSectionHint") })}
+      ${sub("pwm:wall", L("WallLegend"), `
         ${row(L("Thickness"), L("ThicknessHint"), kit.ui.range(field("thickness"), val(f.thickness), 0, 100, 0.5, units, { curve: { mid: THICKNESS_MID }, placeholder: 0 }))}
         <input type="hidden" name="${field("heightFromImage")}" value="false">
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
         ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "wall") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
         ${row(L("Glass"), L("GlassHint"), `<select name="${field("glassParts")}" class="pwm-glass">${GLASS_PARTS.map(k => `<option value="${k}" ${glassPartsOf(f) === k ? "selected" : ""}>${esc(L(`Glass_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-glass-row" })}
         ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
-      `)}
-      ${sub("pwm:pattern", `${L("PatternLegend")}<input type="checkbox" name="${field("patternOn")}" class="pwm-pattern-on" data-tooltip="${esc(L("PatternOnHint"))}" ${f.patternOn === true ? "checked" : ""}>`, `
-        ${row(L("Pattern"), L("PatternHint"), `<select name="${field("pattern")}" class="pwm-pattern">${PATTERNS.map(k => `<option value="${k}" ${(f.pattern ?? PATTERN_DEFAULTS.pattern) === k ? "selected" : ""}>${esc(L(`Pattern_${k}`))}</option>`).join("")}</select>`)}
-        ${row(L("PatternSize"), L("PatternSizeHint"), range(field("patternSize"), f.patternSize, 0.05, 5, 0.05, PATTERN_DEFAULTS.patternSize, units))}
-        ${row(L("PatternGap"), L("PatternGapHint"), range(field("patternGap"), f.patternGap, 0, 10, 0.05, PATTERN_DEFAULTS.patternGap, units))}
-        ${row(L("PatternAngle"), L("PatternAngleHint"), range(field("patternAngle"), f.patternAngle, -90, 90, 1, PATTERN_DEFAULTS.patternAngle, "°"), { cls: "pwm-pattern-angle" })}
-        ${row(L("PatternSeed"), L("PatternSeedHint"), range(field("patternSeed"), f.patternSeed, 1, 100, 1, PATTERN_DEFAULTS.patternSeed), { cls: "pwm-pattern-seed" })}
-      `, { hint: L("PatternSectionHint"), cls: "pwm-pattern-sub" })}
+      `, { hint: L("WallSectionHint") })}
       ${sub("pwm:colour", L("ColourLegend"), `
         ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
         ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
@@ -254,18 +253,20 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); kit.refit(app); } }, 0);
     // Kit 1.6: the legend and the sub-heads collapse, and the legend's box dims the body while it's off (pwm-off).
     kit.ui.finish(app, root, section);
-    // 0.36.0: the Pattern sub-group's own box (in its title: clicking it doesn't fold the group). Off: its rows dim;
-    // on: it stands in for the Image (that row dims). Angle for bars, grid and dots; Seed for the splatter.
+    // 0.37.0 (the user: Image or Pattern, and what both use together): Image's Source picks the image or a pattern,
+    // and shows only its rows (Seed for the splatter only). A pattern tiles itself over the wall: Placement's Fit and
+    // Tile don't apply (dimmed, kept as they are for the image).
     {
-      const patOn = section.querySelector(".pwm-pattern-on"), patSub = section.querySelector(".pwm-pattern-sub");
-      patOn?.addEventListener("click", ev => ev.stopPropagation());
       const syncPattern = () => {
-        const onP = !!patOn?.checked, kind = section.querySelector(".pwm-pattern")?.value ?? "bars";
-        patSub?.classList.toggle("pwm-pattern-off", !onP);
-        section.querySelector(".pwm-image-row")?.classList.toggle("pwm-dim", onP);
-        const a = section.querySelector(".pwm-pattern-angle"), sd = section.querySelector(".pwm-pattern-seed");
-        if (a) a.hidden = kind === "splatter";
-        if (sd) sd.hidden = kind !== "splatter";
+        const isPat = section.querySelector(".pwm-source")?.value === "pattern", kind = section.querySelector(".pwm-pattern")?.value ?? "bars";
+        for (const r of section.querySelectorAll(".pwm-src-image")) r.hidden = isPat;
+        for (const r of section.querySelectorAll(".pwm-src-pattern")) r.hidden = !isPat || (r.classList.contains("pwm-pattern-seed") && kind !== "splatter");
+        for (const k of ["fit", "tile"]) {
+          const el = section.querySelector(`[name="${field(k)}"]`);
+          const r = el?.closest(".pwm-row, .pwm-place-row, .form-group") ?? el?.parentElement;
+          r?.classList.toggle("pwm-locked-by-pattern", isPat);
+          if (r) r.title = isPat ? L("PatternTiles") : "";
+        }
       };
       section.addEventListener("change", syncPattern);
       section.addEventListener("input", syncPattern);

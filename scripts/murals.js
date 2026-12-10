@@ -432,7 +432,7 @@ function currentMurals() {
     // Fill on a door defaults to solid (the wall round a doorway, and a leaf outside its image, stop light).
     const ff = door && (f.fillOpacity === undefined || f.fillOpacity === null || f.fillOpacity === "") ? { ...f, fillOpacity: 1 } : f;
     // Fit / Cover (0.6.0): the image's shape against the whole door's (its leaves sharing it), or the wall's.
-    const look = placeLook(lookFrom(ff), doorLen / Math.max(1e-6, (band.top - band.bottom) * k), (texture.width || 1) / imgH);
+    const look = placeLook(lookFrom(ff), doorLen / Math.max(1e-6, (band.top - band.bottom) * k), (texture.width || 1) / imgH, { w: doorLen / k, h: band.top - band.bottom });
     const mine = [], add = e => mine.push(e);
     pieces.forEach((p, i) => {
       // A leaf's own heights when it has them (a rising leaf), else the doorway's: the same band moving or at rest.
@@ -562,13 +562,9 @@ function bandOf(b, heights) {
 /** A mural's image: its own, or ("@door") the door's own image (core's door animation texture). */
 export const DOOR_IMAGE = "@door";
 export function imageSrc(doc, f = muralFlags(doc)) {
-  // 0.36.0: a pattern stands in for the image: its picture the wall's shape (a door's: its doorway), in scene units.
+  // 0.36.0: a pattern stands in for the image (0.37.0: one tile, the same on any wall).
   const ps = patternOf(f);
-  if (ps) {
-    const size = cardSizeOf(doc, { ...f, fit: "stretch" });
-    const h = size.band ? size.height * (size.band.to - size.band.from) : size.height;
-    return size.length > 0 && h > 0 ? patternSrc(ps, size.length, h) : null;
-  }
+  if (ps) return patternSrc(ps);
   const img = String(f?.image ?? "").trim();
   // 0.15.7: "@bars", Slow Doors' Bars Image for this door (doorPieces' barsImage).
   if (img === DOOR_IMAGE || img === "@bars") return doorImageOf(doc, img) || null;

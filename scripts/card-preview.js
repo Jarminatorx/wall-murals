@@ -117,7 +117,7 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
   const b0 = band ? Math.max(0, Math.min(1, band.from)) : 0, b1 = band ? Math.max(b0, Math.min(1, band.to)) : 1;
   const bh = Math.max(1e-6, b1 - b0);
   // Fit / Cover (and Rotation's shape) against what the image is on: the wall, or its doorway.
-  const placed = placeLook(lookFrom(look ?? {}), w / (h * bh), pixels ? pixels.w / pixels.h : 0);
+  const placed = placeLook(lookFrom(look ?? {}), w / (h * bh), pixels ? pixels.w / pixels.h : 0, { w: length, h: height * bh });
   let L = placed;
   // Moving (0.11.0; 0.22.0 the panel kit's fx.js): Pulse, Spin, Drift, Swirl and Ripple at time `t` (s), as the
   // shadows have them (null: still, Swirl and Ripple as they bend at rest); `sway` leans the top (a share of the wall).
