@@ -21,7 +21,7 @@ import { MODULE_ID, LOOK_DEFAULTS, ALPHA_GAMMA } from "./mural-geometry.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
 import * as fx from "../kit/fx.js";
-import { localize as L, fieldName, esc, val, placementRows, menuDefaultOf, motionRows, FX_SHOWN } from "./wall-sheet.js";
+import { localize as L, fieldName, esc, val, placementRows, menuDefaultOf, motionRows, FX_SHOWN, colourRows } from "./wall-sheet.js";
 
 /** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
 export const CARD_BOX_HEIGHT = 20;
@@ -188,18 +188,13 @@ function panel(ctl) {
     ${kit.ui.sub("pwm:pv:placement", L("PlacementLegend"), placementRows(now, now.fit || "stretch", door))}
     ${kit.ui.sub("pwm:pv:motion", L("MotionLegend"), motionRows(now, { amount: swayRaw("amount"), speed: swayRaw("speed"), gust: swayRaw("gust") }, units))}
     ${kit.ui.sub("pwm:pv:colour", L("ColourLegend"), `
-      ${row(L("Brightness"), L("BrightnessHint"), range("brightness", 0, 2, 0.05, LOOK_DEFAULTS.brightness))}
-      ${row(L("Saturation"), L("SaturationHint"), range("saturation", 0, 2, 0.05, LOOK_DEFAULTS.saturation))}
-      ${row(L("Contrast"), L("ContrastHint"), range("contrast", 0, 2, 0.05, LOOK_DEFAULTS.contrast))}
-      ${row(L("Vivid"), L("VividHint"), range("vivid", 0, 1, 0.05, LOOK_DEFAULTS.vivid))}
-      ${row(L("Tint"), L("TintHint"), colour("tint", LOOK_DEFAULTS.tint))}
-      ${row(L("Glow"), L("GlowHint"), range("glow", 0, 2, 0.05, LOOK_DEFAULTS.glow))}
+      ${colourRows(Object.fromEntries(["colourGain", "colourGamma", "colourLift", "saturation", "tint", "brightness"].map(k => [k, raw(k)])), F, k => `<input type="checkbox" name="${F(k)}" ${on(k) ? "checked" : ""}>`, () => colour("tint", LOOK_DEFAULTS.tint))}
     `, { note: " " })}
     ${kit.ui.sub("pwm:pv:alpha", L("AlphaLegend"), `
-      ${row(L("AlphaInvert"), L("AlphaInvertHint"), `<input type="checkbox" name="${F("alphaInvert")}" ${on("alphaInvert") ? "checked" : ""}>`)}
-      ${row(L("AlphaLift"), L("AlphaLiftHint"), range("alphaLift", 0, 1, 0.05, LOOK_DEFAULTS.alphaLift))}
       ${row(L("AlphaGain"), L("AlphaGainHint"), range("alphaGain", 0, 1, 0.05, LOOK_DEFAULTS.alphaGain))}
       ${row(L("AlphaGamma"), L("AlphaGammaHint"), range("alphaGamma", ALPHA_GAMMA[0], ALPHA_GAMMA[1], 0.05, LOOK_DEFAULTS.alphaGamma))}
+      ${row(L("AlphaLift"), L("AlphaLiftHint"), range("alphaLift", 0, 1, 0.05, LOOK_DEFAULTS.alphaLift))}
+      ${row(L("AlphaInvert"), L("AlphaInvertHint"), `<input type="checkbox" name="${F("alphaInvert")}" ${on("alphaInvert") ? "checked" : ""}>`)}
     `, { note: " " })}
     <p class="pwm-panel-note">${esc(L("PreviewNote"))}</p>`;
 }
@@ -225,7 +220,7 @@ function panelRefresh(el, ctl) {
   for (const k of ["image", "fit", "tile"]) el.querySelector(`[name="${F(k)}"]`)?.closest(".pwm-row")?.classList.toggle("pwm-locked-by-pattern", pat);
   el._pwmFollowTile?.();
   const note = el.querySelector('[data-pwm-key="pwm:pv:colour"] .pwm-sub-note');
-  if (note) note.textContent = `${L("Brightness")} ${fmt(v.brightness ?? LOOK_DEFAULTS.brightness)} · ${L("Tint")} ${v.tint || LOOK_DEFAULTS.tint}`;
+  if (note) note.textContent = `${L("ColourGain")} ${fmt(v.colourGain ?? v.brightness ?? 1)} · ${L("Tint")} ${v.tint || LOOK_DEFAULTS.tint}${v.colourInvert === true || v.colourInvert === "true" ? ` · ${L("ColourInvert")}` : ""}`;
   const an = el.querySelector('[data-pwm-key="pwm:pv:alpha"] .pwm-sub-note');
   if (an) an.textContent = `${L("AlphaLift")} ${fmt(v.alphaLift ?? LOOK_DEFAULTS.alphaLift)} · ${L("AlphaGain")} ${fmt(v.alphaGain ?? LOOK_DEFAULTS.alphaGain)}${Number(v.alphaGamma ?? 1) !== 1 ? ` · ${L("AlphaGamma")} ${fmt(v.alphaGamma)}` : ""}${v.alphaInvert === true || v.alphaInvert === "true" ? ` · ${L("AlphaInvert")}` : ""}`;
 }

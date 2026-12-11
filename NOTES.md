@@ -1,10 +1,24 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.38.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.39.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.39.0 (2026-12-11: pattern Gap Y and Randomness, noise Splatter, a Nuke-style Colour grade, sheet fixes)
+
+- **The user's list (12-11), what's built:**
+  - The status line never empties while a door moves ("The door is moving."), so the rows don't jump.
+  - Inputs line up with the sheet's own rows (Door Configuration): each row grid's label column is measured off the form's first native row (`alignInputs`, kept by a ResizeObserver); Placement's grid beside the card is left alone.
+  - Pattern Size default 1 (range to 10); Gap a curved slider (1 at the middle, 0–10, 0.01 steps); a new **Gap Y** (rows apart; greyed for Bars); a new **Randomness** (0–1, every kind: bars and lines shift by up to half their gap, dots move up to half a period and shrink up to half, past 0.5 up to a quarter of the dots go; Seed live with any randomness). A random tile holds 4 × 4 periods, its randomness worked out once per cell.
+  - **Splatter is noise blobs** now: seamless gradient noise over an 8 × 8 lattice, thresholded so Size ÷ (Size + Gap) is solid, its edge anti-aliased by the noise's slope; Randomness adds octaves (raggeder, cloudier). The old scattered dots: Dots with Randomness.
+  - Thickness steps 0.1. Sight defaults to From the image in the sheet (a mural never saved keeps "As the wall" at run time).
+  - **Motions froze after a door moved:** the motion ticker stopped while the door was open (nothing cast) and nothing started it again; `slowDoors.edgesChanged` and a core door's state change now call `updateSway` (again 150 ms / DOOR_MOVING_MS later).
+  - **Colour, as Nuke's ColorCorrect:** Gain (0–10, curved), Gamma (0.1–5, curved), Lift (−1…1), Saturation (0–4, curved), Tint, Invert. Saturation first, then in^(1/Gamma) × Gain + Lift, clamped, Invert, then Tint (`gradeTexel`; the shader's `uGrade` gain / saturation / 1÷gamma and `uGrade2` lift / invert). Brightness reads as Gain on an older mural; Contrast, Vivid and the Glow slider are gone (Glow stays 1). The window has the same rows (`colourRows`, shared).
+  - **Alpha's order:** Gain, Gamma, Lift, Invert (its maths unchanged).
+- **Not done yet:** Wall height from image "still messed up" (asked the user what they see); the eye shadow's steps far out, the outline in explored fog and the crunchy thinning near the wall (looked into, not changed; see HANDOFF); Pattern in the pop-out window (the user: once patterns are settled); Gobos (a proposal for Penumbra's chat: `wall-mural/NEXT-PATTERNS-FOR-GOBOS.md`).
+- **Tests:** geometry 247 (the Nuke grade), pattern 35 (Gap Y, Randomness, noise splatter's share, seamless random tiles, speed under 80 ms), render 158, glass view 26, mock 462 (motions start again after a door; Colour and Alpha rows; Gap Y greyed for bars). ALL PASSED.
 
 ## 0.38.0 (2026-12-09: Drift on patterns; Swirl and Ripple on sight; rows stay put)
 

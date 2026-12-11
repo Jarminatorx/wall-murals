@@ -241,7 +241,8 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  * 0.19.0 (the user: one pixel model, as a compositor reads it; no Glass box): the image's ALPHA is the density, how
  * much light (and sight) a texel stops: 1 solid (the lead), 0 a clear hole, light grey a pane that lets most by. Its
  * RGB is the colour of what gets through (alphaTransmission). Two grades, as two Nuke grade nodes:
- * - the colour grade: brightness (0–2, ×), saturation, contrast (0–2, 1 as is), vivid (0.18.0), tint (a multiply);
+ * - the colour grade (0.39.0, as Nuke's ColorCorrect): saturation, then gamma, gain, lift (out = in^(1/gamma) × gain +
+ *   lift), Invert, then tint (a multiply);
  * - the alpha grade: alphaInvert (swap solid and clear: Slow Doors' old "bars are glass / gaps are glass"), then
  *   alphaGamma (0.20.0: a^(1 / gamma): under 1 the greys thin towards clear, over 1 they thicken; 0 and 1 stay),
  *   alphaLift (raise the clear end: holes less clear) and alphaGain (lower the solid end: solid parts let some by).
@@ -259,9 +260,11 @@ export const GLASS_PARTS = Object.freeze(["none", "bars", "gaps"]);
 export const glassPartsOf = f => (GLASS_PARTS.includes(f?.glassParts) ? f.glassParts : "none");
 /** Thickness (0.24.0): a curved slider 0–100 (scene units), this at its middle. */
 export const THICKNESS_MID = 5;
+/** 0.39.0: the colour grade's ranges (Gain 0–10, Gamma 0.1–5, both 1 at the slider's middle; Saturation 0–4). */
+export const COLOUR_GAIN_MAX = 10, COLOUR_GAMMA = [0.1, 5], SATURATION_MAX = 4;
 
 export const LOOK_DEFAULTS = Object.freeze({
-  brightness: 1, saturation: 1, contrast: 1, vivid: 1, tint: "#ffffff", glow: 1,   // the colour grade (0.19.0)
+  colourGain: 1, colourGamma: 1, colourLift: 0, colourInvert: false, saturation: 1, tint: "#ffffff", glow: 1,   // the colour grade (0.39.0)
   alphaLift: 0, alphaGain: 1, alphaGamma: 1, alphaInvert: false,                   // the alpha grade (0.19.0; Gamma 0.20.0)
   fit: "stretch", tile: "off", scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0,
   rotation: 0, fillColor: "#000000", fillOpacity: 0, frost: 0,
@@ -377,7 +380,9 @@ export function lookFrom(o = {}) {
   // 0.19.0: no reading of older looks (the user: no backward compatibility); 0–2, 1 as the image is.
   const grade = v => n(v, 1, 0, 2);
   return {
-    brightness: n(o.brightness, 1, 0, 2), saturation: grade(o.saturation), contrast: grade(o.contrast),
+    // 0.39.0: Gain (an older mural's Brightness), Gamma, Lift, Saturation (0–4), Invert; Contrast and Vivid gone.
+    colourGain: n(o.colourGain ?? o.brightness, 1, 0, COLOUR_GAIN_MAX), colourGamma: n(o.colourGamma, 1, COLOUR_GAMMA[0], COLOUR_GAMMA[1]),
+    colourLift: n(o.colourLift, 0, -1, 1), colourInvert: o.colourInvert === true || o.colourInvert === "true", saturation: n(o.saturation, 1, 0, SATURATION_MAX),
     alphaLift: n(o.alphaLift, 0, 0, 1), alphaGain: n(o.alphaGain, 1, 0, 1), alphaGamma: n(o.alphaGamma, 1, ALPHA_GAMMA[0], ALPHA_GAMMA[1]), alphaInvert: o.alphaInvert === true || o.alphaInvert === "true",
     fit: FITS.includes(o.fit) ? o.fit : "stretch",
     scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
@@ -394,7 +399,7 @@ export function lookFrom(o = {}) {
     // Tint (the colour grade's multiply), Frost (0.12.0: the light spreads, FROST_TAN × Frost squares a square),
     // Ripple: on every mural (0.19.0).
     ...(() => { const t = [o.tintR, o.tintG, o.tintB].every(Number.isFinite) ? [o.tintR, o.tintG, o.tintB] : rgbOf(o.tint || LOOK_DEFAULTS.tint); return { tintR: t[0], tintG: t[1], tintB: t[2] }; })(),
-    vivid: n(o.vivid, LOOK_DEFAULTS.vivid, 0, 1), glow: n(o.glow, LOOK_DEFAULTS.glow, 0, 2),
+    glow: n(o.glow, LOOK_DEFAULTS.glow, 0, 2),
     frost: n(o.frost, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9), glassParts: glassPartsOf(o),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
     blend: LOOK_VERSION, read: true,
@@ -474,17 +479,15 @@ export function imageQ(look, u, v, sway = 0) {
   return [dx / Math.abs(look.scaleX) + 0.5, dy / Math.abs(look.scaleY) + 0.5];
 }
 
-/** An image texel [r, g, b, a] (not premultiplied) after Brightness, Saturation and Contrast (the alpha as it is). */
+/**
+ * An image texel [r, g, b, a] (not premultiplied) after the colour grade (the alpha as it is). 0.39.0 (the user: as
+ * Nuke's ColorCorrect): Saturation (0–4), then each channel ^(1/Gamma) × Gain + Lift, clamped 0–1, then Invert.
+ */
 export function gradeTexel([r, g, b, a, ...rest], look) {
-  const k = look.brightness;
-  let c = [r * k, g * k, b * k];
-  const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  // Saturation and Contrast: 0–2, 1 as it is, 2 doubled (0.10.0).
-  c = c.map(x => l + (x - l) * look.saturation);
-  c = c.map(x => Math.min(1, Math.max(0, (x - 0.5) * look.contrast + 0.5)));
-  // Vivid (0.18.0): the colour at full strength (its brightest channel 1), mixed back by Vivid. Light only.
-  const vv = look.vivid ?? 0, hi = Math.max(...c);
-  if (vv > 0 && hi > 1e-4) c = c.map(x => x + (x / hi - x) * vv);
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b, sat = look.saturation ?? 1;
+  const gain = look.colourGain ?? 1, ig = 1 / (look.colourGamma ?? 1), lift = look.colourLift ?? 0;
+  let c = [r, g, b].map(x => Math.min(1, Math.max(0, Math.pow(Math.max(0, l + (x - l) * sat), ig) * gain + lift)));
+  if (look.colourInvert) c = c.map(x => 1 - x);
   return [...c, a, ...rest];   // 0.24.0: the pane weight (texelModel) carried along
 }
 

@@ -197,12 +197,16 @@ for (const alt of [45, 30, 60]) {
   const grey = g({ saturation: -1 }, [1, 0, 0, 1]);
   check("grade: saturation −1 is grey", near(grey[0], grey[1]) && near(grey[1], grey[2]) && near(grey[0], 0.2126));
   check("grade: brightness", near(g({ brightness: 0.5 }, [0.8, 0.4, 0.2, 1])[0], 0.4) && near(g({ brightness: 2 }, [0.8, 0.4, 0.2, 1])[0], 1));
-  check("grade: contrast", near(g({ contrast: 2 }, [0.75, 0.5, 0.25, 1])[0], 1) && near(g({ contrast: 0 }, [0.75, 0.5, 0.25, 1])[0], 0.5));
+  // 0.39.0 (the user: as Nuke's ColorCorrect): in^(1/Gamma) × Gain + Lift, Invert after; Contrast gone.
+  check("grade 0.39: Gamma 2 lightens mid-tones (0.25 → 0.5), black and white stay", near(g({ colourGamma: 2 }, [0.25, 0, 1, 1])[0], 0.5) && near(g({ colourGamma: 2 }, [0.25, 0, 1, 1])[1], 0) && near(g({ colourGamma: 2 }, [0.25, 0, 1, 1])[2], 1));
+  check("grade 0.39: Lift adds (0.2 + 0.3), and clamps", near(g({ colourLift: 0.3 }, [0.2, 0.9, 0, 1])[0], 0.5) && near(g({ colourLift: 0.3 }, [0.2, 0.9, 0, 1])[1], 1) && near(g({ colourLift: -0.3 }, [0.2, 0.9, 0, 1])[0], 0));
+  check("grade 0.39: Gain × (an old Brightness reads as Gain)", near(g({ colourGain: 3 }, [0.2, 0, 0, 1])[0], 0.6) && near(g({ brightness: 0.5 }, [0.8, 0, 0, 1])[0], 0.4));
+  check("grade 0.39: Invert after the grade", near(g({ colourInvert: true, colourGain: 0.5 }, [0.8, 0, 1, 1])[0], 0.6) && near(g({ colourInvert: true }, [0.8, 0, 1, 1])[1], 1));
+  check("grade 0.39: Saturation up to 4", G.lookFrom({ saturation: 9 }).saturation === 4);
   // 0.10.0: Saturation and Contrast 0–2, 1 as it is.
   const g3 = (o, t) => G.gradeTexel(t, G.lookFrom({ vivid: 0, ...o }));
   check("grade 0.10.0: saturation 0 is grey, 1 as it is", near(g3({ saturation: 0 }, [1, 0, 0, 1])[1], 0.2126) && JSON.stringify(g3({}, [0.2, 0.4, 0.6, 1])) === JSON.stringify([0.2, 0.4, 0.6, 1]));
-  check("grade 0.10.0: contrast 0 flat, 2 doubled", near(g3({ contrast: 0 }, [0.75, 0.5, 0.25, 1])[0], 0.5) && near(g3({ contrast: 2 }, [0.75, 0.5, 0.25, 1])[0], 1));
-  check("grade 0.10.0: no negatives", G.lookFrom({ saturation: -1, contrast: -1 }).saturation === 0 && G.lookFrom({ contrast: -1 }).contrast === 0);
+  check("grade 0.10.0: no negatives", G.lookFrom({ saturation: -1 }).saturation === 0 && G.lookFrom({ colourGain: -1 }).colourGain === 0);
   check("a look read twice stays the same", JSON.stringify(G.lookFrom(G.lookFrom({ saturation: 0.5, alphaLift: 0.4, alphaInvert: true, tint: "#336699" }))) === JSON.stringify(G.lookFrom({ saturation: 0.5, alphaLift: 0.4, alphaInvert: true, tint: "#336699" })));
   check("grade: the alpha as it is (the alpha grade applies when it casts)", near(g({ alphaGain: 0.5 }, [0, 0, 0, 0.4])[3], 0.4));
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
@@ -645,9 +649,9 @@ for (const alt of [45, 30, 60]) {
   const red06 = () => [0.6, 0, 0, 0.5];
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
   const T = o => G.transmissionAt(wall({ vivid: 1, ...o }), rig, 200, 50, red06);
-  check("vivid: red 0.6 passes red at full (the default; × 0.5, the pane's density)", near(T({})[0], 0.5) && near(T({})[1], 0), T({}));
-  check("vivid 0: as the image", near(T({ vivid: 0 })[0], 0.3), T({ vivid: 0 }));
-  check("vivid 0.5: halfway", near(T({ vivid: 0.5 })[0], 0.4), T({ vivid: 0.5 }));
+  // 0.39.0: Vivid gone (the user: Colour's controls as Nuke's); Gain brightens instead.
+  check("0.39: red 0.6 passes as the image (× 0.5, the pane's density)", near(T({})[0], 0.3) && near(T({})[1], 0), T({}));
+  check("0.39: Gain 1/0.6 passes red at full", near(T({ colourGain: 1 / 0.6 })[0], 0.5), T({ colourGain: 1 / 0.6 }));
   check("vivid: a black lead line stays black", G.transmissionAt(wall({ vivid: 1 }), rig, 200, 50, () => [0, 0, 0, 1]).every(v => near(v, 0)));
   check("vivid: sight doesn't change", near(G.sightProfile(G.lookFrom({ vivid: 1 }), () => [0.3, 0.3, 0.3, 0.5], { columns: 4 })[0], 0.5));
   check("gain: Glow ÷ how bright the light shows, from 0.15, at most 4", near(G.glassGain(0.3, 1), 1 / 0.3) && G.glassGain(0, 1) === 4 && near(G.glassGain(0.5, 2), 4) && G.glassGain(1, 1) === 1 && G.glassGain(0.3, 0) === 0 && G.glassGain(undefined, 1) === 1);

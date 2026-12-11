@@ -881,6 +881,7 @@ function queueAll() {
 /* -------------------------------------------- */
 
 const run = { ticker: null, last: 0 };
+let swayAgain = 0;
 
 /** At Quality's motion pace: lean each swaying mural, and redraw only the lights that reach one. */
 function swayTick() {
@@ -1191,7 +1192,7 @@ Hooks.once("init", () => {
   });
   Hooks.on("updateWall", (doc, changes) => {
     if (touchesMural(doc, changes) || murals.list.some(e => e.wall === doc.id)) { murals.dirty = true; queueAll(); }
-    if (changes && "ds" in changes) doorChanged.set(doc.id, performance.now());
+    if (changes && "ds" in changes) { doorChanged.set(doc.id, performance.now()); setTimeout(() => { murals.dirty = true; updateSway(); }, DOOR_MOVING_MS + 100); }
     // 0.26.0: its length, bottom, image or Fit changed: Wall Top follows the image (dragging an end on the canvas too).
     if (changes?.c || changes?.flags?.[MODULE_ID] || changes?.flags?.["wall-height"]) syncImageTop(doc);
   });
@@ -1203,6 +1204,10 @@ Hooks.once("init", () => {
     if (!doc || !muralFlags(doc)) return;
     murals.dirty = true;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
+    // 0.39.0 (the user: after a door opened or closed its mural's motions froze till a knob was touched): the motion
+    // ticker stops while no mural moves (an open door casts nothing); start it again once the door has pieces.
+    updateSway();
+    clearTimeout(swayAgain); swayAgain = setTimeout(updateSway, 150);
   });
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, imageTopOf, doorOpenClear, doorMoving, srcOf: (doc, values) => imageSrc(doc, { ...(doc.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values, enabled: true }) }));
   // Panel kit 1.6: this module's rows in Game Settings, one compact line each (description behind a (?), the

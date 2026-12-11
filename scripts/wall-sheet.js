@@ -22,7 +22,7 @@
  * shadow, so the wall must let light by); off puts back what it was. Either stays the user's to change.
  */
 
-import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, OLD_RIPPLE_WAVES, heightFromImageOn, GLASS_PARTS, glassPartsOf, THICKNESS_MID } from "./mural-geometry.js";
+import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, OLD_RIPPLE_WAVES, heightFromImageOn, GLASS_PARTS, glassPartsOf, THICKNESS_MID, COLOUR_GAIN_MAX, COLOUR_GAMMA, SATURATION_MAX } from "./mural-geometry.js";
 import * as fx from "../kit/fx.js";
 import { pixelsFor, imageState } from "./card-preview.js";
 import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
@@ -56,9 +56,9 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "brightness", "saturation", "contrast", "vivid", "tint", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "source", "pattern", "patternSize", "patternGap", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
+const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "colourGain", "colourGamma", "colourLift", "saturation", "tint", "colourInvert", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "source", "pattern", "patternSize", "patternGap", "patternGapY", "patternRandom", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
 const TEXT = new Set(["image", "sight", "glassParts", "fit", "fillColor", "tint", "tile", "pulseShape", "pattern", "source"]);
-const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert"]);
+const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert", "colourInvert"]);
 
 /**
  * Placement's texts (0.23.0, kit 1.9.0's rows.placement): its keys onto the sheet's own lang keys, so the labels and
@@ -103,6 +103,22 @@ function imageControl(value) {
 /** A kit slider (slider + number box; the box saves, blank = the default shown as its placeholder). */
 const range = (name, value, min, max, step, dflt, unit = "") => kit.ui.range(name, val(value), min, max, step, unit, { placeholder: String(dflt) });
 const lookRange = (key, f, min, max, step, dflt = LOOK_DEFAULTS[key] ?? 0, unit = "") => range(field(key), f[key], min, max, step, dflt, unit);
+
+/**
+ * 0.39.0 (the user: Colour as Alpha's controls, acting as Nuke's): Gain, Gamma, Lift, Saturation, Tint, Invert. Shared
+ * by the sheet and the window. `f`: the values; `name(k)`: a field's name; `box(k)`: a checkbox; `tint(v)`: Tint's
+ * colour control. Gain shows an older mural's Brightness until set.
+ */
+export function colourRows(f, name, box, tint) {
+  const w = (k, v, min, max, step, mid, dflt) => kit.ui.range(name(k), val(v), min, max, step, "", { curve: { mid }, placeholder: String(dflt) });
+  return `
+    ${kit.ui.row(L("ColourGain"), L("ColourGainHint"), w("colourGain", f.colourGain ?? f.brightness, 0, COLOUR_GAIN_MAX, 0.01, 1, 1))}
+    ${kit.ui.row(L("ColourGamma"), L("ColourGammaHint"), w("colourGamma", f.colourGamma, COLOUR_GAMMA[0], COLOUR_GAMMA[1], 0.01, 1, 1))}
+    ${kit.ui.row(L("ColourLift"), L("ColourLiftHint"), kit.ui.range(name("colourLift"), val(f.colourLift), -1, 1, 0.01, "", { placeholder: "0" }))}
+    ${kit.ui.row(L("Saturation"), L("SaturationHint"), w("saturation", f.saturation, 0, SATURATION_MAX, 0.01, 1, 1))}
+    ${kit.ui.row(L("Tint"), L("TintHint"), tint(val(f.tint) || LOOK_DEFAULTS.tint))}
+    ${kit.ui.row(L("ColourInvert"), L("ColourInvertHint"), box("colourInvert"))}`;
+}
 
 /** A colour (Fill's, Glass's Tint): Foundry's color-picker when there, else the browser's. */
 function colourControl(value, key = "fillColor") {
@@ -219,31 +235,28 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         ${row(L("Source"), L("SourceHint"), `<select name="${field("source")}" class="pwm-source">${["image", "pattern"].map(k => `<option value="${k}" ${(patternOf(f) ? "pattern" : "image") === k ? "selected" : ""}>${esc(L(`Source_${k}`))}</option>`).join("")}</select>`)}
         ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`), { cls: "pwm-image-row pwm-src-image" })}
         ${row(L("Pattern"), L("PatternHint"), `<select name="${field("pattern")}" class="pwm-pattern">${PATTERNS.map(k => `<option value="${k}" ${(f.pattern ?? PATTERN_DEFAULTS.pattern) === k ? "selected" : ""}>${esc(L(`Pattern_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-src-pattern" })}
-        ${row(L("PatternSize"), L("PatternSizeHint"), range(field("patternSize"), f.patternSize, 0.05, 5, 0.05, PATTERN_DEFAULTS.patternSize, units), { cls: "pwm-src-pattern" })}
-        ${row(L("PatternGap"), L("PatternGapHint"), range(field("patternGap"), f.patternGap, 0, 10, 0.05, PATTERN_DEFAULTS.patternGap, units), { cls: "pwm-src-pattern" })}
+        ${row(L("PatternSize"), L("PatternSizeHint"), range(field("patternSize"), f.patternSize, 0.05, 10, 0.05, PATTERN_DEFAULTS.patternSize, units), { cls: "pwm-src-pattern" })}
+        ${row(L("PatternGap"), L("PatternGapHint"), kit.ui.range(field("patternGap"), val(f.patternGap), 0, 10, 0.01, units, { curve: { mid: 1 }, placeholder: String(PATTERN_DEFAULTS.patternGap) }), { cls: "pwm-src-pattern" })}
+        ${row(L("PatternGapY"), L("PatternGapYHint"), kit.ui.range(field("patternGapY"), val(f.patternGapY ?? f.patternGap), 0, 10, 0.01, units, { curve: { mid: 1 }, placeholder: String(PATTERN_DEFAULTS.patternGapY) }), { cls: "pwm-src-pattern pwm-pattern-gapy" })}
+        ${row(L("PatternRandom"), L("PatternRandomHint"), range(field("patternRandom"), f.patternRandom, 0, 1, 0.01, PATTERN_DEFAULTS.patternRandom), { cls: "pwm-src-pattern" })}
         ${row(L("PatternSeed"), L("PatternSeedHint"), range(field("patternSeed"), f.patternSeed, 1, 100, 1, PATTERN_DEFAULTS.patternSeed), { cls: "pwm-src-pattern pwm-pattern-seed" })}
       `, { hint: L("ImageSectionHint") })}
       ${sub("pwm:wall", L("WallLegend"), `
-        ${row(L("Thickness"), L("ThicknessHint"), kit.ui.range(field("thickness"), val(f.thickness), 0, 100, 0.5, units, { curve: { mid: THICKNESS_MID }, placeholder: 0 }))}
+        ${row(L("Thickness"), L("ThicknessHint"), kit.ui.range(field("thickness"), val(f.thickness), 0, 100, 0.1, units, { curve: { mid: THICKNESS_MID }, placeholder: 0 }))}
         <input type="hidden" name="${field("heightFromImage")}" value="false">
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
-        ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "wall") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
+        ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "image") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
         ${row(L("Glass"), L("GlassHint"), `<select name="${field("glassParts")}" class="pwm-glass">${GLASS_PARTS.map(k => `<option value="${k}" ${glassPartsOf(f) === k ? "selected" : ""}>${esc(L(`Glass_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-glass-row" })}
         ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
       `, { hint: L("WallSectionHint") })}
       ${sub("pwm:colour", L("ColourLegend"), `
-        ${row(L("Brightness"), L("BrightnessHint"), lookRange("brightness", f, 0, 2, 0.05))}
-        ${row(L("Saturation"), L("SaturationHint"), lookRange("saturation", f, 0, 2, 0.05))}
-        ${row(L("Contrast"), L("ContrastHint"), lookRange("contrast", f, 0, 2, 0.05))}
-        ${row(L("Vivid"), L("VividHint"), lookRange("vivid", f, 0, 1, 0.05))}
-        ${row(L("Tint"), L("TintHint"), colourControl(val(f.tint) || LOOK_DEFAULTS.tint, "tint"))}
-        ${row(L("Glow"), L("GlowHint"), lookRange("glow", f, 0, 2, 0.05))}
+        ${colourRows(f, k => field(k), (k, on) => check(k), tint => colourControl(tint, "tint"))}
       `, { hint: L("ColourSectionHint") })}
       ${sub("pwm:alpha", L("AlphaLegend"), `
-        ${row(L("AlphaInvert"), L("AlphaInvertHint"), check("alphaInvert"))}
-        ${row(L("AlphaLift"), L("AlphaLiftHint"), lookRange("alphaLift", f, 0, 1, 0.05))}
         ${row(L("AlphaGain"), L("AlphaGainHint"), lookRange("alphaGain", f, 0, 1, 0.05))}
         ${row(L("AlphaGamma"), L("AlphaGammaHint"), lookRange("alphaGamma", f, ALPHA_GAMMA[0], ALPHA_GAMMA[1], 0.05))}
+        ${row(L("AlphaLift"), L("AlphaLiftHint"), lookRange("alphaLift", f, 0, 1, 0.05))}
+        ${row(L("AlphaInvert"), L("AlphaInvertHint"), check("alphaInvert"))}
       `, { hint: L("AlphaSectionHint") })}
       ${sub("pwm:placement", L("PlacementLegend"), pv.cardHtml({ side: placementRows(f, fitNow, door), sideGrid: true }), { grid: false })}
       ${sub("pwm:motion", L("MotionLegend"), motionRows(f, sw, units))}`;
@@ -253,6 +266,33 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); kit.refit(app); } }, 0);
     // Kit 1.6: the legend and the sub-heads collapse, and the legend's box dims the body while it's off (pwm-off).
     kit.ui.finish(app, root, section);
+    // 0.39.0 (the user: line the inputs up with Door Configuration's): each row grid's label column ends where the
+    // sheet's own form rows start their inputs (measured; kept as the window resizes). Placement's grid beside the card
+    // is its own.
+    {
+      const alignInputs = () => {
+        if (!section.isConnected) return;
+        const ref = [...form.querySelectorAll(".form-group:not(.stacked) > .form-fields, .form-group:not(.stacked) > :is(select, input, range-picker)")]
+          .find(el => !section.contains(el) && el.offsetParent && el.getBoundingClientRect().width > 0);
+        if (!ref) return;
+        const x = ref.getBoundingClientRect().left;
+        for (const g of section.querySelectorAll(".pwm-grid")) {
+          if (g.closest(".pwm-pv-placewrap")) continue;
+          const r = g.getBoundingClientRect();
+          if (!(r.width > 0)) continue;
+          const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
+          const w = Math.round(x - r.left - gap);
+          if (w > 40 && w < r.width - 80) g.style.setProperty("--pwm-label-w", `${w}px`);
+        }
+      };
+      requestAnimationFrame(alignInputs);
+      setTimeout(alignInputs, 50);
+      if (globalThis.ResizeObserver) {
+        section._pwmAlign?.disconnect();
+        section._pwmAlign = new ResizeObserver(() => requestAnimationFrame(alignInputs));
+        section._pwmAlign.observe(section);
+      }
+    }
     // 0.37.0 (the user: Image or Pattern, and what both use together): Image's Source picks the image or a pattern;
     // 0.38.0: the other source's rows grey out in place (Seed for the splatter only). A pattern tiles itself over the wall: Placement's Fit and
     // Tile don't apply (dimmed, kept as they are for the image).
@@ -261,7 +301,10 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         const isPat = section.querySelector(".pwm-source")?.value === "pattern", kind = section.querySelector(".pwm-pattern")?.value ?? "bars";
         // 0.38.0 (the user: rows shouldn't move about): every row stays; what doesn't apply greys out.
         for (const r of section.querySelectorAll(".pwm-src-image")) r.classList.toggle("pwm-locked-by-pattern", isPat);
-        for (const r of section.querySelectorAll(".pwm-src-pattern")) r.classList.toggle("pwm-locked-by-pattern", !isPat || (r.classList.contains("pwm-pattern-seed") && kind !== "splatter"));
+        // Seed: for any randomness (a splatter always); Gap Y: not for bars (they run up the wall).
+        const rnd = Number(section.querySelector(`[name="${field("patternRandom")}"]`)?.value) > 0;
+        for (const r of section.querySelectorAll(".pwm-src-pattern")) r.classList.toggle("pwm-locked-by-pattern", !isPat
+          || (r.classList.contains("pwm-pattern-seed") && kind !== "splatter" && !rnd) || (r.classList.contains("pwm-pattern-gapy") && kind === "bars"));
         for (const k of ["fit", "tile"]) {
           const el = section.querySelector(`[name="${field(k)}"]`);
           const r = el?.closest(".pwm-row, .pwm-place-row, .form-group") ?? el?.parentElement;
@@ -419,7 +462,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       else if ((v.alphaGain ?? 1) <= 0 && (v.alphaLift ?? 0) <= 0 && (v.repeat || fo <= 0)) msg = L("StatusClear");
       else if (n === 0 && doorOpenClear?.(doc)) { msg = L("StatusDoorOpen"); warn = false; }
       // 0.34.0 (the user: "No light casts it" while a door closed): a moving door is between answers: say nothing, and look again soon.
-      else if (n === 0 && doorMoving?.(doc)) { msg = ""; setTimeout(() => { if (!closed) showStatus(); }, 500); }
+      // 0.39.0 (the user: the line vanished while a door moved, so the rows jumped): say so instead.
+      else if (n === 0 && doorMoving?.(doc)) { msg = L("StatusDoorMoving"); warn = false; setTimeout(() => { if (!closed) showStatus(); }, 500); }
       else if (n === 0) msg = L("StatusNoLight");
       else if (n > 0) { msg = game.i18n.format("PENUMBRA_MURALS.Sheet.StatusCasting", { n }); warn = false; icon = "fa-circle-check"; }
       if (warn && msg) icon = "fa-triangle-exclamation";
@@ -547,6 +591,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       clearTimeout(statusTimer);
       ac.abort();
       section._pwmObserver?.disconnect();
+      section._pwmAlign?.disconnect();
       Hooks.off("closeWallConfig", hookId);
       Hooks.off("updateWall", wallHook);
       Hooks.off("penumbraWallMurals.maskChanged", maskHook);

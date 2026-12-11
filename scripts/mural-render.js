@@ -59,8 +59,8 @@ uniform float uPremult;   // 1: the image's texels are premultiplied
 uniform sampler2D uImage;
 uniform vec2 uTexSize;     // the image's size in texels (how many steps a thick mural needs)
 uniform vec3 uRot;        // Rotation (0.10.0): cos, sin, the wall's length ÷ height
-uniform vec3 uGrade;      // brightness, saturation, contrast
-uniform float uVivid;     // 0.18.0: the colour at full strength (mural-geometry.js gradeTexel), 0 for the eye shadow
+uniform vec3 uGrade;      // 0.39.0: gain, saturation, 1 / gamma
+uniform vec2 uGrade2;     // lift, invert
 uniform vec2 uScale;      // share of the wall one copy covers (negative: mirrored)
 uniform vec2 uOffset;
 uniform float uSway;       // the lean (mural-motion.js sway), a share of the wall at the top
@@ -125,12 +125,10 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
   else if (uGlass > 0.5 && uGlass < 1.5) img = clamp(vec3(1.0) - dens * (vec3(1.0) - uTint), 0.0, 1.0);
   else if (uGlass > 1.5) img = clamp(gMode > 1.5 ? uTint * (1.0 - pane * dens) : (1.0 - dens) * uTint, 0.0, 1.0);
   else {
-    rgb *= uGrade.x;
+    // 0.39.0 (as Nuke's ColorCorrect; mural-geometry.js gradeTexel): Saturation, ^(1/Gamma) × Gain + Lift, Invert.
     float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-    rgb = l + (rgb - l) * uGrade.y;
-    rgb = clamp((rgb - 0.5) * uGrade.z + 0.5, 0.0, 1.0);
-    float hiC = max(rgb.r, max(rgb.g, rgb.b));
-    if (uVivid > 0.0 && hiC > 1e-4) rgb += (rgb / hiC - rgb) * uVivid;
+    rgb = clamp(pow(max(l + (rgb - l) * uGrade.y, vec3(0.0)), vec3(uGrade.z)) * uGrade.x + uGrade2.x, 0.0, 1.0);
+    if (uGrade2.y > 0.5) rgb = vec3(1.0) - rgb;
     // (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids, not the rim between them:
     // 0.24.0); the overlay dims by the panes only.
     float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * pane * paneW;
@@ -566,7 +564,7 @@ export class MuralPainter {
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraRows ?? texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1,
         uRows: texture.penumbraRows ?? texture.penumbraLevels ?? 1, uPane: (texture.penumbraRows ?? 0) > (texture.penumbraLevels ?? 1) ? 1 : 0, uGlass: GLASS_INDEX[look.glassParts] ?? 0, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
-        uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.brightness, look.saturation, look.contrast]), uVivid: grey ? 0 : look.vivid ?? 0,
+        uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.colourGain ?? 1, look.saturation ?? 1, 1 / (look.colourGamma ?? 1)]), uGrade2: new Float32Array([look.colourLift ?? 0, look.colourInvert ? 1 : 0]),
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         uAdd: add ? 1 : 0, uGrey: grey === "glass" ? 3 : grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
         uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C), uFxD: new Float32Array((look.fx ?? FX_STILL).D ?? FX_STILL.D),
