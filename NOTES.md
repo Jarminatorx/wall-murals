@@ -12,7 +12,8 @@ Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument
 - **Eye mask edges** (ropy steps far from the wall; crunchy thinning near it as the eye's size kicks in): the mask cuts each reading at Limited, and a cut through a bilinear reading of a magnified copy steps along its texels. The eye mask (uGrey 1) now reads its blurred / opened copies through a cubic B-spline (`blurCopySmooth`, four bilinear reads); the light, overlay and glass passes as before. Not checked in Foundry; headless pictures unchanged to the eye.
 - **Greyed rows flashed on a door click:** Foundry redraws the sheet; the kit's 120 ms opacity fade ran from full to grey. The section starts with `pwm-no-anim` (no transitions) for two frames.
 - **Explored fog (the user's two pictures):** after walking round, the black lines in explored fog look as wide as the original lead-line shadows, with grey inside. Not changed yet; next to look at with the user.
-- **Tests:** geometry 247, pattern 35, render 158, glass view 26, mock 462. ALL PASSED.
+- **EWH 0.6.4's lean fade** (the checklist's Changes line, 12-11): each mural's eye size is EWH's `api.leanFade(source, a, b)` × the full eye (Lean off: 0, a point eye); without it, Murals' own 15 ft ramp.
+- **Tests:** geometry 247, pattern 35, render 158, glass view 26, mock 464 (+2: the lean fade). ALL PASSED.
 
 ## 0.39.0 (2026-12-11: pattern Gap Y and Randomness, noise Splatter, a Nuke-style Colour grade, sheet fixes)
 

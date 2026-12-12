@@ -1784,6 +1784,16 @@ const result = await page.evaluate(async () => {
         delete mods["enhanced-wall-height"].api.leanPoint;
         ES.leanCache.key = null; ES.leanCache.map.clear();
       }
+      // 0.40.0 (EWH 0.6.4): the eye's size follows EWH's lean fade at each wall (api.leanFade(source, a, b), 0–1).
+      {
+        const fades = [];
+        mods["enhanced-wall-height"].api.leanFade = (src, a, b) => { fades.push([src, a, b]); return 0.25; };
+        const it = ES.plan()?.items?.[0];
+        check("0.40 lean fade: the eye's size is EWH's leanFade × the full eye (vision source, the wall's ends)", !!it && fades[0]?.[0] === viewer.vision && Number.isFinite(fades[0]?.[1]?.x) && Math.abs(it.eyeSize - 0.25 * 2 * (canvas.dimensions.distancePixels ?? canvas.dimensions.size / (canvas.dimensions.distance || 1))) < 1e-6, JSON.stringify([it?.eyeSize, fades.length]));
+        mods["enhanced-wall-height"].api.leanFade = () => 0;
+        check("0.40 lean fade: Lean off (0) is a point eye", ES.plan()?.items?.[0]?.eyeSize === 0);
+        delete mods["enhanced-wall-height"].api.leanFade;
+      }
       delete mods["enhanced-wall-height"]; delete viewer.vision.los;
       // With Wall Height active, the eye is its Token#losHeight (EWH's and Slow Doors' eye).
       mods["wall-height"] = { active: true }; viewer.losHeight = 17;

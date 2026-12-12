@@ -143,11 +143,24 @@ const eyeSizePx = () => 2 * EYE_RADIUS * (deps?.pxPerUnit?.() ?? 1);
  * straight between. Diameter in px (0 = a point eye).
  */
 export const EYE_FADE = 15;
-export function eyeSizeAt(eye, doc) {
+export function eyeSizeAt(eye, doc, src = null) {
   if (!Array.isArray(doc?.c) || doc.c.length < 4) return eyeSizePx();
+  // 0.40.0 (EWH 0.6.4, the checklist's Changes line 12-11): EWH's own lean fade at this wall (0–1, its Lean Range),
+  // so the eye grows as EWH's lean does; with Lean off EWH gives 0 (a point eye, as no lean). Without it: our ramp.
+  const fade = ewhLeanFade(src, doc);
+  if (fade !== null) return eyeSizePx() * fade;
   const k = deps?.pxPerUnit?.() ?? 1, d = segDist(eye.x, eye.y, doc.c[0], doc.c[1], doc.c[2], doc.c[3]) / k;
   const w = Math.min(1, Math.max(0, 1 - d / EYE_FADE));
   return eyeSizePx() * w;
+}
+/** EWH's api.leanFade(source, a, b) (0.6.4): 0–1, or null without it. */
+function ewhLeanFade(src, doc) {
+  const mod = game.modules?.get?.("enhanced-wall-height"), fn = mod?.active ? mod.api?.leanFade : null;
+  if (!src || typeof fn !== "function") return null;
+  try {
+    const v = fn.call(mod.api, src, { x: doc.c[0], y: doc.c[1] }, { x: doc.c[2], y: doc.c[3] });
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null;
+  } catch { return null; }
 }
 
 /**
@@ -340,7 +353,7 @@ export function plan({ bound: over = null } = {}) {
       // 0.24.0: Bars are glass with Frost or Ripple: the view through only the bars is frosted and bent (glassMask).
       const L0 = e.mural?.look ?? {};
       const glassView = L0.glassParts === "bars" && (L0.frost ?? 0) > 0   // 0.38.0: Ripple no longer bends the view;
-      const eyeSize = eyeSizeAt(er.eye, e.doc);
+      const eyeSize = eyeSizeAt(er.eye, e.doc, er.token?.vision);
       items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r, glassView, eyeSize });
       sigs.push(`${e.sig}|${src}|v${r.x.toFixed(2)},${r.y.toFixed(2)}|e${eyeSize.toFixed(2)}`);
     }
@@ -1086,7 +1099,7 @@ export function hidesToken(token) {
   for (const er of ers) {
     if (!losReaches(er, c)) continue;
     reached++;
-    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc) / 2 }));
+    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc, er.token?.vision) / 2 }));
     const E = er.eye, dx = c.x - E.x, dy = c.y - E.y, dl = Math.hypot(dx, dy) || 1;
     const sx = -dy / dl, sy = dx / dl, half = (Number(d.width) || 1) * size / 3;
     for (const o of [0, -half, half]) for (const f of [0.05, 0.5, EYE]) {
@@ -1134,7 +1147,7 @@ export function hidesDoor(control, point) {
   for (const er of ers) {
     if (!losReaches(er, point)) continue;
     reached++;
-    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc) / 2 }));
+    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc, er.token?.vision) / 2 }));
     for (const f of [0.05, 0.5, 0.95]) {
       if (seenFrom(er.eye.z, { x: point.x, y: point.y, z: bottom + f * (top - bottom) }, list)) return false;
     }
