@@ -100,6 +100,26 @@ vec4 blurCopy(vec2 q, float k) {
   vec4 c = texture2D(uBlur, px / uBlurSize);
   return uBlurPremult > 0.5 ? c : vec4(c.rgb * c.a, c.a);
 }
+/**
+ * 0.40.0 (the user: ropy, steppy edges on the eye shadow far from the wall, crunchy where the eye's size thins the
+ * lead): the eye mask cuts each reading at Limited, and a cut through a bilinear reading of a magnified copy steps
+ * along its texels. The eye mask reads its copies through a cubic B-spline instead (four bilinear reads), so the cut
+ * runs smooth; other passes as before.
+ */
+vec4 blurCopySmooth(vec2 q, float k) {
+  vec4 r = uBlurRect[0];
+  for (int i = 1; i < ${BLUR_LEVELS}; i++) if (float(i) == k) r = uBlurRect[i];
+  vec2 p = clamp(q * r.zw, vec2(0.5), r.zw - 0.5) - 0.5, i0 = floor(p), f = p - i0;
+  vec2 f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0, w3 = f3 / 6.0;
+  vec2 g0 = w0 + w1, g1 = w2 + w3;
+  vec2 lo = clamp(i0 + 0.5 - 1.0 + w1 / g0, vec2(0.5), r.zw - 0.5) + r.xy;
+  vec2 hi = clamp(i0 + 0.5 + 1.0 + w3 / g1, vec2(0.5), r.zw - 0.5) + r.xy;
+  vec4 c = g0.y * (g0.x * texture2D(uBlur, lo / uBlurSize) + g1.x * texture2D(uBlur, vec2(hi.x, lo.y) / uBlurSize))
+         + g1.y * (g0.x * texture2D(uBlur, vec2(lo.x, hi.y) / uBlurSize) + g1.x * texture2D(uBlur, hi / uBlurSize));
+  return uBlurPremult > 0.5 ? c : vec4(c.rgb * c.a, c.a);
+}
 /** mural-geometry.js ramp: a box filter's share of an edge "inside" px inside it, "width" wide (0: hard). */
 float ramp(float inside, float width) { return width > 0.0 ? clamp(0.5 + inside / width, 0.0, 1.0) : (inside >= 0.0 ? 1.0 : 0.0); }
 ${fx.FX_WARP_GLSL}
@@ -202,7 +222,8 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
       float fs = float(s), row = floor(fs / 3.0);
       if (!open && s > 0) break;
       vec2 o = open ? vec2(fs - 3.0 * row - 1.0, row - 1.0) * span : vec2(0.0);
-      vec4 x0 = blurCopy(q + o, k0), x1 = blurCopy(q + o, k1);
+      bool smoothR = uGrey > 0.5 && uGrey < 1.5;   // 0.40.0: the eye mask (above)
+      vec4 x0 = smoothR ? blurCopySmooth(q + o, k0) : blurCopy(q + o, k0), x1 = smoothR ? blurCopySmooth(q + o, k1) : blurCopy(q + o, k1);
       float e0 = uAlpha.z > 0.5 ? 1.0 - x0.a : x0.a, e1 = uAlpha.z > 0.5 ? 1.0 - x1.a : x1.a;
       if (e0 < d0) { d0 = e0; c0 = x0; oBest = o; }
       if (e1 < d1) { d1 = e1; c1 = x1; }

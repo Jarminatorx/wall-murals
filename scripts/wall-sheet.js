@@ -82,6 +82,7 @@ const CSS = `
 .pwm-section .pwm-status.pwm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
 .pwm-top-locked { opacity: 0.4; pointer-events: none; filter: grayscale(1); }
 .pwm-section [hidden] { display: none !important; }
+.pwm-section.pwm-no-anim, .pwm-section.pwm-no-anim * { transition: none !important; }
 .pwm-locked-by-pattern { opacity: 0.4; pointer-events: none; }
 .pwm-top-note { flex: 0 0 100%; margin: 0.15rem 0 0.35rem; font-size: var(--font-size-12, 12px); color: var(--color-level-warning, #ee9b3a); }
 `;
@@ -223,7 +224,10 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // Kit 1.6: sub-heads are the kit's (ui.sub; the same keys, so remembered state carries over).
     const sub = (key, title, rows, opts) => kit.ui.sub(key, title, rows, opts);
     const section = document.createElement("fieldset");
-    section.className = "pwm-section pwm-mural";
+    // 0.40.0 (the user: the greyed rows flashed each time a door was clicked): Foundry draws the sheet afresh, and the
+    // rows' fade (the kit's 120 ms) ran from full to grey as they were greyed. No fades till it's on screen.
+    section.className = "pwm-section pwm-mural pwm-no-anim";
+    requestAnimationFrame(() => requestAnimationFrame(() => section.classList.remove("pwm-no-anim")));
     section.dataset.pwmKey = "pwm:main";
     // 0.21.0: Height From Image is a Fit now ("height"); a wall saved with the old box shows it, and saving clears the box.
     const fitNow = f.heightFromImage === true || f.heightFromImage === "true" ? (f.fit && f.fit !== "stretch" ? f.fit : "height") : (FITS.includes(f.fit) ? f.fit : "stretch");
