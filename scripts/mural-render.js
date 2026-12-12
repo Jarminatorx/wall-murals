@@ -182,24 +182,30 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
   // Limited: an opaque bar) is seen round, so it leaves the picture as it is; a pane colours it, a thinned solid dims
   // it. Smoothed readings (bilinear, blurred) made a bar's edge a dark part-pane, and every edge a black line.
   if (gMode > 1.5 && gMode < 2.5 && uGrey > 0.5) {
-    bool openO = uEyeSize > 0.0 && lod > 0.0;
-    vec2 spanO = gapW / max(abs(uScale), vec2(1e-3)) / 3.0;
-    vec3 bestImg = vec3(1.0);
-    float bestT = -1.0;
-    for (int s = 0; s < 9; s++) {
-      if (!openO && s > 0) break;
-      float fs = float(s), row = floor(fs / 3.0);
-      vec2 qs = clamp(q + (openO ? vec2(fs - 3.0 * row - 1.0, row - 1.0) * spanO : vec2(0.0)), 0.0, 1.0);
-      vec2 qn = (min(floor(qs * uTexSize), uTexSize - 1.0) + 0.5) / uTexSize;
-      vec4 cs = texture2D(uImage, vec2(qn.x, qn.y / uRows));
-      vec3 rs = uPremult > 0.5 ? (cs.a > 1e-4 ? cs.rgb / cs.a : vec3(0.0)) : cs.rgb;
-      float ps = uPane > 0.5 ? texture2D(uImage, vec2(qn.x, (uRows - 1.0 + qn.y) / uRows)).r : 1.0;
-      float ds;
-      vec3 im = colourOf(rs, cs.a, ps, 1.0, ds);
-      float ts = uGlass > 0.5 && uGlass < 1.5 ? 1.0 : 1.0 - ds;
-      if (ts > bestT) { bestT = ts; bestImg = im; }
+    // 0.41.0 (the user: still ropy steps far off, and inside the eye's 15 ft ghost copies of the lead lines and
+    // crunchy edges): the texels' own overlays still (no smoothed reading turns a bar's edge into a dark pane), but
+    // blended between the four texels round the point (the overlay smoothed, not the image), so edges run smooth
+    // when the image is magnified. The eye's size no longer picks the clearest of nine single texels here (it came
+    // out as stripes, copies of a hole's edge a third of the span apart): what's seen is the mask's (the opened
+    // copies, smooth); the overlay is the colour of what's there.
+    // The eye's size decides what's seen (the mask, the opened copies); the overlay is the colour of what's there.
+    vec3 imgO = vec3(0.0);
+    {
+      vec2 pT = clamp(q, 0.0, 1.0) * uTexSize - 0.5, i0 = floor(pT), fT = pT - i0;
+      for (int t = 0; t < 4; t++) {
+        vec2 o = vec2(mod(float(t), 2.0), floor(float(t) / 2.0));
+        vec2 qn = (clamp(i0 + o, vec2(0.0), uTexSize - 1.0) + 0.5) / uTexSize;
+        vec4 cs = texture2D(uImage, vec2(qn.x, qn.y / uRows));
+        vec3 rs = uPremult > 0.5 ? (cs.a > 1e-4 ? cs.rgb / cs.a : vec3(0.0)) : cs.rgb;
+        float ps = uPane > 0.5 ? texture2D(uImage, vec2(qn.x, (uRows - 1.0 + qn.y) / uRows)).r : 1.0;
+        float ds;
+        vec3 im = colourOf(rs, cs.a, ps, 1.0, ds);
+        float ts = uGlass > 0.5 && uGlass < 1.5 ? 1.0 : 1.0 - ds;
+        vec3 v = ts < ${SIGHT.limited.toFixed(4)} ? vec3(1.0) : im;
+        vec2 w2 = mix(vec2(1.0) - fT, fT, o);
+        imgO += v * w2.x * w2.y;
+      }
     }
-    vec3 imgO = bestT < ${SIGHT.limited.toFixed(4)} ? vec3(1.0) : bestImg;
     return cov >= 1.0 ? imgO : fill + (imgO - fill) * cov;
   }
   vec3 rgb; float a;
