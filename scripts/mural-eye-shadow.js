@@ -62,7 +62,7 @@ let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, ima
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null,
   ort: null, overlay: null,     // 0.20.0: the overlay (what each pane lets by, in its colour) and its sprite
   grt: null, glassOn: false };  // 0.24.0: the glass share seen (Bars are glass with Frost or Ripple: the glass view's mask)
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, doorsAnnounced: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogGrow: null, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, doorsAnnounced: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
@@ -908,10 +908,36 @@ void main() { vUv = aUvs; gl_Position = vec4((projectionMatrix * translationMatr
 // 0.15.11 (the user: a lintel at Fill Opacity 0.9 vanished from a raised token's view while a door moved): what fog
 // records is seen or not, by the same cut as a token (SIGHT.limited), not the eye shadow's share. A 10 % share added
 // up commit by commit (src + dst × (1 − src), 30 a second while a door moves) to fully explored within frames.
+/*
+ * 0.42.0 (the user: in explored fog the panes went grey inside a black outline as wide as the lead's shadow, even after
+ * walking round; diagnose: every commit drew the mask): Foundry keeps fog at a lower resolution than the screen and
+ * softens it, so each seen patch between lead shadows loses a band at its edge. The fog's mask counts a point seen when
+ * any of nine points within `uGrow` (that softening's width, in the mask's uv) is: the seen patches grow by it before
+ * Foundry shrinks them, and a thin shadow narrower than twice it isn't recorded at all. Fog only; the live view as it is.
+ */
 const FOG_FRAG = `
 precision mediump float;
-varying vec2 vUv; uniform sampler2D uMask; uniform float uCut;
-void main() { float g = texture2D(uMask, vUv).r; gl_FragColor = vec4(smoothstep(uCut - 0.03, uCut + 0.03, g)); }`;
+varying vec2 vUv; uniform sampler2D uMask; uniform float uCut; uniform vec2 uGrow;
+void main() {
+  float g = texture2D(uMask, vUv).r;
+  for (int i = 0; i < 8; i++) {
+    float t = float(i) * 0.7853982;
+    g = max(g, texture2D(uMask, vUv + vec2(cos(t), sin(t)) * uGrow).r);
+    g = max(g, texture2D(uMask, vUv + vec2(cos(t), sin(t)) * uGrow * 0.5).r);
+  }
+  gl_FragColor = vec4(smoothstep(uCut - 0.03, uCut + 0.03, g));
+}`;
+
+/**
+ * How far the fog's seen patches grow (world px): Foundry's blur on its vision (canvas.blur.strength) plus a texel and a
+ * half of its fog texture (canvas.fog.resolution), 2–24 px.
+ */
+export function fogGrowPx() {
+  let px = 0;
+  try { const B = canvas.blur; if (B?.enabled && Number(B.strength) > 0) px += Number(B.strength); } catch { /* none */ }
+  try { const r = Number(canvas.fog?.resolution?.resolution); if (r > 0 && r < 1) px += 1.5 / r; else px += 1.5; } catch { px += 1.5; }
+  return Math.min(24, Math.max(2, px));
+}
 
 /** A blend scaling everything drawn under it (colour and alpha) by the source's alpha. */
 function scaleBlend(renderer) {
@@ -964,7 +990,7 @@ function fogNode() {
   const renderer = canvas.app.renderer, [x, y, w, h] = fog.layout.rect;
   if (!fog.node || fog.node.destroyed) {
     const geom = new PIXI.Geometry().addAttribute("aVertexPosition", [0, 0, 1, 0, 1, 1, 0, 1], 2).addAttribute("aUvs", [0, 0, 1, 0, 1, 1, 0, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
-    const shader = PIXI.Shader.from(FOG_VERT, FOG_FRAG, { uMask: fog.rt, uCut: SIGHT.limited });
+    const shader = PIXI.Shader.from(FOG_VERT, FOG_FRAG, { uMask: fog.rt, uCut: SIGHT.limited, uGrow: new Float32Array([0, 0]) });
     fog.node = new PIXI.Mesh(geom, shader);
     fog.node.name = `${MODULE_ID}.eyeShadowFog`;
     fog.node.blendMode = scaleBlend(renderer);
@@ -974,6 +1000,10 @@ function fogNode() {
   fog.node.shader.uniforms.uMask = fog.rt;
   fog.node.position.set(x, y);
   fog.node.scale.set(w, h);
+  const g = fogGrowPx(), u = fog.node.shader.uniforms;
+  u.uMask = fog.rt;
+  u.uGrow = new Float32Array([g / Math.max(1, w), g / Math.max(1, h)]);
+  fog.grow = g; stats.fogGrow = g;
   return fog.node;
 }
 
