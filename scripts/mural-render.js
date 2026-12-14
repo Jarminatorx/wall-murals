@@ -201,7 +201,10 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
         float ds;
         vec3 im = colourOf(rs, cs.a, ps, 1.0, ds);
         float ts = uGlass > 0.5 && uGlass < 1.5 ? 1.0 : 1.0 - ds;
-        vec3 v = ts < ${SIGHT.limited.toFixed(4)} ? vec3(1.0) : im;
+        // 0.44.0 (the user: the look jumped as Alpha Gain went past 0.8; dense panes black till 0.95): a texel the eye
+        // can't see through is seen round (1), one it sees through is its colour, and between the two the mask's own
+        // soft cut (below Limited, where the mask closes): there both ramp together, so nothing jumps as a pane crosses Limited.
+        vec3 v = mix(vec3(1.0), im, smoothstep(${(SIGHT.limited - 2 * EYE_CUT_W).toFixed(4)}, ${SIGHT.limited.toFixed(4)}, ts));
         vec2 w2 = mix(vec2(1.0) - fT, fT, o);
         imgO += v * w2.x * w2.y;
       }

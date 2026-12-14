@@ -1,10 +1,19 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.43.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.44.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.44.0 (2026-12-14: no jump as a pane crosses Limited)
+
+- **The user's look at 0.43.0:** fog after a reset "looks great"; after moving about, a dark glow still rings the semi-transparent patches in explored fog. Dense panes black until Alpha Gain 0.95; a sudden change in the look at Gain 0.8; a lead line (blue) lighter than the rest; a message at Gain 0 (the picture didn't come through); similar with Invert.
+- **The jump:** the overlay gave a texel below Limited 1 (seen round) and one above it its dim colour, while the mask's cut is soft (Limited ± EYE_CUT_W). Near Limited the mask half-opened onto an undimmed floor: lead and dense panes flashed grey, then went dark again as Gain dropped (headless sweep: lead grey at 0.85, dark at 0.81). Now the overlay ramps from 1 to the texel's colour over the band just below Limited (Limited − 2·EYE_CUT_W to Limited), where the mask closes: both move together, nothing jumps. Above Limited as before.
+- **Dense panes black at Gain 1:** the lab's densest panes let under 15 % through: below Limited they're solid to sight, as designed; lowering Gain thins them past it (now gradually).
+- **The lighter lead line:** the eye's size (near the wall) sees round a thin bar: as designed.
+- **Fog's glow after moving:** Foundry's fog softness at the edges of explored patches (0.42.0's growth made blobs; out since 0.43.0). Left as is for now.
+- **Tests:** geometry 247, pattern 35, render 158, glass view 26, mock 465. ALL PASSED.
 
 ## 0.43.0 (2026-12-14: fog growth out; the eye mask's soft edge halved)
 
