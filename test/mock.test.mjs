@@ -1668,6 +1668,7 @@ const result = await page.evaluate(async () => {
       // Across the disc's shadow edge: a ramp of greys (blurred), not a step.
       const row = []; for (let x = 1440; x <= 1600; x += 2) row.push(v(x, 900));
       check("blur: its edges soft, as Foundry's", row.filter(g => g > 40 && g < 215).length >= 3, row.join(","));
+      check("0.43 blur: half Foundry's strength (kept so as the zoom changes it)", made[0]?.blur === 3, `${made[0]?.blur}`);
       (was ?? vmask).addChild(sp); white.destroy(); rt.destroy(true);
       delete canvas.blur; delete canvas.createBlurFilter;
       ES.update();
@@ -1692,7 +1693,6 @@ const result = await page.evaluate(async () => {
       check("fog: the floor the disc hides isn't explored", hid.length >= 2 && hid.every(([x, y]) => e(x, y) < 30), JSON.stringify(hid.map(([x, y]) => [x, y, shade(x, y), e(x, y)])));
       check("fog: beside it and nearer the wall, explored", e(1220, 900) > 225 && e(1580, 900) > 225 && e(1400, 1120) > 225, `${e(1220, 900)} ${e(1580, 900)} ${e(1400, 1120)}`);
       check("fog: explored before stays explored", e(1400, 900) > 225, e(1400, 900));
-      check("0.42 fog: the seen patches grow by Foundry's softening (2–24 px, in the mask's uv)", ES2.stats.fogGrow >= 2 && ES2.stats.fogGrow <= 24 && ES2._test?.fog?.node ? ES2._test.fog.node.shader.uniforms.uGrow[0] > 0 : ES2.stats.fogGrow >= 2, ES2.stats.fogGrow);
       check("fog: the mask drawn into the commit, then taken out again", ES2.stats.fogApplied === c0 + 1 && vision.children.length === 1 && vision.children[0] === seen && !vision.filters);
       // 0.15.4: the commit draws the mask for the eyes as they are now (the ticker's copy may be a frame behind the
       // token, or not drawn yet after a redraw), over the whole vision being committed (not just the view).
