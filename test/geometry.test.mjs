@@ -126,6 +126,12 @@ for (const alt of [45, 30, 60]) {
   check("a red pane at alpha 0.3: red passes at 0.7, the rest stopped", near(pane[0], 0.7) && near(pane[1], 0) && near(pane[2], 0), pane);
   check("a white pane at alpha 0.5: half the light, uncoloured", T([1, 1, 1, 0.5]).every(v => near(v, 0.5)));
   // 0.46.0 (the user: as in Nuke, Gain 0 is no image): lead and panes alike let all through, uncoloured.
+  // 0.48.0: Sight density and Sight tint change sight only; the light as graded.
+  { const pane = [1, 0, 0, 0.6], L1 = G.lookFrom({}), L2 = G.lookFrom({ sightDensity: 1.5, sightTint: 0 });
+    const m1 = G.texelModel(pane, L1), m2 = G.texelModel(pane, L2);
+    check("0.48 sight: Sight density 1.5 hides more (0.4 → 0.1 let by); the light unchanged", near(m1.sight, 0.4) && near(m2.sight, 0.1) && m1.T.every((v, i) => near(v, m2.T[i])), JSON.stringify([m1.sight, m2.sight]));
+    check("0.48 sight: Sight tint 0: the view only darker, not red", near(m2.over[0], m2.over[1]) && near(G.texelSight(0.6, L2), 0.1));
+    check("0.48 sight: Sight density 0 hides nothing", near(G.texelSight(1, G.lookFrom({ sightDensity: 0 })), 1)); }
   check("Gain 0: no image (lead and a pane let all through, uncoloured)", T([0, 0, 0, 1], { alphaGain: 0 }).every(v => near(v, 1)) && T([1, 0, 0, 0.3], { alphaGain: 0 }).every(v => near(v, 1)));
   check("Gain 0.1: a pane's colour faint (fading with its density)", (t => t[1] > 0.8 && t[1] < 0.99 && t[0] > t[1])(T([1, 0, 0, 0.3], { alphaGain: 0.1 })), T([1, 0, 0, 0.3], { alphaGain: 0.1 }));
   check("Gain 0.5: lead half there, grey", T([0, 0, 0, 1], { alphaGain: 0.5 }).every(v => near(v, 0.5)) && T([0.9, 0.1, 0.1, 1], { alphaGain: 0.5 }).every(v => near(v, 0.5)));

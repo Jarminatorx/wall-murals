@@ -1,10 +1,16 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.47.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.48.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.48.0 (2026-12-14: Sight density and Sight tint)
+
+- **The user:** light and sight using the same grades is right (light brightens the floor by what passes, coloured; sight darkens the view by it, tinted; sight's cut at Limited), but they want the window's light as it is while it hides more or less, and sci-fi / magic looks. Agreed step 1 of a split (the full split, step 3, still parked): two sliders for sight only.
+- **Built:** Wall ▸ **Sight density** (0–2, default 1: × the graded density for sight; 0 hides nothing, the light still cast) and **Sight tint** (0–1, default 1: how much the panes' colours tint the view; 0 only darker). Greyed in place unless Sight is From the image. Shader: `densOf` × `uSight.x` in the eye's passes (uGrey > 0), the overlay's kc × `uSight.y`; CPU: `sightDens`, `sightTintOf`, `texelModel`'s sight and over, `texelSight` (token and door tests). The light untouched (headless: the floor's coloured light identical in all six panels).
+- **Tests:** geometry 251 (+3), pattern 35, render 152, glass view 26, mock 462. ALL PASSED.
 
 ## 0.47.0 (2026-12-14: Colour Gain and Gamma keep the hue; past full, towards white)
 

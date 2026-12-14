@@ -390,6 +390,7 @@ export function lookFrom(o = {}) {
     colourGain: n(o.colourGain ?? o.brightness, 1, 0, COLOUR_GAIN_MAX), colourGamma: n(o.colourGamma, 1, COLOUR_GAMMA[0], COLOUR_GAMMA[1]),
     colourLift: n(o.colourLift, 0, -1, 1), colourInvert: o.colourInvert === true || o.colourInvert === "true", saturation: n(o.saturation, 1, 0, SATURATION_MAX),
     alphaLift: n(o.alphaLift, 0, 0, 1), alphaGain: n(o.alphaGain, 1, 0, 1), alphaGamma: n(o.alphaGamma, 1, ALPHA_GAMMA[0], ALPHA_GAMMA[1]), alphaInvert: o.alphaInvert === true || o.alphaInvert === "true",
+    sightDensity: n(o.sightDensity, 1, 0, 2), sightTint: n(o.sightTint, 1, 0, 1),   // 0.48.0
     fit: FITS.includes(o.fit) ? o.fit : "stretch",
     scaleX: scale(o.scaleX), scaleY: scale(o.scaleY), offsetX: n(o.offsetX, 0, -100, 100), offsetY: n(o.offsetY, 0, -100, 100),
     rotation: n(o.rotation, 0, -360, 360), aspect: n(o.aspect, 1, 1e-3, 1e3),
@@ -664,11 +665,19 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   if (mode === "gaps") return { T: t.map(c => cl((1 - d) * c)), sight: 1 - d, over: t.map(c => cl(c * (1 - P * d))), glass: 1 };
   const kc = k * P;
   const T = [r, g, b].map((c, i) => cl((1 - d) * (1 - kc + kc * c * t[i])));
-  return { T, sight: 1 - d, over: T.map(c => 1 - P * (1 - c)), glass: 1 };
+  // 0.48.0 (the user: the light from a window as it is, but more or less hiding for sight): sight's own density
+  // (× Sight density) and how much its colour tints the view (Sight tint); the light above as it was.
+  const dS = sightDens(d, look), kS = kc * sightTintOf(look) * Math.min(1, dS / HOLE_ALPHA) / Math.max(1e-6, Math.min(1, d / HOLE_ALPHA));
+  const O = [r, g, b].map((c, i) => cl((1 - dS) * (1 - kS + kS * c * t[i])));
+  return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), glass: 1 };
 }
 
 /** How much sight gets by a texel (0.19.0): 1 − its density, whatever its colour (the eye shadow, sight runs). 0.24.0: all of it through glass bars. */
-export const texelSight = (a, look = LOOK_DEFAULTS) => ((look.glassParts ?? "none") === "bars" ? 1 : 1 - alphaGrade(a, look).d);
+export const texelSight = (a, look = LOOK_DEFAULTS) => 1 - sightDens(alphaGrade(a, look).d, look);
+/** 0.48.0: sight's density: the graded density × Sight density (0–2), clamped. */
+export const sightDens = (d, look) => Math.min(1, Math.max(0, d * (look?.sightDensity ?? 1)));
+/** 0.48.0: how much a pane's colour tints the view (0–1). */
+export const sightTintOf = look => Math.min(1, Math.max(0, look?.sightTint ?? 1));
 
 /**
  * The pane map (0.24.0): per texel of straight RGBA `data` (w × h), 1 inside a pane (part see-through with its

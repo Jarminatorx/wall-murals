@@ -61,6 +61,7 @@ uniform vec2 uTexSize;     // the image's size in texels (how many steps a thick
 uniform vec3 uRot;        // Rotation (0.10.0): cos, sin, the wall's length ÷ height
 uniform vec3 uGrade;      // 0.39.0: gain, saturation, 1 / gamma
 uniform vec2 uGrade2;     // lift, invert
+uniform vec2 uSight;      // 0.48.0: Sight density, Sight tint
 uniform vec2 uScale;      // share of the wall one copy covers (negative: mirrored)
 uniform vec2 uOffset;
 uniform float uSway;       // the lean (mural-motion.js sway), a share of the wall at the top
@@ -131,7 +132,8 @@ ${fx.FX_WARP_GLSL}
 float densOf(float a) {
   float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
   float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
-  return clamp(uAlpha.x + (uAlpha.y - uAlpha.x) * ag, 0.0, 1.0);
+  // 0.48.0: sight's own density (× Sight density) in the eye's passes; the light as graded.
+  return clamp((uAlpha.x + (uAlpha.y - uAlpha.x) * ag) * (uGrey > 0.5 ? uSight.x : 1.0), 0.0, 1.0);
 }
 /**
  * mural-geometry.js texelModel: what a texel (straight rgb, alpha a) does to the light (gMode 0), the overlay (2) or
@@ -159,7 +161,7 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
     // (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids, not the rim between them:
     // 0.24.0); the overlay dims by the panes only.
     // 0.46.0 (alphaGrade): the colour fades with the graded density below HOLE_ALPHA (Gain 0: no image).
-    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(dens / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW;
+    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(dens / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW * (gMode > 1.5 && gMode < 2.5 ? uSight.y : 1.0);   // 0.48.0: Sight tint
     img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
     if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
   }
@@ -603,7 +605,7 @@ export class MuralPainter {
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraRows ?? texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1,
         uRows: texture.penumbraRows ?? texture.penumbraLevels ?? 1, uPane: (texture.penumbraRows ?? 0) > (texture.penumbraLevels ?? 1) ? 1 : 0, uGlass: 0,   // 0.46.0: Glass dropped (the user: to come back as a way to fill the gaps)
         uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
-        uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.colourGain ?? 1, look.saturation ?? 1, 1 / (look.colourGamma ?? 1)]), uGrade2: new Float32Array([look.colourLift ?? 0, look.colourInvert ? 1 : 0]),
+        uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.colourGain ?? 1, look.saturation ?? 1, 1 / (look.colourGamma ?? 1)]), uGrade2: new Float32Array([look.colourLift ?? 0, look.colourInvert ? 1 : 0]), uSight: new Float32Array([look.sightDensity ?? 1, look.sightTint ?? 1]),
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         uAdd: add ? 1 : 0, uGrey: grey === "glass" ? 3 : grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
         uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C), uFxD: new Float32Array((look.fx ?? FX_STILL).D ?? FX_STILL.D),

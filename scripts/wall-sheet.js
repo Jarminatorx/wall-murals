@@ -56,7 +56,7 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "colourGain", "colourGamma", "colourLift", "saturation", "tint", "colourInvert", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "source", "pattern", "patternSize", "patternGap", "patternGapY", "patternRandom", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
+const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "sightDensity", "sightTint", "colourGain", "colourGamma", "colourLift", "saturation", "tint", "colourInvert", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "source", "pattern", "patternSize", "patternGap", "patternGapY", "patternRandom", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
 const TEXT = new Set(["image", "sight", "glassParts", "fit", "fillColor", "tint", "tile", "pulseShape", "pattern", "source"]);
 const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert", "colourInvert"]);
 
@@ -250,6 +250,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         <input type="hidden" name="${field("heightFromImage")}" value="false">
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
         ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "image") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
+        ${row(L("SightDensity"), L("SightDensityHint"), lookRange("sightDensity", f, 0, 2, 0.05, 1), { cls: "pwm-sight-adj" })}
+        ${row(L("SightTint"), L("SightTintHint"), lookRange("sightTint", f, 0, 1, 0.05, 1), { cls: "pwm-sight-adj" })}
         ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
       `, { hint: L("WallSectionHint") })}
       ${sub("pwm:colour", L("ColourLegend"), `
@@ -315,6 +317,13 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
           if (r) r.title = isPat ? L("PatternTiles") : "";
         }
       };
+      // 0.48.0: Sight density and Sight tint only with Sight from the image (greyed in place otherwise).
+      const syncSight = () => {
+        const on = section.querySelector(".pwm-sight")?.value === "image";
+        for (const r of section.querySelectorAll(".pwm-sight-adj")) r.classList.toggle("pwm-locked-by-pattern", !on);
+      };
+      section.addEventListener("change", syncSight);
+      syncSight();
       section.addEventListener("change", syncPattern);
       section.addEventListener("input", syncPattern);
       syncPattern();

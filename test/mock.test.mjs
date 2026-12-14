@@ -1483,7 +1483,7 @@ const result = await page.evaluate(async () => {
     check("sheet: Alpha's rows: Gain, Gamma, Lift, Invert (0.39.0)", rows("pwm:alpha").join() === "AlphaGain,AlphaGamma,AlphaLift,AlphaInvert", rows("pwm:alpha").join());
     // 0.24.0 (the user): Frost under Image (after Sight and Glass); Ripple in Motion, laid out as the gobo's.
     check("sheet: Image's rows: Source, Image, Pattern, Size, Gap, Gap Y, Randomness, Seed (0.39.0)", rows("pwm:image").join() === "Source,Image,Pattern,PatternSize,PatternGap,PatternGapY,PatternRandom,PatternSeed", rows("pwm:image").join());
-    check("sheet: Wall's rows: Thickness, Face, Sight, Frost (0.46.0)", rows("pwm:wall").join() === "Thickness,Face,Sight,Frost", rows("pwm:wall").join());
+    check("sheet: Wall's rows: Thickness, Face, Sight, Sight density, Sight tint, Frost (0.48.0)", rows("pwm:wall").join() === "Thickness,Face,Sight,SightDensity,SightTint,Frost", rows("pwm:wall").join());
     const mrows = [...gform.querySelectorAll('[data-pwm-key="pwm:motion"] .pwm-grid > .pwm-row')].map(r => [...r.classList].find(c => c.startsWith("pwm-fx-"))?.slice(7) ?? r.querySelector("[name]")?.name.split(".").pop());
     check("sheet: Motion's rows as the gobo's (Spin … Ripple tint), then Sway", mrows.join() === "spin,drift,driftAngle,pulse,pulseSpeed,pulseShape,swirl,swirlRadius,swirlSpeed,ripple,rippleSize,rippleSpeed,rippleAngle,rippleTint,amount,speed,gust", mrows.join());
     {
