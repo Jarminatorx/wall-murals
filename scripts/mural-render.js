@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, HOLE_ALPHA, SOLID_EDGE, paneTint, bulbSamples, muralRig, tileMode } from "./mural-geometry.js";
+import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, HOLE_ALPHA, SOLID_EDGE, WHITE_AT, paneTint, bulbSamples, muralRig, tileMode } from "./mural-geometry.js";
 import * as fx from "../kit/fx.js";
 
 /** The warp's uniforms with nothing to warp (fx.js: mode −1). */
@@ -147,7 +147,14 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
   else {
     // 0.39.0 (as Nuke's ColorCorrect; mural-geometry.js gradeTexel): Saturation, ^(1/Gamma) × Gain + Lift, Invert.
     float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-    rgb = clamp(pow(max(l + (rgb - l) * uGrade.y, vec3(0.0)), vec3(uGrade.z)) * uGrade.x + uGrade2.x, 0.0, 1.0);
+    // 0.47.0: Gamma and Gain on the brightest channel, all three scaled alike; past full, its hue at full, then towards
+    // white, all white at WHITE_AT × full (mural-geometry.js gradeTexel).
+    rgb = max(l + (rgb - l) * uGrade.y, vec3(0.0));
+    float mC = max(rgb.r, max(rgb.g, rgb.b));
+    if (mC > 1e-6) rgb *= pow(min(mC, 1.0), uGrade.z) / mC * uGrade.x;
+    float hiC = max(rgb.r, max(rgb.g, rgb.b));
+    if (hiC > 1.0) { rgb /= hiC; rgb += (vec3(1.0) - rgb) * min(1.0, (hiC - 1.0) / ${(WHITE_AT - 1).toFixed(1)}); }
+    rgb = clamp(rgb + uGrade2.x, 0.0, 1.0);
     if (uGrade2.y > 0.5) rgb = vec3(1.0) - rgb;
     // (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids, not the rim between them:
     // 0.24.0); the overlay dims by the panes only.

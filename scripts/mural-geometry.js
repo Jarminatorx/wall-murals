@@ -263,6 +263,8 @@ export const glassPartsOf = () => "none";
 export const THICKNESS_MID = 5;
 /** 0.39.0: the colour grade's ranges (Gain 0–10, Gamma 0.1–5, both 1 at the slider's middle; Saturation 0–4). */
 export const COLOUR_GAIN_MAX = 10, COLOUR_GAMMA = [0.1, 5], SATURATION_MAX = 4;
+/** 0.47.0: a colour driven past full turns white by this many times full (light adding up; 8 bits can't hold more). */
+export const WHITE_AT = 10;
 
 export const LOOK_DEFAULTS = Object.freeze({
   colourGain: 1, colourGamma: 1, colourLift: 0, colourInvert: false, saturation: 1, tint: "#ffffff", glow: 1,   // the colour grade (0.39.0)
@@ -490,7 +492,16 @@ export function imageQ(look, u, v, sway = 0) {
 export function gradeTexel([r, g, b, a, ...rest], look) {
   const l = 0.2126 * r + 0.7152 * g + 0.0722 * b, sat = look.saturation ?? 1;
   const gain = look.colourGain ?? 1, ig = 1 / (look.colourGamma ?? 1), lift = look.colourLift ?? 0;
-  let c = [r, g, b].map(x => Math.min(1, Math.max(0, Math.pow(Math.max(0, l + (x - l) * sat), ig) * gain + lift)));
+  // 0.47.0 (the user: raising Gain or Gamma washed the colour out; 8 bits, not Nuke's float): Gamma and Gain act on
+  // the brightest channel and scale all three by the same (a red stays that red, brighter or darker); past full, it
+  // keeps its hue at full and goes towards white (below). Lift adds, as Nuke's Offset.
+  let c = [r, g, b].map(x => Math.max(0, l + (x - l) * sat));
+  const m = Math.max(...c);
+  if (m > 1e-6) { const k = Math.pow(Math.min(1, m), ig) / m * gain; c = c.map(x => x * k); }
+  // Past full (the user: as light adds up): the hue held at full, then towards white, all white at WHITE_AT × full.
+  const hi = Math.max(...c);
+  if (hi > 1) { const t = Math.min(1, (hi - 1) / (WHITE_AT - 1)); c = c.map(x => x / hi + (1 - x / hi) * t); }
+  c = c.map(x => Math.min(1, Math.max(0, x + lift)));
   if (look.colourInvert) c = c.map(x => 1 - x);
   return [...c, a, ...rest];   // 0.24.0: the pane weight (texelModel) carried along
 }
