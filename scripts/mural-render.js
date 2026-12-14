@@ -151,7 +151,8 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
     if (uGrade2.y > 0.5) rgb = vec3(1.0) - rgb;
     // (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids, not the rim between them:
     // 0.24.0); the overlay dims by the panes only.
-    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * pane * paneW;
+    // 0.46.0 (alphaGrade): the colour fades with the graded density below HOLE_ALPHA (Gain 0: no image).
+    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(dens / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW;
     img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
     if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
   }
@@ -593,7 +594,8 @@ export class MuralPainter {
         uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraRows ?? texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1,
-        uRows: texture.penumbraRows ?? texture.penumbraLevels ?? 1, uPane: (texture.penumbraRows ?? 0) > (texture.penumbraLevels ?? 1) ? 1 : 0, uGlass: GLASS_INDEX[look.glassParts] ?? 0, uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
+        uRows: texture.penumbraRows ?? texture.penumbraLevels ?? 1, uPane: (texture.penumbraRows ?? 0) > (texture.penumbraLevels ?? 1) ? 1 : 0, uGlass: 0,   // 0.46.0: Glass dropped (the user: to come back as a way to fill the gaps)
+        uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.colourGain ?? 1, look.saturation ?? 1, 1 / (look.colourGamma ?? 1)]), uGrade2: new Float32Array([look.colourLift ?? 0, look.colourInvert ? 1 : 0]),
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         uAdd: add ? 1 : 0, uGrey: grey === "glass" ? 3 : grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,

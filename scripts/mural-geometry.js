@@ -257,7 +257,8 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  * rippled; the gaps clear. "gaps": what it draws is solid; the gaps between are glass, in Tint, frosted and rippled.
  */
 export const GLASS_PARTS = Object.freeze(["none", "bars", "gaps"]);
-export const glassPartsOf = f => (GLASS_PARTS.includes(f?.glassParts) ? f.glassParts : "none");
+// 0.46.0 (the user): Glass dropped for now, to come back as a way to fill the gaps: always None (the flag kept).
+export const glassPartsOf = () => "none";
 /** Thickness (0.24.0): a curved slider 0–100 (scene units), this at its middle. */
 export const THICKNESS_MID = 5;
 /** 0.39.0: the colour grade's ranges (Gain 0–10, Gamma 0.1–5, both 1 at the slider's middle; Saturation 0–4). */
@@ -293,7 +294,10 @@ export function alphaGrade(a, look = LOOK_DEFAULTS) {
   const lift = look.alphaLift ?? 0, gain = look.alphaGain ?? 1, gamma = look.alphaGamma ?? 1;
   const k = Math.min(1, Math.max(0, a0 / HOLE_ALPHA), Math.max(0, (1 - a0) / SOLID_EDGE));
   const ag = gamma === 1 ? a0 : Math.pow(Math.min(1, Math.max(0, a0)), 1 / gamma);
-  return { d: Math.min(1, Math.max(0, lift + (gain - lift) * ag)), k };
+  const d = Math.min(1, Math.max(0, lift + (gain - lift) * ag));
+  // 0.46.0 (the user: at Alpha Gain 0 there should be no image, as in Nuke): the colour fades with the graded density
+  // as it falls below HOLE_ALPHA (Gain or Gamma thinning a pane fades its colour too; at 0, none).
+  return { d, k: k * Math.min(1, d / HOLE_ALPHA) };
 }
 
 /*

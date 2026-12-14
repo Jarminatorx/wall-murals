@@ -305,7 +305,7 @@ const result = await page.evaluate(async () => {
   check("sheet: the sub-heads collapse (kit chevrons)", fs.querySelectorAll(".pwm-sub-head > .pwm-chev").length === 6 && !!fs.querySelector(":scope > legend > .pwm-chev"));
   check("sheet: sway's fields in the motion flag", ["amount", "speed", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)));
   const names = [...form.querySelectorAll("fieldset [name]")].map(e => e.getAttribute("name"));
-  const keys = ["enabled", "image", "blend", "thickness", "colourGain", "colourGamma", "colourLift", "saturation", "tint", "colourInvert", "alphaInvert", "alphaLift", "alphaGain", "frost", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint", "glassParts", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed"];
+  const keys = ["enabled", "image", "blend", "thickness", "colourGain", "colourGamma", "colourLift", "saturation", "tint", "colourInvert", "alphaInvert", "alphaLift", "alphaGain", "frost", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed"];
   check("sheet: fields named after the flags", keys.every(k => names.includes(`flags.penumbra-wall-murals.mural.${k}`)), names.join(","));
   check("sheet: one field per name (kit sliders: the number box saves)", new Set(names).size === names.length);
   // 0.25.0 (the user: Glass's three settings looked the same): every mural field reaches the live preview (Glass didn't).
@@ -313,7 +313,7 @@ const result = await page.evaluate(async () => {
     const missed = names.filter(n => n.startsWith(pre)).map(n => n.slice(pre.length)).filter(k => !SK.includes(k));
     check("0.25: every mural field is in the live preview's values", missed.length === 0, missed.join(","));
     const v = (await import("http://t/scripts/wall-sheet.js"))._test.readValues(form);
-    check("0.25: the live preview reads Glass", "glassParts" in v, Object.keys(v).join(",")); }
+    check("0.46: no Glass row (dropped for now)", !form.querySelector('[name$=".glassParts"]')); }
   // ---- 0.36.0: patterns; 0.37.0: Image's Source picks the image or a pattern; the Wall group holds what both use. ----
   {
     const srcSel = form.querySelector('[name="flags.penumbra-wall-murals.mural.source"]');
@@ -322,7 +322,7 @@ const result = await page.evaluate(async () => {
     const fitRow = form.querySelector('[name="flags.penumbra-wall-murals.mural.fit"]').closest(".pwm-locked-by-pattern, .pwm-row, .pwm-place-row, .form-group");
     const tileRow = form.querySelector('[name="flags.penumbra-wall-murals.mural.tile"]').closest(".pwm-locked-by-pattern, .pwm-row, .pwm-place-row, .form-group");
     const wallSub = form.querySelector('.pwm-sub[data-pwm-key="pwm:wall"]');
-    check("0.37 sheet: a Source in the Image group; Thickness, Face, Sight, Glass, Frost in Wall", !!srcSel?.closest('.pwm-sub[data-pwm-key="pwm:image"]') && ["thickness", "face", "sight", "glassParts", "frost"].every(k => wallSub?.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`)));
+    check("0.37 sheet: a Source in the Image group; Thickness, Face, Sight, Glass, Frost in Wall", !!srcSel?.closest('.pwm-sub[data-pwm-key="pwm:image"]') && ["thickness", "face", "sight", "frost"].every(k => wallSub?.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`)));
     check("0.37 sheet: no Angle, no box", !form.querySelector('[name$=".patternAngle"]') && !form.querySelector('[name$=".patternOn"]'));
     const off = r => r.classList.contains("pwm-locked-by-pattern") && !r.hidden;
     const driftOff = () => form.querySelector('[name="flags.penumbra-wall-murals.mural.drift"]').closest(".pwm-row").classList.contains("pwm-na");
@@ -1436,13 +1436,10 @@ const result = await page.evaluate(async () => {
     Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { frost: 0, tint: "#ffffff" } } } });
     await until(() => lim().length === 0 && regs().length === 0);
     check("glass: no Tint or Frost: no view, the window open, still see-through", api.tintsLight(gw) === true && regs().length === 0 && lim().length === 0);
-    // 0.24.0: Glass (Slow Doors' glassParts ask): null with None; "bars" / "gaps" as set; Bars are glass lets light by.
-    check("0.24: glassParts null with Glass None", api.glassParts(gw) === null && (api.glassOf(gw) ?? {}).glassParts === null);
+    // 0.46.0: Glass dropped (the user): glassParts null whatever the flag says.
     mural.glassParts = "bars";
     Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { glassParts: "bars" } } } });
-    check("0.24: glassParts bars, tintsLight true, glassOf says bars", api.glassParts(gw) === "bars" && api.glassParts("g1") === "bars" && api.tintsLight(gw) === true && api.glassOf(gw)?.glassParts === "bars");
-    mural.glassParts = "gaps";
-    check("0.24: glassParts gaps", api.glassParts(gw) === "gaps");
+    check("0.46: glassParts null even with an old Bars flag", api.glassParts(gw) === null && (api.glassOf(gw) ?? {}).glassParts === null);
     mural.glassParts = "none";
     Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { glassParts: "none" } } } });
     check("0.24: glassParts null for a wall with no mural", api.glassParts("nope") === null);
@@ -1486,7 +1483,7 @@ const result = await page.evaluate(async () => {
     check("sheet: Alpha's rows: Gain, Gamma, Lift, Invert (0.39.0)", rows("pwm:alpha").join() === "AlphaGain,AlphaGamma,AlphaLift,AlphaInvert", rows("pwm:alpha").join());
     // 0.24.0 (the user): Frost under Image (after Sight and Glass); Ripple in Motion, laid out as the gobo's.
     check("sheet: Image's rows: Source, Image, Pattern, Size, Gap, Gap Y, Randomness, Seed (0.39.0)", rows("pwm:image").join() === "Source,Image,Pattern,PatternSize,PatternGap,PatternGapY,PatternRandom,PatternSeed", rows("pwm:image").join());
-    check("sheet: Wall's rows: Thickness, Face, Sight, Glass, Frost (0.37.0)", rows("pwm:wall").join() === "Thickness,Face,Sight,Glass,Frost", rows("pwm:wall").join());
+    check("sheet: Wall's rows: Thickness, Face, Sight, Frost (0.46.0)", rows("pwm:wall").join() === "Thickness,Face,Sight,Frost", rows("pwm:wall").join());
     const mrows = [...gform.querySelectorAll('[data-pwm-key="pwm:motion"] .pwm-grid > .pwm-row')].map(r => [...r.classList].find(c => c.startsWith("pwm-fx-"))?.slice(7) ?? r.querySelector("[name]")?.name.split(".").pop());
     check("sheet: Motion's rows as the gobo's (Spin … Ripple tint), then Sway", mrows.join() === "spin,drift,driftAngle,pulse,pulseSpeed,pulseShape,swirl,swirlRadius,swirlSpeed,ripple,rippleSize,rippleSpeed,rippleAngle,rippleTint,amount,speed,gust", mrows.join());
     {
@@ -1494,8 +1491,7 @@ const result = await page.evaluate(async () => {
       const fld = k => gform.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
       const resettable = ["drift", "pulseSpeed", "swirlRadius", "spin", "rippleSize", "thickness", "frost"];
       check("0.24: right-click Reset on curved sliders too (Drift, Pulse speed, Swirl size…)", resettable.every(k => WS.menuDefaultOf(fld(k)) === ""), resettable.map(k => `${k}:${WS.menuDefaultOf(fld(k))}`).join(" "));
-      check("0.24: Tint resets to white; selects and boxes have no Reset", WS.menuDefaultOf(fld("tint")) === "#ffffff" && WS.menuDefaultOf(fld("glassParts")) === undefined && WS.menuDefaultOf(fld("alphaInvert")) === undefined);
-      check("0.24: Glass select None / Bars / Gaps, None by default", [...fld("glassParts").options].map(o => o.value).join() === "none,bars,gaps" && fld("glassParts").value === "none");
+      check("0.24: Tint resets to white; selects and boxes have no Reset", WS.menuDefaultOf(fld("tint")) === "#ffffff" && WS.menuDefaultOf(fld("alphaInvert")) === undefined);
     }
     check("sheet: Colour's rows: Gain, Gamma, Lift, Saturation, Tint, Invert (0.39.0)", rows("pwm:colour").join() === "ColourGain,ColourGamma,ColourLift,Saturation,Tint,ColourInvert", rows("pwm:colour").join());
     check("sheet: no Glass box", !gform.querySelector(".pwm-glass-on") && !gform.querySelector('[name="flags.penumbra-wall-murals.mural.glassOn"]'));

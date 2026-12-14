@@ -35,7 +35,10 @@ import { viewer, viewers, eyeLevelOf, EYE } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
 
 /** Fixed, whatever the Quality (shared rule 1): the image copy, the mask's finest texel and longest side. */
-export const EYE_IMAGE = 512;
+// 0.46.0 (the user: thin lead lines lighter than the thick lead in sight, from 25 ft, where the eye has no size): at 512
+// a line two or three texels wide in a 1024 image came down to one part-alpha texel, so sight saw part way through
+// it. 1024, as Quality 4–5 give the light: the same lines for light and sight.
+export const EYE_IMAGE = 1024;
 // 0.15.15: 3072 (was 2048): a wide screen zoomed out past ~0.9 had 4 px texels; now 2 (with 4 samples each, above).
 // The fog's copy (over the whole vision) keeps this; on screen, see screenMask.
 export const EYE_MASK = Object.freeze({ minTexel: 1, maxSide: 3072 });

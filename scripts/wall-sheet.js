@@ -250,7 +250,6 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
         <input type="hidden" name="${field("heightFromImage")}" value="false">
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
         ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "image") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
-        ${row(L("Glass"), L("GlassHint"), `<select name="${field("glassParts")}" class="pwm-glass">${GLASS_PARTS.map(k => `<option value="${k}" ${glassPartsOf(f) === k ? "selected" : ""}>${esc(L(`Glass_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-glass-row" })}
         ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
       `, { hint: L("WallSectionHint") })}
       ${sub("pwm:colour", L("ColourLegend"), `

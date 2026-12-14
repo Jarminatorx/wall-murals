@@ -125,7 +125,9 @@ for (const alt of [45, 30, 60]) {
   const pane = T([1, 0, 0, 0.3]);
   check("a red pane at alpha 0.3: red passes at 0.7, the rest stopped", near(pane[0], 0.7) && near(pane[1], 0) && near(pane[2], 0), pane);
   check("a white pane at alpha 0.5: half the light, uncoloured", T([1, 1, 1, 0.5]).every(v => near(v, 0.5)));
-  check("Gain 0: even lead lets all through, uncoloured; a pane passes its colour unstopped", T([0, 0, 0, 1], { alphaGain: 0 }).every(v => near(v, 1)) && (t => near(t[0], 1) && near(t[1], 0))(T([1, 0, 0, 0.3], { alphaGain: 0 })));
+  // 0.46.0 (the user: as in Nuke, Gain 0 is no image): lead and panes alike let all through, uncoloured.
+  check("Gain 0: no image (lead and a pane let all through, uncoloured)", T([0, 0, 0, 1], { alphaGain: 0 }).every(v => near(v, 1)) && T([1, 0, 0, 0.3], { alphaGain: 0 }).every(v => near(v, 1)));
+  check("Gain 0.1: a pane's colour faint (fading with its density)", (t => t[1] > 0.8 && t[1] < 0.99 && t[0] > t[1])(T([1, 0, 0, 0.3], { alphaGain: 0.1 })), T([1, 0, 0, 0.3], { alphaGain: 0.1 }));
   check("Gain 0.5: lead half there, grey", T([0, 0, 0, 1], { alphaGain: 0.5 }).every(v => near(v, 0.5)) && T([0.9, 0.1, 0.1, 1], { alphaGain: 0.5 }).every(v => near(v, 0.5)));
   check("Lift 1: even holes are solid", T([0, 0, 0, 0], { alphaLift: 1 }).every(v => near(v, 0)));
   check("Lift 0.4: a hole dims, uncoloured", T([1, 0, 0, 0], { alphaLift: 0.4 }).every(v => near(v, 0.6)));
@@ -136,10 +138,10 @@ for (const alt of [45, 30, 60]) {
   // 0.20.0: Gamma bends the greys (a^(1/γ)); lead (1) and holes (0) don't move, nor whether the colour counts.
   { const g = x => G.alphaGrade(x, G.lookFrom({ alphaGamma: 0.3 }));
     check("alpha Gamma 0.3: 0.63 → about 0.21, 0.88 → about 0.65; 0 and 1 stay", near(g(0.63).d, 0.214, 0.01) && near(g(0.88).d, 0.653, 0.01) && g(0).d === 0 && g(1).d === 1, `${g(0.63).d} ${g(0.88).d}`);
-    check("alpha Gamma: the colour still counts on a thinned pane (read before Gamma)", g(0.63).k === 1 && g(1).k === 0);
+    check("alpha Gamma 0.46: a thinned pane's colour fades with its density (below HOLE_ALPHA)", near(g(0.63).k, Math.min(1, g(0.63).d / G.HOLE_ALPHA)) && g(1).k === 0);
     check("alpha Gamma: Gain and Lift after it", near(G.alphaGrade(0.5, G.lookFrom({ alphaGamma: 2, alphaGain: 0.5 })).d, 0.5 * Math.SQRT1_2, 1e-6));
     check("alpha Gamma: clamped to its range, 1 by default", G.lookFrom({ alphaGamma: 0 }).alphaGamma === G.ALPHA_GAMMA[0] && G.lookFrom({ alphaGamma: 9 }).alphaGamma === G.ALPHA_GAMMA[1] && G.lookFrom({}).alphaGamma === 1); }
-  check("colour counts on panes only: in over HOLE_ALPHA from a hole, out over SOLID_EDGE to a solid", G.alphaGrade(G.HOLE_ALPHA, G.LOOK_DEFAULTS).k === 1 && near(G.alphaGrade(G.HOLE_ALPHA / 2, G.LOOK_DEFAULTS).k, 0.5) && G.alphaGrade(1 - G.SOLID_EDGE, G.LOOK_DEFAULTS).k > 0.999 && G.alphaGrade(0, G.LOOK_DEFAULTS).k === 0 && G.alphaGrade(1, G.LOOK_DEFAULTS).k === 0);
+  check("colour counts on panes only: in over HOLE_ALPHA from a hole, out over SOLID_EDGE to a solid", G.alphaGrade(G.HOLE_ALPHA, G.LOOK_DEFAULTS).k === 1 && near(G.alphaGrade(G.HOLE_ALPHA / 2, G.LOOK_DEFAULTS).k, 0.25) && G.alphaGrade(1 - G.SOLID_EDGE, G.LOOK_DEFAULTS).k > 0.999 && G.alphaGrade(0, G.LOOK_DEFAULTS).k === 0 && G.alphaGrade(1, G.LOOK_DEFAULTS).k === 0);
   check("tint: on the pane, not the hole", (t => near(t[0], 0.5) && near(t[1], 0) && near(t[2], 0))(T([1, 1, 1, 0.5], { tint: "#ff0000" })) && T([1, 1, 1, 0], { tint: "#ff0000" }).every(v => near(v, 1)));
   check("sight: 1 − the density, whatever the colour", near(G.texelSight(0.3, G.LOOK_DEFAULTS), 0.7) && G.texelSight(1, G.LOOK_DEFAULTS) === 0 && near(G.texelSight(1, G.lookFrom({ alphaInvert: true })), 1));
 }
@@ -709,12 +711,7 @@ for (const alt of [45, 30, 60]) {
   const near3 = (a, b, e = 1e-6) => a.every((v, i) => Math.abs(v - b[i]) < e);
   const blue = G.lookFrom({ tint: "#4080ff" }), t = G.paneTint(blue);
   const bars = G.lookFrom({ tint: "#4080ff", glassParts: "bars" }), gaps = G.lookFrom({ tint: "#4080ff", glassParts: "gaps" });
-  check("glass: lookFrom reads glassParts (none by default; unknown → none)", G.lookFrom({}).glassParts === "none" && bars.glassParts === "bars" && G.lookFrom({ glassParts: "x" }).glassParts === "none");
   const solid = [0.2, 0.2, 0.2, 1, 1], hole = [0, 0, 0, 0, 1], half = [0.2, 0.2, 0.2, 0.5, 1];
-  check("bars: a bar is glass in Tint, a gap clear, sight all through", near3(G.texelModel(solid, bars).T, t) && near3(G.texelModel(hole, bars).T, [1, 1, 1]) && G.texelModel(solid, bars).sight === 1 && G.texelSight(1, bars) === 1);
-  check("bars: the glass share is what the image draws", G.texelModel(solid, bars).glass === 1 && G.texelModel(hole, bars).glass === 0 && Math.abs(G.texelModel(half, bars).glass - 0.5) < 1e-9);
-  check("gaps: a bar solid, a gap glass in Tint; sight 1 − density", near3(G.texelModel(solid, gaps).T, [0, 0, 0]) && near3(G.texelModel(hole, gaps).T, t) && G.texelModel(solid, gaps).sight === 0 && G.texelModel(hole, gaps).sight === 1);
-  check("gaps: the overlay on a rim is the glass's colour, not dimmed (pane 0)", near3(G.texelModel([0.2, 0.2, 0.2, 0.5, 0], gaps).over, t) && near3(G.texelModel([0.2, 0.2, 0.2, 0.5, 1], gaps).over, t.map(c => c * 0.5)));
   // None: the colour on a rim (pane 0) doesn't count; the overlay doesn't dim there.
   const rim = [0.1, 0.1, 0.1, 0.5, 0], pane = [0.1, 0.1, 0.1, 0.5, 1];
   check("none: a rim (pane 0) lets light by grey, uncoloured; a pane coloured", near3(G.texelModel(rim, blue).T, [0.5, 0.5, 0.5]) && G.texelModel(pane, blue).T[2] < 0.1);

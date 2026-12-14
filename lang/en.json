@@ -153,7 +153,7 @@
       "StatusNoDoorImage": "@door, but this door has no image (Door Animation's texture).",
       "StatusNoBarsImage": "@bars, but Slow Doors has no Bars Image for this door (Slow Doors 1.47.28 and later have none): pick a picture in Image instead.",
       "StatusImageError": "The image couldn't be loaded. Check its path.",
-      "StatusClear": "Alpha Gain and Lift 0: nothing in the mural is solid. Light and sight pass everywhere, coloured by its panes.",
+      "StatusClear": "Alpha Gain and Lift 0: the mural isn't there. It casts nothing and hides nothing.",
       "StatusDoorOpen": "The door is open, so its mural casts nothing right now.",
       "StatusDoorMoving": "The door is moving.",
       "StatusNoLight": "No light casts it yet: a light has to reach this wall (in range, on its level).",

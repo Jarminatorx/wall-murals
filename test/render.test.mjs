@@ -487,7 +487,7 @@ const result = await page.evaluate(async havePenumbra => {
   // 0.22.0: the motions on the panel kit's fx.js: the look at a moment (animatedLook), its warp at the one image read.
   const moved = (o, t) => { const m = mf(o); m.look = G.animatedLook(m.look, t, { lenPx: m.len, heightPx: m.top - m.bottom, grid: 100 }); return m; };
   const rippled = moved({ ax: 100, ay: 220, bx: 400, by: 220, bottom: 0, top: 140, ripple: 1, tint: "#ffe0a0" }, 3.1);
-  // 0.24.0: Glass (Bars are glass, Gaps are glass) and the pane map, the image texture with its pane row as murals.js
+  // 0.24.0: the pane map (0.46.0: Glass dropped, its three comparisons with it), the image texture with its pane row as murals.js
   // builds it (the CPU reads the same map, bilinear as the GPU).
   {
     const paneData = G.paneRow(data, W, H);
@@ -503,9 +503,6 @@ const result = await page.evaluate(async havePenumbra => {
     check("pane map: the test image has both panes and rims", P.some(v => v > 0.99) && P.some(v => v < 0.01), [Math.min(...P), Math.max(...P)]);
     const win = { ax: 120, ay: 220, bx: 380, by: 220, bottom: 0, top: 140 };
     compare("lamp, Glass None with the pane map", lampHigh, [mf({ ...win, tint: "#ffd080" })], stackedP, bound);
-    compare("lamp, Bars are glass (tinted)", lampHigh, [mf({ ...win, glassParts: "bars", tint: "#60a0ff" })], stackedP, bound);
-    compare("lamp, Gaps are glass (tinted)", lampHigh, [mf({ ...win, glassParts: "gaps", tint: "#60a0ff" })], stackedP, bound);
-    compare("lamp, thick Gaps are glass with Frost", lampHigh, [mf({ ...win, thickness: 20, glassParts: "gaps", tint: "#a0ffa0", frost: 0.5 })], stackedP, bound);
   }
   check("fx: the rippled test mural has its warp (standing, Ripple tint 1: kit 1.10.0)", !!rippled.look.fx && rippled.look.fx.B[3] === 1);
   compare("lamp with a bulb, rippled glass (an old mural's waves)", soft, [rippled], stacked, bound, { lightSamples: 8 });
