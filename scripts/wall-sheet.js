@@ -463,7 +463,9 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       else if (img === "@bars" && !src) msg = L("StatusNoBarsImage");
       else if (src && imageState(src) === "error") msg = L("StatusImageError");
       else if (blocks) msg = L("LightNote");
-      else if ((v.alphaGain ?? 1) <= 0 && (v.alphaLift ?? 0) <= 0 && (v.repeat || fo <= 0)) msg = L("StatusClear");
+      // 0.45.0 (the user: at Gain 0 this warned "casts no shadow" while the panes still coloured the light and the
+      // view): nothing is solid then, but the panes' colour still counts: a note, not a warning.
+      else if ((v.alphaGain ?? 1) <= 0 && (v.alphaLift ?? 0) <= 0 && (v.repeat || fo <= 0)) { msg = L("StatusClear"); warn = false; }
       else if (n === 0 && doorOpenClear?.(doc)) { msg = L("StatusDoorOpen"); warn = false; }
       // 0.34.0 (the user: "No light casts it" while a door closed): a moving door is between answers: say nothing, and look again soon.
       // 0.39.0 (the user: the line vanished while a door moved, so the rows jumped): say so instead.
