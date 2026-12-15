@@ -1707,8 +1707,18 @@ const result = await page.evaluate(async () => {
         const wasO = ov?.parent; if (ov) c2.addChild(ov);
         renderer.render(c2, { renderTexture: rt2, clear: true });
         const q = renderer.extract.pixels(rt2), w2 = (x, y) => { const o = (y * 2000 + x) * 4; return q[o]; };
-        check("0.50 step 1: nothing hidden (the sprite off), the view tinted by the light's drawing from the eyes: dark behind the disc, clear beside it", !sp2.visible && ES.state.noMask === true && w2(1400, 900) < 40 && w2(1580, 900) > 215, JSON.stringify([sp2.visible, ES.state.noMask, w2(1400, 900), w2(1580, 900)]));
+        check("0.50 step 1: the view tinted by the light's drawing from the eyes: dark behind the disc, clear beside it", w2(1400, 900) < 40 && w2(1580, 900) > 215, JSON.stringify([w2(1400, 900), w2(1580, 900)]));
         if (ov && wasO) wasO.addChild(ov);
+        // Step 2 (0.51.0): the sprite hides what's solid only, sharp and unfiltered.
+        {
+          const c3 = new PIXI.Container(); c3.addChild(new PIXI.Graphics().beginFill(0xffffff).drawRect(0, 0, 2000, 1500).endFill());
+          const wasS = sp2.parent; c3.addChild(sp2);
+          renderer.render(c3, { renderTexture: rt2, clear: true });
+          const q3 = renderer.extract.pixels(rt2), w3 = (x, y) => { const o = (y * 2000 + x) * 4; return q3[o]; };
+          const edge = []; for (let x = 1440; x <= 1600; x += 2) edge.push(w3(x, 900));
+          check("0.51 step 2: the disc (solid) hidden, beside it seen; sharp (no blur filter), its edge at most 2 greys", sp2.visible && !sp2.filters && w3(1400, 900) < 30 && w3(1580, 900) > 225 && edge.filter(g => g > 30 && g < 225).length <= 2, JSON.stringify([sp2.visible, !!sp2.filters, w3(1400, 900), w3(1580, 900), edge.join(",")]));
+          if (wasS) wasS.addChild(sp2);
+        }
         rt2.destroy(true);
         game.settings.set("penumbra-wall-murals", "eyeBuild", "current"); ES.update();
         check("0.50 step 1: back to current, the sprite shows again", ES.state.sprite.visible && !ES.state.noMask);

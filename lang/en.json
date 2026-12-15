@@ -8,7 +8,7 @@
     "EyeBuild": {
       "Name": "Sight shadow",
       "Short": "Being rebuilt step by step",
-      "Hint": "New: the sight shadow being rebuilt step by step (now: the mural's picture from the eyes, as a light would cast it; nothing hidden yet). Current: the one from before.",
+      "Hint": "New: the sight shadow being rebuilt step by step (now: the mural's picture from the eyes, as a light would cast it, and only its solid parts hidden). Current: the one from before.",
       "New": "New (being rebuilt)",
       "Current": "Current"
     },
