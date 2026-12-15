@@ -5,6 +5,13 @@
       "Short": "For walls with no top",
       "Hint": "How tall a mural stands (scene units) when its wall has no top of its own (Wall Height)."
     },
+    "EyeBuild": {
+      "Name": "Sight shadow",
+      "Short": "Being rebuilt step by step",
+      "Hint": "New: the sight shadow being rebuilt step by step (now: the mural's picture from the eyes, as a light would cast it; nothing hidden yet). Current: the one from before.",
+      "New": "New (being rebuilt)",
+      "Current": "Current"
+    },
     "EyeShadow": {
       "Name": "Eye shadows",
       "Short": "What murals hide, in 3D",

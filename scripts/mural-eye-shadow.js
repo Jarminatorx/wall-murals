@@ -386,7 +386,7 @@ export function plan({ bound: over = null } = {}) {
   const layout = maskLayout(fps, bound, over ? EYE_MASK : screenMask());
   if (!layout) return null;
   const glassView = all.some(i => i.glassView);
-  const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}|b${Math.round(outlineBlur(layout) * 2) / 2}`;   // 0.49.0: the outline's blur is drawn in
+  const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}|b${Math.round(outlineBlur(layout) * 2) / 2}|n${newBuild() ? 1 : 0}`;   // 0.49.0: the outline's blur is drawn in
   // rig, items: the first eye's and every eye's murals (for the probe, timing and callers that ask "anything?").
   return { rig: ers[0].rig, items: all, eyes, layout, key, pending, glassView };
 }
@@ -527,7 +527,7 @@ void main() {
 }`;
 /** The items as if each mural were solid where it stands (its outline): alpha 1 everywhere, Fill solid. */
 const solidItems = items => items.map(it => ({ ...it, mural: { ...it.mural, look: { ...(it.mural?.look ?? {}), alphaLift: 1, alphaGain: 1, alphaInvert: false, alphaGamma: 1, sightDensity: 1, fillOpacity: 1 } } }));
-const soft = { gauss: null, mesh: null };
+const soft = { gauss: null, mesh: null, decode: null };
 
 /*
  * 0.49.1 (the user's look at 0.49.0: the lead's core no longer black, a gap between the outline and its soft edge,
@@ -536,6 +536,21 @@ const soft = { gauss: null, mesh: null };
  * mural hides, as wide as the filter the eye shadow had on screen (0.43.0's half share of Foundry's strength, which
  * the user found right round the wall): PIXI's blur of strength s in p passes spreads by sigma s * sqrt(1.056 / p).
  */
+/** 0.50.0: the light's mask as the light shader reads it (mural-render.js injectMural): colour ÷ alpha, darkness 1. */
+const LIGHT_DECODE_FRAG = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uL;
+void main() {
+  vec4 m = texture2D(uL, vUv);
+  vec3 t = m.a > 1e-4 ? clamp(m.rgb / m.a, 0.0, 1.0) : vec3(0.0);
+  gl_FragColor = vec4(t, 1.0);
+}`;
+/** The rebuild (0.50.0 on): the client setting "Sight shadow" (new / current); the new one unless set to current. */
+export function newBuild() {
+  try { return deps?.build?.() !== "current"; } catch { return true; }
+}
+
 const GAUSS_TAPS = 12;
 const GAUSS_FRAG = `
 precision mediump float;
@@ -587,6 +602,22 @@ function paintEyes(p, layout, ss, out, renderer) {
   const P = state.painter, o = { maxSteps: MAX_SAMPLES, lightSamples: 1, supersample: ss, eyeSize: eyeSizePx() };
   stats.eyes = p.eyes.length;
   out.softDone = false;
+  out.noMask = false;
+  if (p.eyes.length === 1 && out.soft && newBuild()) {
+    // 0.50.0, the rebuild, step 1 (the user, 12-15: "an eye shadow that is exactly the same as a light shadow (bulb
+    // size 0.0)"): the light's own drawing from the eyes, a point bulb, decoded as the light shader decodes it
+    // (colour ÷ alpha), multiplies the view. Nothing hidden yet (step 2).
+    const it = p.eyes[0].items.map(i => ({ ...i, eyeSize: 0 }));
+    const lt = poolRt(0, "lt", layout);
+    P.paint(lt, layout, p.rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: 1 });
+    if (out.ort) {
+      if (!soft.decode || soft.decode.destroyed) soft.decode = quad(LIGHT_DECODE_FRAG, {});
+      soft.decode.shader.uniforms.uL = lt;
+      drawQuad(soft.decode, out.ort, layout, renderer);
+    }
+    out.noMask = true;
+    return;
+  }
   if (p.eyes.length === 1) {
     const it = p.eyes[0].items;
     const blur = out.soft && debugFlags.soft !== false ? outlineBlur(layout) : 0;
@@ -665,6 +696,7 @@ export function update() {
         const out = { rt: state.rt, ort: state.ort, grt: p.glassView ? state.grt : null, soft: true };
         paintEyes(p, layout, ss, out, renderer);
         state.softDone = out.softDone;   // 0.49.0: the outline already soft (no blur on the sprite)
+        state.noMask = out.noMask;       // 0.50.0: the rebuild's step 1 hides nothing
         state.glassOn = !!p.glassView;
       }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
@@ -800,7 +832,7 @@ function hookMask() {
       const sp = state.sprite;
       if (state.on && sp && !sp.destroyed) {
         if (sp.parent !== this || this.children[this.children.length - 1] !== sp) { this.addChild(sp); stats.reattached++; }
-        sp.visible = debugFlags.mask !== false;
+        sp.visible = debugFlags.mask !== false && !state.noMask;
         probe.maskWithSprite++;
       }
     } catch (err) { stats.error = String(err); }
@@ -870,7 +902,7 @@ function attach(mask) {
   const f = state.softDone || debugFlags.soft === false ? null : eyeFilters(renderer);
   sp.filters = f;
   sp.blendMode = f ? PIXI.BLEND_MODES.NORMAL : multiplyBlend(renderer);
-  sp.visible = debugFlags.mask !== false;
+  sp.visible = debugFlags.mask !== false && !state.noMask;
   // Last child: Foundry may add or rebuild its own after ours.
   if (sp.parent !== mask || mask.children[mask.children.length - 1] !== sp) { mask.addChild(sp); stats.attached++; if ("renderDirty" in mask) mask.renderDirty = true; }
   attachOverlay(renderer);
@@ -1101,7 +1133,7 @@ function commitWithEye(wrapped, ...args) {
   const vision = canvas?.visibility?.vision;
   let node = null, before, set = false;
   try {
-    const p = debugFlags.fog !== false && active() && typeof vision?.addChild === "function" ? fogMask() : null;
+    const p = debugFlags.fog !== false && !(newBuild() && state.noMask) && active() && typeof vision?.addChild === "function" ? fogMask() : null;
     const F = PIXI.AlphaFilter ?? PIXI.filters?.AlphaFilter;
     // A mural that should hide part of this vision has its image still loading: this commit records nothing (the
     // vision faded out for it), rather than what the mural will hide; Foundry commits again as vision changes.

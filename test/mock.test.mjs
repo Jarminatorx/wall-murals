@@ -29,7 +29,7 @@ window.Hooks = {
 const settings = {};
 const mods = { "penumbra-wall-murals": {}, penumbra: { active: true, api: null } };
 window.game = {
-  settings: { register: (m, k, o) => { settings[k] = o.default; }, get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; } },
+  settings: { register: (m, k, o) => { settings[k] = k === "eyeBuild" ? "current" : o.default; }, get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; } },
   i18n: { localize: k => k, format: k => k },
   user: { isGM: true },
   modules: { get: id => mods[id] }
@@ -1697,6 +1697,21 @@ const result = await page.evaluate(async () => {
         const sharp = !ES.state.sprite.filters && ES.state.softDone === false && ES.state.sprite.visible;
         const back = (M.api?.eyeDebug ?? ES.eyeDebug)({ soft: true }); ES.update();
         check("0.49.2 eyeDebug: mask and overlay off; soft off draws it sharp, unfiltered; all back on; a report", off && sharp && ES.state.sprite.visible && ES.state.softDone === true && !!back.flags && "blur" in back && "visionMask" in back, JSON.stringify([off, sharp, ES.state.softDone, Object.keys(rep ?? {})]));
+      }
+      // 0.50.0, the rebuild's step 1: the light's drawing from the eyes tints the view; nothing hidden.
+      {
+        game.settings.set("penumbra-wall-murals", "eyeBuild", "new"); ES.update();
+        const ov = ES.state.overlay, sp2 = ES.state.sprite;
+        const rt2 = PIXI.RenderTexture.create({ width: 2000, height: 1500 });
+        const c2 = new PIXI.Container(); c2.addChild(new PIXI.Graphics().beginFill(0xffffff).drawRect(0, 0, 2000, 1500).endFill());
+        const wasO = ov?.parent; if (ov) c2.addChild(ov);
+        renderer.render(c2, { renderTexture: rt2, clear: true });
+        const q = renderer.extract.pixels(rt2), w2 = (x, y) => { const o = (y * 2000 + x) * 4; return q[o]; };
+        check("0.50 step 1: nothing hidden (the sprite off), the view tinted by the light's drawing from the eyes: dark behind the disc, clear beside it", !sp2.visible && ES.state.noMask === true && w2(1400, 900) < 40 && w2(1580, 900) > 215, JSON.stringify([sp2.visible, ES.state.noMask, w2(1400, 900), w2(1580, 900)]));
+        if (ov && wasO) wasO.addChild(ov);
+        rt2.destroy(true);
+        game.settings.set("penumbra-wall-murals", "eyeBuild", "current"); ES.update();
+        check("0.50 step 1: back to current, the sprite shows again", ES.state.sprite.visible && !ES.state.noMask);
       }
       delete canvas.blur; delete canvas.createBlurFilter;
       ES.update();

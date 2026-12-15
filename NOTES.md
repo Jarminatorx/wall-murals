@@ -1,10 +1,18 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.49.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.50.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.50.0 (2026-12-15: the sight shadow rebuilt, step 1)
+
+- **The user's tests on 0.49.2:** the eye mask itself had the lead's core half seen (`saveEyeMask` picture), soft off the same; Sight density 1.2 filled dense panes with light outlines and the lead still grey, 1.6 solid but too thick; EWH's lean fade 0 at that wall (so not the eye's size). Headless, the same glass lab and settings give solid lead and clean panes: something of the many extra steps (the Limited cut, the clearest part of the eye, the smoothed cut, the four-texel overlay, the opened copies) differs in Foundry, not found.
+- **The user's plan (12-15, with a Nuke mockup):** rebuild the sight shadow step by step, starting from one that is exactly a light's shadow with a bulb of 0, then the soft outer edge.
+- **Steps agreed:** 1 the colour layer only, as the light draws it (nothing hidden); 2 hide only what's solid, cut sharply from the same drawing; 3 the soft edge on the outline; 4 fog; 5 the extras one by one if missed (eye size near the wall, dense panes hiding tokens, Sight density and tint).
+- **Step 1 built:** client setting Sight shadow (`eyeBuild`: New, the default, or Current). New, one eye: the light's own drawing (`grey: false`, one light sample, eye size 0) from the eyes, decoded as the light shader does (colour ÷ alpha, `LIGHT_DECODE_FRAG`), is the overlay; the mask sprite is off and fog records nothing of murals. Several eyes keep the current build for now. Current: as 0.49.2.
+- **Tests:** geometry 251, pattern 35, render 152, glass view 26, mock 467 (the mock runs Current; +2: step 1 tints dark behind the disc, clear beside it, nothing hidden; back to Current). ALL PASSED.
 
 ## 0.49.2 (2026-12-15: tests for the lead's grey core)
 
