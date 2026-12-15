@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.48.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.49.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.49.0 (2026-12-14: the sight shadow soft on its outline only)
+
+- **The user:** the light through the mural has clean edges between colour and lead, but the sight shadow didn't: after the fog was explored, a dark glow round the coloured areas (a clean grey line, a big blurry black edge); after a fog reset, the big soft edge round the wall is right (it meets a plain wall's), but the alpha inside it is eroded and blurred.
+- **Cause:** the whole sight mask took Foundry's vision blur (half of it since 0.43.0), the panes' edges inside the mural too.
+- **Now (`paintEyes`, one eye, live mask):** drawn twice, as the image has it (sharp) and as if the mural were solid (its outline alone, `solidItems`). The solid one's hidden share is blurred at Foundry's full strength (in the mask's texels, kept in the draw key so zoom redraws it); the mask hides that, less what the image lets be seen inside it (`SOFT_FRAG`: blurred outline - (solid - image), sharp). The sprite goes in unfiltered, multiplied. Several eyes keep 0.43.0's half blur on the whole mask; the fog's mask stays sharp. Costs one more paint of the mask per redraw.
+- **Tests:** geometry 251, pattern 35, render 152, glass view 26, mock 463 (blur checks now: the disc inside the mural sharp; a solid mural's outline soft; Foundry's full strength). ALL PASSED.
 
 ## 0.48.0 (2026-12-14: Sight density and Sight tint)
 

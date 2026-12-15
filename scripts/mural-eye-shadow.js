@@ -377,7 +377,7 @@ export function plan({ bound: over = null } = {}) {
   const layout = maskLayout(all.map(i => i.footprint), bound, over ? EYE_MASK : screenMask());
   if (!layout) return null;
   const glassView = all.some(i => i.glassView);
-  const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}`;
+  const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}|b${Math.round(outlineBlur(layout) * 2) / 2}`;   // 0.49.0: the outline's blur is drawn in
   // rig, items: the first eye's and every eye's murals (for the probe, timing and callers that ask "anything?").
   return { rig: ers[0].rig, items: all, eyes, layout, key, pending, glassView };
 }
@@ -497,12 +497,72 @@ function takeInto(target, values, layout, renderer) {
  * Paint what the plan asks into `out` ({ rt, ort?, grt? }): one eye straight in; several, each on its own and then
  * combined (above).
  */
+/*
+ * 0.49.0 (the user: the mural's outline needs Foundry's soft edge, to meet a plain wall's, but the alpha inside it
+ * (between the lead and the panes) came out eroded and blurred): the soft edge on the outline only. The mask is drawn
+ * twice: as the image has it (A, sharp) and as if the mural were solid (B, its outline alone); B's hidden share is
+ * blurred at Foundry's full strength; the mask hides A × blurred B. Deep inside the outline, B hides all: A as it is,
+ * sharp; at the outline, soft as a plain wall's; outside, nothing.
+ */
+const SOFT_FRAG = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uA; uniform sampler2D uS; uniform sampler2D uB;
+void main() {
+  vec4 a = texture2D(uA, vUv), s = texture2D(uS, vUv);
+  float hA = a.a * (1.0 - a.r), hS = s.a * (1.0 - s.r), hB = texture2D(uB, vUv).a;
+  // The blurred outline, less what the image lets be seen inside it (sharp): its soft edge reaches out past the
+  // wall as Foundry's does, and the holes inside keep their own edges.
+  float v = 1.0 - clamp(hB - (hS - hA), 0.0, 1.0);
+  gl_FragColor = vec4(v, v, v, 1.0);
+}`;
+/** The items as if each mural were solid where it stands (its outline): alpha 1 everywhere, Fill solid. */
+const solidItems = items => items.map(it => ({ ...it, mural: { ...it.mural, look: { ...(it.mural?.look ?? {}), alphaLift: 1, alphaGain: 1, alphaInvert: false, alphaGamma: 1, sightDensity: 1, fillOpacity: 1 } } }));
+const soft = { sprite: null, mesh: null };
+
+/** The soft outline (above) into `target`, from the sharp mask `a` and the solid one `b` (a scratch rt). */
+function softOutline(target, a, b, layout, renderer, strength) {
+  const bh = poolRt(0, "bh", layout);
+  if (!soft.sprite || soft.sprite.destroyed) soft.sprite = new PIXI.Sprite(b);
+  soft.sprite.texture = b;
+  soft.sprite.position.set(0, 0);
+  soft.sprite.width = layout.tw; soft.sprite.height = layout.th;
+  blurState.invert ??= new PIXI.Filter(undefined, INVERT_FRAG);
+  if (!blurState.full || blurState.full.destroyed) blurState.full = canvas.createBlurFilter(strength);
+  if ("blur" in blurState.full && blurState.full.blur !== strength) blurState.full.blur = strength;
+  soft.sprite.filters = [blurState.invert, blurState.full];
+  renderer.render(soft.sprite, { renderTexture: bh, clear: true });
+  if (!soft.mesh || soft.mesh.destroyed) soft.mesh = quad(SOFT_FRAG, {});
+  soft.mesh.shader.uniforms.uA = a;
+  soft.mesh.shader.uniforms.uS = b;
+  soft.mesh.shader.uniforms.uB = bh;
+  drawQuad(soft.mesh, target, layout, renderer);
+}
+
+/** Foundry's blur strength in the mask's texels (its strength is screen px), or 0 without it. */
+function outlineBlur(layout) {
+  const B = canvas?.blur;
+  if (!B?.enabled || typeof canvas.createBlurFilter !== "function" || !(Number(B.strength) > 0)) return 0;
+  return Number(B.strength) / Math.max(1e-3, layout.texel * (canvas.stage?.scale?.x ?? 1));
+}
+
 function paintEyes(p, layout, ss, out, renderer) {
   const P = state.painter, o = { maxSteps: MAX_SAMPLES, lightSamples: 1, supersample: ss, eyeSize: eyeSizePx() };
   stats.eyes = p.eyes.length;
+  out.softDone = false;
   if (p.eyes.length === 1) {
     const it = p.eyes[0].items;
-    P.paint(out.rt, layout, p.rig, it, { ...o, grey: true });
+    const blur = out.soft ? outlineBlur(layout) : 0;
+    if (blur > 0) {
+      try {
+        const A = poolRt(0, "sa", layout), Bs = poolRt(0, "sb", layout);
+        P.paint(A, layout, p.rig, it, { ...o, grey: true });
+        P.paint(Bs, layout, p.rig, solidItems(it), { ...o, grey: true });
+        softOutline(out.rt, A, Bs, layout, renderer, blur);
+        out.softDone = true;
+        stats.blur = blur;
+      } catch (err) { stats.error = String(err); out.softDone = false; P.paint(out.rt, layout, p.rig, it, { ...o, grey: true }); }
+    } else P.paint(out.rt, layout, p.rig, it, { ...o, grey: true });
     if (out.ort) P.paint(out.ort, layout, p.rig, it, { ...o, grey: "overlay" });
     if (out.grt) P.paint(out.grt, layout, p.rig, it, { ...o, grey: "glass" });
     return;
@@ -565,7 +625,9 @@ export function update() {
           else if (state.grt.width !== layout.tw || state.grt.height !== layout.th) state.grt.resize(layout.tw, layout.th);
         }
         // 0.29.0: every eye's (paintEyes).
-        paintEyes(p, layout, ss, { rt: state.rt, ort: state.ort, grt: p.glassView ? state.grt : null }, renderer);
+        const out = { rt: state.rt, ort: state.ort, grt: p.glassView ? state.grt : null, soft: true };
+        paintEyes(p, layout, ss, out, renderer);
+        state.softDone = out.softDone;   // 0.49.0: the outline already soft (no blur on the sprite)
         state.glassOn = !!p.glassView;
       }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
@@ -768,7 +830,7 @@ function attach(mask) {
   sp.position.set(x, y);
   sp.width = w; sp.height = h;
   // Foundry's own vision blur on it too (0.15.18), else multiplied in as it is.
-  const f = eyeFilters(renderer);
+  const f = state.softDone ? null : eyeFilters(renderer);
   sp.filters = f;
   sp.blendMode = f ? PIXI.BLEND_MODES.NORMAL : multiplyBlend(renderer);
   sp.visible = true;
@@ -852,7 +914,7 @@ const INVERT_FRAG = `
 varying vec2 vTextureCoord;
 uniform sampler2D uSampler;
 void main() { vec4 c = texture2D(uSampler, vTextureCoord); float h = c.a * (1.0 - c.r); gl_FragColor = vec4(h, h, h, h); }`;
-const blurState = { invert: null, blur: null, out: null, strength: null };
+const blurState = { invert: null, blur: null, out: null, strength: null, full: null };
 /** 0.43.0: the share of Foundry's vision blur the eye mask takes. */
 export const EYE_BLUR_SHARE = 0.5;
 
