@@ -22,7 +22,7 @@
  *
  * Settings (world): Mural height (walls with no top), Height of lights on the
  * floor (a light at floor level is treated as this high).
- * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, tintsLight, glassOf, glassParts, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight }.
+ * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, eyeDebug, saveEyeMask, tintsLight, glassOf, glassParts, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight }.
  */
 
 import * as fx from "../kit/fx.js";
@@ -33,7 +33,7 @@ import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-moti
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, seenMask as eyeSeenMask, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, seenMask as eyeSeenMask, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
 import { isPatternSrc, patternCanvas, patternOf, patternSrc } from "./pattern.js";
 
 const KEY = Symbol(MODULE_ID);
@@ -1241,7 +1241,7 @@ Hooks.once("init", () => {
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
   });
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, glassParts, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, glassParts, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
 /** For tests. */

@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.49.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.49.2 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.49.2 (2026-12-15: tests for the lead's grey core)
+
+- **The user's look at 0.49.1** (fog explored and reset): still a slight dark glow over the panes and a lead core not solid. Asked what tests to run.
+- **Headless** (`/home/claude/probe/lead.mjs`, not in the repo: the default stained glass through the real image pipeline, eye 25 ft off): the sight mask hides the lead fully, sharp edges; the overlay's ramp at a pane's edge 2–3 px. So the grey core comes from something in Foundry: its vision mask's size or blur, its fog, or our overlay over it.
+- **Built:** `api.eyeDebug({ mask, overlay, soft, fog })` (false turns a part off, true back on; returns Foundry's blur, its vision mask's texture size and filters, the screen, the zoom, our mask's layout and sigma, the fog texture) and `api.saveEyeMask()` (downloads `eye-mask.png`: our mask above, the overlay below). `soft: false` draws the mask sharp, unfiltered.
+- **Tests:** geometry 251, pattern 35, render 152, glass view 26, mock 465 (+1: the switches). ALL PASSED.
 
 ## 0.49.1 (2026-12-14: 0.49.0's outline fixed: lead black again, no gap, our own blur)
 

@@ -1688,6 +1688,16 @@ const result = await page.evaluate(async () => {
       }
       check("0.49.1 blur: half Foundry's strength as a Gaussian, in the mask's texels", Math.abs((ES.stats.blur ?? 0) - 6 * 0.5 * Math.sqrt(1.056 / 2) / (L.texel * (canvas.stage?.scale?.x ?? 1))) < 1e-6, `${ES.stats.blur} ${L.texel}`);
       (was ?? vmask).addChild(sp); white.destroy(); rt.destroy(true);
+      // 0.49.2: the user's test switches.
+      {
+        const rep = M.api?.eyeDebug?.({ overlay: false, mask: false }) ?? ES.eyeDebug({ overlay: false, mask: false });
+        ES.update();
+        const off = !ES.state.sprite.visible && (!ES.state.overlay || !ES.state.overlay.visible);
+        (M.api?.eyeDebug ?? ES.eyeDebug)({ overlay: true, mask: true, soft: false }); ES.update();
+        const sharp = !ES.state.sprite.filters && ES.state.softDone === false && ES.state.sprite.visible;
+        const back = (M.api?.eyeDebug ?? ES.eyeDebug)({ soft: true }); ES.update();
+        check("0.49.2 eyeDebug: mask and overlay off; soft off draws it sharp, unfiltered; all back on; a report", off && sharp && ES.state.sprite.visible && ES.state.softDone === true && !!back.flags && "blur" in back && "visionMask" in back, JSON.stringify([off, sharp, ES.state.softDone, Object.keys(rep ?? {})]));
+      }
       delete canvas.blur; delete canvas.createBlurFilter;
       ES.update();
       check("blur: without Foundry's blur, multiplied in as before", !sp.filters && sp.blendMode >= 7000);

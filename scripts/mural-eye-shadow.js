@@ -589,7 +589,7 @@ function paintEyes(p, layout, ss, out, renderer) {
   out.softDone = false;
   if (p.eyes.length === 1) {
     const it = p.eyes[0].items;
-    const blur = out.soft ? outlineBlur(layout) : 0;
+    const blur = out.soft && debugFlags.soft !== false ? outlineBlur(layout) : 0;
     if (blur > 0) {
       try {
         const A = poolRt(0, "sa", layout), Bs = poolRt(0, "sb", layout);
@@ -800,7 +800,7 @@ function hookMask() {
       const sp = state.sprite;
       if (state.on && sp && !sp.destroyed) {
         if (sp.parent !== this || this.children[this.children.length - 1] !== sp) { this.addChild(sp); stats.reattached++; }
-        sp.visible = true;
+        sp.visible = debugFlags.mask !== false;
         probe.maskWithSprite++;
       }
     } catch (err) { stats.error = String(err); }
@@ -867,10 +867,10 @@ function attach(mask) {
   sp.position.set(x, y);
   sp.width = w; sp.height = h;
   // Foundry's own vision blur on it too (0.15.18), else multiplied in as it is.
-  const f = state.softDone ? null : eyeFilters(renderer);
+  const f = state.softDone || debugFlags.soft === false ? null : eyeFilters(renderer);
   sp.filters = f;
   sp.blendMode = f ? PIXI.BLEND_MODES.NORMAL : multiplyBlend(renderer);
-  sp.visible = true;
+  sp.visible = debugFlags.mask !== false;
   // Last child: Foundry may add or rebuild its own after ours.
   if (sp.parent !== mask || mask.children[mask.children.length - 1] !== sp) { mask.addChild(sp); stats.attached++; if ("renderDirty" in mask) mask.renderDirty = true; }
   attachOverlay(renderer);
@@ -914,7 +914,7 @@ function attachOverlay(renderer) {
   o.position.set(x, y);
   o.width = w; o.height = h;
   o.blendMode = multiplyBlend(renderer);
-  o.visible = true;
+  o.visible = debugFlags.overlay !== false;
   const place = overlayPlace();
   if (!place) return;
   const { parent, z } = place;
@@ -1101,7 +1101,7 @@ function commitWithEye(wrapped, ...args) {
   const vision = canvas?.visibility?.vision;
   let node = null, before, set = false;
   try {
-    const p = active() && typeof vision?.addChild === "function" ? fogMask() : null;
+    const p = debugFlags.fog !== false && active() && typeof vision?.addChild === "function" ? fogMask() : null;
     const F = PIXI.AlphaFilter ?? PIXI.filters?.AlphaFilter;
     // A mural that should hide part of this vision has its image still loading: this commit records nothing (the
     // vision faded out for it), rather than what the mural will hide; Foundry commits again as vision changes.
@@ -1300,6 +1300,47 @@ function tearDown() {
 }
 
 /** Install (murals.js, at init). */
+/*
+ * 0.49.2: tests for the user (the lead's core part seen and a dark glow round the panes in Foundry, while headless
+ * the sight mask is sharp and the lead fully hidden). `api.eyeDebug({ mask, overlay, soft, fog })` turns each part
+ * off (false) or back on (true) and returns what Foundry's vision mask, blur and fog are set to;
+ * `api.saveEyeMask()` downloads the eye shadow's own mask (top) and overlay (bottom) as one picture.
+ */
+const debugFlags = { mask: true, overlay: true, soft: true, fog: true };
+export function eyeDebug(opts = {}) {
+  for (const k of Object.keys(debugFlags)) if (k in opts) debugFlags[k] = opts[k] !== false;
+  state.key = null;   // drawn afresh
+  try { canvas.perception?.update?.({ refreshVision: true, initializeVision: true }); } catch { /* next frame */ }
+  const size = t => t ? { w: t.width, h: t.height, res: t.resolution ?? t.baseTexture?.resolution } : null;
+  const v = canvas?.masks?.vision, B = canvas?.blur, r = canvas?.app?.renderer;
+  let fogTex = null;
+  try { fogTex = size(canvas.fog?.sprite?.texture) ?? size(canvas.fog?._fogTexture) ?? canvas.fog?.textureConfiguration ?? null; } catch { /* unknown */ }
+  return {
+    flags: { ...debugFlags },
+    blur: B ? { enabled: !!B.enabled, strength: B.strength, passes: B.passes, kernels: B.kernels } : null,
+    visionMask: v ? { rt: size(v.renderTexture), resolution: v.resolution, filters: (v.filters ?? []).map(f => f?.constructor?.name) } : null,
+    screen: r ? { w: r.screen?.width, h: r.screen?.height, res: r.resolution } : null,
+    zoom: canvas?.stage?.scale?.x,
+    ours: state.layout ? { rect: state.layout.rect.map(Math.round), tw: state.layout.tw, th: state.layout.th, texel: state.layout.texel, softDone: !!state.softDone, sigma: Math.round(outlineBlur(state.layout) * 100) / 100 } : null,
+    fog: fogTex, stats: { ...stats }
+  };
+}
+export async function saveEyeMask() {
+  const r = canvas?.app?.renderer;
+  if (!r || !state.rt || state.rt.destroyed) return "No eye shadow drawn now (select a token that sees a mural).";
+  const a = r.extract.canvas(state.rt), b = state.ort && !state.ort.destroyed ? r.extract.canvas(state.ort) : null;
+  const c = document.createElement("canvas");
+  c.width = a.width; c.height = a.height + (b ? b.height : 0);
+  const g = c.getContext("2d");
+  g.fillStyle = "#f0f"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(a, 0, 0); if (b) g.drawImage(b, 0, a.height, a.width, a.width * b.height / b.width);
+  const blob = await new Promise(res => c.toBlob(res, "image/png"));
+  const url = URL.createObjectURL(blob), link = document.createElement("a");
+  link.href = url; link.download = "eye-mask.png"; document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return `Saved eye-mask.png (${a.width} x ${a.height}).`;
+}
+
 export function installEyeShadow(d) {
   deps = d;
   Hooks.on("canvasReady", () => {
@@ -1445,4 +1486,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };
+export const _test = { eyeDebug, stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };
