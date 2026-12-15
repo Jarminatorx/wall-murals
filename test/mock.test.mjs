@@ -1652,7 +1652,7 @@ const result = await page.evaluate(async () => {
       canvas.createBlurFilter = st => { const f = new PIXI.BlurFilter(st, 4); made.push(f); return f; };
       ES.update();
       const sp = ES.state.sprite;
-      check("0.49 blur: Foundry's blur drawn into the outline (canvas.createBlurFilter), the sprite multiplied in unfiltered", !sp.filters && sp.blendMode >= 7000 && made.length === 1 && ES.state.softDone === true, JSON.stringify([sp.filters?.length, made.length, ES.state.softDone]));
+      check("0.49.1 blur: the outline softened by our own Gaussian (no Foundry filter), the sprite multiplied in unfiltered", !sp.filters && sp.blendMode >= 7000 && made.length === 0 && ES.state.softDone === true, JSON.stringify([sp.filters?.length, made.length, ES.state.softDone]));
       // Render the vision mask (white: all seen) with our sprite in it, and read it back.
       const L = ES.state.layout, rt = PIXI.RenderTexture.create({ width: 2000, height: 1500 });
       const c = new PIXI.Container(), white = c.addChild(new PIXI.Graphics().beginFill(0xffffff).drawRect(0, 0, 2000, 1500).endFill());
@@ -1673,13 +1673,20 @@ const result = await page.evaluate(async () => {
         host.addChild(ES.state.sprite);
         renderer.render(c, { renderTexture: rt, clear: true });
         const q = renderer.extract.pixels(rt), w = (x, y) => { const o = (y * 2000 + x) * 4; return Math.round(q[o] * q[o + 3] / 255); };
-        const cols = []; for (let x = 1000; x <= 1999; x += 4) cols.push(w(x, 900));
+        // Across the wall's line (the outline's near edge; the shadow fans out past the rect's sides here).
+        const cols = []; for (let y = 1150; y <= 1260; y += 1) cols.push(w(1400, y));
         globalThis.__cols = cols.join(",");
-        check("0.49 blur: the mural's outline soft, as Foundry's wall edge", cols.filter(g => g > 20 && g < 235).length >= 3 && cols.some(g => g < 20) && cols.some(g => g > 240), cols.join(","));
+        check("0.49 blur: the mural's outline soft, as Foundry's wall edge", cols.filter(g => g > 20 && g < 235).length >= 2 && cols.some(g => g < 20) && cols.some(g => g > 240), cols.join(","));
+        // 0.49.1 (the user: a gap between the outline and its soft edge): one ramp, no lighter dip before it.
+        {
+          const lo = cols.findIndex(g => g < 20), hi = cols.findIndex((g, k) => k > lo && g > 240);
+          const ramp = lo < 0 || hi < 0 ? [] : cols.slice(lo, hi + 1), dir = Math.sign((cols[hi] ?? 0) - (cols[lo] ?? 0));
+          check("0.49.1 blur: across the outline one smooth ramp (no gap)", ramp.length > 2 && ramp.every((g, k) => k === 0 || (g - ramp[k - 1]) * dir >= -2), ramp.join(","));
+        }
         delete mf.fillOpacity; delete mf.alphaLift;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       }
-      check("0.49 blur: Foundry's full strength, in the mask's texels", Math.abs((made[0]?.blur ?? 0) - 6 / (L.texel * (canvas.stage?.scale?.x ?? 1))) < 1e-6, `${made[0]?.blur} ${L.texel}`);
+      check("0.49.1 blur: half Foundry's strength as a Gaussian, in the mask's texels", Math.abs((ES.stats.blur ?? 0) - 6 * 0.5 * Math.sqrt(1.056 / 2) / (L.texel * (canvas.stage?.scale?.x ?? 1))) < 1e-6, `${ES.stats.blur} ${L.texel}`);
       (was ?? vmask).addChild(sp); white.destroy(); rt.destroy(true);
       delete canvas.blur; delete canvas.createBlurFilter;
       ES.update();

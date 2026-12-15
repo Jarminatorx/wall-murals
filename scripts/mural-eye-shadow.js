@@ -374,7 +374,16 @@ export function plan({ bound: over = null } = {}) {
     if (!(x1 > x0 && y1 > y0)) return null;
     bound = [x0, y0, x1 - x0, y1 - y0];
   }
-  const layout = maskLayout(all.map(i => i.footprint), bound, over ? EYE_MASK : screenMask());
+  // 0.49.1 (the user: a gap between the outline and its soft edge): the outline's soft edge reaches past the shadow's
+  // own bounds by its blur; the mask grows by 3.5 sigma round them (on screen only), so it isn't cut at the rect's side.
+  const fps = all.map(i => i.footprint);
+  const padPx = over ? 0 : 3.5 * outlineBlurPx() / Math.max(1e-3, canvas.stage?.scale?.x ?? 1);
+  if (padPx > 0 && !fps.includes(null)) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const f of fps) for (let i = 0; i < f.length; i += 2) { x0 = Math.min(x0, f[i]); x1 = Math.max(x1, f[i]); y0 = Math.min(y0, f[i + 1]); y1 = Math.max(y1, f[i + 1]); }
+    if (x1 > x0 || y1 > y0) fps.push([x0 - padPx, y0 - padPx, x1 + padPx, y0 - padPx, x1 + padPx, y1 + padPx, x0 - padPx, y1 + padPx]);
+  }
+  const layout = maskLayout(fps, bound, over ? EYE_MASK : screenMask());
   if (!layout) return null;
   const glassView = all.some(i => i.glassView);
   const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|g${glassView ? 1 : 0}|b${Math.round(outlineBlur(layout) * 2) / 2}`;   // 0.49.0: the outline's blur is drawn in
@@ -501,7 +510,7 @@ function takeInto(target, values, layout, renderer) {
  * 0.49.0 (the user: the mural's outline needs Foundry's soft edge, to meet a plain wall's, but the alpha inside it
  * (between the lead and the panes) came out eroded and blurred): the soft edge on the outline only. The mask is drawn
  * twice: as the image has it (A, sharp) and as if the mural were solid (B, its outline alone); B's hidden share is
- * blurred at Foundry's full strength; the mask hides A × blurred B. Deep inside the outline, B hides all: A as it is,
+ * blurred (0.49.1: our own Gaussian, below); the mask hides A × blurred B. Deep inside the outline, B hides all: A as it is,
  * sharp; at the outline, soft as a plain wall's; outside, nothing.
  */
 const SOFT_FRAG = `
@@ -510,7 +519,7 @@ varying vec2 vUv;
 uniform sampler2D uA; uniform sampler2D uS; uniform sampler2D uB;
 void main() {
   vec4 a = texture2D(uA, vUv), s = texture2D(uS, vUv);
-  float hA = a.a * (1.0 - a.r), hS = s.a * (1.0 - s.r), hB = texture2D(uB, vUv).a;
+  float hA = a.a * (1.0 - a.r), hS = s.a * (1.0 - s.r), hB = texture2D(uB, vUv).r;
   // The blurred outline, less what the image lets be seen inside it (sharp): its soft edge reaches out past the
   // wall as Foundry's does, and the holes inside keep their own edges.
   float v = 1.0 - clamp(hB - (hS - hA), 0.0, 1.0);
@@ -518,20 +527,45 @@ void main() {
 }`;
 /** The items as if each mural were solid where it stands (its outline): alpha 1 everywhere, Fill solid. */
 const solidItems = items => items.map(it => ({ ...it, mural: { ...it.mural, look: { ...(it.mural?.look ?? {}), alphaLift: 1, alphaGain: 1, alphaInvert: false, alphaGamma: 1, sightDensity: 1, fillOpacity: 1 } } }));
-const soft = { sprite: null, mesh: null };
+const soft = { gauss: null, mesh: null };
 
-/** The soft outline (above) into `target`, from the sharp mask `a` and the solid one `b` (a scratch rt). */
-function softOutline(target, a, b, layout, renderer, strength) {
-  const bh = poolRt(0, "bh", layout);
-  if (!soft.sprite || soft.sprite.destroyed) soft.sprite = new PIXI.Sprite(b);
-  soft.sprite.texture = b;
-  soft.sprite.position.set(0, 0);
-  soft.sprite.width = layout.tw; soft.sprite.height = layout.th;
-  blurState.invert ??= new PIXI.Filter(undefined, INVERT_FRAG);
-  if (!blurState.full || blurState.full.destroyed) blurState.full = canvas.createBlurFilter(strength);
-  if ("blur" in blurState.full && blurState.full.blur !== strength) blurState.full.blur = strength;
-  soft.sprite.filters = [blurState.invert, blurState.full];
-  renderer.render(soft.sprite, { renderTexture: bh, clear: true });
+/*
+ * 0.49.1 (the user's look at 0.49.0: the lead's core no longer black, a gap between the outline and its soft edge,
+ * the dark glow round the panes only a little less): Foundry's blur filter, drawn into a texture of our own, didn't
+ * give the plain blur this needs. Our own instead: a Gaussian, two passes (across, then down), of what the solid
+ * mural hides, as wide as the filter the eye shadow had on screen (0.43.0's half share of Foundry's strength, which
+ * the user found right round the wall): PIXI's blur of strength s in p passes spreads by sigma s * sqrt(1.056 / p).
+ */
+const GAUSS_TAPS = 12;
+const GAUSS_FRAG = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uT; uniform vec2 uStep; uniform float uSigma; uniform float uFirst;
+float hid(vec2 p) { vec4 c = texture2D(uT, p); return uFirst > 0.5 ? c.a * (1.0 - c.r) : c.r; }
+void main() {
+  float s = hid(vUv), w = 1.0;
+  for (int i = 1; i <= ${GAUSS_TAPS}; i++) {
+    float x = float(i), k = exp(-0.5 * x * x / (uSigma * uSigma));
+    s += k * (hid(vUv + uStep * x) + hid(vUv - uStep * x));
+    w += 2.0 * k;
+  }
+  float h = s / w;
+  gl_FragColor = vec4(h, h, h, 1.0);
+}`;
+
+/** The soft outline (above) into `target`, from the sharp mask `a` and the solid one `b`; sigma in texels. */
+function softOutline(target, a, b, layout, renderer, sigma) {
+  const gx = poolRt(0, "gx", layout), bh = poolRt(0, "bh", layout);
+  if (!soft.gauss || soft.gauss.destroyed) soft.gauss = quad(GAUSS_FRAG, { uT: b, uStep: new Float32Array([0, 0]), uSigma: 1, uFirst: 1 });
+  // At most GAUSS_TAPS taps a side over 3 sigma: a tap a texel while it fits, wider apart past that (in sigma's units,
+  // so the weights stay a Gaussian).
+  const stepPx = Math.max(1, 3 * sigma / GAUSS_TAPS), sg = sigma / stepPx;
+  const u = soft.gauss.shader.uniforms;
+  u.uSigma = sg;
+  u.uT = b; u.uFirst = 1; u.uStep = new Float32Array([stepPx / layout.tw, 0]);
+  drawQuad(soft.gauss, gx, layout, renderer);
+  u.uT = gx; u.uFirst = 0; u.uStep = new Float32Array([0, stepPx / layout.th]);
+  drawQuad(soft.gauss, bh, layout, renderer);
   if (!soft.mesh || soft.mesh.destroyed) soft.mesh = quad(SOFT_FRAG, {});
   soft.mesh.shader.uniforms.uA = a;
   soft.mesh.shader.uniforms.uS = b;
@@ -539,12 +573,15 @@ function softOutline(target, a, b, layout, renderer, strength) {
   drawQuad(soft.mesh, target, layout, renderer);
 }
 
-/** Foundry's blur strength in the mask's texels (its strength is screen px), or 0 without it. */
-function outlineBlur(layout) {
+/** The outline's blur as a Gaussian's sigma in screen px (0.49.1, above), or 0 without Foundry's blur. */
+function outlineBlurPx() {
   const B = canvas?.blur;
-  if (!B?.enabled || typeof canvas.createBlurFilter !== "function" || !(Number(B.strength) > 0)) return 0;
-  return Number(B.strength) / Math.max(1e-3, layout.texel * (canvas.stage?.scale?.x ?? 1));
+  if (!B?.enabled || !(Number(B.strength) > 0)) return 0;
+  const passes = Math.max(1, Number(B.passes) || 2);
+  return Number(B.strength) * EYE_BLUR_SHARE * Math.sqrt(1.056 / passes);
 }
+/** The same in the mask's texels. */
+const outlineBlur = layout => outlineBlurPx() / Math.max(1e-3, layout.texel * (canvas.stage?.scale?.x ?? 1));
 
 function paintEyes(p, layout, ss, out, renderer) {
   const P = state.painter, o = { maxSteps: MAX_SAMPLES, lightSamples: 1, supersample: ss, eyeSize: eyeSizePx() };
@@ -1408,4 +1445,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };
+export const _test = { stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };
