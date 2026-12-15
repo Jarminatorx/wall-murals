@@ -737,6 +737,15 @@ for (const alt of [45, 30, 60]) {
   const P = G.paneMap(d, w, h);
   check("pane map: the 128 between a hole and a solid is a rim (0), inside a flat 128 run a pane (1)", P[1 * w + 2] === 0 && P[1 * w + 7] === 1, Array.from(P.slice(w, 2 * w)).map(v => v.toFixed(2)).join(" "));
   check("pane map: pixelReader hands it on (the 5th value)", G.pixelReader({ data: d, w, h })(7.5 / w, 0.5)[4] === 1);
+  // 0.52.0: a pane's edge against the lead is still a pane (no untinted line); the lead takes the pane's colour.
+  {
+    const w2 = 6, h2 = 1, e = new Uint8ClampedArray(w2 * 4);
+    [[200, 0, 0, 180], [200, 0, 0, 180], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]].forEach((px, i) => e.set(px, i * 4));
+    const P2 = G.paneMap(e, w2, h2);
+    check("0.52 pane map: a pane against the lead stays a pane", P2[1] === 1 && P2[2] === 1, Array.from(P2).join());
+    G.bleedColour(e, w2, h2, 2);
+    check("0.52 bleed: the lead next to a pane takes its colour, 2 texels in; alpha kept; further in unchanged", e[8] === 200 && e[12] === 200 && e[16] === 0 && e[11] === 255, Array.from(e).join());
+  }
 }
 
 // 0.27.0: the opened copies keep the clearest texel of each four (Invert: the most solid), colour and all.

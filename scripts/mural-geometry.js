@@ -684,7 +684,39 @@ export const sightTintOf = look => Math.min(1, Math.max(0, look?.sightTint ?? 1)
  * neighbours alike: stained glass), 0 along the soft rim where the image steps from a hole to a solid (its alpha
  * spans most of 0–1 within a texel round it: an anti-aliased edge, not glass), between in between.
  */
-export const PANE_RANGE = Object.freeze([0.3, 0.6]);
+export const PANE_RANGE = Object.freeze([0.3, 0.6]);   // before 0.52.0 (any alpha step a rim); kept for reference
+/** 0.52.0: a texel round counts as solid for the rim from RIM_SOLID[0] to fully at RIM_SOLID[1] (alpha). */
+export const RIM_SOLID = Object.freeze([0.9, 0.98]);
+
+/**
+ * 0.52.0 (the user: faint light lines along the panes' edges where they meet the lead): read between texels, a
+ * pane's edge against the lead blended the pane's colour with the lead's (black, or whatever was drawn there), and
+ * the colour's weight fell off towards the solid: a thin line of untinted light. The solid texels next to panes take
+ * their neighbouring panes' colour (straight RGBA `data`, w × h, changed in place; alpha kept), spreading up to
+ * `reach` texels into the solid: the pane's colour runs up to the lead, darkening only by its alpha. A solid with no
+ * pane near (a painting, lead between holes) keeps its own colour.
+ */
+export function bleedColour(data, w, h, reach = 4) {
+  const solid = Math.round(RIM_SOLID[1] * 255), hole = Math.round(HOLE_ALPHA * 255);
+  const done = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) { const a = data[i * 4 + 3]; if (a >= hole && a < solid) done[i] = 1; }
+  for (let step = 0; step < reach; step++) {
+    const next = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (done[i] || data[i * 4 + 3] < solid) continue;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+        const xx = x + k, yy = y + j;
+        if ((j || k) && xx >= 0 && yy >= 0 && xx < w && yy < h && done[yy * w + xx]) { const o = (yy * w + xx) * 4; r += data[o]; g += data[o + 1]; b += data[o + 2]; n++; }
+      }
+      if (n) next.push([i, r / n, g / n, b / n]);
+    }
+    if (!next.length) break;
+    for (const [i, r, g, b] of next) { data[i * 4] = Math.round(r); data[i * 4 + 1] = Math.round(g); data[i * 4 + 2] = Math.round(b); done[i] = 1; }
+  }
+  return data;
+}
 /**
  * Draw an image (or canvas) into a new canvas of w × h, well filtered (0.24.0, the user: the bars' eye shadow had a
  * "ropy edge"): a browser's one-step downscale of a big picture aliases (a slanted bar's edge comes out stepped, and
@@ -716,8 +748,12 @@ export function paneMap(data, w, h) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let lo = 255, hi = 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const v = A(x + i, y + j); if (v < lo) lo = v; if (v > hi) hi = v; }
-    const range = (hi - lo) / 255;
-    P[y * w + x] = Math.min(1, Math.max(0, 1 - (range - PANE_RANGE[0]) / (PANE_RANGE[1] - PANE_RANGE[0])));
+    // 0.52.0 (the user: faint light lines along the panes' edges, where they meet the lead): a rim only where a hole
+    // and a solid meet (both within a texel round it), not any step in alpha: a pane's edge against the lead is still
+    // the pane (its colour bled under the lead, bleedColour, so the edge darkens in the pane's colour).
+    const holeish = Math.min(1, Math.max(0, (HOLE_ALPHA - lo / 255) / HOLE_ALPHA));
+    const solidish = Math.min(1, Math.max(0, (hi / 255 - RIM_SOLID[0]) / (RIM_SOLID[1] - RIM_SOLID[0])));
+    P[y * w + x] = 1 - holeish * solidish;
   }
   return P;
 }

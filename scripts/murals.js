@@ -26,7 +26,7 @@
  */
 
 import * as fx from "../kit/fx.js";
-import { fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, openPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, glassPartsOf, drawScaled, eyeRow } from "./mural-geometry.js";
+import { bleedColour, fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, openPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, glassPartsOf, drawScaled, eyeRow } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -343,6 +343,7 @@ function imageFor(src, max = quality().image) {
         const g = c.getContext("2d", { willReadFrequently: true });
         // The image and its thickened copies (mural-geometry.js dilate), stacked: one texture, one read a step.
         const straight = g.getImageData(0, 0, w, h).data;
+        bleedColour(straight, w, h);           // 0.52.0: the panes' colour runs under the lead (no light lines)
         e.pixels = { data: straight, w, h };   // for glassOf (0.10.0)
         const levels = dilate(straight, w, h, LEVELS);
         const atlas = document.createElement("canvas");
@@ -355,7 +356,7 @@ function imageFor(src, max = quality().image) {
         e.texture.penumbraLevels = levels.length;
         e.texture.penumbraRows = levels.length + 1;
         // Its blurred copies (0.7.0, soft edges from a light's bulb): one atlas, level 0 left, the rest on its right.
-        const pyr = blurPyramid(g.getImageData(0, 0, w, h).data, w, h), lay = pyramidLayout(pyr);
+        const pyr = blurPyramid(new Uint8ClampedArray(straight), w, h), lay = pyramidLayout(pyr);
         const bc = document.createElement("canvas");
         bc.width = lay.W; bc.height = lay.H;
         pyr.forEach((l, k) => bc.getContext("2d").putImageData(new ImageData(l.data, l.w, l.h), lay.rects[k][0], lay.rects[k][1]));
