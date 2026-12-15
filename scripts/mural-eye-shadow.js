@@ -621,7 +621,7 @@ function paintEyes(p, layout, ss, out, renderer) {
     // (colour ÷ alpha), multiplies the view.
     const it = p.eyes[0].items.map(i => ({ ...i, eyeSize: 0 }));
     const lt = poolRt(0, "lt", layout);
-    P.paint(lt, layout, p.rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: 1 });
+    P.paint(lt, layout, p.rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
     if (out.ort) {
       if (!soft.decode || soft.decode.destroyed) soft.decode = quad(LIGHT_DECODE_FRAG, {});
       soft.decode.shader.uniforms.uL = lt;
@@ -632,7 +632,7 @@ function paintEyes(p, layout, ss, out, renderer) {
     // SOLID_CUT. Lead and a solid Fill hide; every pane, however dense or dark, is seen (tinted by the overlay).
     const pl = poolRt(0, "pl", layout);
     const plain = it.map(i => ({ ...i, mural: { ...i.mural, look: { ...(i.mural?.look ?? {}), colourGain: 0, colourGamma: 1, colourLift: 1, colourInvert: false, saturation: 1, tint: "#ffffff" } } }));
-    P.paint(pl, layout, p.rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: 1 });
+    P.paint(pl, layout, p.rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
     if (!soft.solid || soft.solid.destroyed) soft.solid = quad(SOLID_FRAG, {});
     soft.solid.shader.uniforms.uL = pl;
     drawQuad(soft.solid, out.rt, layout, renderer);

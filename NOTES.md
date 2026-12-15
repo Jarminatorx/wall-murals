@@ -1,10 +1,18 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.52.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.53.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.53.0 (2026-12-15: sharp edges where the image is magnified)
+
+- **The user's look at 0.52.0:** the light lines gone but "gone too far the other way": dark glows on the edges of the colour squares, and a faint dark glow round the empty square, which should be a perfect hole.
+- **Cause:** magnified, the image is read between its texels, so each step in alpha (pane to lead, lead to hole) became a ramp as wide as an image texel on screen (several screen px up close, more raised): a soft dark band.
+- **Now (the rebuild's two drawings only, paint option `sharp`, uniform `uSharp`):** `throughRay` works out how many image texels one mask texel's step on the floor moves the ray's crossing on the wall (`crossTexels` at the point and a texel across each way: `gSharp`, never sharper than the bulb's blur). `wallRead`'s plain read then redraws the alpha's step between its four texels sharp: the blend's own contour (half way between the lowest and highest), gSharp times steeper, about a mask texel wide; smooth along a slanted edge, sharp across it; colour the blend's (the 0.52.0 bleed). The lights and the Current build read as before (their CPU twin unchanged).
+- **Headless** (`/home/claude/probe/lab.mjs`, zoomed 6×): a pane's edge into the lead went from a 13-texel ramp to 3; slanted leads smooth; corners slightly rounded.
+- **Tests:** geometry 253, pattern 35, render 152, glass view 26, mock 468. ALL PASSED.
 
 ## 0.52.0 (2026-12-15: no light lines along the panes' edges)
 

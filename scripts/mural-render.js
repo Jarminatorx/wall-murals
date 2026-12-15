@@ -81,6 +81,7 @@ uniform float uFrost;      // 0.12.0: Frost's spread, FROST_TAN × Frost (wall p
 // 0.22.0: the panel kit's warp (Swirl, Ripple) and Tile (0 off, 1 repeat, 2 mirror): fx.js.
 ${fx.fxUniformsGlsl("uFx")}uniform float uSS;         // 0.15.15: 1 = four samples a texel (a rotated grid), averaged: the eye shadow's edges
 uniform float uTexel;      // the mask's texel (world px), for uSS
+uniform float uSharp;      // 0.53.0: 1: the sharp read when magnified (the eye shadow's rebuild), 0: plain
 uniform float uGrey;       // 0.14.0: the eye shadow: 0 light; 1 its mask for Foundry's vision (0.20.0: seen or not, by
                            // SIGHT.limited); 2 its overlay (0.20.0): what each pane lets by, in its colour, 1 where hidden;
                            // 3 (0.24.0) the glass share seen (Frost and Ripple on the view): 1 − it, 1 where hidden
@@ -168,6 +169,10 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
   return img;
 }
 
+// 0.53.0 (the user: dark glows round the panes and the hole where the image is magnified): how many mask texels one
+// image texel spans here (throughRay sets it, at least 1). The sharp read keeps the step between two texels about
+// one mask texel wide however far the image is magnified, instead of a blend across the whole texel.
+float gSharp = 1.0;
 vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, out float fillW) {
   float cov = 1.0;
   if (uFxTile > 0.5) q = fxTile(q, uFxTile);
@@ -272,6 +277,20 @@ vec3 wallRead(vec2 q, float level, float lod, vec2 gapW, vec3 fill, float fg, ou
     vec4 c = texture2D(uImage, vec2(q.x, (level + q.y) / uRows));
     rgb = uPremult > 0.5 ? (c.a > 1e-4 ? c.rgb / c.a : vec3(0.0)) : c.rgb;
     a = c.a;
+    // 0.53.0: magnified, the alpha's step between its four texels is redrawn sharp: the blend's own contour (half
+    // way between the lowest and highest of the four), its ramp gSharp times steeper, about a mask texel wide. Smooth
+    // along a slanted edge (the blend's contour), sharp across it. The colour stays the blend's (bleedColour).
+    if (gSharp > 1.5) {
+      vec2 tq = q * uTexSize - 0.5, iq = floor(tq);
+      float lo4 = 1.0, hi4 = 0.0;
+      for (int t = 0; t < 4; t++) {
+        vec2 o = vec2(mod(float(t), 2.0), floor(float(t) / 2.0));
+        vec2 qn = (clamp(iq + o, vec2(0.0), uTexSize - 1.0) + 0.5) / uTexSize;
+        float an = texture2D(uImage, vec2(qn.x, (level + qn.y) / uRows)).a;
+        lo4 = min(lo4, an); hi4 = max(hi4, an);
+      }
+      if (hi4 - lo4 > 0.02) a = lo4 + (hi4 - lo4) * clamp(((a - lo4) / (hi4 - lo4) - 0.5) * gSharp + 0.5, 0.0, 1.0);
+    }
   }
   // mural-geometry.js alphaGrade (0.19.0): the density, and whether the colour counts (not in a clear hole).
   float dens;
@@ -324,6 +343,16 @@ void clipLinear(float f0, float fv, float a, float b, inout float lo, inout floa
   hi = min(hi, max(t1, t2));
 }
 /** mural-geometry.js throughRay: the light let through along one ray (one bulb point of n); a: the share Fill stopped. */
+/** 0.53.0: where the ray from floor point O (towards a point light: to its point; directional: along V) crosses the
+ *  wall's line, in image texels (along, up). */
+vec2 crossTexels(vec3 O, vec3 V) {
+  vec3 Vp = uKind < 0.5 ? uLight - O : V;
+  float d0 = dot(O.xy - uA, uN), dv = dot(Vp.xy, uN);
+  float t = abs(dv) > 1e-9 ? -d0 / dv : 0.0;
+  vec3 X = O + t * Vp;
+  return vec2(dot(X.xy - uA, uE) / uLen * abs(uURange.y - uURange.x) * uTexSize.x / max(abs(uScale.x), 1e-3),
+              X.z / (uTop - uBottom) * uTexSize.y / max(abs(uScale.y), 1e-3));
+}
 vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   vec2 rel = O.xy - uA;
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
@@ -377,6 +406,14 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   if (gap > 0.0) {
     float su = gapW.x * uTexSize.x / max(abs(uScale.x), 1e-3), sv = gapW.y * uTexSize.y / max(abs(uScale.y), 1e-3);
     lod = log2(max(1.0, max(su, sv)));
+  }
+  // 0.53.0: the sharp read's factor (gSharp, above): how many image texels one mask texel's step on the floor moves
+  // the ray's crossing on the wall (both ways across the floor, the larger), never sharper than the bulb's own blur.
+  {
+    vec2 c0 = crossTexels(O, V), cx = crossTexels(O + vec3(uTexel, 0.0, 0.0), V), cy = crossTexels(O + vec3(0.0, uTexel, 0.0), V);
+    float m = max(length(cx - c0), length(cy - c0));
+    float gt = max(gapW.x * uTexSize.x / max(abs(uScale.x), 1e-3), gapW.y * uTexSize.y / max(abs(uScale.y), 1e-3));
+    gSharp = uSharp > 0.5 ? 1.0 / max(1e-3, max(m, gt)) : 1.0;
   }
   // The least any step lets through, darkened for a path longer than the thickness.
   float k = thin ? 1.0 : max(1.0, span * length(V.xy) / (2.0 * uHalf));
@@ -554,7 +591,7 @@ export class MuralPainter {
    * (mural-geometry pointRig / directionalRig), from `items`: [{ mural,
    * texture (PIXI.Texture), footprint (flat polygon, or null = the whole rect) }].
    */
-  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeSize = 0 } = {}) {
+  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeSize = 0, sharp = false } = {}) {
     const r = this.renderer;
     const base = rt.baseTexture;
     if (base.clear?.setValue) base.clear.setValue([1, 1, 1, 1]); else base.clearColor = [1, 1, 1, 1];
@@ -567,7 +604,7 @@ export class MuralPainter {
     for (const it of items) if (it.group != null) groups.set(it.group, [...(groups.get(it.group) ?? []), it]);
     for (const [k, g] of groups) if (g.length < 2) groups.delete(k);
     // An item may bring its own rig (0.15.12: the eye shadow, each mural over its own wall's floor).
-    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey, supersample, eyeSize: it.eyeSize ?? eyeSize });
+    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey, supersample, sharp, eyeSize: it.eyeSize ?? eyeSize });
     for (const it of items) if (!groups.has(it.group)) draw(it, rt, blend, false);
     for (const g of groups.values()) {
       const sum = this.scratchFor(layout.tw, layout.th);
@@ -584,7 +621,7 @@ export class MuralPainter {
   }
 
   /** One mural into `target`: multiplied into a mask, or (add) what it stops added into a line group's scratch. */
-  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false, supersample = false, eyeSize = 0 }) {
+  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false, supersample = false, eyeSize = 0, sharp = false }) {
     const r = this.renderer;
     {
       if (!texture?.baseTexture || texture.baseTexture.destroyed) return;
@@ -607,7 +644,7 @@ export class MuralPainter {
         uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.colourGain ?? 1, look.saturation ?? 1, 1 / (look.colourGamma ?? 1)]), uGrade2: new Float32Array([look.colourLift ?? 0, look.colourInvert ? 1 : 0]), uSight: new Float32Array([look.sightDensity ?? 1, look.sightTint ?? 1]),
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
-        uAdd: add ? 1 : 0, uGrey: grey === "glass" ? 3 : grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
+        uAdd: add ? 1 : 0, uGrey: grey === "glass" ? 3 : grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uSharp: sharp ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
         uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C), uFxD: new Float32Array((look.fx ?? FX_STILL).D ?? FX_STILL.D),
         uFxTile: fx.tileIndex(tileMode(look)),
         uSoft: m.soft ?? 0, uSoftFront: m.softFront > 0 ? m.softFront : (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
