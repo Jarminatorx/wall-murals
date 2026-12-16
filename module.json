@@ -2,7 +2,7 @@
   "id": "penumbra-wall-murals",
   "title": "Penumbra – Wall Murals",
   "description": "An image on a wall casts its shadow from every light. Alpha is the shadow, colour can pass through like stained glass, and a thickness keeps it solid from the side. With Sight from the image, what the picture hides is hidden from your token's eyes in 3D: floor, fog of war, tokens and door icons. Works with Foundry's own lights on its own; with Penumbra, also its spotlights, directional lights and soft shadows; with Slow Doors, on doors as 3D bars.",
-  "version": "0.57.0",
+  "version": "0.58.0",
   "authors": [{ "name": "You" }],
   "compatibility": { "minimum": "14", "verified": "14" },
   "esmodules": ["scripts/murals.js"],

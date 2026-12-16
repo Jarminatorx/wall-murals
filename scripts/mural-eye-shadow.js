@@ -186,7 +186,12 @@ function leanOf(er, doc) {
   let v = leanCache.map.get(wk);
   if (!v) {
     try {
-      const got = fn.call(api.api, src, { x: doc.c[0], y: doc.c[1] }, { x: doc.c[2], y: doc.c[3] });
+      // 0.58.0 (EWH 0.6.5, after wall-mural/NEXT-EWH-ONE-LEAN.md): leanPoint(source) with no wall is the eye's one
+      // lean point, the one EWH casts its own walls' shadows from; every mural uses it, so shared corners line up.
+      // Older EWH (no such point): the wall's own, as before.
+      let got = null;
+      try { got = fn.call(api.api, src); } catch { got = null; }
+      if (!(Number.isFinite(got?.x) && Number.isFinite(got?.y))) got = fn.call(api.api, src, { x: doc.c[0], y: doc.c[1] }, { x: doc.c[2], y: doc.c[3] });
       v = Number.isFinite(got?.x) && Number.isFinite(got?.y) ? { x: got.x, y: got.y } : { x: eye.x, y: eye.y };
     } catch { v = { x: eye.x, y: eye.y }; }
     leanCache.map.set(wk, v);
@@ -618,48 +623,66 @@ function outlineBlurPx() {
 /** The same in the mask's texels. */
 const outlineBlur = layout => outlineBlurPx() / Math.max(1e-3, layout.texel * (canvas.stage?.scale?.x ?? 1));
 
+/** The rebuild (0.50.0–0.57.0, steps 1–4) for one eye: its overlay into `ort` (if any) and its mask into `rt`;
+ *  pool slot `n` (0.58.0: one per eye, several eyes combined after). */
+function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0) {
+  // 0.50.0, the rebuild, step 1 (the user, 12-15: "an eye shadow that is exactly the same as a light shadow (bulb
+  // size 0.0)"): the light's own drawing from the eyes, a point bulb, decoded as the light shader decodes it
+  // (colour ÷ alpha), multiplies the view.
+  const it = items.map(i => ({ ...i, eyeSize: 0 }));
+  const lt = poolRt(n, "lt", layout);
+  P.paint(lt, layout, rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
+  if (ort) {
+    if (!soft.decode || soft.decode.destroyed) soft.decode = quad(LIGHT_DECODE_FRAG, {});
+    soft.decode.shader.uniforms.uL = lt;
+    drawQuad(soft.decode, ort, layout, renderer);
+  }
+  // Step 2 (0.51.0): hidden only where the mural is solid: the same drawing with the colour taken out (Gain 0, Lift
+  // 1: every pane white, so what passes is 1 − density, Fill and Thickness as the light has them), cut sharply at
+  // SOLID_CUT. Lead and a solid Fill hide; every pane, however dense or dark, is seen (tinted by the overlay).
+  const pl = poolRt(n, "pl", layout);
+  const plain = it.map(i => ({ ...i, mural: { ...i.mural, look: { ...(i.mural?.look ?? {}), colourGain: 0, colourGamma: 1, colourLift: 1, colourInvert: false, saturation: 1, tint: "#ffffff" } } }));
+  P.paint(pl, layout, rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
+  if (!soft.solid || soft.solid.destroyed) soft.solid = quad(SOLID_FRAG, {});
+  // Step 3 (0.55.0): the soft edge on the mural's outline only, as wide as Foundry's own on its walls (its blur
+  // on the vision mask, which no longer touches ours since 0.54.0): the same cut drawn for the mural as if solid
+  // (its outline), blurred, less what the image lets be seen inside it, sharp (0.49.1's softOutline).
+  // Step 4 (0.57.0): the fog records the same cut, sharp (Foundry softens what it records itself): seen through
+  // every pane, not behind the lead or a solid Fill.
+  const sig = debugFlags.soft !== false && !fogOnly ? outlineBlur(layout) : 0;
+  if (sig > 0) {
+    const A = poolRt(n, "sa", layout), Bs = poolRt(n, "sb", layout), pl2 = poolRt(n, "pl2", layout);
+    soft.solid.shader.uniforms.uL = pl;
+    drawQuad(soft.solid, A, layout, renderer);
+    P.paint(pl2, layout, rig, solidItems(plain), { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
+    soft.solid.shader.uniforms.uL = pl2;
+    drawQuad(soft.solid, Bs, layout, renderer);
+    softOutline(rt, A, Bs, layout, renderer, sig);
+    stats.blur = sig;
+  } else {
+    soft.solid.shader.uniforms.uL = pl;
+    drawQuad(soft.solid, rt, layout, renderer);
+  }
+}
+
 function paintEyes(p, layout, ss, out, renderer) {
   const P = state.painter, o = { maxSteps: MAX_SAMPLES, lightSamples: 1, supersample: ss, eyeSize: eyeSizePx() };
   stats.eyes = p.eyes.length;
   out.softDone = false;
   out.noMask = false;
-  if (p.eyes.length === 1 && (out.soft || out.fog) && newBuild()) {
-    // 0.50.0, the rebuild, step 1 (the user, 12-15: "an eye shadow that is exactly the same as a light shadow (bulb
-    // size 0.0)"): the light's own drawing from the eyes, a point bulb, decoded as the light shader decodes it
-    // (colour ÷ alpha), multiplies the view.
-    const it = p.eyes[0].items.map(i => ({ ...i, eyeSize: 0 }));
-    const lt = poolRt(0, "lt", layout);
-    P.paint(lt, layout, p.rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
-    if (out.ort) {
-      if (!soft.decode || soft.decode.destroyed) soft.decode = quad(LIGHT_DECODE_FRAG, {});
-      soft.decode.shader.uniforms.uL = lt;
-      drawQuad(soft.decode, out.ort, layout, renderer);
-    }
-    // Step 2 (0.51.0): hidden only where the mural is solid: the same drawing with the colour taken out (Gain 0, Lift
-    // 1: every pane white, so what passes is 1 − density, Fill and Thickness as the light has them), cut sharply at
-    // SOLID_CUT. Lead and a solid Fill hide; every pane, however dense or dark, is seen (tinted by the overlay).
-    const pl = poolRt(0, "pl", layout);
-    const plain = it.map(i => ({ ...i, mural: { ...i.mural, look: { ...(i.mural?.look ?? {}), colourGain: 0, colourGamma: 1, colourLift: 1, colourInvert: false, saturation: 1, tint: "#ffffff" } } }));
-    P.paint(pl, layout, p.rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
-    if (!soft.solid || soft.solid.destroyed) soft.solid = quad(SOLID_FRAG, {});
-    // Step 3 (0.55.0): the soft edge on the mural's outline only, as wide as Foundry's own on its walls (its blur
-    // on the vision mask, which no longer touches ours since 0.54.0): the same cut drawn for the mural as if solid
-    // (its outline), blurred, less what the image lets be seen inside it, sharp (0.49.1's softOutline).
-    // Step 4 (0.57.0): the fog records the same cut, sharp (Foundry softens what it records itself): seen through
-    // every pane, not behind the lead or a solid Fill.
-    const sig = debugFlags.soft !== false && !out.fog ? outlineBlur(layout) : 0;
-    if (sig > 0) {
-      const A = poolRt(0, "sa", layout), Bs = poolRt(0, "sb", layout), pl2 = poolRt(0, "pl2", layout);
-      soft.solid.shader.uniforms.uL = pl;
-      drawQuad(soft.solid, A, layout, renderer);
-      P.paint(pl2, layout, p.rig, solidItems(plain), { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
-      soft.solid.shader.uniforms.uL = pl2;
-      drawQuad(soft.solid, Bs, layout, renderer);
-      softOutline(out.rt, A, Bs, layout, renderer, sig);
-      stats.blur = sig;
-    } else {
-      soft.solid.shader.uniforms.uL = pl;
-      drawQuad(soft.solid, out.rt, layout, renderer);
+  if ((out.soft || out.fog) && newBuild()) {
+    // 0.58.0: several eyes too: each eye's own drawing, then the one that sees most (pickInto, takeInto), as before.
+    if (p.eyes.length === 1) newEyeInto(P, o, p.rig, p.eyes[0].items, out.rt, out.ort ?? null, layout, renderer, !!out.fog, 0);
+    else {
+      const M = [], L = [], O = [];
+      p.eyes.forEach(({ er, items }, i) => {
+        const m = poolRt(i, "m", layout), t = out.ort ? poolRt(i, "o", layout) : null;
+        newEyeInto(P, o, er.rig, items, m, t, layout, renderer, !!out.fog, i);
+        M.push(m); if (t) O.push(t);
+        const l = poolRt(i, "l", layout); losInto(l, er, layout, renderer); L.push(l);
+      });
+      pickInto(out.rt, M, L, layout, renderer);
+      if (out.ort) takeInto(out.ort, O, layout, renderer);
     }
     out.softDone = true;   // multiplied in unfiltered: its soft outline drawn in already
     return;
