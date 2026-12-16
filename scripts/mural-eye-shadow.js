@@ -604,6 +604,14 @@ function softOutline(target, a, b, layout, renderer, sigma) {
 function outlineBlurPx() {
   const B = canvas?.blur;
   if (!B?.enabled || !(Number(B.strength) > 0)) return 0;
+  // 0.55.0, the rebuild: as wide as Foundry's own blur on its vision mask (its AlphaBlurFilter: blur in screen px,
+  // spread over canvas.blur.passes passes of a 7-tap kernel, sigma blur × sqrt(1.076 / passes)), so the mural's
+  // outline meets a plain wall's edge. Without that filter, Foundry's strength at the zoom.
+  if (newBuild()) {
+    const f = (canvas.masks?.vision?.filters ?? []).find(x => Number(x?.blur) > 0);
+    const px = f ? Number(f.blur) : Number(B.strength) * (canvas.stage?.scale?.x ?? 1);
+    return px * (Number(debugFlags.outline) || EYE_OUTLINE_MATCH) * Math.sqrt(1.076 / Math.max(1, Number(B.passes) || 2));
+  }
   const passes = Math.max(1, Number(B.passes) || 2);
   return Number(B.strength) * EYE_BLUR_SHARE * Math.sqrt(1.056 / passes);
 }
@@ -634,9 +642,24 @@ function paintEyes(p, layout, ss, out, renderer) {
     const plain = it.map(i => ({ ...i, mural: { ...i.mural, look: { ...(i.mural?.look ?? {}), colourGain: 0, colourGamma: 1, colourLift: 1, colourInvert: false, saturation: 1, tint: "#ffffff" } } }));
     P.paint(pl, layout, p.rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
     if (!soft.solid || soft.solid.destroyed) soft.solid = quad(SOLID_FRAG, {});
-    soft.solid.shader.uniforms.uL = pl;
-    drawQuad(soft.solid, out.rt, layout, renderer);
-    out.softDone = true;   // drawn sharp, multiplied in unfiltered (the soft outline is step 3)
+    // Step 3 (0.55.0): the soft edge on the mural's outline only, as wide as Foundry's own on its walls (its blur
+    // on the vision mask, which no longer touches ours since 0.54.0): the same cut drawn for the mural as if solid
+    // (its outline), blurred, less what the image lets be seen inside it, sharp (0.49.1's softOutline).
+    const sig = debugFlags.soft !== false ? outlineBlur(layout) : 0;
+    if (sig > 0) {
+      const A = poolRt(0, "sa", layout), Bs = poolRt(0, "sb", layout), pl2 = poolRt(0, "pl2", layout);
+      soft.solid.shader.uniforms.uL = pl;
+      drawQuad(soft.solid, A, layout, renderer);
+      P.paint(pl2, layout, p.rig, solidItems(plain), { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
+      soft.solid.shader.uniforms.uL = pl2;
+      drawQuad(soft.solid, Bs, layout, renderer);
+      softOutline(out.rt, A, Bs, layout, renderer, sig);
+      stats.blur = sig;
+    } else {
+      soft.solid.shader.uniforms.uL = pl;
+      drawQuad(soft.solid, out.rt, layout, renderer);
+    }
+    out.softDone = true;   // multiplied in unfiltered: its soft outline drawn in already
     return;
   }
   if (p.eyes.length === 1) {
@@ -1028,6 +1051,8 @@ void main() { vec4 c = texture2D(uSampler, vTextureCoord); float h = c.a * (1.0 
 const blurState = { invert: null, blur: null, out: null, strength: null, full: null };
 /** 0.43.0: the share of Foundry's vision blur the eye mask takes. */
 export const EYE_BLUR_SHARE = 0.5;
+/** 0.55.0: the rebuild's outline blur × this (1: Foundry's own width; tuned against a plain wall's edge live). */
+export const EYE_OUTLINE_MATCH = 1;
 
 function eyeFilters(renderer) {
   const B = canvas?.blur;
@@ -1380,9 +1405,9 @@ function tearDown() {
  * off (false) or back on (true) and returns what Foundry's vision mask, blur and fog are set to;
  * `api.saveEyeMask()` downloads the eye shadow's own mask (top) and overlay (bottom) as one picture.
  */
-const debugFlags = { mask: true, overlay: true, soft: true, fog: true };
+const debugFlags = { mask: true, overlay: true, soft: true, fog: true, outline: 0 };   // outline (0.55.0): the outline blur × this for tuning (0: EYE_OUTLINE_MATCH)
 export function eyeDebug(opts = {}) {
-  for (const k of Object.keys(debugFlags)) if (k in opts) debugFlags[k] = opts[k] !== false;
+  for (const k of Object.keys(debugFlags)) if (k in opts) debugFlags[k] = k === "outline" ? Math.max(0, Number(opts[k]) || 0) : opts[k] !== false;
   state.key = null;   // drawn afresh
   try { canvas.perception?.update?.({ refreshVision: true, initializeVision: true }); } catch { /* next frame */ }
   const size = t => t ? { w: t.width, h: t.height, res: t.resolution ?? t.baseTexture?.resolution } : null;

@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.54.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.55.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.55.0 (2026-12-16: the sight shadow rebuilt, step 3: the soft outer edge)
+
+- **The user after 0.54.0:** "it looks good"; a 2 fps spell was the computer (60 fps after a restart; one redraw in 3 s, one draw after Foundry's pass: as it should be).
+- **Step 3:** the solid-parts cut is drawn twice, as the image has it and as if the mural were solid (its outline, `solidItems`); the outline's hidden share is blurred with our Gaussian and the image's own see-through parts taken out sharp (0.49.1's `softOutline`, `SOFT_FRAG`). Sigma: Foundry's own blur on its vision mask (its filter's `blur`, screen px, × sqrt(1.076 / canvas.blur.passes) for its 7-tap kernel), × `EYE_OUTLINE_MATCH` (1); without that filter, Foundry's strength × the zoom. `api.eyeDebug({ outline: k })` scales it live for tuning against a plain wall; `soft: false` draws it sharp.
+- **Next:** tune the width live against a plain wall's edge; step 4, fog.
+- **Tests:** geometry 253, pattern 35, render 152, glass view 26, mock 468. ALL PASSED.
 
 ## 0.54.0 (2026-12-16: found it: Foundry's blur on the whole vision mask)
 
