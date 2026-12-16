@@ -1747,6 +1747,18 @@ const result = await page.evaluate(async () => {
       check("fog: beside it and nearer the wall, explored", e(1220, 900) > 225 && e(1580, 900) > 225 && e(1400, 1120) > 225, `${e(1220, 900)} ${e(1580, 900)} ${e(1400, 1120)}`);
       check("fog: explored before stays explored", e(1400, 900) > 225, e(1400, 900));
       check("fog: the mask drawn into the commit, then taken out again", ES2.stats.fogApplied === c0 + 1 && vision.children.length === 1 && vision.children[0] === seen && !vision.filters);
+      // 0.57.0, the rebuild's step 4: fog records the same solid cut as the sight shadow.
+      {
+        game.settings.set("penumbra-wall-murals", "eyeBuild", "new"); ES.update();
+        renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
+        const c1 = ES2.stats.fogApplied;
+        new foundry.canvas.perception.FogManager().commit();
+        const pn = renderer.extract.pixels(explored), en = (x, y) => pn[(y * 2000 + x) * 4];
+        check("0.57 fog (New): behind the disc not explored, beside it explored, the mask applied once", hid.every(([x, y]) => en(x, y) < 30) && en(1220, 900) > 225 && en(1580, 900) > 225 && ES2.stats.fogApplied === c1 + 1, JSON.stringify([hid.map(([x, y]) => en(x, y)), en(1220, 900), en(1580, 900), ES2.stats.fogApplied - c1]));
+        game.settings.set("penumbra-wall-murals", "eyeBuild", "current"); ES.update();
+        renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
+        renderer.render(old, { renderTexture: explored, clear: false });
+      }
       // 0.15.4: the commit draws the mask for the eyes as they are now (the ticker's copy may be a frame behind the
       // token, or not drawn yet after a redraw), over the whole vision being committed (not just the view).
       {

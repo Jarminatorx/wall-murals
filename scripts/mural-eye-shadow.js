@@ -623,7 +623,7 @@ function paintEyes(p, layout, ss, out, renderer) {
   stats.eyes = p.eyes.length;
   out.softDone = false;
   out.noMask = false;
-  if (p.eyes.length === 1 && out.soft && newBuild()) {
+  if (p.eyes.length === 1 && (out.soft || out.fog) && newBuild()) {
     // 0.50.0, the rebuild, step 1 (the user, 12-15: "an eye shadow that is exactly the same as a light shadow (bulb
     // size 0.0)"): the light's own drawing from the eyes, a point bulb, decoded as the light shader decodes it
     // (colour ÷ alpha), multiplies the view.
@@ -645,7 +645,9 @@ function paintEyes(p, layout, ss, out, renderer) {
     // Step 3 (0.55.0): the soft edge on the mural's outline only, as wide as Foundry's own on its walls (its blur
     // on the vision mask, which no longer touches ours since 0.54.0): the same cut drawn for the mural as if solid
     // (its outline), blurred, less what the image lets be seen inside it, sharp (0.49.1's softOutline).
-    const sig = debugFlags.soft !== false ? outlineBlur(layout) : 0;
+    // Step 4 (0.57.0): the fog records the same cut, sharp (Foundry softens what it records itself): seen through
+    // every pane, not behind the lead or a solid Fill.
+    const sig = debugFlags.soft !== false && !out.fog ? outlineBlur(layout) : 0;
     if (sig > 0) {
       const A = poolRt(0, "sa", layout), Bs = poolRt(0, "sb", layout), pl2 = poolRt(0, "pl2", layout);
       soft.solid.shader.uniforms.uL = pl;
@@ -1189,7 +1191,7 @@ function fogMask() {
     else if (fog.rt.width !== layout.tw || fog.rt.height !== layout.th) fog.rt.resize(layout.tw, layout.th);
     state.painter ??= new MuralPainter(renderer);
     const prev = renderer.renderTexture?.current ?? null;
-    try { paintEyes(p, layout, true, { rt: fog.rt }, renderer); }
+    try { paintEyes(p, layout, true, { rt: fog.rt, fog: true }, renderer); }
     finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
     fog.key = p.key;
     fog.layout = layout;
@@ -1226,7 +1228,7 @@ function commitWithEye(wrapped, ...args) {
   const vision = canvas?.visibility?.vision;
   let node = null, before, set = false;
   try {
-    const p = debugFlags.fog !== false && !newBuild() && active() && typeof vision?.addChild === "function" ? fogMask() : null;
+    const p = debugFlags.fog !== false && active() && typeof vision?.addChild === "function" ? fogMask() : null;
     const F = PIXI.AlphaFilter ?? PIXI.filters?.AlphaFilter;
     // A mural that should hide part of this vision has its image still loading: this commit records nothing (the
     // vision faded out for it), rather than what the mural will hide; Foundry commits again as vision changes.
