@@ -999,7 +999,33 @@ function overlayPlace() {
   return { parent, at, z: Number.isFinite(iface?.zIndex) ? iface.zIndex - 1e-3 : null, last: false };
 }
 
+/*
+ * 0.56.0 (the user: tell our shadow apart from the edge of Foundry's vision and the fog): `api.eyeDebug({ pink: true })`
+ * lays what our mask hides in pink over everything (above the fog, under the interface's buttons), so whatever is
+ * dark without pink is Foundry's (its walls, its vision's edge, its fog), and pink is ours.
+ */
+const PINK_FRAG = `
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+void main() { vec4 c = texture2D(uSampler, vTextureCoord); float h = c.a * (1.0 - c.r); gl_FragColor = vec4(1.0, 0.16, 0.78, 1.0) * h * 0.75; }`;
+function attachPink() {
+  const on = debugFlags.pink === true && state.on && state.rt && !state.rt.destroyed && state.layout;
+  if (!on) { if (state.pink && !state.pink.destroyed) state.pink.visible = false; return; }
+  if (!state.pink || state.pink.destroyed) {
+    state.pink = new PIXI.Sprite(state.rt);
+    state.pink.name = `${MODULE_ID}.eyePink`;
+    state.pink.eventMode = "none";
+    state.pink.filters = [new PIXI.Filter(undefined, PINK_FRAG)];
+  }
+  const sp = state.pink, [x, y, w, h] = state.layout.rect;
+  if (sp.texture !== state.rt) sp.texture = state.rt;
+  sp.position.set(x, y); sp.width = w; sp.height = h; sp.visible = true;
+  const parent = canvas.interface ?? canvas.stage;
+  if (sp.parent !== parent) parent.addChildAt(sp, 0);
+}
+
 function attachOverlay(renderer) {
+  attachPink();
   if (!state.ort || state.ort.destroyed) return;
   if (!state.overlay || state.overlay.destroyed) {
     state.overlay = new PIXI.Sprite(state.ort);
@@ -1405,9 +1431,9 @@ function tearDown() {
  * off (false) or back on (true) and returns what Foundry's vision mask, blur and fog are set to;
  * `api.saveEyeMask()` downloads the eye shadow's own mask (top) and overlay (bottom) as one picture.
  */
-const debugFlags = { mask: true, overlay: true, soft: true, fog: true, outline: 0 };   // outline (0.55.0): the outline blur × this for tuning (0: EYE_OUTLINE_MATCH)
+const debugFlags = { mask: true, overlay: true, soft: true, fog: true, outline: 0, pink: false };   // outline (0.55.0): the outline blur × this for tuning (0: EYE_OUTLINE_MATCH)
 export function eyeDebug(opts = {}) {
-  for (const k of Object.keys(debugFlags)) if (k in opts) debugFlags[k] = k === "outline" ? Math.max(0, Number(opts[k]) || 0) : opts[k] !== false;
+  for (const k of Object.keys(debugFlags)) if (k in opts) debugFlags[k] = k === "outline" ? Math.max(0, Number(opts[k]) || 0) : k === "pink" ? opts[k] === true : opts[k] !== false;
   state.key = null;   // drawn afresh
   try { canvas.perception?.update?.({ refreshVision: true, initializeVision: true }); } catch { /* next frame */ }
   const size = t => t ? { w: t.width, h: t.height, res: t.resolution ?? t.baseTexture?.resolution } : null;
