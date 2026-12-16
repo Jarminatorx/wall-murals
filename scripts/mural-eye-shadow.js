@@ -429,10 +429,18 @@ ${[0, 1, 2, 3].map(k => `uniform sampler2D uM${k}; uniform sampler2D uL${k};`).j
 void main() {
   float best = -1.0, who = 0.0;
   vec4 val = vec4(1.0);
-${[0, 1, 2, 3].map(k => `  if (uN > ${k}.5 && texture2D(uL${k}, vUv).r > 0.5) { vec4 m = texture2D(uM${k}, vUv); if (m.r > best) { best = m.r; val = m; who = ${k + 1}.0; } }`).join("\n")}
+${[0, 1, 2, 3].map(k => `  if (uN > ${k}.5 && texture2D(uL${k}, vUv).r > 0.5) { vec4 m = texture2D(uM${k}, vUv); float sc = m.r + 0.5 * m.g; if (sc > best) { best = sc; val = m; who = ${k + 1}.0; } }`).join("\n")}
   if (uOut > 0.5) gl_FragColor = vec4(vec3(who / 4.0), 1.0);
-  else gl_FragColor = best < 0.0 ? vec4(1.0) : vec4(val.rgb, 1.0);
+  else gl_FragColor = best < 0.0 ? vec4(1.0) : vec4(vec3(val.r), 1.0);
 }`;
+// 0.59.0 (the user: two tokens, the view still through the last one's mural): where both eyes see a texel, the one
+// that sees it clearest wins, not the first: each mask carries its overlay's clearest channel in green (CLARITY_FRAG),
+// the pick scores seen + half that. (The old build's masks are grey, green = red: the same order as before.)
+const CLARITY_FRAG = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uM; uniform sampler2D uO;
+void main() { float v = texture2D(uM, vUv).r; vec3 o = texture2D(uO, vUv).rgb; gl_FragColor = vec4(v, max(o.r, max(o.g, o.b)), v, 1.0); }`;
 // Pass 2: the chosen eye's value (overlay or glass share), 1 where none.
 const TAKE_FRAG = `
 precision mediump float;
@@ -447,7 +455,7 @@ ${[0, 1, 2, 3].map(k => `  if (who == ${k + 1}.0) val = texture2D(uV${k}, vUv);`
 }`;
 
 const eyePool = [];   // [{ m, o, g, l }] render textures per eye
-const combine = { pick: null, take: null, los: null, pickRt: null };
+const combine = { pick: null, take: null, los: null, pickRt: null, clarity: null };
 
 function poolRt(i, k, layout) {
   const e = (eyePool[i] ??= {});
@@ -676,9 +684,12 @@ function paintEyes(p, layout, ss, out, renderer) {
     else {
       const M = [], L = [], O = [];
       p.eyes.forEach(({ er, items }, i) => {
-        const m = poolRt(i, "m", layout), t = out.ort ? poolRt(i, "o", layout) : null;
-        newEyeInto(P, o, er.rig, items, m, t, layout, renderer, !!out.fog, i);
-        M.push(m); if (t) O.push(t);
+        const m0 = poolRt(i, "m0", layout), t = poolRt(i, "o", layout), m = poolRt(i, "m", layout);
+        newEyeInto(P, o, er.rig, items, m0, t, layout, renderer, !!out.fog, i);
+        if (!combine.clarity || combine.clarity.destroyed) combine.clarity = quad(CLARITY_FRAG, {});
+        combine.clarity.shader.uniforms.uM = m0; combine.clarity.shader.uniforms.uO = t;
+        drawQuad(combine.clarity, m, layout, renderer);
+        M.push(m); O.push(t);
         const l = poolRt(i, "l", layout); losInto(l, er, layout, renderer); L.push(l);
       });
       pickInto(out.rt, M, L, layout, renderer);

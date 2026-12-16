@@ -134,7 +134,7 @@ float densOf(float a) {
   float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
   float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
   // 0.48.0: sight's own density (× Sight density) in the eye's passes; the light as graded.
-  return clamp((uAlpha.x + (uAlpha.y - uAlpha.x) * ag) * (uGrey > 0.5 ? uSight.x : 1.0), 0.0, 1.0);
+  return clamp((uAlpha.x + (uAlpha.y - uAlpha.x) * ag) * (uGrey > 0.5 || uSharp > 0.5 ? uSight.x : 1.0), 0.0, 1.0);   // 0.59.0: the rebuild's drawings (uSharp) are sight's too
 }
 /**
  * mural-geometry.js texelModel: what a texel (straight rgb, alpha a) does to the light (gMode 0), the overlay (2) or
@@ -162,7 +162,7 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
     // (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids, not the rim between them:
     // 0.24.0); the overlay dims by the panes only.
     // 0.46.0 (alphaGrade): the colour fades with the graded density below HOLE_ALPHA (Gain 0: no image).
-    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(dens / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW * (gMode > 1.5 && gMode < 2.5 ? uSight.y : 1.0);   // 0.48.0: Sight tint
+    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(dens / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW * ((gMode > 1.5 && gMode < 2.5) || uSharp > 0.5 ? uSight.y : 1.0);   // 0.48.0: Sight tint (0.59.0: the rebuild's too)
     img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
     if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
   }

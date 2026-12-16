@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.58.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.59.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.59.0 (2026-12-16: two tokens: the clearest eye wins; Sight density and tint back)
+
+- **The user on 0.58.0:** "The corners are much much better!"; with two tokens selected the wall still seen in a weird way from the last selected one; "far and away better than the old version"; Sight density to bring back, among a few.
+- **Two tokens:** where both eyes see a texel (the far token's mural shadow over the floor the near one stands on), the first eye won the tie, so the view kept the far one's tint and lead. Now each eye's mask carries its overlay's clearest channel in green (`CLARITY_FRAG`) and the pick scores seen + half that: the eye that sees a texel clearest wins. The old build's masks are grey (green = red), so its order is unchanged.
+- **Sight density and Sight tint** in the rebuild: its drawings (`uSharp`) apply the mural's Sight density to the density (so to the solid cut and the overlay) and its Sight tint to the panes' colour, as the old sight shadow did.
+- **Tests:** geometry 253, pattern 35, render 152, glass view 26, mock 470. ALL PASSED.
 
 ## 0.58.0 (2026-12-16: EWH's one lean point; several eyes on the rebuild)
 
