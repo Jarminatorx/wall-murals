@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.53.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.54.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.54.0 (2026-12-16: found it: Foundry's blur on the whole vision mask)
+
+- **Looked at live in the user's Foundry (Claude in Chrome, 12-16):** the floor behind the window evenly lit (no band); with the colour layer alone (mask off) the view crisp, no glow; with the mask on, the glow. `canvas.masks.vision` is a `CanvasVisionMask` (a CachedContainer, its texture R8) with Foundry's `AlphaBlurFilter` (blur 3.16 at zoom 0.75, canvas.blur strength 4) on the whole container: our sprite, one of its children, was blurred with Foundry's own sight. That was the lead's grey core (0.48–0.49), the dark glow round the panes and the hole, and the soft rims, all along; headless had no such filter.
+- **Now (rebuild only):** the mask's render wrapper (`hookMask`) sets our sprite's `renderable` off for Foundry's filtered pass (it stays a child, so its transform keeps up), then, if Foundry re-rendered the mask, draws the sprite into the mask's texture straight after, unfiltered, and puts the renderer's target back as it was (a first try with `renderer.render(sprite, { renderTexture })` left the frame drawing to the wrong target: a red screen until reload). Checked live with the same code pasted in: crisp lead, clean hole, no glow.
+- **Next:** step 3, the soft outer edge, now on purpose: our own Gaussian on the outline (0.49.1's `softOutline`), its width taken from Foundry's filter on the mask.
+- **Tests:** geometry 253, pattern 35, render 152, glass view 26, mock 468. ALL PASSED (the mock's vision mask has no filtered pass; the live check stands for it).
 
 ## 0.53.0 (2026-12-15: sharp edges where the image is magnified)
 

@@ -848,6 +848,7 @@ function hookMask() {
   const render = mask.render;
   mask._pwmHooked = render;
   mask.render = function (renderer, ...rest) {
+    let after = null;
     try {
       probe.maskRenders++;
       const sp = state.sprite;
@@ -855,9 +856,29 @@ function hookMask() {
         if (sp.parent !== this || this.children[this.children.length - 1] !== sp) { this.addChild(sp); stats.reattached++; }
         sp.visible = debugFlags.mask !== false && !state.noMask;
         probe.maskWithSprite++;
+        // 0.54.0 (found live in the user's Foundry: CanvasVisionMask carries Foundry's AlphaBlurFilter on the whole
+        // container, so our sprite, a child, was blurred with Foundry's sight: the lead's grey core, the dark glow
+        // round the panes and the hole, the soft rims): with the rebuild, the sprite sits out Foundry's filtered pass
+        // (renderable off: its transform still kept up to date as a child) and is drawn into the mask's texture
+        // straight after, unfiltered, the renderer's target put back as it was.
+        if (newBuild() && sp.visible && this.renderable && (this.autoRender || this.renderDirty) && this.renderTexture) { sp.renderable = false; after = sp; }
       }
     } catch (err) { stats.error = String(err); }
-    return render.call(this, renderer, ...rest);
+    let out;
+    try { out = render.call(this, renderer, ...rest); }
+    finally { if (after) after.renderable = true; }
+    if (after) {
+      try {
+        const rts = renderer.renderTexture, prev = rts.current, sf = rts.sourceFrame.clone(), df = rts.destinationFrame.clone();
+        renderer.batch.flush();
+        rts.bind(this.renderTexture);
+        after.render(renderer);
+        renderer.batch.flush();
+        rts.bind(prev, sf, df);
+        stats.drawnAfter = (stats.drawnAfter ?? 0) + 1;
+      } catch (err) { stats.error = String(err); }
+    }
+    return out;
   };
 }
 
