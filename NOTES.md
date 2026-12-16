@@ -1,10 +1,18 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.59.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.60.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.60.0 (2026-12-16: no black lines at lowered alpha; the eye's size and who's hidden on the rebuild)
+
+- **The user on 0.59.0:** the yellow gap gone after a restart (the app had kept 0.58's code); EWH fixed the wave. Who's hidden already works (the goblin behind the broken stone wall comes and goes as it should). New: lowering Alpha Gain (light and sight) or Sight density (sight) drew black lines along the edges of the solid areas (the default stained glass).
+- **Black lines:** the antialiased texels between a pane and the lead (alpha between the two, the lead's dark colour mixed in) read as dark panes of their own; at reduced alpha they let light and sight by in near black. `bleedColour` now gives them the panes' colour too (a texel next to a solid one whose alpha is above a non-solid neighbour's is the edge, not a pane). Headless at Gain 0.4: very dark texels 14 235 → 600.
+- **Who's hidden (rebuild):** the token test cuts at the rebuild's `SOLID_CUT` (5 %) with New, `SIGHT.limited` (15 %) with Current: a token behind a pane that lets 5–15 % by is now seen with New, as the pane itself is.
+- **The eye's size (rebuild):** each mural's eye size (`eyeSizeAt`: EWH's lean fade) is the bulb of the eye's light drawing (`EYE_SAMPLES` 8 points), in all three drawings; up close what passes is averaged over the eye and thin bars are seen past; a point eye beyond the fade, as before.
+- **Tests:** geometry 253, pattern 35, render 152, glass view 26, mock 471 (+1: who's hidden by build at 10 %). ALL PASSED.
 
 ## 0.59.0 (2026-12-16: two tokens: the clearest eye wins; Sight density and tint back)
 

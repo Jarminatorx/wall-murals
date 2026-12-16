@@ -698,13 +698,30 @@ export const RIM_SOLID = Object.freeze([0.9, 0.98]);
  */
 export function bleedColour(data, w, h, reach = 4) {
   const solid = Math.round(RIM_SOLID[1] * 255), hole = Math.round(HOLE_ALPHA * 255);
-  const done = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) { const a = data[i * 4 + 3]; if (a >= hole && a < solid) done[i] = 1; }
+  const done = new Uint8Array(w * h), want = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) { const a = data[i * 4 + 3]; if (a >= solid) want[i] = 1; else if (a >= hole) done[i] = 1; }
+  // 0.60.0 (the user: black lines along the solid areas' edges with Alpha Gain or Sight density lowered): the
+  // antialiased texels between a pane and the lead (alpha between the two, the lead's dark colour mixed in) were
+  // read as panes of their own, dark ones: at reduced alpha a dark line. They take the panes' colour too: a texel
+  // next to a solid one whose alpha is above a non-solid neighbour's (by more than 0.02) is the edge, not a pane.
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, a = data[i * 4 + 3];
+    if (!done[i]) continue;
+    let nearSolid = false, lower = false;
+    for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+      const xx = x + k, yy = y + j;
+      if ((!j && !k) || xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const an = data[(yy * w + xx) * 4 + 3];
+      if (an >= solid) nearSolid = true; else if (an >= hole && an < a - 5) lower = true;
+    }
+    if (nearSolid && lower) want[i] = 2;
+  }
+  for (let i = 0; i < w * h; i++) if (want[i] === 2) done[i] = 0;
   for (let step = 0; step < reach; step++) {
     const next = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (done[i] || data[i * 4 + 3] < solid) continue;
+      if (done[i] || !want[i]) continue;
       let r = 0, g = 0, b = 0, n = 0;
       for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
         const xx = x + k, yy = y + j;

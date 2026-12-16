@@ -1580,6 +1580,18 @@ const result = await page.evaluate(async () => {
     check("eye shadow: the floor behind the disc hidden (beyond where the disc's lower half lands)", shade(1400, 900) < 20, shade(1400, 900));
     check("eye shadow: nearer the wall (seen under the disc), seen", shade(1400, 1120) > 240, shade(1400, 1120));
     check("eye shadow: beside the disc's shadow, seen (round, not a wedge)", shade(1220, 900) > 240 && shade(1580, 900) > 240, `${shade(1220, 900)} ${shade(1580, 900)}`);
+    // 0.60.0: who's hidden follows the build's cut: behind the solid disc hidden either way; at Alpha Gain 0.9 (10 %
+    // passes), hidden with Current (below Limited, 15 %), seen with New (above the solid cut, 5 %).
+    {
+      const behind = { document: { id: "b60", x: 1350, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1400, y: 900 } };
+      const set = (b, g) => { game.settings.set("penumbra-wall-murals", "eyeBuild", b); ew.flags["penumbra-wall-murals"].mural.alphaGain = g; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.state.key = null; ES.update(); };
+      set("new", 1); const n1 = ES.hidesToken(behind);
+      set("new", 0.9); const n9 = ES.hidesToken(behind);
+      set("current", 0.9); const c9 = ES.hidesToken(behind);
+      delete ew.flags["penumbra-wall-murals"].mural.alphaGain; set("current", undefined); delete ew.flags["penumbra-wall-murals"].mural.alphaGain;
+      Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.state.key = null; ES.update();
+      check("0.60 tokens: behind the disc hidden (New); at 10 % seen with New, hidden with Current", n1 === true && n9 === false && c9 === true, JSON.stringify([n1, n9, c9]));
+    }
     // 0.29.0: several eyes. A second controlled token off to the side (its line to the floor behind the disc passes
     // the wall's end): where its line of sight reaches, that floor is seen; with its los only round itself, not.
     {

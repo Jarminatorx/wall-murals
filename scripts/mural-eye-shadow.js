@@ -561,6 +561,10 @@ void main() {
 }`;
 /** 0.51.0: what passes below this (0–1) is solid: hidden. Lead and Fill at 1 pass 0; the glass lab's densest pane 0.15. */
 export const SOLID_CUT = 0.05;
+/** 0.60.0: the eye's points when it has a size (the rebuild: the eye as a bulb). */
+export const EYE_SAMPLES = 8;
+/** 0.60.0: what a token needs to see to be seen: the rebuild's solid cut, else SIGHT's Limited (the old build). */
+const seenCut = () => newBuild() ? SOLID_CUT : SIGHT.limited;
 const SOLID_FRAG = `
 precision mediump float;
 varying vec2 vUv;
@@ -637,9 +641,12 @@ function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0)
   // 0.50.0, the rebuild, step 1 (the user, 12-15: "an eye shadow that is exactly the same as a light shadow (bulb
   // size 0.0)"): the light's own drawing from the eyes, a point bulb, decoded as the light shader decodes it
   // (colour ÷ alpha), multiplies the view.
-  const it = items.map(i => ({ ...i, eyeSize: 0 }));
+  // 0.60.0: the eye's size near the wall back (eyeSizeAt, EWH's lean fade): the eye is the bulb, as a light's is (a
+  // disc of that size, EYE_SAMPLES points), so up close what passes is averaged over it and a thin bar is seen past.
+  const it = items.map(i => ({ ...i, eyeSize: 0, rig: i.eyeSize > 0 && i.rig ? { ...i.rig, bulb: i.eyeSize / 2 } : i.rig }));
+  const ls = it.some(i => i.rig?.bulb > 0) ? EYE_SAMPLES : 1;
   const lt = poolRt(n, "lt", layout);
-  P.paint(lt, layout, rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
+  P.paint(lt, layout, rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: ls, sharp: true });
   if (ort) {
     if (!soft.decode || soft.decode.destroyed) soft.decode = quad(LIGHT_DECODE_FRAG, {});
     soft.decode.shader.uniforms.uL = lt;
@@ -650,7 +657,7 @@ function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0)
   // SOLID_CUT. Lead and a solid Fill hide; every pane, however dense or dark, is seen (tinted by the overlay).
   const pl = poolRt(n, "pl", layout);
   const plain = it.map(i => ({ ...i, mural: { ...i.mural, look: { ...(i.mural?.look ?? {}), colourGain: 0, colourGamma: 1, colourLift: 1, colourInvert: false, saturation: 1, tint: "#ffffff" } } }));
-  P.paint(pl, layout, rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
+  P.paint(pl, layout, rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: ls, sharp: true });
   if (!soft.solid || soft.solid.destroyed) soft.solid = quad(SOLID_FRAG, {});
   // Step 3 (0.55.0): the soft edge on the mural's outline only, as wide as Foundry's own on its walls (its blur
   // on the vision mask, which no longer touches ours since 0.54.0): the same cut drawn for the mural as if solid
@@ -662,7 +669,7 @@ function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0)
     const A = poolRt(n, "sa", layout), Bs = poolRt(n, "sb", layout), pl2 = poolRt(n, "pl2", layout);
     soft.solid.shader.uniforms.uL = pl;
     drawQuad(soft.solid, A, layout, renderer);
-    P.paint(pl2, layout, rig, solidItems(plain), { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
+    P.paint(pl2, layout, rig, solidItems(plain), { ...o, grey: false, eyeSize: 0, lightSamples: ls, sharp: true });
     soft.solid.shader.uniforms.uL = pl2;
     drawQuad(soft.solid, Bs, layout, renderer);
     softOutline(rt, A, Bs, layout, renderer, sig);
@@ -1319,7 +1326,7 @@ function sightBetween(ez, p, list, side = 0, up = 0) {
     const rig = pointRig({ x: hi.x, y: hi.y, z: Math.max(hi.z, lo.z + 1), floor: lo.z, radius: Infinity });
     const T = transmissionAt(m, rig, lo.x, lo.y, read, { texW: 192, texH: 192, eye: true });
     t *= Math.max(T[0], T[1], T[2]);
-    if (t < SIGHT.limited) return t;
+    if (t < seenCut()) return t;
   }
   return t;
 }
@@ -1335,7 +1342,7 @@ const eyeSees = (ez, p, list) => {
   for (const [j, i] of EYE_POINTS) { best = Math.max(best, sightBetween(ez, p, list, i, j)); if (best >= 1) break; }
   return best;
 };
-const seenFrom = (ez, p, list) => eyeSees(ez, p, list) >= SIGHT.limited;
+const seenFrom = (ez, p, list) => eyeSees(ez, p, list) >= seenCut();   // 0.60.0: the rebuild's cut with New
 
 /** Does the segment lo → hi cross the mural's wall in plan (with its thickness)? A cheap test before the sums. */
 function crossesInPlan(m, a, b) {
