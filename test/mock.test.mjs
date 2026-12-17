@@ -1620,6 +1620,16 @@ const result = await page.evaluate(async () => {
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.state.key = null; ES.update();
       check("0.60 tokens: behind the disc hidden (New); at 10 % seen with New, hidden with Current", n1 === true && n9 === false && c9 === true, JSON.stringify([n1, n9, c9]));
     }
+    // 0.71.0 (the user): past the Frost threshold (0.5 by default) a token seen through the mural can't be seen.
+    {
+      const beside = { document: { id: "f71", x: 1530, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1580, y: 900 } };
+      const setF = f => { if (f === undefined) delete ew.flags["penumbra-wall-murals"].mural.frost; else ew.flags["penumbra-wall-murals"].mural.frost = f; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.state.key = null; ES.update(); };
+      setF(0.3); const f3 = ES.hidesToken(beside);
+      setF(0.8); const f8 = ES.hidesToken(beside);
+      game.settings.set("penumbra-wall-murals", "frostHides", 1); const f8off = ES.hidesToken(beside);
+      game.settings.set("penumbra-wall-murals", "frostHides", 0.5); setF(undefined);
+      check("0.71 frost: seen through Frost 0.3; hidden through Frost 0.8 (threshold 0.5); threshold 1: never", f3 === false && f8 === true && f8off === false, JSON.stringify([f3, f8, f8off]));
+    }
     // 0.29.0: several eyes. A second controlled token off to the side (its line to the floor behind the disc passes
     // the wall's end): where its line of sight reaches, that floor is seen; with its los only round itself, not.
     {

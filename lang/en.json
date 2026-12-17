@@ -244,6 +244,10 @@
       "L3": "3: Medium",
       "L4": "4: High",
       "L5": "5: Highest"
+    },
+    "FrostHides": {
+      "Name": "Frost hides tokens above",
+      "Hint": "A token seen only through a mural whose Frost is above this can't be seen or targeted: it's too blurry to make out. 1: never."
     }
   }
 }

@@ -394,9 +394,18 @@ function attach() {
   // 0.70.0 (the user: with Frost, targets, names and bars over a token seen through came out in pieces): just under
   // Foundry's interface (the scene, lighting and fog are in the copy; the tokens' borders, targets, names and bars
   // drawn after, crisp); without one, after everything, before the scene transition overlay (as Slow Doors' glass).
-  const kids = canvas.stage.children, ii = canvas.interface ? kids.indexOf(canvas.interface) : -1;
-  const ia = kids.findIndex(c => c?.constructor?.name === "TransitionContainer");
-  canvas.stage.addChildAt(node, ii >= 0 ? ii : ia >= 0 ? ia : kids.length);
+  // The copy's sprites are placed in world terms: the interface's holder is in world terms too (it holds the tokens).
+  // 0.71.0 (the user: the target still in pieces): in v14 the interface group isn't the stage's own child (0.70.0
+  // looked only there, so the view still came after everything). Now beside it in whatever holds it, at its zIndex
+  // (a sorting parent keeps the order they're in for equal zIndex).
+  const iface = canvas.interface, holder = iface?.parent;
+  if (holder && typeof holder.addChildAt === "function") {
+    node.zIndex = iface.zIndex ?? 0;
+    holder.addChildAt(node, Math.max(0, holder.children.indexOf(iface)));
+    return;
+  }
+  const kids = canvas.stage.children, ia = kids.findIndex(c => c?.constructor?.name === "TransitionContainer");
+  canvas.stage.addChildAt(node, ia >= 0 ? ia : kids.length);
 }
 function detach() { if (node) { node.parent?.removeChild(node); node.destroy(); node = null; } }
 

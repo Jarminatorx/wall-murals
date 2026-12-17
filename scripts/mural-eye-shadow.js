@@ -29,7 +29,7 @@
  * This client only; nothing saved. Setting: Eye shadows (client, on).
  */
 
-import { MODULE_ID, SIGHT, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES, segDist } from "./mural-geometry.js";
+import { MODULE_ID, SIGHT, castBottom, castTop, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES, segDist } from "./mural-geometry.js";
 import { MuralPainter, multiplyBlend } from "./mural-render.js";
 import { viewer, viewers, eyeLevelOf, EYE } from "./mural-sight.js";
 import { pixelsFor } from "./card-preview.js";
@@ -1398,6 +1398,18 @@ export function hidesToken(token) {
   if (!murals.length) return false;
   // 0.29.0: hidden only if every eye whose line of sight reaches it is blocked (an eye that can't see it at all for
   // plain walls doesn't count; none reaches it: Foundry hides it anyway, or something else shows it: leave it).
+  // 0.71.0 (the user: too blurry to target): murals frosted past the world's Frost threshold; a line through one
+  // doesn't see the token.
+  const thr = Number(deps.frostHides?.() ?? 0.5);
+  const frosted = thr < 1 ? murals.map(({ e }) => e.mural).filter(m => (m?.look?.frost ?? 0) > thr) : [];
+  const throughFrost = (E, p) => frosted.some(m => {
+    const rx = p.x - E.x, ry = p.y - E.y, sx = m.bx - m.ax, sy = m.by - m.ay, den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) return false;
+    const t = ((m.ax - E.x) * sy - (m.ay - E.y) * sx) / den, u = ((m.ax - E.x) * ry - (m.ay - E.y) * rx) / den;
+    if (t <= 0 || t >= 1 || u < 0 || u > 1) return false;
+    const z = E.z + t * (p.z - E.z);
+    return z >= castBottom(m) && z <= castTop(m);
+  });
   let reached = 0;
   for (const er of ers) {
     if (!losReaches(er, c)) continue;
@@ -1407,7 +1419,7 @@ export function hidesToken(token) {
     const sx = -dy / dl, sy = dx / dl, half = (Number(d.width) || 1) * size / 3;
     for (const o of [0, -half, half]) for (const f of [0.05, 0.5, EYE]) {
       const p = { x: c.x + sx * o, y: c.y + sy * o, z: z0 + f * h };
-      if (seenFrom(E.z, p, list)) return false;
+      if (!throughFrost(E, p) && seenFrom(E.z, p, list)) return false;
     }
   }
   return reached > 0;
