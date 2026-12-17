@@ -225,6 +225,7 @@ function sightMurals() {
   for (const e of deps.currentMurals()) {
     const f = deps.muralFlags(e.doc);
     if (f?.sight !== "image" || (isDoor(e.doc) ? !barsDoor(e.doc, f) : e.group)) continue;
+    if (deps.solidSight?.(e.doc)) continue;   // 0.67.0: a solid mural: the plain wall's sight (mural-sight.js)
     const src = deps.imageSrc(e.doc, f);
     if (src) out.push({ e, f, src });
   }

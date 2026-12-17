@@ -1291,15 +1291,22 @@ const result = await page.evaluate(async () => {
     check("sight: As the wall again: its own sight back, no pieces", own.sight === 20 && own._pwmSight === undefined && piecesNow().length === 0);
     // 0.66.0 (found live): Alpha Lift 1, nothing lets light by: the wall's own edge stops light (this client); back at 0.
     perceived.length = 0;
-    sw.flags["penumbra-wall-murals"].mural.alphaLift = 1;
-    Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { alphaLift: 1 } } } });
+    sw.flags["penumbra-wall-murals"].mural.alphaLift = 1; sw.flags["penumbra-wall-murals"].mural.sight = "image";
+    Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { alphaLift: 1, sight: "image" } } } });
     await until(() => own.light === 20);
+    await sleep(80);
+    check("0.67 sight: a mural letting nothing by keeps its wall's own sight (no pieces, no eye shadow)", own.sight === 20 && own._pwmSight === undefined && piecesNow().length === 0 && M.solidSight(sw), JSON.stringify([own.sight, own._pwmSight, piecesNow().length]));
     await until(() => perceived.some(o => o.initializeLighting));
     check("0.66 light: a mural letting no light by stops light on its wall, lighting refreshed", own.light === 20 && own._pwmLight === 0 && perceived.some(o => o.initializeLighting), JSON.stringify([own.light, own._pwmLight, perceived]));
     sw.flags["penumbra-wall-murals"].mural.alphaLift = 0;
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { alphaLift: 0 } } } });
     await until(() => own._pwmLight === undefined);
     check("0.66 light: the window back (Lift 0): its light put back", own.light === 0 && own._pwmLight === undefined, JSON.stringify([own.light, own._pwmLight]));
+    await until(() => own.sight === 0);
+    check("0.67 sight: the window back: sight from the image again", own.sight === 0 && own._pwmSight === 20, JSON.stringify([own.sight, own._pwmSight]));
+    sw.flags["penumbra-wall-murals"].mural.sight = "wall";
+    Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { sight: "wall" } } } });
+    await until(() => own._pwmSight === undefined);
     // The mural off: the same (a plain wall).
     sw.flags["penumbra-wall-murals"].mural.sight = "image"; sw.flags["penumbra-wall-murals"].mural.enabled = false;
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { enabled: false } } } });
@@ -1701,7 +1708,8 @@ const result = await page.evaluate(async () => {
       // The mural's outline is soft as Foundry's own wall edge: solid all over, its shadow's far end ramps.
       {
         const mf = ew.flags["penumbra-wall-murals"].mural;
-        mf.fillOpacity = 1; mf.alphaLift = 1;
+        // 0.67.0: 99 % solid (a mural letting nothing by at all is a plain wall now, no eye shadow of its own).
+        mf.fillOpacity = 1; mf.alphaLift = 0.99;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
         host.addChild(ES.state.sprite);
         renderer.render(c, { renderTexture: rt, clear: true });

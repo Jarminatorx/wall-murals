@@ -194,7 +194,8 @@ export function applyWall(doc) {
   const { NONE = 0, LIMITED = 10, NORMAL = 20 } = SENSE();
   const on = wantsSight(f) && !isDoor(doc);
   const runs = on ? sightFor(doc, f, pixelsFor(deps.imageSrc(doc, f), () => queueWall(doc.id)), deps.wallHeights(doc, f))?.runs : null;
-  const take = on && !!runs;
+  // 0.67.0: nothing lets sight by: the wall's own sight, as a plain wall (no pieces, no eye shadow).
+  const take = on && !!runs && !deps.solidSight?.(doc);
   // The wall's own edge stops blocking sight while its image decides (put back when that's turned off): every copy
   // perception might read, the entry in each collection and the wall's own reference (as Slow Doors does).
   const copies = new Set(sets.map(({ E, id }) => E.get(id)));

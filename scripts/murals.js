@@ -696,7 +696,9 @@ function updateMask(source) {
   const st = (source[KEY] ??= {});
   const rig = rigFor(source);
   const level = lightLevel(source);
-  const list = rig ? currentMurals().filter(e => onLevel(e.doc, level)).map(e => ({ e, m: muralFor(e, rig) })).filter(x => relevant(x.m, rig)) : [];
+  // 0.67.0: a mural letting no light by stops light on its wall (mural-sight.js), so it casts nothing of its own: the
+  // light's shadow is the plain wall's (the user: thicker and blurrier than its neighbours with both drawn).
+  const list = rig ? currentMurals().filter(e => onLevel(e.doc, level) && !(Number(e.doc?.door) > 0 ? false : blocksLight(e.doc))).map(e => ({ e, m: muralFor(e, rig) })).filter(x => relevant(x.m, rig)) : [];
   if (!list.length) return setOff(source);
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
   let bound = [sx, sy, 2 * r, 2 * r];
@@ -1078,6 +1080,8 @@ const SEE_THROUGH = 0.95;
  * plain wall does (mural-sight.js, this client), so a token doesn't see the floor beyond as inside the light either.
  * False while the image loads (onLoad is called once it has).
  */
+/** 0.67.0: and nothing lets sight by either (Sight density 1 or more): the wall's own sight, no eye shadow. */
+export const solidSight = doc => !(Number(doc?.door) > 0) && blocksLight(doc) && (Number(muralFlags(doc)?.sightDensity ?? 1) >= 1);
 const blocksCache = new Map();
 export function blocksLight(doc, onLoad) {
   const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
@@ -1272,11 +1276,11 @@ Hooks.once("init", () => {
     catch (err) { console.error(`${MODULE_ID} | settings layout`, err); }
   });
   // Sight from the image (0.12.0): mural-sight.js.
-  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers, blocksLight });
+  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers, blocksLight, solidSight });
   // The view through glass (0.13.0): mural-glass-view.js.
   installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints, eyeGlassMask, eyeSeenMask });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
-  installEyeShadow({ currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
+  installEyeShadow({ solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);
