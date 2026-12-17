@@ -167,11 +167,13 @@ function linkCrossings(edge, sets) {
   }
 }
 
-/** Set an edge's sight (a plain field in v13 / v14; defined over it if it's read-only). */
-function setSight(edge, value) {
-  try { edge.sight = value; } catch { /* read-only */ }
-  if (edge.sight !== value) Object.defineProperty(edge, "sight", { value, writable: true, configurable: true, enumerable: true });
+/** Set an edge's sight (a plain field in v13 / v14; defined over it if it's read-only). 0.66.0: or its light. */
+function setField(edge, key, value) {
+  try { edge[key] = value; } catch { /* read-only */ }
+  if (edge[key] !== value) Object.defineProperty(edge, key, { value, writable: true, configurable: true, enumerable: true });
 }
+const setSight = (edge, value) => setField(edge, "sight", value);
+let lightTouched = false;
 
 function clearPieces(id) {
   const unlinked = new Set();
@@ -200,6 +202,12 @@ export function applyWall(doc) {
   for (const own of copies) {
     if (take) { if (own._pwmSight === undefined) { own._pwmSight = own.sight; setSight(own, NONE); } }
     else if (own._pwmSight !== undefined) { setSight(own, own._pwmSight); delete own._pwmSight; }
+  }
+  // 0.66.0: a mural that lets no light by anywhere stops light as a plain wall does (this client; put back after).
+  const blocks = !isDoor(doc) && !!deps.blocksLight?.(doc, () => queueWall(doc.id));
+  for (const own of copies) {
+    if (blocks) { if (own._pwmLight === undefined) { own._pwmLight = own.light; setField(own, "light", NORMAL); lightTouched = true; } }
+    else if (own._pwmLight !== undefined) { setField(own, "light", own._pwmLight); delete own._pwmLight; lightTouched = true; }
   }
   for (const { E, id } of sets) { const own = E.get(id); try { E.set(id, own); } catch { /* read-only */ } touched.add(E); }
   const Edge = foundry?.canvas?.geometry?.edges?.Edge;
@@ -232,7 +240,7 @@ export function applyWall(doc) {
 export function applyAll() {
   const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
   for (const id of [...pieces.keys()]) if (!walls.some(w => w.id === id)) clearPieces(id);
-  for (const doc of walls) if (pieces.has(doc.id) || wantsSight(deps?.muralFlags(doc)) || [doc.edge, doc.object?.edge, ...edgeSets(doc, false).map(({ E, id }) => E.get(id))].some(e => e?._pwmSight !== undefined)) applyWall(doc);
+  for (const doc of walls) if (pieces.has(doc.id) || deps?.muralFlags(doc) || [doc.edge, doc.object?.edge, ...edgeSets(doc, false).map(({ E, id }) => E.get(id))].some(e => e?._pwmSight !== undefined || e?._pwmLight !== undefined)) applyWall(doc);
 }
 
 const queuedWalls = new Set();
@@ -263,7 +271,8 @@ function queueRefresh() {
     refreshQueued = false;
     for (const E of touched) try { E.refresh?.(); } catch (err) { console.warn(`${MODULE_ID} | edges refresh`, err); }
     touched.clear();
-    try { canvas?.perception?.update?.({ initializeVision: true, refreshVision: true }); } catch { /* no canvas */ }
+    const light = lightTouched; lightTouched = false;
+    try { canvas?.perception?.update?.({ initializeVision: true, refreshVision: true, ...(light ? { initializeLighting: true, refreshLighting: true } : {}) }); } catch { /* no canvas */ }
     stats.refreshes++;
   };
   if (globalThis.requestAnimationFrame) requestAnimationFrame(go); else setTimeout(go, 0);

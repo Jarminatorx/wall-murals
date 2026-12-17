@@ -1289,6 +1289,17 @@ const result = await page.evaluate(async () => {
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { sight: "wall" } } } });
     await until(() => own._pwmSight === undefined);
     check("sight: As the wall again: its own sight back, no pieces", own.sight === 20 && own._pwmSight === undefined && piecesNow().length === 0);
+    // 0.66.0 (found live): Alpha Lift 1, nothing lets light by: the wall's own edge stops light (this client); back at 0.
+    perceived.length = 0;
+    sw.flags["penumbra-wall-murals"].mural.alphaLift = 1;
+    Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { alphaLift: 1 } } } });
+    await until(() => own.light === 20);
+    await until(() => perceived.some(o => o.initializeLighting));
+    check("0.66 light: a mural letting no light by stops light on its wall, lighting refreshed", own.light === 20 && own._pwmLight === 0 && perceived.some(o => o.initializeLighting), JSON.stringify([own.light, own._pwmLight, perceived]));
+    sw.flags["penumbra-wall-murals"].mural.alphaLift = 0;
+    Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { alphaLift: 0 } } } });
+    await until(() => own._pwmLight === undefined);
+    check("0.66 light: the window back (Lift 0): its light put back", own.light === 0 && own._pwmLight === undefined, JSON.stringify([own.light, own._pwmLight]));
     // The mural off: the same (a plain wall).
     sw.flags["penumbra-wall-murals"].mural.sight = "image"; sw.flags["penumbra-wall-murals"].mural.enabled = false;
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { enabled: false } } } });

@@ -1072,6 +1072,32 @@ const touchesMural = (doc, changes) => !!muralFlags(doc) || foundry.utils?.hasPr
  * False while the picture loads; `penumbraWallMurals.glassChanged` asks Slow Doors to read it again.
  */
 const SEE_THROUGH = 0.95;
+/**
+ * 0.66.0 (the user: Alpha Lift 1 still showed the floor past the window; found live): whether nothing of the mural
+ * lets light by (every texel fully dense, no glass, no see-through Fill round it). Then its wall stops light as a
+ * plain wall does (mural-sight.js, this client), so a token doesn't see the floor beyond as inside the light either.
+ * False while the image loads (onLoad is called once it has).
+ */
+const blocksCache = new Map();
+export function blocksLight(doc, onLoad) {
+  const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
+  if (!src) return false;
+  const look = lookFrom(f);
+  if (look.glassParts === "bars" || look.glassParts === "gaps") return false;
+  const framed = !(look.tile ? look.tile !== "off" : look.repeat) && (look.fit !== "stretch" || Math.abs(look.scaleX) < 0.999 || Math.abs(look.scaleY) < 0.999 || Math.abs(look.offsetX) > 1e-3 || Math.abs(look.offsetY) > 1e-3 || Math.abs(look.rotation) > 1e-3);
+  if (framed && (look.fillOpacity ?? 0) < 0.999) return false;
+  const e = imageFor(src), px = e.pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
+  if (!px) { if (onLoad) e.promise?.then?.(onLoad, () => {}); return false; }
+  const key = `${src}|${look.alphaInvert}|${look.alphaLift}|${look.alphaGain}|${look.alphaGamma}`;
+  if (!blocksCache.has(key)) {
+    if (blocksCache.size > 200) blocksCache.clear();
+    let all = true;
+    for (let i = 3; i < px.data.length && all; i += 4) if (alphaGrade(px.data[i] / 255, look).d < 0.999) all = false;
+    blocksCache.set(key, all);
+  }
+  return blocksCache.get(key);
+}
+
 const seeThroughCache = new Map();
 export function tintsLight(wall) {
   // A WallDocument (what Slow Doors passes), its placeable or its id.
@@ -1179,6 +1205,16 @@ function diagnose(source) {
   return out;
 }
 
+// 0.66.0 (the user: a line at the top of the console, as Penumbra and EWH have): which version is running, and the
+// settings that change what's drawn.
+Hooks.once("ready", () => {
+  try {
+    const v = game.modules?.get?.(MODULE_ID)?.version ?? "?";
+    const get = k => { try { return setting(k); } catch { return undefined; } };
+    console.log(`penumbra-wall-murals ${v} | sight shadow ${get("eyeBuild") ?? "?"} | eye shadows ${get("eyeShadow") === false ? "off" : "on"} | penumbra ${game.modules?.get?.("penumbra")?.active ? "on" : "off"} | ewh ${game.modules?.get?.("enhanced-wall-height")?.active ? "on" : "off"}`);
+  } catch { /* never in the way */ }
+});
+
 Hooks.once("init", () => {
   registerSettings();
   patch();
@@ -1236,7 +1272,7 @@ Hooks.once("init", () => {
     catch (err) { console.error(`${MODULE_ID} | settings layout`, err); }
   });
   // Sight from the image (0.12.0): mural-sight.js.
-  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers });
+  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers, blocksLight });
   // The view through glass (0.13.0): mural-glass-view.js.
   installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints, eyeGlassMask, eyeSeenMask });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
