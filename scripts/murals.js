@@ -1210,17 +1210,18 @@ function diagnose(source) {
 }
 
 // 0.66.0 (the user: a line at the top of the console, as Penumbra and EWH have): which version is running, and the
-// settings that change what's drawn.
-Hooks.once("ready", () => {
+// settings that change what's drawn. 0.70.0: at init, beside theirs (at ready it came far down, after Foundry's own).
+function logVersion() {
   try {
     const v = game.modules?.get?.(MODULE_ID)?.version ?? "?";
     const get = k => { try { return setting(k); } catch { return undefined; } };
     console.log(`penumbra-wall-murals ${v} | sight shadow ${get("eyeBuild") ?? "?"} | eye shadows ${get("eyeShadow") === false ? "off" : "on"} | penumbra ${game.modules?.get?.("penumbra")?.active ? "on" : "off"} | ewh ${game.modules?.get?.("enhanced-wall-height")?.active ? "on" : "off"}`);
   } catch { /* never in the way */ }
-});
+}
 
 Hooks.once("init", () => {
   registerSettings();
+  logVersion();
   patch();
   // The panel kit's look (prefix pwm), once.
   try { kit.installStyles(); } catch (err) { console.error(`${MODULE_ID} | panel kit styles`, err); }

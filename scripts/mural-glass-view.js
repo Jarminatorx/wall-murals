@@ -169,7 +169,9 @@ void main() {
     vec2 p0 = uQ[i * 4], p1 = uQ[i * 4 + 1], p2 = uQ[i * 4 + 2], p3 = uQ[i * 4 + 3];
     vec2 c = 0.25 * (p0 + p1 + p2 + p3);
     float d = min(min(edgeIn(p0, p1, c, w), edgeIn(p1, p2, c, w)), min(edgeIn(p2, p3, c, w), edgeIn(p3, p0, c, w)));
-    float al = clamp(0.5 + d / uSoft, 0.0, 1.0);
+    // 0.70.0 (the user: a light line along the view's side, where the next wall's shadow starts): the soft edge all
+    // inside the region (it ran half outside, laying the frosted average over the dark beyond it).
+    float al = clamp(d / uSoft, 0.0, 1.0);
     if (uBarsOnly[i] > 0.5 && uGlassRect.z > 0.0) {
       vec2 g = (w - uGlassRect.xy) / uGlassRect.zw;
       al *= all(greaterThanEqual(g, vec2(0.0))) && all(lessThanEqual(g, vec2(1.0))) ? 1.0 - texture2D(uGlass, g).r : 0.0;
@@ -389,9 +391,12 @@ function attach() {
   if (!globalThis.PIXI || !canvas?.stage) return;
   node = makeNode();
   node.name = `${MODULE_ID}.glassView`;
-  // After everything Foundry draws, before its scene transition overlay (as Slow Doors' glass).
-  const kids = canvas.stage.children, ia = kids.findIndex(c => c?.constructor?.name === "TransitionContainer");
-  canvas.stage.addChildAt(node, ia >= 0 ? ia : kids.length);
+  // 0.70.0 (the user: with Frost, targets, names and bars over a token seen through came out in pieces): just under
+  // Foundry's interface (the scene, lighting and fog are in the copy; the tokens' borders, targets, names and bars
+  // drawn after, crisp); without one, after everything, before the scene transition overlay (as Slow Doors' glass).
+  const kids = canvas.stage.children, ii = canvas.interface ? kids.indexOf(canvas.interface) : -1;
+  const ia = kids.findIndex(c => c?.constructor?.name === "TransitionContainer");
+  canvas.stage.addChildAt(node, ii >= 0 ? ii : ia >= 0 ? ia : kids.length);
 }
 function detach() { if (node) { node.parent?.removeChild(node); node.destroy(); node = null; } }
 

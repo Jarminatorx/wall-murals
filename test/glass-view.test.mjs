@@ -112,7 +112,8 @@ const out = await page.evaluate(async () => {
   look = G.lookFrom({ tint: "#ff8000" });
   renderer.render(stage);
   at = readScreen();
-  check("view: soft edge: just past the wall's line, partly tinted", at(60, 83)[2] > 5 && at(60, 83)[2] < 55 && near(at(60, 92), sceneAt(60, 92)), `${at(60, 83)} ${at(60, 92)}`);
+  // 0.70.0 (the user: a light line where the view meets the next wall's dark): the soft edge all inside the region.
+  check("view: soft edge: inside the wall's line, partly tinted; at and past it untouched", at(60, 74)[2] > 5 && at(60, 74)[2] < 55 && near(at(60, 82), sceneAt(60, 82)) && near(at(60, 92), sceneAt(60, 92)), `${at(60, 74)} ${at(60, 82)} ${at(60, 92)}`);
   // 0.15.19 (Slow Doors 1.47.24): the edge is cut after Frost's blur (at half resolution past 8 px) and Ripple, at
   // full resolution: the same edge as hard glass, along the whole wall (blue is 60 everywhere there, the tint takes it).
   {
@@ -139,7 +140,7 @@ const out = await page.evaluate(async () => {
   look = G.lookFrom({ tint: "#ff8000", frost: 0.5 });
   renderer.render(stage);
   at = readScreen();
-  check("view: Frost: the bright floor on this side doesn't bleed in", at(60, 72)[1] < 60 && at(60, 72)[2] < 4, `${at(60, 72)}`);
+  check("view: Frost: the bright floor on this side doesn't bleed in (past the soft edge)", at(60, 64)[1] < 60 && at(60, 64)[2] < 4, `${at(60, 64)}`);
   check("view: Frost: no tinted halo past the pane", near(at(60, 94), [255, 255, 255]), `${at(60, 94)}`);
   environment.removeChild(band); band.destroy();
   // Ripple: its filter compiles and draws (0.15.0: it didn't link before; no test drew it).
