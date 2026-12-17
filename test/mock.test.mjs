@@ -176,6 +176,16 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("lightingRefresh");
   check("illumination: else the darkness colour", [...u.penumbraMuralFloor].map(v => +v.toFixed(3)).join() === "0.188,0.188,0.188", [...u.penumbraMuralFloor]);
   canvas.colors.background = { rgb: [0.447, 0.447, 0.447] };
+  // 0.65.0 (found live): with Penumbra's soft shadows in the same shader, no floor shading (the light taken away).
+  {
+    const sh = lamp.layers.illumination.shader, had = Object.getOwnPropertyDescriptor(sh, "program");
+    Object.defineProperty(sh, "program", { value: { fragmentSrc: "void main() { gl_FragColor *= penumbraVisibility(vUvs); }" }, configurable: true });
+    Hooks.callAll("lightingRefresh");
+    check("0.65 illumination: under Penumbra's soft shadows, no floor shading", u.penumbraMuralFloorOn === 0, u.penumbraMuralFloorOn);
+    if (had) Object.defineProperty(sh, "program", had); else delete sh.program;
+    Hooks.callAll("lightingRefresh");
+    check("0.65 illumination: without them, the floor shading back", u.penumbraMuralFloorOn === 1, u.penumbraMuralFloorOn);
+  }
   check("lamp: rig", st && M.rigFor(lamp).z === 15 * 20 && M.rigFor(lamp).floor === 0);
   // 0.15.0: masks are drawn before Penumbra's soft shadows compose them (LOW + 1): ours at LOW + 2 (a moving light flickered).
   { let l = canvas.app.ticker._head?.next, pr = null; while (l) { if (l.fn === M.flush) pr = l.priority; l = l.next; }

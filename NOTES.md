@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.64.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.65.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.65.0 (2026-12-16: with Penumbra, a mural's shadow takes the light away)
+
+- **The user on 0.64.0:** Sight density fading like Gain: great. Alpha Lift 1 still left the floor past the window lit.
+- **Found live (Claude in Chrome, the glass lab, Penumbra 0.53.0, darkness 0.85):** the mask was right (rgb 0, solid). The illumination shader shaded the light towards the scene's background colour (`penumbraMuralFloor`, canvas.colors.background, here #4c4c4c), but with Penumbra's soft shadows in the same shader (its `penumbraVisibility`, and `penumbraExpo` making alpha the brightness) no light is colour 0 and alpha 0: the background grey drew over the darkness (#303030), a lit-looking trapezoid. Penumbra's own wall shadows go to nothing. Live, with the floor shading off for that light, Lift 1 went fully dark; the test hook was removed after.
+- **Now:** where Penumbra's soft shadows patched the light's shader, the illumination layer takes the light away as the other layers do (colour × what passes, alpha × its brightest channel); without them, the floor shading as before (0.1.2). Bars and panes at Gain 1 are therefore darker with Penumbra too: as dark as its wall shadows.
+- **Tests:** geometry 258, pattern 35, render 153, glass view 26, mock 475 (+2: no floor shading under Penumbra's soft shadows, back without). ALL PASSED.
 
 ## 0.64.0 (2026-12-16: a solid image stops light as a wall; Sight density fades as Gain)
 

@@ -828,6 +828,15 @@ function rgbOf(c) {
   return Number.isFinite(n) ? [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] : null;
 }
 
+/** 0.65.0: whether Penumbra's soft shadows patched this light shader too (its fragment source holds penumbraVisibility). */
+const softShadedCache = new WeakMap();
+function softShaded(sh) {
+  const prog = sh?.program;
+  if (!prog) return false;
+  if (!softShadedCache.has(prog)) softShadedCache.set(prog, String(prog.fragmentSrc ?? "").includes("penumbraVisibility("));
+  return softShadedCache.get(prog);
+}
+
 /**
  * What the illumination layer is drawn over: canvas.colors.background, the daylight colour mixed towards the
  * darkness colour by the scene's darkness (seen in v14: darkness 0.65 gives 0.447 from 0.933 and 0.188).
@@ -853,7 +862,10 @@ function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
     if ("penumbraMuralGain" in u) u.penumbraMuralGain = on && !bg ? glassGain(penumbraLevel("lightAppears", source), st.glow ?? 1) : 1;
     if ("penumbraMuralLevel" in u) u.penumbraMuralLevel = on && bg ? penumbraLevel("filterLevel", source) : 1;
     // The illumination layer (blended MAX over the darkness): the shadow scales the light towards the darkness.
-    const illum = layer === "illumination";
+    // 0.65.0 (the user: Alpha Lift 1 still lit the floor past the window; found live): with Penumbra's soft shadows
+    // in the same shader (penumbraVisibility), a shadow takes the light away (colour and alpha), as Penumbra does
+    // for its own walls; shading towards the background colour drew that mid grey over the darkness.
+    const illum = layer === "illumination" && !softShaded(sh);
     u.penumbraMuralFloorOn = illum ? 1 : 0;
     if (illum) {
       const f = floorColour();
