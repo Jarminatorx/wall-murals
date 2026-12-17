@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, HOLE_ALPHA, SOLID_EDGE, WHITE_AT, paneTint, bulbSamples, muralRig, tileMode } from "./mural-geometry.js";
+import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, FROST_LIGHT, HOLE_ALPHA, SOLID_EDGE, WHITE_AT, paneTint, bulbSamples, muralRig, tileMode } from "./mural-geometry.js";
 import * as fx from "../kit/fx.js";
 
 /** The warp's uniforms with nothing to warp (fx.js: mode −1). */
@@ -658,7 +658,8 @@ export class MuralPainter {
         uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.colourGain ?? 1, look.saturation ?? 1, 1 / (look.colourGamma ?? 1)]), uGrade2: new Float32Array([look.colourLift ?? 0, look.colourInvert ? 1 : 0]), uSight: new Float32Array([look.sightDensity ?? 1, look.sightTint ?? 1]),
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
-        uAdd: add ? 1 : 0, uGrey: grey === "glass" ? 3 : grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uSharp: sharp ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: (look.frost ?? 0) * FROST_TAN,
+        uAdd: add ? 1 : 0, uGrey: grey === "glass" ? 3 : grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uSharp: sharp ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw), uFrost: FROST_LIGHT ? (look.frost ?? 0) * FROST_TAN : 0,   // 0.68.0: Frost no longer spreads the light
+
         uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C), uFxD: new Float32Array((look.fx ?? FX_STILL).D ?? FX_STILL.D),
         uFxTile: fx.tileIndex(tileMode(look)),
         uSoft: m.soft ?? 0, uSoftFront: m.softFront > 0 ? m.softFront : (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),

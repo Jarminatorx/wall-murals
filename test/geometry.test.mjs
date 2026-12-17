@@ -552,13 +552,9 @@ for (const alt of [45, 30, 60]) {
   const near0 = blurOf(0, 10), far0 = blurOf(0, 200);
   const nearF = blurOf(1, 10), farF = blurOf(1, 200);
   check("frost: 0 leaves a crisp edge near and far", near0 < 3 && far0 < 3, `${near0} ${far0}`);
-  check("frost: near the wall still fairly crisp, further out much softer", nearF < farF / 3 && farF > 30, `${nearF} ${farF}`);
-  check("frost: half as much, about half as soft", Math.abs(blurOf(0.5, 200) / farF - 0.5) < 0.2, `${blurOf(0.5, 200)} ${farF}`);
-  check("frost: in the look (0–1), default 0; on any mural (0.19.0)", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1 && G.frostWidth(G.lookFrom({ frost: 1 }), 100) === 50 && G.frostWidth(G.lookFrom({}), 100) === 0);
-  // The footprint holds the softened edge: a shadow edge past the hard one is still drawn.
-  const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, frost: 1 });
-  const fp = G.footprint(m, G.pointRig({ x: 200, y: -200, z: 300, floor: 0, radius: 1200 }));
-  check("frost: the footprint reaches past the hard shadow's end", G.insideConvex(fp, 200, 120) && G.insideConvex(fp, 430, 60), "");
+  // 0.68.0 (the user: Frost blurs what's seen through the wall, never the light): the light stays crisp with Frost.
+  check("0.68 frost: Frost 1 leaves the light's edge as crisp as Frost 0, near and far", nearF < 3 && farF < 3, `${nearF} ${farF}`);
+  check("frost: in the look (0–1), default 0; no spread of the light (0.68.0)", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1 && G.frostWidth(G.lookFrom({ frost: 1 }), 100) === 0);
 }
 
 // ---- Effects (0.19.0, as Glass 0.13.0): Tint on the panes, Ripple ----------------------------------

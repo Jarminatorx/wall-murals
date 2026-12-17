@@ -306,6 +306,16 @@ export function seenMask() {
   return { texture: state.rt, rect: state.layout.rect, cut: SIGHT.limited };
 }
 
+/**
+ * 0.68.0 (the user: Frost mushed the lead and the panes' colours together): the overlay (what each pane lets by, in
+ * its colour) for the glass view, { texture (rgb), rect (world px) }, so it can blur the view without the overlay in it
+ * and put the overlay back sharp. Null when not running.
+ */
+export function overlayMask() {
+  if (!deps || state.failed || !state.ort || state.ort.destroyed || !state.layout || !active() || debugFlags.overlay === false) return null;
+  return { texture: state.ort, rect: state.layout.rect };
+}
+
 /** Foundry's vision mask, if this Foundry has one we can draw into. */
 const visionMask = () => { const v = canvas?.masks?.vision; return v && typeof v.addChild === "function" ? v : null; };
 

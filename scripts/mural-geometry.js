@@ -1051,7 +1051,9 @@ export function bulbGap(rig, n, t, vLen) {
 }
 
 /** Frost's softening on the wall (px) for light landing `dist` px from where it crossed it (0.12.0). */
-export const frostWidth = (look, dist) => (look?.frost > 0 ? FROST_TAN * look.frost * dist : 0);
+/** 0.68.0 (the user: Frost should blur what's seen through the wall, never the light): Frost no longer spreads the light. */
+export const FROST_LIGHT = false;
+export const frostWidth = (look, dist) => (FROST_LIGHT && look?.frost > 0 ? FROST_TAN * look.frost * dist : 0);
 
 /** Which blurred copy fills that gap (0 = the image): the gap in image texels, as a power of 2. */
 export function gapLod(m, look, gap, texW, texH) {

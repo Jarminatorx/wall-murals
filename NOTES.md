@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.67.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.68.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.68.0 (2026-12-16: Frost blurs only what's seen through; the light stays crisp)
+
+- **The user:** Frost should blur what the token sees through the wall, with the lead and the panes' colours sharp on top; on the light, option 1: Frost doesn't touch it.
+- **Light:** Frost no longer spreads the light (`FROST_LIGHT` false: `frostWidth` 0, the shader's `uFrost` 0). `glassOf` still reports `frost` / `diffusion` for Slow Doors.
+- **The view:** the glass view's copy of the finished picture holds the eye shadow's overlay (each pane's colour multiplied in); the region filter now divides it out before Frost's blur and multiplies it back after, sharp, per pixel (`overlayMask()` from mural-eye-shadow.js, uniforms `uOv`, `uOvRect`). What's hidden (the lead) was already kept out of the blur (0.25.0's seen mask).
+- **Tests:** geometry 256 (the Frost light checks now check the light stays crisp), pattern 35, render 153, glass view 26, mock 479. ALL PASSED. The view's overlay handling is not covered headless: to check in Foundry.
 
 ## 0.67.0 (2026-12-16: a mural that lets nothing by is a plain wall)
 
