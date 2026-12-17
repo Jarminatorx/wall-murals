@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.68.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.69.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.69.0 (2026-12-17: no white glow with Frost)
+
+- **The user on 0.68.0:** a bit of white glow round the edges with a high Frost (the far edge of the view, along the neighbouring walls' shadows, along the wall line).
+- **Found live (Claude in Chrome, the user's glass lab, Frost 1, the Captain selected):** with 0.68.0's overlay division switched off the glow went (and the panes mushed again). Dividing the copy by the overlay brightened what Foundry draws after the overlay (fog, the vision's edge).
+- **Now:** the copy isn't divided; after the blur, the average is multiplied by the sharp overlay over the overlay blurred alike (16 taps on a disc of Frost's radius, weighted by what's seen, as the copy's blur is: unweighted, the hidden lead darkened it and left bright rims inside the panes, seen live too). Tried live by swapping the shader into the running view (then put back): no glow, no rims, each pane's colour sharp.
+- **Tests:** geometry 256, pattern 35, render 153, glass view 26, mock 479. ALL PASSED.
 
 ## 0.68.0 (2026-12-16: Frost blurs only what's seen through; the light stays crisp)
 
