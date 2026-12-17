@@ -563,6 +563,8 @@ void main() {
 export const SOLID_CUT = 0.05;
 /** 0.60.0: the eye's points when it has a size (the rebuild: the eye as a bulb). */
 export const EYE_SAMPLES = 8;
+/** 0.61.0: the eye as a bulb near the wall (0.60.0) off: a point eye. */
+export const EYE_AS_BULB = false;
 /** 0.60.0: what a token needs to see to be seen: the rebuild's solid cut, else SIGHT's Limited (the old build). */
 const seenCut = () => newBuild() ? SOLID_CUT : SIGHT.limited;
 const SOLID_FRAG = `
@@ -643,7 +645,10 @@ function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0)
   // (colour ÷ alpha), multiplies the view.
   // 0.60.0: the eye's size near the wall back (eyeSizeAt, EWH's lean fade): the eye is the bulb, as a light's is (a
   // disc of that size, EYE_SAMPLES points), so up close what passes is averaged over it and a thin bar is seen past.
-  const it = items.map(i => ({ ...i, eyeSize: 0, rig: i.eyeSize > 0 && i.rig ? { ...i.rig, bulb: i.eyeSize / 2 } : i.rig }));
+  // 0.61.0 (the user: the averaged eye looked like an error up close, and the lead went see-through while the panes
+  // stayed: the panes looked more solid than the lead): a point eye again, always (EYE_AS_BULB off); EWH's lean is
+  // what moves the eye near a wall.
+  const it = items.map(i => ({ ...i, eyeSize: 0, rig: EYE_AS_BULB && i.eyeSize > 0 && i.rig ? { ...i.rig, bulb: i.eyeSize / 2 } : i.rig }));
   const ls = it.some(i => i.rig?.bulb > 0) ? EYE_SAMPLES : 1;
   const lt = poolRt(n, "lt", layout);
   P.paint(lt, layout, rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: ls, sharp: true });

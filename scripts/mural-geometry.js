@@ -687,6 +687,8 @@ export const sightTintOf = look => Math.min(1, Math.max(0, look?.sightTint ?? 1)
 export const PANE_RANGE = Object.freeze([0.3, 0.6]);   // before 0.52.0 (any alpha step a rim); kept for reference
 /** 0.52.0: a texel round counts as solid for the rim from RIM_SOLID[0] to fully at RIM_SOLID[1] (alpha). */
 export const RIM_SOLID = Object.freeze([0.9, 0.98]);
+/** 0.61.0: how many texels wide an antialiased edge between a pane and a solid can be taken as edge (bleedColour). */
+export const EDGE_PASSES = 3;
 
 /**
  * 0.52.0 (the user: faint light lines along the panes' edges where they meet the lead): read between texels, a
@@ -704,17 +706,25 @@ export function bleedColour(data, w, h, reach = 4) {
   // antialiased texels between a pane and the lead (alpha between the two, the lead's dark colour mixed in) were
   // read as panes of their own, dark ones: at reduced alpha a dark line. They take the panes' colour too: a texel
   // next to a solid one whose alpha is above a non-solid neighbour's (by more than 0.02) is the edge, not a pane.
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x, a = data[i * 4 + 3];
-    if (!done[i]) continue;
-    let nearSolid = false, lower = false;
-    for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
-      const xx = x + k, yy = y + j;
-      if ((!j && !k) || xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-      const an = data[(yy * w + xx) * 4 + 3];
-      if (an >= solid) nearSolid = true; else if (an >= hole && an < a - 5) lower = true;
+  // 0.61.0 (the user: still black lines at low Gain, round the stained glass's circle): the edge can be two or three
+  // texels wide (alpha 239, then 153 over a pane at 133): each pass takes the texels next to a solid or an edge one
+  // whose alpha is above a lower neighbour's, outwards, up to EDGE_PASSES texels.
+  for (let pass = 0; pass < EDGE_PASSES; pass++) {
+    let added = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, a = data[i * 4 + 3];
+      if (!done[i] || want[i]) continue;
+      let nearSolid = false, lower = false;
+      for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+        const xx = x + k, yy = y + j;
+        if ((!j && !k) || xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const ni = yy * w + xx, an = data[ni * 4 + 3];
+        if (an >= solid || want[ni] === 2) nearSolid = true; else if (an >= hole && an < a - 5 && !want[ni]) lower = true;
+      }
+      if (nearSolid && lower) { want[i] = 3; added++; }
     }
-    if (nearSolid && lower) want[i] = 2;
+    for (let i = 0; i < w * h; i++) if (want[i] === 3) want[i] = 2;
+    if (!added) break;
   }
   for (let i = 0; i < w * h; i++) if (want[i] === 2) done[i] = 0;
   for (let step = 0; step < reach; step++) {
