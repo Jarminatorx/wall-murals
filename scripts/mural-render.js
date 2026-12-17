@@ -140,7 +140,9 @@ float densOf(float a) {
 float densFullOf(float a) {
   float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
   float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
-  return clamp((uAlpha.x + (1.0 - uAlpha.x) * ag) * (uGrey > 0.5 || uSharp > 0.5 ? uSight.x : 1.0), 0.0, 1.0);
+  // 0.64.0: Sight density below 1 fades as Gain does (the texel at Sight density 1, mixed towards clear); above 1 it
+  // thickens the texel as before.
+  return clamp((uAlpha.x + (1.0 - uAlpha.x) * ag) * (uGrey > 0.5 || uSharp > 0.5 ? max(uSight.x, 1.0) : 1.0), 0.0, 1.0);
 }
 /**
  * mural-geometry.js texelModel: what a texel (straight rgb, alpha a) does to the light (gMode 0), the overlay (2) or
@@ -435,8 +437,11 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
     float cov = min(ramp(al + eA.y, eA.x), ramp(uLen - al + eB.y, eB.x)) * ramp(min(X.z - uCast.x, uCast.y - X.z) + eZ.y, eZ.x);
     if (!(cov > 0.0)) continue;
     vec2 w = vec2(mix(uURange.x, uURange.y, clamp(al / uLen, 0.0, 1.0)), (uTop - clamp(X.z, uCast.x, uCast.y)) / (uTop - uBottom));
-    least = min(least, vec3(1.0) - cov * (vec3(1.0) - wallT(w, level, lod, gapW, fillW)));
-    solid = max(solid, cov * fillW * uFill.a);
+    vec3 tw = wallT(w, level, lod, gapW, fillW);
+    least = min(least, vec3(1.0) - cov * (vec3(1.0) - tw));
+    // 0.64.0 (the user: Alpha Lift 1 should let no light by, as a wall): where the image itself lets nothing by, it
+    // counts as wall too (Penumbra's shadow darkness doesn't lighten it), as Fill does.
+    solid = max(solid, cov * max(fillW * uFill.a, gMode < 0.5 && uSharp < 0.5 ? 1.0 - smoothstep(0.0, 0.03, max(tw.r, max(tw.g, tw.b))) : 0.0));
   }
   // The fade across the wall's line (fl, above) is the caller's: the eye shadow fades after its threshold (0.14.2).
   return vec4(pow(max(least, vec3(0.0)), vec3(k)), solid);

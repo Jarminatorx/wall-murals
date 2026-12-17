@@ -315,6 +315,9 @@ const result = await page.evaluate(async havePenumbra => {
     const row = (px, y) => { const out = []; for (let x = 100; x < 540; x += 4) out.push(px[(Math.floor((y - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((x - lay.rect[0]) / lay.texel)) * 4]); return out; };
     const g0 = row(run({ alphaGain: 0 }, lamp, {}), 400);
     check("0.32 light: at Gain 0, bars and holes under a bulb, no dark rims (lit all along)", Math.min(...g0) > 240, Math.min(...g0));
+    // 0.64.0 (the user: Alpha Lift 1 should make the whole mural solid, letting no light by).
+    const l1 = row(run({ alphaLift: 1 }, lamp, {}), 400), l1p = row(run({ alphaLift: 1 }, { ...lamp, bulb: 0 }, { lightSamples: 1 }), 400);
+    check("0.64 light: at Alpha Lift 1, nothing passes (bulb and point)", Math.max(...l1) < 12 && Math.max(...l1p) < 12, `${Math.max(...l1)} ${Math.max(...l1p)}`);
     const g1 = row(run({}, lamp, {}), 400), lo = Math.min(...g1), hi = Math.max(...g1);
     check("0.32 light: at Gain 1, still stripes (the bars' shadows)", hi - lo > 60, `${lo} ${hi}`);
     const eye = G.pointRig({ x: 320, y: 190, z: 60, floor: 0, radius: 20000 });

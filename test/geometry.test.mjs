@@ -767,6 +767,9 @@ for (const alt of [45, 30, 60]) {
   check("0.63 Gain 0.1: the lead lets 90 % by, still darker than the pane", Math.abs(l01[0] - 0.9) < 1e-6 && l01.every((c, i) => c < t01[i] + 1e-9), JSON.stringify([l01, t01]));
   check("0.63 Gain 0.1: the pane keeps its hue (red stopped most)", t01[0] < t01[1] && Math.abs(t01[1] - t01[2]) < 1e-6, JSON.stringify(t01));
   check("0.63 Gain 1: unchanged by the fade", JSON.stringify(G.texelModel(teal, L(1)).T) === JSON.stringify(t1));
+  // 0.64.0: Sight density 0.1 fades the overlay as Gain 0.1 fades the light.
+  const o1 = G.texelModel(teal, L(1)).over, o01 = G.texelModel(teal, { ...L(1), sightDensity: 0.1 }).over;
+  check("0.64 Sight density 0.1: the overlay mixed 90 % towards clear, hue kept", o01.every((c, i) => Math.abs(c - (1 - 0.1 * (1 - o1[i]))) < 1e-6), JSON.stringify([o01, o1]));
 }
 
 if (fails.length) { console.log(fails.join("\n")); console.log(`geometry: ${passed} passed, ${fails.length} FAILED`); process.exit(1); }

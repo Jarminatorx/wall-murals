@@ -672,9 +672,12 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   const T = [r, g, b].map((c, i) => fade((1 - dF) * (1 - kc + kc * c * t[i])));
   // 0.48.0 (the user: the light from a window as it is, but more or less hiding for sight): sight's own density
   // (× Sight density) and how much its colour tints the view (Sight tint); the light above as it was.
-  const dS = sightDens(d, look), dSF = sightDens(dF, look);
+  // 0.64.0 (the user: Sight density should fade as Gain does): below 1 the texel at Sight density 1 is mixed
+  // towards clear (fS); above 1 it is thickened as before.
+  const dS = sightDens(d, look), dSF = sightDens(dF, { ...look, sightDensity: Math.max(1, look?.sightDensity ?? 1) });
+  const fS = dSF > 1e-6 ? Math.min(1, Math.max(0, dS / dSF)) : 0, fadeS = x => cl(1 - fS * (1 - x));
   const kS = kc * sightTintOf(look) * Math.min(1, dSF / HOLE_ALPHA) / Math.max(1e-6, Math.min(1, dF / HOLE_ALPHA));
-  const O = [r, g, b].map((c, i) => fade((1 - dSF) * (1 - kS + kS * c * t[i])));
+  const O = [r, g, b].map((c, i) => fadeS((1 - dSF) * (1 - kS + kS * c * t[i])));
   return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), glass: 1 };
 }
 
@@ -946,7 +949,9 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     const T0 = wallTexel(look, u, v, m.sway ?? 0, gapU, gapV, read, { solid: m.solid, out, eye });
     for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], 1 - cov * (1 - T0[c]));
     // The share stopped by Fill (0.9.0): stops light as a wall does, whatever Penumbra's shadow darkness.
-    solid = Math.max(solid, cov * out.fill * (look.fillOpacity ?? 0));
+    // 0.64.0 (the user: Alpha Lift 1 lets no light by, as a wall): where the image itself lets nothing by, wall too.
+    const mx = Math.max(T0[0], T0[1], T0[2]), sm = Math.min(1, Math.max(0, mx / 0.03)), lets = sm * sm * (3 - 2 * sm);
+    solid = Math.max(solid, cov * Math.max(out.fill * (look.fillOpacity ?? 0), eye ? 0 : 1 - lets));
   }
   // Soft edges (0.13.3): right behind the wall the light fades in over the soft width.
   // 0.14.3: full on the line and behind it, down to nothing the soft width on the light's side (front).
