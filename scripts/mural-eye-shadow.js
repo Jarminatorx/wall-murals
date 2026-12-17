@@ -172,15 +172,20 @@ function ewhLeanFade(src, doc) {
  * with distance; the source's centre with Lean off or the wall out of range). Without EWH: the eye's own x, y.
  * Cached per wall until the source moves (one closest point and one distance a call: cheap anyway).
  */
-const leanCache = { key: null, map: new Map() };
+const leanCache = { key: null, frame: null, map: new Map() };
 function leanOf(er, doc) {
   const src = er?.token?.vision ?? null, eye = er.eye;
   const api = game.modules?.get?.("enhanced-wall-height");
   const fn = api?.active ? api.api?.leanPoint : null;
   if (!src || typeof fn !== "function" || !Array.isArray(doc?.c)) return { x: eye.x, y: eye.y };
   // 0.29.0: several eyes share the cache (each its own key on the wall's); emptied when it grows.
-  const k = `${eye.x.toFixed(2)},${eye.y.toFixed(2)}|${er.token?.document?.id ?? ""}`;
-  if (leanCache.map.size > 400) leanCache.map.clear();
+  // 0.62.0 (the user: now and then the mural's place on the floor jumped as a token stepped sideways, until a
+  // reload): the cache was keyed on the eye's x, y only, so a lean worked out once there (at another elevation, or
+  // before EWH had caught up with a move) came back whenever the token stood there again. Keyed on the eye's height
+  // too, and kept for one frame only: EWH is asked afresh each frame.
+  const k = `${eye.x.toFixed(2)},${eye.y.toFixed(2)},${(eye.z ?? 0).toFixed(2)}|${er.token?.document?.id ?? ""}`;
+  const frame = canvas?.app?.ticker?.lastTime ?? 0;
+  if (leanCache.frame !== frame || leanCache.map.size > 400) { leanCache.map.clear(); leanCache.frame = frame; }
   leanCache.key = k;
   const wk = `${k}|${doc.id}:${doc.c.join(",")}`;
   let v = leanCache.map.get(wk);

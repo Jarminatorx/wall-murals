@@ -1859,6 +1859,10 @@ const result = await page.evaluate(async () => {
         const n1 = calls.length; ES.plan();
         check("lean: a wall's eye shadow cast from EWH's leanPoint (vision source, the wall's ends), the eye's height kept", !!it && Math.abs(it.rig.x - (viewer.vision.data.x + 30)) < 1e-6 && Math.abs(it.rig.y - (viewer.vision.data.y - 20)) < 1e-6 && Math.abs(it.rig.z - ES.eyeRig().rig.z) < 1e-6 && calls[0]?.[0] === viewer.vision && Number.isFinite(calls[0]?.[1]?.x), JSON.stringify([it?.rig, calls.length]));
         check("lean: cached per wall until the eyes move", n1 > 0 && calls.length === n1, `${n1} ${calls.length}`);
+        // 0.62.0: kept for one frame only, and keyed on the eye's height too (a lean from another elevation came back).
+        ES.leanCache.frame = "an older frame"; ES.plan();
+        check("0.62 lean: asked afresh on a new frame", calls.length > n1, `${n1} ${calls.length}`);
+        check("0.62 lean: the cache key holds the eye's height", /^[-\d.]+,[-\d.]+,[-\d.]+\|/.test(ES.leanCache.key ?? ""), ES.leanCache.key);
         // 0.58.0 (EWH 0.6.5): leanPoint(source) with no wall, the eye's one point, is used for every wall.
         ES.leanCache.key = null; ES.leanCache.map.clear();
         mods["enhanced-wall-height"].api.leanPoint = (src, a, b) => a ? { x: 0, y: 0 } : { x: viewer.vision.data.x - 12, y: viewer.vision.data.y + 7 };
