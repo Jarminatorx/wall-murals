@@ -663,12 +663,18 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
     return { T, sight: 1, over: T, glass: d };
   }
   if (mode === "gaps") return { T: t.map(c => cl((1 - d) * c)), sight: 1 - d, over: t.map(c => cl(c * (1 - P * d))), glass: 1 };
-  const kc = k * P;
-  const T = [r, g, b].map((c, i) => cl((1 - d) * (1 - kc + kc * c * t[i])));
+  // 0.63.0 (the user's Nuke mockup: Alpha Gain 0.1 keeps the same colours, only more see-through, and the bars still
+  // read darker): Gain fades the whole texel towards clear, colour too. The texel at Gain 1 (dF, kF), then mixed
+  // towards clear by f = d ÷ dF (Gain, where Lift is 0): T = 1 − f × (1 − T at Gain 1). A solid: 1 − d, as before.
+  const { d: dF, k: kF0 } = alphaGrade(a, { ...look, alphaGain: 1 });
+  const f = dF > 1e-6 ? Math.min(1, Math.max(0, d / dF)) : 0, kc = kF0 * P;
+  const fade = x => cl(1 - f * (1 - x));
+  const T = [r, g, b].map((c, i) => fade((1 - dF) * (1 - kc + kc * c * t[i])));
   // 0.48.0 (the user: the light from a window as it is, but more or less hiding for sight): sight's own density
   // (× Sight density) and how much its colour tints the view (Sight tint); the light above as it was.
-  const dS = sightDens(d, look), kS = kc * sightTintOf(look) * Math.min(1, dS / HOLE_ALPHA) / Math.max(1e-6, Math.min(1, d / HOLE_ALPHA));
-  const O = [r, g, b].map((c, i) => cl((1 - dS) * (1 - kS + kS * c * t[i])));
+  const dS = sightDens(d, look), dSF = sightDens(dF, look);
+  const kS = kc * sightTintOf(look) * Math.min(1, dSF / HOLE_ALPHA) / Math.max(1e-6, Math.min(1, dF / HOLE_ALPHA));
+  const O = [r, g, b].map((c, i) => fade((1 - dSF) * (1 - kS + kS * c * t[i])));
   return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), glass: 1 };
 }
 

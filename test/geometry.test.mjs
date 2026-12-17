@@ -757,5 +757,17 @@ for (const alt of [45, 30, 60]) {
   check("opened copies: as many levels as the blurred ones", G.openPyramid(new Uint8ClampedArray(64 * 32 * 4), 64, 32).length === G.BLUR_LEVELS);
 }
 
+// 0.63.0 (the user's Nuke mockup): Alpha Gain fades the whole texel towards clear, colour too; hue kept, bars darkest.
+{
+  const L = g => ({ ...G.LOOK_DEFAULTS, alphaGain: g });
+  const teal = [0.1, 0.6, 0.6, 0.5, 1], lead = [0, 0, 0, 1, 1];
+  const t1 = G.texelModel(teal, L(1)).T, t01 = G.texelModel(teal, L(0.1)).T, l01 = G.texelModel(lead, L(0.1)).T;
+  const want = t1.map(c => 1 - 0.1 * (1 - c));
+  check("0.63 Gain 0.1: a pane is its Gain-1 self mixed 90 % towards clear", t01.every((c, i) => Math.abs(c - want[i]) < 1e-6), JSON.stringify([t01, want]));
+  check("0.63 Gain 0.1: the lead lets 90 % by, still darker than the pane", Math.abs(l01[0] - 0.9) < 1e-6 && l01.every((c, i) => c < t01[i] + 1e-9), JSON.stringify([l01, t01]));
+  check("0.63 Gain 0.1: the pane keeps its hue (red stopped most)", t01[0] < t01[1] && Math.abs(t01[1] - t01[2]) < 1e-6, JSON.stringify(t01));
+  check("0.63 Gain 1: unchanged by the fade", JSON.stringify(G.texelModel(teal, L(1)).T) === JSON.stringify(t1));
+}
+
 if (fails.length) { console.log(fails.join("\n")); console.log(`geometry: ${passed} passed, ${fails.length} FAILED`); process.exit(1); }
 console.log(`geometry: ${passed} passed`);

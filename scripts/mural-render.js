@@ -136,6 +136,12 @@ float densOf(float a) {
   // 0.48.0: sight's own density (× Sight density) in the eye's passes; the light as graded.
   return clamp((uAlpha.x + (uAlpha.y - uAlpha.x) * ag) * (uGrey > 0.5 || uSharp > 0.5 ? uSight.x : 1.0), 0.0, 1.0);   // 0.59.0: the rebuild's drawings (uSharp) are sight's too
 }
+// 0.63.0: the density at Alpha Gain 1 (the rest of the grade kept): colourOf fades the texel at Gain 1 towards clear.
+float densFullOf(float a) {
+  float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
+  float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
+  return clamp((uAlpha.x + (1.0 - uAlpha.x) * ag) * (uGrey > 0.5 || uSharp > 0.5 ? uSight.x : 1.0), 0.0, 1.0);
+}
 /**
  * mural-geometry.js texelModel: what a texel (straight rgb, alpha a) does to the light (gMode 0), the overlay (2) or
  * the glass share (3); pane: the pane map's weight; paneW: whether colour may count (0.32.0); dens: its density.
@@ -162,8 +168,11 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
     // (1 − density) × the glass's colour (rgb × Tint) on the panes (not holes, not solids, not the rim between them:
     // 0.24.0); the overlay dims by the panes only.
     // 0.46.0 (alphaGrade): the colour fades with the graded density below HOLE_ALPHA (Gain 0: no image).
-    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(dens / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW * ((gMode > 1.5 && gMode < 2.5) || uSharp > 0.5 ? uSight.y : 1.0);   // 0.48.0: Sight tint (0.59.0: the rebuild's too)
-    img = clamp((1.0 - dens) * (vec3(1.0 - kc) + kc * rgb * uTint), 0.0, 1.0);
+    // 0.63.0 (the user's Nuke mockup): Alpha Gain fades the whole texel towards clear, colour too: the texel at Gain 1
+    // (densF), mixed towards clear by dens ÷ densF (mural-geometry.js texelModel).
+    float densF = densFullOf(a), fG = densF > 1e-6 ? clamp(dens / densF, 0.0, 1.0) : 0.0;
+    float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(densF / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW * ((gMode > 1.5 && gMode < 2.5) || uSharp > 0.5 ? uSight.y : 1.0);   // 0.48.0: Sight tint (0.59.0: the rebuild's too)
+    img = clamp(vec3(1.0) - fG * (vec3(1.0) - (1.0 - densF) * (vec3(1.0 - kc) + kc * rgb * uTint)), 0.0, 1.0);
     if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
   }
   return img;
