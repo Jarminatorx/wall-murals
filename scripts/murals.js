@@ -111,7 +111,7 @@ function registerSettings() {
   // 0.71.0 (the user): a token seen only through a mural frosted past this can't be seen or targeted (too blurry).
   game.settings.register(MODULE_ID, "frostHides", {
     name: "PENUMBRA_MURALS.FrostHides.Name", hint: "PENUMBRA_MURALS.FrostHides.Hint",
-    scope: "world", config: true, type: Number, default: 0.5, range: { min: 0, max: 1, step: 0.05 },
+    scope: "world", config: true, type: Number, default: 0.3, range: { min: 0, max: 1, step: 0.05 },   // 0.72.0: 0.3 (the user)
     onChange: () => { try { canvas?.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ } }
   });
   game.settings.register(MODULE_ID, "floorLampHeight", {
@@ -1287,7 +1287,7 @@ Hooks.once("init", () => {
   // The view through glass (0.13.0): mural-glass-view.js.
   installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints, eyeGlassMask, eyeSeenMask, eyeOverlayMask });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
-  installEyeShadow({ frostHides: () => { try { return Number(setting("frostHides")); } catch { return 0.5; } }, solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
+  installEyeShadow({ frostHides: () => { try { return Number(setting("frostHides")); } catch { return 0.3; } }, solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);

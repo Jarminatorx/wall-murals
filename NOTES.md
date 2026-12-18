@@ -1,10 +1,19 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.71.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.72.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.72.0 (2026-12-17: Frost by density; Frost seen from over the top; threshold 0.3)
+
+- **The user on 0.71.0:** "It works great"; the threshold's default 0.3. At 5 ft the clear square was frosted like the rest ("can the blur be multiplied by the alpha?"); at 10 ft (eyes over the window's top) Frost switched off; a one-frame flash of the shadows beside the token when the elevation changes ("could be EWH"). New, being thought over by the user: fog of war explored through the mural is remembered crisp and untinted (asked: frosted glass explores nothing / only past the threshold / no mural explores).
+- **Frost by density:** the frosted view is laid over the sharp one by how dense the mural is there (1 − the overlay's brightest channel: a hole 0, a grey pane at d, d; a coloured one a little more). No overlay: all frosted, as before.
+- **Over the top:** `throughRegion` gave nothing when the eye was over the pane's top (looking over it); the eye sees through it down onto the floor out to where its line past the top lands (d × (z − bottom) ÷ (z − top)). Under the bottom: still none.
+- **The flash:** measured live (Claude in Chrome, the Captain lowered 5 ft and back, frame by frame): the eye, Foundry's sightRefresh, its vision mask render and our mask's redraw all in the same frame at every step of the animation, so not Murals' sight shadow. A fix tried (redrawing ours as Foundry redraws its mask) changed nothing and was taken out. Likely EWH's or Penumbra's side: asked the user to check with Murals' eye shadows off.
+- **Frost hides tokens above:** default 0.3.
+- **Tests:** geometry 257 (+1: eyes over the glass see through it down to where the line past its top lands), pattern 35, render 153, glass view 26 (eyes over the glass: a region now), mock 480. ALL PASSED.
 
 ## 0.71.0 (2026-12-17: a Frost threshold for seeing tokens; the view really under the interface)
 

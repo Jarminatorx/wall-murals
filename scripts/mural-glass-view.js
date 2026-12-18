@@ -213,7 +213,11 @@ void main() {
       ob = sw > 1e-3 ? ob / sw : ov;
       avg = min(avg * ov / max(ob, vec3(0.02)), max(avg, ov));
     }
-    gl_FragColor = vec4(avg, 1.0) * (col.a > 1e-3 ? best : 0.0);
+    // 0.72.0 (the user: the clear hole was frosted like the rest; "multiply the blur by the alpha"): the frosted view
+    // laid over the sharp one by how dense the mural is there, from the overlay (1 − its brightest channel: a hole
+    // lets all by, 0; a grey pane at d, d; a coloured one a little more); no overlay: all frosted.
+    float fw = uOvRect.z > 0.0 ? clamp(1.0 - max(ovAt(w).r, max(ovAt(w).g, ovAt(w).b)), 0.0, 1.0) : 1.0;
+    gl_FragColor = vec4(avg, 1.0) * (col.a > 1e-3 ? best * fw : 0.0);
     return;
   }
   gl_FragColor = vec4(col.rgb * tint, col.a) * best;

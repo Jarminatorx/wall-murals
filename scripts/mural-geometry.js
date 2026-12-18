@@ -1394,12 +1394,18 @@ export function pixelReader(px) {
  * eye at z px; the pane from `bottom` to `top` px), where the view goes over or under the glass.
  */
 export function throughRegion(eye, [ax, ay, bx, by], { bottom = -Infinity, top = Infinity } = {}, reach = 1e4) {
-  if (Number.isFinite(eye.z) && (eye.z > top || eye.z < bottom)) return null;
+  // 0.72.0 (the user: at 10 ft the Captain's eyes are over the window's top and Frost switched off): an eye over the
+  // top sees through the pane down onto the floor (the wall's bottom) only out to where its line past the top lands
+  // (d × (z − bottom) ÷ (z − top) from the eye); under the bottom, alike. With no bottom (or top), as before: null.
+  let k = Infinity;
+  if (Number.isFinite(eye.z) && eye.z > top) { if (!Number.isFinite(bottom) || top <= bottom) return null; k = (eye.z - bottom) / (eye.z - top); }
+  else if (Number.isFinite(eye.z) && eye.z < bottom) return null;   // under it: its lines go up, over the floor
   const side = (bx - ax) * (eye.y - ay) - (by - ay) * (eye.x - ax);
   if (Math.abs(side) < 1e-6 * Math.max(1, Math.hypot(bx - ax, by - ay))) return null;
   const out = (px, py) => {
     const dx = px - eye.x, dy = py - eye.y, d = Math.hypot(dx, dy) || 1;
-    return [px + dx / d * reach, py + dy / d * reach];
+    const r = Math.min(reach, Number.isFinite(k) ? d * (k - 1) : reach);
+    return [px + dx / d * r, py + dy / d * r];
   };
   return [ax, ay, bx, by, ...out(bx, by), ...out(ax, ay)];
 }

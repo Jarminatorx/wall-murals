@@ -1400,7 +1400,7 @@ export function hidesToken(token) {
   // plain walls doesn't count; none reaches it: Foundry hides it anyway, or something else shows it: leave it).
   // 0.71.0 (the user: too blurry to target): murals frosted past the world's Frost threshold; a line through one
   // doesn't see the token.
-  const thr = Number(deps.frostHides?.() ?? 0.5);
+  const thr = Number(deps.frostHides?.() ?? 0.3);
   const frosted = thr < 1 ? murals.map(({ e }) => e.mural).filter(m => (m?.look?.frost ?? 0) > thr) : [];
   const throughFrost = (E, p) => frosted.some(m => {
     const rx = p.x - E.x, ry = p.y - E.y, sx = m.bx - m.ax, sy = m.by - m.ay, den = rx * sy - ry * sx;

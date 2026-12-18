@@ -165,7 +165,9 @@ const out = await page.evaluate(async () => {
   look = G.lookFrom({ tint: "#ff8000" });
   V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, eyeLevel: () => 150 });
   renderer.render(stage);
-  check("view: eyes over the glass, nothing drawn", V.stats.regions === 0);
+  // 0.72.0: eyes over the glass see through it down onto the floor near it: one region, short of the far floor.
+  check("0.72 view: eyes over the glass, a region (through it onto the floor near it)", V.stats.regions === 1, V.stats.regions);
+  V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, eyeLevel: () => 150, eyeCovers: () => false });
   // 6. (0.25.0, the user: Frost should not blur the eye shadow) With the eye shadow's mask: right of x 100 hidden. The
   // copy isn't drawn there (its own edge stays), and the blur near it averages only what's seen (no white bar in it).
   {
