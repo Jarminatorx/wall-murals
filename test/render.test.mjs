@@ -202,6 +202,9 @@ const result = await page.evaluate(async havePenumbra => {
   // 0.18.0: Vivid (the colour at full strength), GPU against CPU, thin and thick, with grading.
   compare("lamp, glass, Vivid", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 })], npm, bound, { shadow: false });   // red light, not a shadow
   compare("lamp, graded glass, Vivid half, thick", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, vivid: 0.5, saturation: 0.6, contrast: 0.8 })], npm, bound);
+  // 0.74.0: Invert first, Gamma per channel, Gain past full towards white, Lift: GPU against CPU.
+  compare("lamp, glass, Invert + Gamma 2.5 + Gain 4 + Lift 0.1", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, colourInvert: true, colourGamma: 2.5, colourGain: 4, colourLift: 0.1 })], npm, bound, { shadow: false });
+  compare("lamp, glass, Gamma 0.4 + Lift −0.2", lampHigh, [G.muralFrom({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, colourGamma: 0.4, colourLift: -0.2 })], npm, bound, { shadow: false });
   // 0.15.15: the eye shadow's four samples a texel. A coarse (4 px) grey mask of a thin opaque wall from a low eye:
   // one sample gives a staircase (seen or not); four give its edge in-between greys, the inside unchanged.
   {

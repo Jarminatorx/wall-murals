@@ -207,16 +207,22 @@ for (const alt of [45, 30, 60]) {
   check("grade: brightness", near(g({ brightness: 0.5 }, [0.8, 0.4, 0.2, 1])[0], 0.4) && near(g({ brightness: 2 }, [0.8, 0.4, 0.2, 1])[0], 1));
   // 0.39.0 (the user: as Nuke's ColorCorrect): in^(1/Gamma) × Gain + Lift, Invert after; Contrast gone.
   check("grade 0.39: Gamma 2 lightens a mid grey (0.25 → 0.5), black and white stay", near(g({ colourGamma: 2 }, [0.25, 0.25, 0.25, 1])[0], 0.5) && near(g({ colourGamma: 2 }, [0, 0, 0, 1])[0], 0) && near(g({ colourGamma: 2 }, [1, 1, 1, 1])[0], 1));
-  // 0.47.0 (the user: Gain and Gamma washed colour out): both keep a colour's hue; past full, all three come down together.
+  // 0.74.0 (the user): Gamma per channel (lighter, a little washed out); Gain keeps the hue, past full towards white
+  // quickly (Gain 10 on a mid colour almost white); Invert first, so Lift 1 is white and Gain 0 black with it too.
   { const red = [0.8, 0.2, 0.2, 1], ratio = c => c[1] / c[0];
     check("grade 0.47: Gain 1.25 on a red: full red, same hue", near(ratio(g({ colourGain: 1.25 }, red)), 0.25) && near(g({ colourGain: 1.25 }, red)[0], 1));
-    check("grade 0.47: Gain 3: past full, a little towards white (light adding up)", (c => near(c[0], 1) && c[1] > 0.25 && c[1] < 0.5)(g({ colourGain: 3 }, red)), g({ colourGain: 3 }, red));
+    check("grade 0.74: Gain 3: past full, well towards white", (c => near(c[0], 1) && c[1] > 0.5 && c[1] < 0.9)(g({ colourGain: 3 }, red)), g({ colourGain: 3 }, red));
+    check("grade 0.74: Gain 10 on a mid colour is almost white", g({ colourGain: 10 }, [0.4, 0.2, 0.1, 1]).slice(0, 3).every(v => v > 0.85), g({ colourGain: 10 }, [0.4, 0.2, 0.1, 1]));
     check("grade 0.47: WHITE_AT × full is white", g({ colourGain: 10 }, [1, 0, 0, 1]).slice(0, 3).every(v => near(v, 1)));
-    check("grade 0.47: Gamma 3 on a red keeps its hue, brighter (never past full)", near(ratio(g({ colourGamma: 3 }, red)), 0.25) && g({ colourGamma: 3 }, red)[0] > 0.9);
-    check("grade 0.47: Gamma 0.5 darker, same hue", near(ratio(g({ colourGamma: 0.5 }, red)), 0.25) && near(g({ colourGamma: 0.5 }, red)[0], 0.64)); }
+    check("grade 0.74: Gamma 3 on a red: lighter and washed out (the green and blue come up more)", (c => c[0] > 0.9 && ratio(c) > 0.5)(g({ colourGamma: 3 }, red)), g({ colourGamma: 3 }, red));
+    check("grade 0.74: Gamma 0.5 darker and richer", (c => near(c[0], 0.64) && near(c[1], 0.04))(g({ colourGamma: 0.5 }, red)));
+    for (const inv of [false, true]) {
+      check(`grade 0.74: Lift 1 white, Lift −1 black, Gain 0 black (Invert ${inv})`, g({ colourLift: 1, colourInvert: inv }, red).slice(0, 3).every(v => near(v, 1)) && g({ colourLift: -1, colourInvert: inv }, red).slice(0, 3).every(v => near(v, 0)) && g({ colourGain: 0, colourInvert: inv }, red).slice(0, 3).every(v => near(v, 0)));
+      check(`grade 0.74: Gain 10 brighter, never darker (Invert ${inv})`, (s0 => g({ colourGain: 10, colourInvert: inv }, red).slice(0, 3).every((v, i) => v >= s0[i] - 1e-9))(g({ colourInvert: inv }, red)));
+    } }
   check("grade 0.39: Lift adds (0.2 + 0.3), and clamps", near(g({ colourLift: 0.3 }, [0.2, 0.9, 0, 1])[0], 0.5) && near(g({ colourLift: 0.3 }, [0.2, 0.9, 0, 1])[1], 1) && near(g({ colourLift: -0.3 }, [0.2, 0.9, 0, 1])[0], 0));
   check("grade 0.39: Gain × (an old Brightness reads as Gain)", near(g({ colourGain: 3 }, [0.2, 0, 0, 1])[0], 0.6) && near(g({ brightness: 0.5 }, [0.8, 0, 0, 1])[0], 0.4));
-  check("grade 0.39: Invert after the grade", near(g({ colourInvert: true, colourGain: 0.5 }, [0.8, 0, 1, 1])[0], 0.6) && near(g({ colourInvert: true }, [0.8, 0, 1, 1])[1], 1));
+  check("grade 0.74: Invert before the grade", near(g({ colourInvert: true, colourGain: 0.5 }, [0.8, 0, 1, 1])[0], 0.1) && near(g({ colourInvert: true }, [0.8, 0, 1, 1])[1], 1));
   check("grade 0.39: Saturation up to 4", G.lookFrom({ saturation: 9 }).saturation === 4);
   // 0.10.0: Saturation and Contrast 0–2, 1 as it is.
   const g3 = (o, t) => G.gradeTexel(t, G.lookFrom({ vivid: 0, ...o }));

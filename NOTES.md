@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.73.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.74.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.74.0 (2026-12-18: Colour: Invert first, Gamma per channel, Gain towards white faster)
+
+- **The user (screenshots with Colour ▸ Invert on):** Lift 1 went black (should be all white; −1 all black); higher Gain went darker (10 should be almost white, 0 full black); Gamma acted like Saturation (should lighten, a little washed out). Saturation right.
+- **Why:** Invert came after the grade, so with it on everything ran backwards (Lift 1 white → inverted black). Gamma (since 0.47.0) acted on the brightest channel and scaled all three alike, so the colour stayed as strong as it got lighter.
+- **Now** (gradeTexel, the shader's colourOf): Invert first, then Saturation, Gamma per channel (as Nuke), × Gain, + Lift. Lift 1 is white and Gain 0 black whatever Invert is. Past full, Gain still keeps the hue and goes towards white, now by (1 − 1/hi) ÷ (1 − 1/WHITE_AT): quick at first, all white at WHITE_AT 10 (Gain 10 on a mid colour almost white; was a third of the way). Hints updated. A mural saved with Invert on looks different (no old-look conversion, as agreed at 0.19.0).
+- **Tests:** geometry 259, pattern 35, render 147, glass view 26, mock 482 (Penumbra's 3 geometry and 8 render comparisons skipped: no Penumbra copy beside it; +5 geometry: Lift ±1 and Gain 0 / 10 with Invert on and off, Gamma washes out, Gain 10 almost white; +2 render: the new grade GPU against CPU). ALL PASSED.
 
 ## 0.73.0 (2026-12-17: frosted glass past the threshold explores nothing behind it)
 

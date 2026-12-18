@@ -487,23 +487,24 @@ export function imageQ(look, u, v, sway = 0) {
 }
 
 /**
- * An image texel [r, g, b, a] (not premultiplied) after the colour grade (the alpha as it is). 0.39.0 (the user: as
- * Nuke's ColorCorrect): Saturation (0–4), then each channel ^(1/Gamma) × Gain + Lift, clamped 0–1, then Invert.
+ * An image texel [r, g, b, a] (not premultiplied) after the colour grade (the alpha as it is). 0.74.0 (the user: Lift 1
+ * white, −1 black, Gain 0 black, 10 almost white, Gamma lighter and a little washed out, whatever Invert is): Invert
+ * first, then Saturation (0–4), each channel ^(1/Gamma) (as Nuke), × Gain (the hue kept, past full towards white),
+ * + Lift, clamped 0–1.
  */
 export function gradeTexel([r, g, b, a, ...rest], look) {
+  if (look.colourInvert) { r = 1 - r; g = 1 - g; b = 1 - b; }
   const l = 0.2126 * r + 0.7152 * g + 0.0722 * b, sat = look.saturation ?? 1;
   const gain = look.colourGain ?? 1, ig = 1 / (look.colourGamma ?? 1), lift = look.colourLift ?? 0;
-  // 0.47.0 (the user: raising Gain or Gamma washed the colour out; 8 bits, not Nuke's float): Gamma and Gain act on
-  // the brightest channel and scale all three by the same (a red stays that red, brighter or darker); past full, it
-  // keeps its hue at full and goes towards white (below). Lift adds, as Nuke's Offset.
   let c = [r, g, b].map(x => Math.max(0, l + (x - l) * sat));
-  const m = Math.max(...c);
-  if (m > 1e-6) { const k = Math.pow(Math.min(1, m), ig) / m * gain; c = c.map(x => x * k); }
-  // Past full (the user: as light adds up): the hue held at full, then towards white, all white at WHITE_AT × full.
+  // Gamma per channel (0.74.0; 0.47.0 had it on the brightest channel, which kept the colour as strong: read as Saturation).
+  c = c.map(x => Math.pow(Math.min(1, x), ig));
+  c = c.map(x => x * gain);
+  // Past full (the user: as light adds up): the hue held at full, then towards white by how far past full, all white at
+  // WHITE_AT × full (0.74.0: (1 − 1/hi) so it whitens quickly at first: Gain 10 on a mid colour almost white).
   const hi = Math.max(...c);
-  if (hi > 1) { const t = Math.min(1, (hi - 1) / (WHITE_AT - 1)); c = c.map(x => x / hi + (1 - x / hi) * t); }
+  if (hi > 1) { const t = Math.min(1, (1 - 1 / hi) / (1 - 1 / WHITE_AT)); c = c.map(x => x / hi + (1 - x / hi) * t); }
   c = c.map(x => Math.min(1, Math.max(0, x + lift)));
-  if (look.colourInvert) c = c.map(x => 1 - x);
   return [...c, a, ...rest];   // 0.24.0: the pane weight (texelModel) carried along
 }
 
