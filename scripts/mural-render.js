@@ -52,6 +52,7 @@ uniform float uHalf;      // half the thickness (px)
 uniform float uBottom;
 uniform float uTop;
 uniform vec4 uAlpha;       // 0.19.0: the alpha grade: lift, gain, invert, gamma (0.20.0) (mural-geometry.js alphaGrade)
+uniform vec2 uFogCut;      // 0.73.0: the fog only: (Frost, threshold); a texel with Frost × density above it is solid
 uniform vec3 uTint;        // 0.19.0: the colour grade's Tint (the glass's colour)
 uniform vec4 uFill;        // the rest of the wall (no repeat): colour, opacity
 uniform float uSolid;      // 1: a solid stretch of wall (a door wall outside its doorway): all Fill (0.9.0)
@@ -134,7 +135,8 @@ float densOf(float a) {
   float a0 = uAlpha.z > 0.5 ? 1.0 - a : a;
   float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
   // 0.48.0: sight's own density (× Sight density) in the eye's passes; the light as graded.
-  return clamp((uAlpha.x + (uAlpha.y - uAlpha.x) * ag) * (uGrey > 0.5 || uSharp > 0.5 ? uSight.x : 1.0), 0.0, 1.0);   // 0.59.0: the rebuild's drawings (uSharp) are sight's too
+  float d = clamp((uAlpha.x + (uAlpha.y - uAlpha.x) * ag) * (uGrey > 0.5 || uSharp > 0.5 ? uSight.x : 1.0), 0.0, 1.0);   // 0.59.0: the rebuild's drawings (uSharp) are sight's too
+  return uFogCut.x > 0.0 && d * uFogCut.x > uFogCut.y ? 1.0 : d;
 }
 // 0.63.0: the density at Alpha Gain 1 (the rest of the grade kept): colourOf fades the texel at Gain 1 towards clear.
 float densFullOf(float a) {
@@ -142,7 +144,8 @@ float densFullOf(float a) {
   float ag = uAlpha.w == 1.0 ? a0 : pow(clamp(a0, 0.0, 1.0), 1.0 / max(uAlpha.w, 1e-3));
   // 0.64.0: Sight density below 1 fades as Gain does (the texel at Sight density 1, mixed towards clear); above 1 it
   // thickens the texel as before.
-  return clamp((uAlpha.x + (1.0 - uAlpha.x) * ag) * (uGrey > 0.5 || uSharp > 0.5 ? max(uSight.x, 1.0) : 1.0), 0.0, 1.0);
+  float d = clamp((uAlpha.x + (1.0 - uAlpha.x) * ag) * (uGrey > 0.5 || uSharp > 0.5 ? max(uSight.x, 1.0) : 1.0), 0.0, 1.0);
+  return uFogCut.x > 0.0 && densOf(a) >= 1.0 ? 1.0 : d;   // 0.73.0: made solid for the fog: all of it
 }
 /**
  * mural-geometry.js texelModel: what a texel (straight rgb, alpha a) does to the light (gMode 0), the overlay (2) or
@@ -650,7 +653,7 @@ export class MuralPainter {
         uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]),
         uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor, uEyeSize: grey && eyeSize > 0 ? eyeSize : 0,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
-        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uAlpha: new Float32Array([look.alphaLift ?? 0, look.alphaGain ?? 1, look.alphaInvert ? 1 : 0, look.alphaGamma ?? 1]), uTint: new Float32Array(paneTint(look)), uSolid: m.solid ? 1 : 0,
+        uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uAlpha: new Float32Array([look.alphaLift ?? 0, look.alphaGain ?? 1, look.alphaInvert ? 1 : 0, look.alphaGamma ?? 1]), uFogCut: new Float32Array([look.fogFrost ?? 0, look.fogThr ?? 1]), uTint: new Float32Array(paneTint(look)), uSolid: m.solid ? 1 : 0,
         uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraRows ?? texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1,

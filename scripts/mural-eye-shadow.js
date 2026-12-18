@@ -216,6 +216,7 @@ function forSight(m, soft = 0) {
   // 0.38.0 (the user: Swirl bent the light's shadow, not sight's; Ripple bent the whole view, grid and tokens, not the
   // shadow): the motions bend sight's shadow as the light's (Swirl and Ripple, the warp `fx`); Frost still not.
   out.look = { ...look, frost: 0 };
+  out.frostSeen = Number(look.frost ?? 0);   // 0.73.0: kept for the fog (fogLook), not drawn
   return out;
 }
 
@@ -1236,6 +1237,24 @@ const fog = { node: null, filter: null, drawn: false, rt: null, layout: null, ke
  * redraw, not drawn at all), and the on-screen mask covers only the view and a margin, while fog takes the whole
  * vision. So the commit draws its own mask, now, for the eyes as they are and over the vision's bounds.
  */
+/**
+ * 0.73.0 (the user, choosing among the fog options: frosted glass past the Frost threshold explores nothing behind
+ * it): for the fog only, where Frost × the texel's density is above the threshold (Frost hides tokens above), the
+ * mural counts as solid, as Frost's look weighs it (0.72.0): a hole still explores, a dense pane not. Done with the
+ * alpha grade: a Lift L such that density c = threshold ÷ Frost lands just past the solid cut (0.99: 1 % passes).
+ */
+export function fogLook(m, thr) {
+  const L = m?.look, f = Number(m?.frostSeen ?? L?.frost ?? 0);
+  if (!L || !(thr < 1) || !(f > thr)) return m;
+  return { ...m, look: { ...L, fogFrost: f, fogThr: thr } };
+}
+
+function frostedForFog(p, thr) {
+  if (!(thr < 1) || !p.items.some(it => (it.mural?.frostSeen ?? it.mural?.look?.frost ?? 0) > thr)) return p;
+  const swap = it => ({ ...it, mural: fogLook(it.mural, thr) });
+  return { ...p, items: p.items.map(swap), eyes: p.eyes.map(e => ({ ...e, items: e.items.map(swap) })), key: `${p.key}|fz${thr}` };
+}
+
 function fogMask() {
   const vision = canvas?.visibility?.vision;
   let bound = null;
@@ -1245,8 +1264,9 @@ function fogMask() {
   } catch { /* the scene then */ }
   const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };
   bound ??= [s.x, s.y, s.width, s.height];
-  const p = plan({ bound });
-  if (!p?.items) return p;   // null, or only images still loading ({ pending })
+  const p0 = plan({ bound });
+  if (!p0?.items) return p0;   // null, or only images still loading ({ pending })
+  const p = frostedForFog(p0, Number(deps.frostHides?.() ?? 0.3));
   if (p.key !== fog.key || !fog.rt || fog.rt.destroyed) {
     const { layout } = p, renderer = canvas.app.renderer;
     if (!fog.rt || fog.rt.destroyed) fog.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
@@ -1687,4 +1707,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { eyeDebug, stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };
+export const _test = { fogLook, eyeDebug, stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };

@@ -1806,6 +1806,24 @@ const result = await page.evaluate(async () => {
         new foundry.canvas.perception.FogManager().commit();
         const pn = renderer.extract.pixels(explored), en = (x, y) => pn[(y * 2000 + x) * 4];
         check("0.57 fog (New): behind the disc not explored, beside it explored, the mask applied once", hid.every(([x, y]) => en(x, y) < 30) && en(1220, 900) > 225 && en(1580, 900) > 225 && ES2.stats.fogApplied === c1 + 1, JSON.stringify([hid.map(([x, y]) => en(x, y)), en(1220, 900), en(1580, 900), ES2.stats.fogApplied - c1]));
+        // 0.73.0 (the user): past the Frost threshold (0.3), Frost × density above it explores nothing behind.
+        {
+          const mf = ew.flags["penumbra-wall-murals"].mural;
+          const run = (lift, frost) => {
+            mf.alphaLift = lift; mf.frost = frost;
+            Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+            renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
+            new foundry.canvas.perception.FogManager().commit();
+            const q = renderer.extract.pixels(explored);
+            return [q[(900 * 2000 + 1220) * 4], q[(900 * 2000 + 1580) * 4]];
+          };
+          const clear = run(0.5, 0.5), frosted = run(0.5, 0.8);
+          delete mf.alphaLift; delete mf.frost;
+          Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
+          check("0.73 fog: half-dense glass: Frost 0.5 (0.5 × 0.5 = 0.25, under 0.3) explored; Frost 0.8 (0.4, over) not explored", clear.every(v => v > 225) && frosted.every(v => v < 30), JSON.stringify([clear, frosted]));
+          const fl = ES2._test.fogLook({ frostSeen: 0.8, look: { frost: 0 } }, 0.3).look;
+          check("0.73 fog: the fog's cut carries Frost and the threshold (none under it)", fl.fogFrost === 0.8 && fl.fogThr === 0.3 && ES2._test.fogLook({ frostSeen: 0.2, look: {} }, 0.3).look.fogFrost === undefined, JSON.stringify(fl));
+        }
         game.settings.set("penumbra-wall-murals", "eyeBuild", "current"); ES.update();
         renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
         renderer.render(old, { renderTexture: explored, clear: false });
