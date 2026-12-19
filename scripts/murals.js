@@ -27,13 +27,13 @@
 
 import * as fx from "../kit/fx.js";
 import { bleedColour, fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, openPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, glassPartsOf, drawScaled, eyeRow } from "./mural-geometry.js";
-import { MuralPainter, injectMural, MURAL_UNIFORMS } from "./mural-render.js";
-import { addWallSection, kit, doorImageOf } from "./wall-sheet.js";
+import { MuralPainter, injectMural, MURAL_UNIFORMS, warmUp, warm, firstPaint } from "./mural-render.js";
+import { addWallSection, kit, doorImageOf, DEFAULT_IMAGE } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest } from "./mural-eye-shadow.js";
+import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
 import { isPatternSrc, patternCanvas, patternOf, patternSrc } from "./pattern.js";
 
 const KEY = Symbol(MODULE_ID);
@@ -334,12 +334,14 @@ function imageFor(src, max = quality().image) {
   e = { src, max, texture: null, error: null, promise: null };
   images.set(id, e);
   if (isPatternSrc(src)) dropOldPatterns();
+  e.asked = performance.now();
   e.promise = new Promise(resolve => {
     // 0.36.0: a pattern (pattern.js) is drawn here, in place of a file loaded; then the same as an image.
     const pat = isPatternSrc(src) ? patternCanvas(src) : null;
     const img = pat ?? new Image();
     if (!pat) img.crossOrigin = "anonymous";
     img.onload = () => {
+      const tLoaded = performance.now();
       naturalSizes.set(src, { w: img.width, h: img.height });
       try {
         const s = Math.min(1, max / Math.max(img.width, img.height));
@@ -376,6 +378,8 @@ function imageFor(src, max = quality().image) {
           e.texture[inv ? "penumbraOpenInv" : "penumbraOpen"] = { texture: PIXI.Texture.from(oc, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP }), ...olay };
         }
       } catch (err) { e.error = String(err); console.error(`${MODULE_ID} | image ${src}`, err); }
+      // 0.75.0: how long it took (diagnose().images): loading the file, then preparing its copies here.
+      e.loadMs = Math.round(tLoaded - e.asked); e.prepMs = Math.round(performance.now() - tLoaded);
       murals.dirty = true;
       queueAll();
       glassChangedFor(w => imageSrc(w) === src);
@@ -1205,7 +1209,8 @@ function diagnose(source) {
   const st = source?.[KEY];
   const out = {
     murals: currentMurals().map(e => ({ wall: e.id, length: Math.round(e.mural.len), bottom: Math.round(e.mural.bottom), top: Math.round(e.mural.top), thickness: e.mural.half * 2 })),
-    images: [...images].map(([src, e]) => ({ src, loaded: !!e.texture, error: e.error })),
+    images: [...images].map(([src, e]) => ({ src, loaded: !!e.texture, error: e.error, loadMs: e.loadMs ?? null, prepMs: e.prepMs ?? null })),
+    firstDraw: { warm: { ...warm }, firstPaintMs: firstPaint.ms },   // 0.75.0: the shader's warm-up, the first draw
     light: source ? { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null, darkness: st?.darkness ?? null } : null,
     quality: { level: qualityLevel(), from: penumbraQuality() ? "penumbra" : "this module", ...quality() },
     swaying: currentMurals().filter(e => e.sway).map(e => e.id),
@@ -1232,7 +1237,16 @@ Hooks.once("init", () => {
   // The panel kit's look (prefix pwm), once.
   try { kit.installStyles(); } catch (err) { console.error(`${MODULE_ID} | panel kit styles`, err); }
   // The scene's images start loading as soon as it's drawn (each light is drawn again once they're in).
-  Hooks.on("canvasReady", () => { deletedWalls.clear(); murals.dirty = true; currentMurals(); queueAll(); });
+  Hooks.on("canvasReady", () => { deletedWalls.clear(); murals.dirty = true; currentMurals(); queueAll(); warmUp(canvas.app?.renderer); });
+  // 0.75.0 (the user: a 3 second wait the first time a wall becomes a mural): when a wall sheet opens on a wall
+  // with no mural yet, the default image (what ticking Mural puts in) is got ready while the sheet is read, at both
+  // sizes (the light's and sight's), in idle time.
+  Hooks.on("renderWallConfig", app => {
+    const doc = app?.document ?? app?.object;
+    if (muralFlags(doc)) return;
+    const go = () => { try { imageFor(DEFAULT_IMAGE); imageFor(DEFAULT_IMAGE, EYE_IMAGE); } catch { /* not yet */ } };
+    if (typeof requestIdleCallback === "function") requestIdleCallback(go, { timeout: 1500 }); else setTimeout(go, 200);
+  });
   // Swaying lights skipped while off screen (0.11.0) catch up as soon as the view comes to them.
   // A directional light's mask covers the view (0.17.1): look again (drawn only if its snapped rect moved).
   Hooks.on("canvasPan", () => {

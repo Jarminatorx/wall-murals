@@ -102,6 +102,13 @@ const result = await page.evaluate(async havePenumbra => {
   };
   const blurs = new Map([[stacked, blurOf]]);
 
+  // 0.75.0: the shader handed to the browser ahead of the first draw (warmUp), without waiting on it.
+  {
+    const t0 = performance.now(), w = R.warmUp(renderer), took = performance.now() - t0;
+    check("0.75 warmUp: starts without error, returns at once (no compile waited on)", w.started && !w.error && (w.how === "parallel" || w.how === "no parallel compile") && took < 500, JSON.stringify({ ...w, took: Math.round(took) }));
+    if (w.how === "parallel") { for (let i = 0; i < 300 && w.ms === null && !w.error; i++) await new Promise(r => requestAnimationFrame(r)); check("0.75 warmUp: the browser finishes it in the background", w.ms !== null && !w.error, JSON.stringify(w)); }
+    check("0.75 warmUp: once only", R.warmUp(renderer) === w);
+  }
   const painter = new R.MuralPainter(renderer);
   const read = rt => renderer.extract.pixels(rt);
 

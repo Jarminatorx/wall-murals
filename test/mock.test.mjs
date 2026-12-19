@@ -670,6 +670,19 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("closeWallConfig", sheetApp);
   M.flush();
   await new Promise(r => requestAnimationFrame(r));
+  // 0.75.0 (the user: a wait the first time a wall becomes a mural): a sheet opened on a wall with no mural gets the
+  // default image ready at both sizes, in idle time; diagnose reports the first draw and each image's times.
+  {
+    const plainDoc = { id: "plain75", c: [0, 0, 100, 0], flags: {} }, f75 = document.createElement("form");
+    const ids = () => [...M._test.images.keys()].filter(k => k.startsWith("modules/penumbra-wall-murals/assets/stained-glass.webp|"));
+    const had = ids().length;
+    Hooks.callAll("renderWallConfig", { document: plainDoc, setPosition: () => {} }, f75);
+    for (let i = 0; i < 40 && ids().length < 2; i++) await new Promise(r => setTimeout(r, 50));
+    check("0.75 sheet on a plain wall: the default image readied at both sizes", ids().length >= Math.min(2, had + 2) && ids().some(k => k.endsWith("|1024")), JSON.stringify(ids()));
+    Hooks.callAll("closeWallConfig", { document: plainDoc }); f75.remove();
+    const dg = game.modules.get("penumbra-wall-murals").api.diagnose();
+    check("0.75 diagnose: first draw and image times", dg.firstDraw && "warm" in dg.firstDraw && "firstPaintMs" in dg.firstDraw && dg.images.every(i => "loadMs" in i && "prepMs" in i), JSON.stringify(dg.firstDraw));
+  }
   check("closed: the window stays, with no wall (and unpinned)", PW.previewWindow()?.rendered && !PW.previewWindow().ctl && !PW.previewWindow().pinned && !!document.querySelector(".pwm-preview-app .pwm-pv-empty"));
   await PW.previewWindow().close();
   check("closed: the window's place and size remembered", !!localStorage.getItem("penumbra-wall-murals.preview.position") && !PW.previewWindow());
@@ -1147,7 +1160,7 @@ const result = await page.evaluate(async () => {
     M.glassOf(gdoc({}, paneImg));
     await new Promise(r => setTimeout(r, 300));
     const amber = M.glassOf(gdoc({}, paneImg));
-    check("glassOf: stained glass: its colour, warm, half through", amber && amber.mean[0] > amber.mean[2] && amber.strength > 0.3 && amber.color.startsWith("#ff") && near(amber.transmission, 0.5, 0.03), JSON.stringify(amber));
+    check("glassOf 0.75: stained glass: its colour, warm; half glass: (1 − 0.5) + 0.5 × amber", amber && amber.mean[0] > amber.mean[2] && amber.strength > 0.3 && amber.color.startsWith("#ff") && near(amber.transmission, 1, 0.03) && near(amber.mean[1], 0.75, 0.03), JSON.stringify(amber));
     check("glassOf: Gain 0: clear, uncoloured where solid", (g => g && g.strength < 1e-6 && near(g.transmission, 1))(M.glassOf(gdoc({ alphaGain: 0 }))));
     check("glassOf: Tint: tintStrength 1, the colour given", (g => g && g.tint === "#80c0ff" && g.tintStrength === 1)(M.glassOf(gdoc({ tint: "#80c0ff" }, paneImg))) && M.glassOf(gdoc({}, paneImg)).tintStrength === 0);
     check("glassOf: no mural, null", M.glassOf({ id: "n", flags: {} }) === null);

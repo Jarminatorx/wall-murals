@@ -175,7 +175,8 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
     // (densF), mixed towards clear by dens ÷ densF (mural-geometry.js texelModel).
     float densF = densFullOf(a), fG = densF > 1e-6 ? clamp(dens / densF, 0.0, 1.0) : 0.0;
     float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(densF / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW * ((gMode > 1.5 && gMode < 2.5) || uSharp > 0.5 ? uSight.y : 1.0);   // 0.48.0: Sight tint (0.59.0: the rebuild's too)
-    img = clamp(vec3(1.0) - fG * (vec3(1.0) - (1.0 - densF) * (vec3(1.0 - kc) + kc * rgb * uTint)), 0.0, 1.0);
+    // 0.75.0 (option B; mural-geometry.js texelModel): the part with no glass + the glass's part in its own colour.
+    img = clamp(vec3(1.0) - fG * (vec3(1.0) - ((1.0 - densF) + densF * kc * rgb * uTint)), 0.0, 1.0);
     if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
   }
   return img;
@@ -582,6 +583,54 @@ function addBlend(renderer) {
   return id;
 }
 
+/*
+ * 0.75.0 (the user: about 3 seconds before the scene updates the first time a wall becomes a mural): the mural
+ * shader is big, and the browser compiles it the first time it's drawn (Windows' Direct3D compiler slowest). warmUp
+ * hands the same two programs to the browser ahead of time, with KHR_parallel_shader_compile so nothing waits: the
+ * browser keeps what it compiled (its program cache, keyed by the source), so PIXI's own compile at the first draw
+ * finds it done. PIXI links twice (without, then with the attribute bound), so both are warmed. Without the
+ * extension nothing is done (a compile there would freeze the page now instead of later). `warm` reports it.
+ */
+export const warm = { started: false, how: null, ms: null, error: null };
+export function warmUp(renderer) {
+  const gl = renderer?.gl;
+  if (warm.started || !gl || typeof gl.createProgram !== "function") return warm;
+  warm.started = true;
+  try {
+    const ext = gl.getExtension("KHR_parallel_shader_compile");
+    if (!ext) { warm.how = "no parallel compile"; return warm; }
+    warm.how = "parallel";
+    const t0 = performance.now(), jobs = [];
+    for (const p of [PIXI.Program.from(DRAW_VERT, DRAW_FRAG), PIXI.Program.from(DRAW_VERT, GROUP_FRAG)]) {
+      const vs = gl.createShader(gl.VERTEX_SHADER), fs = gl.createShader(gl.FRAGMENT_SHADER);
+      gl.shaderSource(vs, p.vertexSrc); gl.compileShader(vs);
+      gl.shaderSource(fs, p.fragmentSrc); gl.compileShader(fs);
+      for (const bind of [false, true]) {
+        const pr = gl.createProgram();
+        gl.attachShader(pr, vs); gl.attachShader(pr, fs);
+        if (bind) gl.bindAttribLocation(pr, 0, "aPos");
+        gl.linkProgram(pr);
+        jobs.push(pr);
+      }
+      jobs.shaders = [...(jobs.shaders ?? []), vs, fs];
+    }
+    const poll = () => {
+      try {
+        if (gl.isContextLost?.()) return;
+        if (!jobs.every(pr => gl.getProgramParameter(pr, ext.COMPLETION_STATUS_KHR))) { requestAnimationFrame(poll); return; }
+        for (const pr of jobs) gl.deleteProgram(pr);
+        for (const sh of jobs.shaders ?? []) gl.deleteShader(sh);
+        warm.ms = Math.round(performance.now() - t0);
+      } catch (err) { warm.error = String(err); }
+    };
+    requestAnimationFrame(poll);
+  } catch (err) { warm.error = String(err); }
+  return warm;
+}
+
+/** 0.75.0: how long the first paint took (it includes PIXI compiling the shader, if the browser hadn't). */
+export const firstPaint = { ms: null };
+
 export class MuralPainter {
   constructor(renderer) {
     this.renderer = renderer;
@@ -606,7 +655,15 @@ export class MuralPainter {
    * (mural-geometry pointRig / directionalRig), from `items`: [{ mural,
    * texture (PIXI.Texture), footprint (flat polygon, or null = the whole rect) }].
    */
-  paint(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeSize = 0, sharp = false } = {}) {
+  paint(rt, layout, rig, items, opts = {}) {
+    if (firstPaint.ms !== null || !items?.length) return this.paintNow(rt, layout, rig, items, opts);
+    const t0 = performance.now();
+    const out = this.paintNow(rt, layout, rig, items, opts);
+    firstPaint.ms = Math.round(performance.now() - t0);
+    return out;
+  }
+
+  paintNow(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeSize = 0, sharp = false } = {}) {
     const r = this.renderer;
     const base = rt.baseTexture;
     if (base.clear?.setValue) base.clear.setValue([1, 1, 1, 1]); else base.clearColor = [1, 1, 1, 1];

@@ -670,7 +670,11 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   const { d: dF, k: kF0 } = alphaGrade(a, { ...look, alphaGain: 1 });
   const f = dF > 1e-6 ? Math.min(1, Math.max(0, d / dF)) : 0, kc = kF0 * P;
   const fade = x => cl(1 - f * (1 - x));
-  const T = [r, g, b].map((c, i) => fade((1 - dF) * (1 - kc + kc * c * t[i])));
+  // 0.75.0 (the user chose option B): the alpha is how much glass there is, the colour is that glass's own colour.
+  // What passes = the part with no glass (1 − d) + the glass's part in its colour (d × rgb × Tint). Black glass
+  // casts the alpha's shadow (no longer a second alpha); white glass changes nothing. The colour counts on the panes
+  // only (kc): a solid (lead, a painting at alpha 1) and the rim between a hole and a solid stay their density's.
+  const T = [r, g, b].map((c, i) => fade((1 - dF) + dF * kc * c * t[i]));
   // 0.48.0 (the user: the light from a window as it is, but more or less hiding for sight): sight's own density
   // (× Sight density) and how much its colour tints the view (Sight tint); the light above as it was.
   // 0.64.0 (the user: Sight density should fade as Gain does): below 1 the texel at Sight density 1 is mixed
@@ -678,7 +682,7 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   const dS = sightDens(d, look), dSF = sightDens(dF, { ...look, sightDensity: Math.max(1, look?.sightDensity ?? 1) });
   const fS = dSF > 1e-6 ? Math.min(1, Math.max(0, dS / dSF)) : 0, fadeS = x => cl(1 - fS * (1 - x));
   const kS = kc * sightTintOf(look) * Math.min(1, dSF / HOLE_ALPHA) / Math.max(1e-6, Math.min(1, dF / HOLE_ALPHA));
-  const O = [r, g, b].map((c, i) => fadeS((1 - dSF) * (1 - kS + kS * c * t[i])));
+  const O = [r, g, b].map((c, i) => fadeS((1 - dSF) + dSF * kS * c * t[i]));   // 0.75.0: as the light (option B)
   return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), glass: 1 };
 }
 

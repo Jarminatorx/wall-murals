@@ -674,11 +674,11 @@ function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0)
     soft.decode.shader.uniforms.uL = lt;
     drawQuad(soft.decode, ort, layout, renderer);
   }
-  // Step 2 (0.51.0): hidden only where the mural is solid: the same drawing with the colour taken out (Gain 0, Lift
-  // 1: every pane white, so what passes is 1 − density, Fill and Thickness as the light has them), cut sharply at
+  // Step 2 (0.51.0): hidden only where the mural is solid: the same drawing with the colour taken out (0.75.0: Gain 0,
+  // Lift 0: every pane black glass, so what passes is 1 − density, Fill and Thickness as the light has them), cut sharply at
   // SOLID_CUT. Lead and a solid Fill hide; every pane, however dense or dark, is seen (tinted by the overlay).
   const pl = poolRt(n, "pl", layout);
-  const plain = it.map(i => ({ ...i, mural: { ...i.mural, look: { ...(i.mural?.look ?? {}), colourGain: 0, colourGamma: 1, colourLift: 1, colourInvert: false, saturation: 1, tint: "#ffffff" } } }));
+  const plain = it.map(i => ({ ...i, mural: { ...i.mural, look: { ...(i.mural?.look ?? {}), colourGain: 0, colourGamma: 1, colourLift: 0, colourInvert: false, saturation: 1, tint: "#ffffff" } } }));
   P.paint(pl, layout, rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: ls, sharp: true });
   if (!soft.solid || soft.solid.destroyed) soft.solid = quad(SOLID_FRAG, {});
   // Step 3 (0.55.0): the soft edge on the mural's outline only, as wide as Foundry's own on its walls (its blur
