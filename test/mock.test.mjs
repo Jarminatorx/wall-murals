@@ -1285,6 +1285,13 @@ const result = await page.evaluate(async () => {
     await until(() => refreshed > 0 && perceived.some(o => o.initializeVision));   // the refresh comes on the next frame
     check("sight: vision refreshed (edges, then perception)", refreshed > 0 && perceived.some(o => o.initializeVision));
     check("sight: no flags v14 calls obsolete (refreshEdges)", perceived.every(o => !("refreshEdges" in o)));
+    // 0.75.1: with v14's getEdges (it works the intersections out itself) the deprecated refresh isn't called.
+    edges.getEdges = () => [];
+    const r0 = refreshed, p0 = perceived.length;
+    Hooks.callAll("canvasReady");
+    await until(() => perceived.length > p0);
+    check("0.75.1 sight: no CanvasEdges#refresh where getEdges is (v14), vision still refreshed", refreshed === r0 && perceived.length > p0, JSON.stringify([refreshed, r0, perceived.length, p0]));
+    delete edges.getEdges;
     check("sight: the API gives the runs", game.modules.get("penumbra-wall-murals").api.sightOf(sw)?.runs?.map(r => r.kind).join() === "block,open,block");
     // A tall token (eyes over the wall's 10 ft top): no pieces, all seen past.
     const tok = { document: { elevation: 8, width: 1, height: 1, flags: {}, sight: { enabled: true } }, isOwner: true };

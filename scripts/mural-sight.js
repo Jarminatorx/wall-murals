@@ -270,7 +270,9 @@ function queueRefresh() {
   refreshQueued = true;
   const go = () => {
     refreshQueued = false;
-    for (const E of touched) try { E.refresh?.(); } catch (err) { console.warn(`${MODULE_ID} | edges refresh`, err); }
+    // 0.75.1 (the user: v14's warning "CanvasEdges#refresh has been deprecated"): v14 works the intersections out
+    // itself in getEdges after our set / delete; refresh only where there's no getEdges (before v14).
+    for (const E of touched) try { if (typeof E.getEdges !== "function") E.refresh?.(); } catch (err) { console.warn(`${MODULE_ID} | edges refresh`, err); }
     touched.clear();
     const light = lightTouched; lightTouched = false;
     try { canvas?.perception?.update?.({ initializeVision: true, refreshVision: true, ...(light ? { initializeLighting: true, refreshLighting: true } : {}) }); } catch { /* no canvas */ }
