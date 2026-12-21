@@ -64,6 +64,7 @@ function screenMask() {
 let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null,
   ort: null, overlay: null,     // 0.20.0: the overlay (what each pane lets by, in its colour) and its sprite
+  prt: null, paint: null,       // 0.77.0: the paint the view shows on the mural (added after the overlay) and its sprite
   grt: null, glassOn: false };  // 0.24.0: the glass share seen (Bars are glass with Frost or Ripple: the glass view's mask)
 export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, doorsAnnounced: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
 /** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
@@ -314,7 +315,7 @@ export function seenMask() {
  */
 export function overlayMask() {
   if (!deps || state.failed || !state.ort || state.ort.destroyed || !state.layout || !active() || debugFlags.overlay === false) return null;
-  return { texture: state.ort, rect: state.layout.rect };
+  return { texture: state.ort, rect: state.layout.rect, paint: state.paintOn && state.prt && !state.prt.destroyed ? state.prt : null };   // 0.77.0: paint
 }
 
 /** Foundry's vision mask, if this Foundry has one we can draw into. */
@@ -557,7 +558,7 @@ void main() {
 }`;
 /** The items as if each mural were solid where it stands (its outline): alpha 1 everywhere, Fill solid. */
 const solidItems = items => items.map(it => ({ ...it, mural: { ...it.mural, look: { ...(it.mural?.look ?? {}), alphaLift: 1, alphaGain: 1, alphaInvert: false, alphaGamma: 1, sightDensity: 1, fillOpacity: 1 } } }));
-const soft = { gauss: null, mesh: null, decode: null, solid: null };
+const soft = { gauss: null, mesh: null, decode: null, solid: null, paint: null };
 
 /*
  * 0.49.1 (the user's look at 0.49.0: the lead's core no longer black, a gap between the outline and its soft edge,
@@ -575,6 +576,16 @@ void main() {
   vec4 m = texture2D(uL, vUv);
   vec3 t = m.a > 1e-4 ? clamp(m.rgb / m.a, 0.0, 1.0) : vec3(0.0);
   gl_FragColor = vec4(t, 1.0);
+}`;
+/** 0.77.0: the paint pass decoded: what it "stopped" (1 − t) is the paint, added to the view. */
+const PAINT_DECODE_FRAG = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uL;
+void main() {
+  vec4 m = texture2D(uL, vUv);
+  vec3 t = m.a > 1e-4 ? clamp(m.rgb / m.a, 0.0, 1.0) : vec3(1.0);
+  gl_FragColor = vec4(vec3(1.0) - t, 1.0);
 }`;
 /** 0.51.0: what passes below this (0–1) is solid: hidden. Lead and Fill at 1 pass 0; the glass lab's densest pane 0.15. */
 export const SOLID_CUT = 0.05;
@@ -656,7 +667,7 @@ const outlineBlur = layout => outlineBlurPx() / Math.max(1e-3, layout.texel * (c
 
 /** The rebuild (0.50.0–0.57.0, steps 1–4) for one eye: its overlay into `ort` (if any) and its mask into `rt`;
  *  pool slot `n` (0.58.0: one per eye, several eyes combined after). */
-function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0) {
+function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0, prt = null) {
   // 0.50.0, the rebuild, step 1 (the user, 12-15: "an eye shadow that is exactly the same as a light shadow (bulb
   // size 0.0)"): the light's own drawing from the eyes, a point bulb, decoded as the light shader decodes it
   // (colour ÷ alpha), multiplies the view.
@@ -667,19 +678,28 @@ function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0)
   // what moves the eye near a wall.
   const it = items.map(i => ({ ...i, eyeSize: 0, rig: EYE_AS_BULB && i.eyeSize > 0 && i.rig ? { ...i.rig, bulb: i.eyeSize / 2 } : i.rig }));
   const ls = it.some(i => i.rig?.bulb > 0) ? EYE_SAMPLES : 1;
-  const lt = poolRt(n, "lt", layout);
-  P.paint(lt, layout, rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: ls, sharp: true });
-  if (ort) {
-    if (!soft.decode || soft.decode.destroyed) soft.decode = quad(LIGHT_DECODE_FRAG, {});
-    soft.decode.shader.uniforms.uL = lt;
-    drawQuad(soft.decode, ort, layout, renderer);
-  }
   // Step 2 (0.51.0): hidden only where the mural is solid: the same drawing with the colour taken out (0.75.0: Gain 0,
-  // Lift 0: every pane black glass, so what passes is 1 − density, Fill and Thickness as the light has them), cut sharply at
-  // SOLID_CUT. Lead and a solid Fill hide; every pane, however dense or dark, is seen (tinted by the overlay).
+  // Lift 0: black, so no tint (0.76.0) and what passes is 1 − density, Fill and Thickness as the light has them), cut
+  // sharply at SOLID_CUT. Lead and a solid Fill hide; every pane, however dense or dark, is seen.
   const pl = poolRt(n, "pl", layout);
   const plain = it.map(i => ({ ...i, mural: { ...i.mural, look: { ...(i.mural?.look ?? {}), colourGain: 0, colourGamma: 1, colourLift: 0, colourInvert: false, saturation: 1, tint: "#ffffff" } } }));
   P.paint(pl, layout, rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: ls, sharp: true });
+  // 0.77.0 (the user: sight as a painted sheet): what's behind the mural shows through by 1 − density, uncoloured
+  // (the overlay: the plain drawing, decoded), and the mural's own colour is painted over it by its density (the paint
+  // pass, added after). Lift 1 an all-white sheet; Sight tint how much paint (0: only darker). Was (0.50.0): the
+  // light's drawing from the eyes, multiplied in.
+  if (ort) {
+    if (!soft.decode || soft.decode.destroyed) soft.decode = quad(LIGHT_DECODE_FRAG, {});
+    soft.decode.shader.uniforms.uL = pl;
+    drawQuad(soft.decode, ort, layout, renderer);
+  }
+  if (prt) {
+    const pt = poolRt(n, "pt", layout);
+    P.paint(pt, layout, rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: ls, sharp: true, paint: true });
+    if (!soft.paint || soft.paint.destroyed) soft.paint = quad(PAINT_DECODE_FRAG, {});
+    soft.paint.shader.uniforms.uL = pt;
+    drawQuad(soft.paint, prt, layout, renderer);
+  }
   if (!soft.solid || soft.solid.destroyed) soft.solid = quad(SOLID_FRAG, {});
   // Step 3 (0.55.0): the soft edge on the mural's outline only, as wide as Foundry's own on its walls (its blur
   // on the vision mask, which no longer touches ours since 0.54.0): the same cut drawn for the mural as if solid
@@ -707,14 +727,16 @@ function paintEyes(p, layout, ss, out, renderer) {
   stats.eyes = p.eyes.length;
   out.softDone = false;
   out.noMask = false;
+  out.paintDone = false;
   if ((out.soft || out.fog) && newBuild()) {
     // 0.58.0: several eyes too: each eye's own drawing, then the one that sees most (pickInto, takeInto), as before.
-    if (p.eyes.length === 1) newEyeInto(P, o, p.rig, p.eyes[0].items, out.rt, out.ort ?? null, layout, renderer, !!out.fog, 0);
+    if (p.eyes.length === 1) newEyeInto(P, o, p.rig, p.eyes[0].items, out.rt, out.ort ?? null, layout, renderer, !!out.fog, 0, out.prt ?? null);
     else {
-      const M = [], L = [], O = [];
+      const M = [], L = [], O = [], A = [];
       p.eyes.forEach(({ er, items }, i) => {
-        const m0 = poolRt(i, "m0", layout), t = poolRt(i, "o", layout), m = poolRt(i, "m", layout);
-        newEyeInto(P, o, er.rig, items, m0, t, layout, renderer, !!out.fog, i);
+        const m0 = poolRt(i, "m0", layout), t = poolRt(i, "o", layout), m = poolRt(i, "m", layout), pa = out.prt ? poolRt(i, "pa", layout) : null;
+        newEyeInto(P, o, er.rig, items, m0, t, layout, renderer, !!out.fog, i, pa);
+        if (pa) A.push(pa);
         if (!combine.clarity || combine.clarity.destroyed) combine.clarity = quad(CLARITY_FRAG, {});
         combine.clarity.shader.uniforms.uM = m0; combine.clarity.shader.uniforms.uO = t;
         drawQuad(combine.clarity, m, layout, renderer);
@@ -723,7 +745,9 @@ function paintEyes(p, layout, ss, out, renderer) {
       });
       pickInto(out.rt, M, L, layout, renderer);
       if (out.ort) takeInto(out.ort, O, layout, renderer);
+      if (out.prt && A.length) takeInto(out.prt, A, layout, renderer);   // 0.77.0: the same eye's paint
     }
+    out.paintDone = !!out.prt;
     out.softDone = true;   // multiplied in unfiltered: its soft outline drawn in already
     return;
   }
@@ -795,6 +819,9 @@ export function update() {
       // 0.20.0: the overlay, over the same rect (same layout and samples, so its edges meet the mask's).
       if (!state.ort || state.ort.destroyed) state.ort = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
       else if (state.ort.width !== layout.tw || state.ort.height !== layout.th) state.ort.resize(layout.tw, layout.th);
+      // 0.77.0: the paint, over the same rect (the rebuild only; the old build leaves it unpainted).
+      if (!state.prt || state.prt.destroyed) state.prt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
+      else if (state.prt.width !== layout.tw || state.prt.height !== layout.th) state.prt.resize(layout.tw, layout.th);
       try {
         // 0.24.0: the glass share seen, only while a Bars-are-glass mural has Frost or Ripple (one more pass).
         if (p.glassView) {
@@ -802,8 +829,9 @@ export function update() {
           else if (state.grt.width !== layout.tw || state.grt.height !== layout.th) state.grt.resize(layout.tw, layout.th);
         }
         // 0.29.0: every eye's (paintEyes).
-        const out = { rt: state.rt, ort: state.ort, grt: p.glassView ? state.grt : null, soft: true };
+        const out = { rt: state.rt, ort: state.ort, prt: state.prt, grt: p.glassView ? state.grt : null, soft: true };
         paintEyes(p, layout, ss, out, renderer);
+        state.paintOn = out.paintDone;   // 0.77.0
         state.softDone = out.softDone;   // 0.49.0: the outline already soft (no blur on the sprite)
         state.noMask = out.noMask;       // 0.50.0: the rebuild's step 1 hides nothing
         state.glassOn = !!p.glassView;
@@ -1089,7 +1117,41 @@ function attachPink() {
   if (sp.parent !== parent) parent.addChildAt(sp, 0);
 }
 
+/**
+ * 0.77.0: the paint sprite, added (ADD) right after the overlay: the view = what's behind × the overlay + the paint.
+ * In the same place, so Foundry's fog and interface come after it as after the overlay.
+ */
+function attachPaintSprite() {
+  const on = !!state.paintOn && state.prt && !state.prt.destroyed && debugFlags.overlay !== false && debugFlags.paint !== false;
+  if (!on) { if (state.paint && !state.paint.destroyed) state.paint.visible = false; return; }
+  if (!state.paint || state.paint.destroyed) {
+    state.paint = new PIXI.Sprite(state.prt);
+    state.paint.name = `${MODULE_ID}.eyePaint`;
+    state.paint.eventMode = "none";
+  }
+  const a = state.paint, [x, y, w, h] = state.layout.rect;
+  if (a.texture !== state.prt) a.texture = state.prt;
+  a.position.set(x, y);
+  a.width = w; a.height = h;
+  a.blendMode = PIXI.BLEND_MODES.ADD;
+  a.visible = true;
+  a.zIndex = state.overlay?.zIndex ?? 0;
+  const o = state.overlay;
+  if (!o?.parent || !o.visible) { a.visible = false; return; }
+  const want = o.parent.getChildIndex(o) + 1;
+  if (a.parent !== o.parent || o.parent.children[want] !== a) {
+    a.parent?.removeChild(a);
+    o.parent.addChildAt(a, Math.min(o.parent.getChildIndex(o) + 1, o.parent.children.length));
+    stats.paintAttached = (stats.paintAttached ?? 0) + 1;
+  }
+}
+
 function attachOverlay(renderer) {
+  attachOverlayOnly(renderer);
+  attachPaintSprite();
+}
+
+function attachOverlayOnly(renderer) {
   attachPink();
   if (!state.ort || state.ort.destroyed) return;
   if (!state.overlay || state.overlay.destroyed) {
@@ -1109,7 +1171,9 @@ function attachOverlay(renderer) {
   if (z !== null) o.zIndex = z;   // a parent sorting by zIndex: last in the environment, else just under the interface
   if (place.last) {
     // The environment's last child: reinsert only when something came after it.
-    if (o.parent !== parent || parent.children[parent.children.length - 1] !== o) {
+    // (0.77.0: the paint sprite may follow it.)
+    const kids = parent.children, n = kids.length;
+    if (o.parent !== parent || !(kids[n - 1] === o || (kids[n - 1] === state.paint && kids[n - 2] === o))) {
       if (o.parent) o.parent.removeChild(o);
       parent.addChild(o);
       stats.overlayAttached = (stats.overlayAttached ?? 0) + 1;
@@ -1119,7 +1183,8 @@ function attachOverlay(renderer) {
   // Right before the interface (or the transition overlay): reinsert only when it isn't there already.
   const before = parent.children[place.at] ?? null;
   const i = o.parent === parent ? parent.getChildIndex(o) : -1;
-  if (i < 0 || (before !== null && parent.children[i + 1] !== before && before !== o)) {
+  const next = parent.children[i + 1];
+  if (i < 0 || (before !== null && next !== before && before !== o && !(next === state.paint && parent.children[i + 2] === before))) {
     if (i >= 0) parent.removeChild(o);
     const at = before ? parent.getChildIndex(before) : parent.children.length;
     parent.addChildAt(o, at);
@@ -1176,6 +1241,7 @@ function hiddenBlend(renderer) {
 
 function off() {
   if (state.overlay && !state.overlay.destroyed) state.overlay.visible = false;
+  if (state.paint && !state.paint.destroyed) state.paint.visible = false;   // 0.77.0
   if (state.sprite && !state.sprite.destroyed && state.sprite.visible) {
     state.sprite.visible = false;
     const m = state.sprite.parent;
@@ -1500,6 +1566,7 @@ function tearDown() {
   state.overlay?.destroy();
   state.ort?.destroy(true);
   state.overlay = state.ort = null;
+  state.paint?.parent?.removeChild(state.paint); state.paint?.destroy(); state.prt?.destroy(true); state.paint = state.prt = null; state.paintOn = false;   // 0.77.0
   state.grt?.destroy(true); state.grt = null; state.glassOn = false;
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;
@@ -1707,4 +1774,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { fogLook, eyeDebug, stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees };
+export const _test = { fogLook, eyeDebug, stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees, overlayMask };

@@ -1,10 +1,21 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.76.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.77.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.77.0 (2026-12-20: sight as a painted sheet)
+
+- **The user:** yes to the painted sheet (0.75.0's option sheet, bottom row): a token sees the mural's own colour painted over what's behind, as solid as its alpha; Colour Lift 1 an all-white sheet.
+- **Now (the rebuild, Sight shadow New):** the view past a mural = what's behind × (1 − density) + paint, paint = the graded colour itself (not its hue) × density × Tint × Sight tint, on the panes (kc: not holes, solids or the rim; the lead is hidden anyway).
+  - The overlay is now the plain drawing decoded (the solid cut's own: black colour, no tint): 1 − density, uncoloured. Was (0.50.0): the light's drawing from the eyes.
+  - A paint pass (`uPaint` in the mural shader: what it "stops" is 1 − paint, so thickness and several murals multiply as the light's do; Fill paints its colour × opacity; no shimmer) decoded by `PAINT_DECODE_FRAG` into `state.prt`, drawn by a sprite `eyePaint` with ADD right after the overlay (same parent; the overlay's "already in place" checks allow it there, so neither moves each frame). Several eyes: each eye's paint, the picked eye's taken (`takeInto`). The old build draws no paint.
+  - Frost's view (mural-glass-view.js): `overlayMask().paint` as `uPa`; the blurred paint taken out of the blurred copy, what's behind put right by the overlay as before, the sharp paint added back.
+  - Sight tint now means how much paint (0: only darker). The paint isn't lit by the scene: a painted mural shows its colour at any darkness, as the overlay always has (the user: sight is irrelevant to the light).
+  - CPU twin: texelModel's `seen` and `paint`.
+- **Tests:** geometry 268 (+5: seen and paint; Lift ±1; Sight tint; a hole), pattern 35, render 150 (+1: the paint pass against the CPU on the red pane), glass view 26, mock 488 (+3: the paint sprite after the overlay, ADD, not moved each frame; none with the old build); Penumbra's 3 + 8 skipped. ALL PASSED.
 
 ## 0.76.0 (2026-12-20: option C: alpha blocks the light, colour only tints it)
 

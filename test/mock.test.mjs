@@ -1773,6 +1773,17 @@ const result = await page.evaluate(async () => {
       {
         game.settings.set("penumbra-wall-murals", "eyeBuild", "new"); ES.update();
         const ov = ES.state.overlay, sp2 = ES.state.sprite;
+        // 0.77.0: the paint sprite, added right after the overlay (the view = behind × overlay + paint), the rebuild only.
+        {
+          // (The mock has no environment group to place the overlay in: a holder stands in for it.)
+          const holder = new PIXI.Container(), wasP = ov?.parent ?? null;
+          if (ov && !wasP) { holder.addChild(new PIXI.Container()); holder.addChild(ov); holder.addChild(new PIXI.Container()); ES.update(); }
+          const pa = ES.state.paint, par = ov?.parent;
+          check("0.77 paint: its sprite right after the overlay, added, shown with the rebuild", !!pa && pa.visible && pa.blendMode === PIXI.BLEND_MODES.ADD && par && pa.parent === par && par.getChildIndex(pa) === par.getChildIndex(ov) + 1 && ES.overlayMask()?.paint === ES.state.prt, JSON.stringify([!!pa, pa?.visible, pa?.blendMode, par && pa && par.getChildIndex(pa) - par.getChildIndex(ov), ES.state.paintOn, !!ov?.parent, ov?.visible, !!pa?.parent]));
+          const n0 = ES.stats.paintAttached ?? 0, o0 = ES.stats.overlayAttached ?? 0; ES.update(); ES.update();
+          check("0.77 paint: not moved again frame after frame", (ES.stats.paintAttached ?? 0) === n0 && (ES.stats.overlayAttached ?? 0) === o0, JSON.stringify([n0, ES.stats.paintAttached, o0, ES.stats.overlayAttached]));
+          if (!wasP) { ov?.parent?.removeChild(ov); pa?.parent?.removeChild(pa); }
+        }
         const rt2 = PIXI.RenderTexture.create({ width: 2000, height: 1500 });
         const c2 = new PIXI.Container(); c2.addChild(new PIXI.Graphics().beginFill(0xffffff).drawRect(0, 0, 2000, 1500).endFill());
         const wasO = ov?.parent; if (ov) c2.addChild(ov);
@@ -1793,6 +1804,7 @@ const result = await page.evaluate(async () => {
         rt2.destroy(true);
         game.settings.set("penumbra-wall-murals", "eyeBuild", "current"); ES.update();
         check("0.50 step 1: back to current, the sprite shows again", ES.state.sprite.visible && !ES.state.noMask);
+        check("0.77 paint: none with the old build", !ES.state.paint?.visible && !ES.overlayMask()?.paint);
       }
       delete canvas.blur; delete canvas.createBlurFilter;
       ES.update();

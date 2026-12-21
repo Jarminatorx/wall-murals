@@ -676,6 +676,14 @@ for (const alt of [45, 30, 60]) {
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
   const T = o => G.transmissionAt(wall({ vivid: 1, ...o }), rig, 200, 50, red06);
   // 0.39.0: Vivid gone (the user: Colour's controls as Nuke's); Gain brightens instead.
+  // 0.77.0: the view past as a painted sheet: seen 1 − density, paint = colour × density × Sight tint.
+  { const M = (px, look = {}) => { const L = G.lookFrom(look); return G.texelModel(G.gradeTexel(px, L), L); };
+    check("0.77 paint: a red 0.6 pane at 0.5: seen 0.5, painted 0.3 red", near(M([0.6, 0, 0, 0.5]).seen, 0.5) && near(M([0.6, 0, 0, 0.5]).paint[0], 0.3) && near(M([0.6, 0, 0, 0.5]).paint[1], 0), M([0.6, 0, 0, 0.5]));
+    check("0.77 paint: Lift 1 an all-white sheet (0.5 white over half what's behind)", M([0.6, 0, 0, 0.5], { colourLift: 1 }).paint.every(v => near(v, 0.5)));
+    check("0.77 paint: Lift −1 none (only darker)", M([0.6, 0, 0, 0.5], { colourLift: -1 }).paint.every(v => near(v, 0)));
+    check("0.77 paint: Sight tint 0 none; 0.5 half", M([0.6, 0, 0, 0.5], { sightTint: 0 }).paint.every(v => near(v, 0)) && near(M([0.6, 0, 0, 0.5], { sightTint: 0.5 }).paint[0], 0.15));
+    check("0.77 paint: a clear hole none, seen all", M([1, 1, 1, 0]).paint.every(v => near(v, 0)) && near(M([1, 1, 1, 0]).seen, 1));
+  }
   check("0.76: red 0.6 at alpha 0.5: (1 − 0.5) × red's hue", near(T({})[0], 0.5) && near(T({})[1], 0), T({}));
   check("0.76: colour Gain 0 (black): the alpha's grey shadow, 0.5", T({ colourGain: 0 }).every(v => near(v, 0.5)), T({ colourGain: 0 }));
   check("0.76: colour Lift −1 and Lift 1 both the alpha's grey (0.5); the lead stays solid", T({ colourLift: -1 }).every(v => near(v, 0.5)) && T({ colourLift: 1 }).every(v => near(v, 0.5)) && G.transmissionAt(wall({ colourLift: 1 }), rig, 200, 50, () => [0, 0, 0, 1]).every(v => near(v, 0)));

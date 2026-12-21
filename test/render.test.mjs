@@ -171,6 +171,27 @@ const result = await page.evaluate(async havePenumbra => {
     if (shadow) check(`${name}: has a shadow`, shaded > 20, `shaded ${shaded}`);
   };
 
+  const lampHigh0 = G.pointRig({ x: 250, y: 0, z: 260, floor: 0, radius: 800 });
+  // 0.77.0 (sight as a painted sheet): the paint pass against the CPU's texelModel paint, on the red pane's texels
+  // (found where the light pass lets by what the CPU says the pane does).
+  {
+    const m = G.muralFrom({ vivid: 0, ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150 });
+    const items = [{ mural: m, texture: npm, footprint: G.footprint(m, lampHigh0) }];
+    const layout = G.maskLayout(items.map(i => i.footprint), [-600, -600, 1600, 1600], { minTexel: 4, maxSide: 256 });
+    const rL = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th }), rP = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th });
+    painter.paint(rL, layout, lampHigh0, items, { maxSteps: 24 });
+    painter.paint(rP, layout, lampHigh0, items, { maxSteps: 24, sharp: true, paint: true });
+    const L = read(rL), Pp = read(rP), look = m.look;
+    const cpu = G.texelModel(G.gradeTexel([220 / 255, 40 / 255, 40 / 255, 200 / 255], look), look);
+    let n = 0, err = 0;
+    for (let i = 0; i < layout.tw * layout.th; i++) {
+      const o = i * 4;
+      if (![0, 1, 2].every(c => Math.abs(L[o + c] / 255 - cpu.T[c]) < 0.03)) continue;
+      n++; err += Math.max(...[0, 1, 2].map(c => Math.abs(1 - Pp[o + c] / 255 - cpu.paint[c])));
+    }
+    check("0.77 paint pass: the red pane painted as the CPU says (colour × density)", n > 20 && err / n < 0.03 && cpu.paint[0] > 0.3, JSON.stringify({ n, err: n ? +(err / n).toFixed(4) : null, paint: cpu.paint.map(v => +v.toFixed(3)) }));
+    rL.destroy(true); rP.destroy(true);
+  }
   // 0.18.0: these are about where shadows fall: Vivid off (its own cases below).
   const mf = o => G.muralFrom({ vivid: 0, ...o });
   const bound = [-600, -600, 1600, 1600];

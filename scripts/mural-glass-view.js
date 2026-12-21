@@ -148,6 +148,13 @@ uniform float uSeenCut;
 uniform sampler2D uOv;              // 0.68.0: the eye shadow's overlay (rgb: what each pane lets by), over uOvRect (world px)
 uniform vec4 uOvRect;
 uniform float uOvBlur;              // 0.69.0: Frost's blur radius (world px), to blur the overlay as the copy was
+uniform sampler2D uPa;              // 0.77.0: the eye shadow's paint (added after the overlay), over uOvRect too
+vec3 paAt(vec2 w) {
+  if (uOvRect.z <= 0.0) return vec3(0.0);
+  vec2 g = (w - uOvRect.xy) / uOvRect.zw;
+  if (any(lessThan(g, vec2(0.0))) || any(greaterThan(g, vec2(1.0)))) return vec3(0.0);
+  return clamp(texture2D(uPa, g).rgb, vec3(0.0), vec3(1.0));
+}
 vec3 ovAt(vec2 w) {
   if (uOvRect.z <= 0.0) return vec3(1.0);
   vec2 g = (w - uOvRect.xy) / uOvRect.zw;
@@ -197,7 +204,7 @@ void main() {
     // sharp, and where the overlay is even (or absent) nothing changes.
     if (uOvRect.z > 0.0 && uOvBlur > 0.0) {
       // Weighted by what's seen, as the copy's blur was (else the hidden lead darkens it: bright rims in the panes).
-      vec3 ov = ovAt(w), ob = vec3(0.0);
+      vec3 ov = ovAt(w), ob = vec3(0.0), pb = vec3(0.0);
       float sw = 0.0;
       for (int k = 0; k < 16; k++) {
         float fk = float(k), r = uOvBlur * sqrt((fk + 0.5) / 16.0), t = fk * 2.39996;
@@ -208,10 +215,14 @@ void main() {
           if (all(greaterThanEqual(g, vec2(0.0))) && all(lessThanEqual(g, vec2(1.0))))
             s = smoothstep(uSeenCut - 0.03, uSeenCut + 0.03, texture2D(uSeen, g).r);
         }
-        ob += s * ovAt(q); sw += s;
+        ob += s * ovAt(q); pb += s * paAt(q); sw += s;
       }
       ob = sw > 1e-3 ? ob / sw : ov;
-      avg = min(avg * ov / max(ob, vec3(0.02)), max(avg, ov));
+      pb = sw > 1e-3 ? pb / sw : paAt(w);
+      // 0.77.0: the view = what's behind × the overlay + the paint: the blurred paint taken out, what's behind put
+      // right as before, and the paint added back sharp.
+      vec3 base = max(avg - pb, vec3(0.0));
+      avg = min(base * ov / max(ob, vec3(0.02)), max(base, ov)) + paAt(w);
     }
     // 0.72.0 (the user: the clear hole was frosted like the rest; "multiply the blur by the alpha"): the frosted view
     // laid over the sharp one by how dense the mural is there, from the overlay (1 − its brightest channel: a hole
@@ -265,7 +276,7 @@ function makeNode() {
   }
   const regionFilter = mode => new PIXI.Filter(undefined, REGION_FRAG, { uView: new Float32Array(4), uQ: new Float32Array(MAX_REGIONS * 8), uTint: new Float32Array(MAX_REGIONS * 3), uCount: 0, uSoft: 1, uMode: mode,
     uGlass: PIXI.Texture.WHITE, uGlassRect: new Float32Array(4), uBarsOnly: new Float32Array(MAX_REGIONS),
-    uSeen: PIXI.Texture.WHITE, uSeenRect: new Float32Array(4), uSeenCut: 0, uOv: PIXI.Texture.WHITE, uOvRect: new Float32Array(4), uOvBlur: 0 });
+    uSeen: PIXI.Texture.WHITE, uSeenRect: new Float32Array(4), uSeenCut: 0, uOv: PIXI.Texture.WHITE, uOvRect: new Float32Array(4), uOvBlur: 0, uPa: PIXI.Texture.EMPTY });
   class GlassView extends PIXI.Container {
     constructor() {
       super();
@@ -347,6 +358,7 @@ function makeNode() {
         // 0.68.0: with Frost, the overlay out before the blur and back after (none without Frost: nothing to keep sharp).
         const om = r0.frost > 0 ? deps.eyeOverlayMask?.() ?? null : null;
         u.uOv = om?.texture ?? PIXI.Texture.WHITE;
+        u.uPa = om?.paint ?? PIXI.Texture.EMPTY;   // 0.77.0
         u.uOvRect.set(om ? om.rect : [0, 0, 0, 0]);
         u.uOvBlur = om ? frostViewPx(r0.frost, grid) : 0;
         rs.forEach((r, k) => { for (let c = 0; c < 8; c++) u.uQ[k * 8 + c] = r.points[c]; u.uTint.set(r.tint.slice(0, 3), k * 3); u.uBarsOnly[k] = r.barsOnly ? 1 : 0; });
@@ -366,7 +378,7 @@ function makeNode() {
         { const v = S.renorm.uniforms;
           v.uView.set(u.uView); v.uQ.set(u.uQ); v.uTint.set(u.uTint); v.uCount = u.uCount; v.uSoft = u.uSoft;
           v.uGlass = u.uGlass; v.uGlassRect.set(u.uGlassRect); v.uBarsOnly.set(u.uBarsOnly);
-          v.uSeen = u.uSeen; v.uSeenRect.set(u.uSeenRect); v.uSeenCut = u.uSeenCut; v.uOv = u.uOv; v.uOvRect.set(u.uOvRect); v.uOvBlur = u.uOvBlur; }
+          v.uSeen = u.uSeen; v.uSeenRect.set(u.uSeenRect); v.uSeenCut = u.uSeenCut; v.uOv = u.uOv; v.uPa = u.uPa; v.uOvRect.set(u.uOvRect); v.uOvBlur = u.uOvBlur; }
         if (r0.ripple > 0) {
           S.ripple ??= new PIXI.Filter(undefined, RIPPLE_FRAG, { uView: new Float32Array(3), uRip: new Float32Array(3) });
           S.ripple.uniforms.uView.set([t.a, t.tx, t.ty]);

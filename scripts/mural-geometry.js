@@ -694,7 +694,10 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   const fS = dSF > 1e-6 ? Math.min(1, Math.max(0, dS / dSF)) : 0, fadeS = x => cl(1 - fS * (1 - x));
   const kS = kc * sightTintOf(look) * Math.min(1, dSF / HOLE_ALPHA) / Math.max(1e-6, Math.min(1, dF / HOLE_ALPHA));
   const O = hue.map((c, i) => fadeS((1 - dSF) * (1 - kS + kS * c * t[i])));   // 0.76.0: as the light (option C)
-  return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), glass: 1 };
+  // 0.77.0 (the user: sight as a painted sheet): the rebuild's view past the mural = what's behind × seen + paint:
+  // seen = 1 − the density (uncoloured), paint = the colour itself (not its hue) × the density × Tint × Sight tint.
+  const seen = fadeS(1 - dSF), paint = [r, g, b].map((c, i) => cl(fS * dSF * kS * c * t[i]));
+  return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), glass: 1, seen, paint };
 }
 
 /** How much sight gets by a texel (0.19.0): 1 − its density, whatever its colour (the eye shadow, sight runs). 0.24.0: all of it through glass bars. */
