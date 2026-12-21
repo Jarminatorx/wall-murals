@@ -656,6 +656,16 @@ export function texelTransmission(texel, look = LOOK_DEFAULTS) { return texelMod
  * - "bars": what the image draws (d) is glass in Tint, the rest clear: T = 1 − d (1 − Tint); sight all through.
  * - "gaps": what the image draws is solid, the rest glass in Tint: T = (1 − d) Tint; sight 1 − d.
  */
+/** 0.76.0: below this brightest channel a colour's hue fades to white (black tints nothing). */
+export const HUE_FLOOR = 0.05;
+/** 0.76.0: a colour at full strength (÷ its brightest channel), fading to white towards black. */
+export function hueOf(c) {
+  const m = Math.max(...c);
+  if (m <= 1e-6) return [1, 1, 1];
+  const w = Math.min(1, m / HUE_FLOOR);
+  return c.map(x => 1 - w + w * x / m);
+}
+
 export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   const { d, k } = alphaGrade(a, look), t = paneTint(look), mode = look.glassParts ?? "none";
   const cl = x => Math.min(1, Math.max(0, x)), P = cl(pane);
@@ -670,11 +680,12 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   const { d: dF, k: kF0 } = alphaGrade(a, { ...look, alphaGain: 1 });
   const f = dF > 1e-6 ? Math.min(1, Math.max(0, d / dF)) : 0, kc = kF0 * P;
   const fade = x => cl(1 - f * (1 - x));
-  // 0.75.0 (the user chose option B): the alpha is how much glass there is, the colour is that glass's own colour.
-  // What passes = the part with no glass (1 − d) + the glass's part in its colour (d × rgb × Tint). Black glass
-  // casts the alpha's shadow (no longer a second alpha); white glass changes nothing. The colour counts on the panes
-  // only (kc): a solid (lead, a painting at alpha 1) and the rim between a hole and a solid stay their density's.
-  const T = [r, g, b].map((c, i) => fade((1 - dF) + dF * kc * c * t[i]));
+  // 0.76.0 (the user, option C: "white (solid alpha) should block light"): the alpha is how much the mural blocks,
+  // the colour only the hue of what gets through: T = (1 − d) × hue × Tint, hue = the colour at full strength (÷ its
+  // brightest channel), white where it's black (fading in up to HUE_FLOOR, so near-black doesn't turn noisy). Alpha
+  // 1 blocks all; black or white colour leaves a plain grey by the alpha. kc as before (the panes only).
+  const hue = hueOf([r, g, b]);
+  const T = hue.map((c, i) => fade((1 - dF) * (1 - kc + kc * c * t[i])));
   // 0.48.0 (the user: the light from a window as it is, but more or less hiding for sight): sight's own density
   // (× Sight density) and how much its colour tints the view (Sight tint); the light above as it was.
   // 0.64.0 (the user: Sight density should fade as Gain does): below 1 the texel at Sight density 1 is mixed
@@ -682,7 +693,7 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   const dS = sightDens(d, look), dSF = sightDens(dF, { ...look, sightDensity: Math.max(1, look?.sightDensity ?? 1) });
   const fS = dSF > 1e-6 ? Math.min(1, Math.max(0, dS / dSF)) : 0, fadeS = x => cl(1 - fS * (1 - x));
   const kS = kc * sightTintOf(look) * Math.min(1, dSF / HOLE_ALPHA) / Math.max(1e-6, Math.min(1, dF / HOLE_ALPHA));
-  const O = [r, g, b].map((c, i) => fadeS((1 - dSF) + dSF * kS * c * t[i]));   // 0.75.0: as the light (option B)
+  const O = hue.map((c, i) => fadeS((1 - dSF) * (1 - kS + kS * c * t[i])));   // 0.76.0: as the light (option C)
   return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), glass: 1 };
 }
 

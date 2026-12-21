@@ -12,7 +12,7 @@
  *   keeps calls named penumbra…(vUvs) on the light's real position.
  */
 
-import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, FROST_LIGHT, HOLE_ALPHA, SOLID_EDGE, WHITE_AT, paneTint, bulbSamples, muralRig, tileMode } from "./mural-geometry.js";
+import { SIGHT, EYE_EDGE, LIGHT_FRONT, MAX_SAMPLES, STEPS_PER_TEXEL, LOOK_DEFAULTS, MAX_LIGHT_SAMPLES, BLUR_LEVELS, FROST_TAN, FROST_LIGHT, HOLE_ALPHA, SOLID_EDGE, WHITE_AT, HUE_FLOOR, paneTint, bulbSamples, muralRig, tileMode } from "./mural-geometry.js";
 import * as fx from "../kit/fx.js";
 
 /** The warp's uniforms with nothing to warp (fx.js: mode −1). */
@@ -175,8 +175,10 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
     // (densF), mixed towards clear by dens ÷ densF (mural-geometry.js texelModel).
     float densF = densFullOf(a), fG = densF > 1e-6 ? clamp(dens / densF, 0.0, 1.0) : 0.0;
     float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(densF / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW * ((gMode > 1.5 && gMode < 2.5) || uSharp > 0.5 ? uSight.y : 1.0);   // 0.48.0: Sight tint (0.59.0: the rebuild's too)
-    // 0.75.0 (option B; mural-geometry.js texelModel): the part with no glass + the glass's part in its own colour.
-    img = clamp(vec3(1.0) - fG * (vec3(1.0) - ((1.0 - densF) + densF * kc * rgb * uTint)), 0.0, 1.0);
+    // 0.76.0 (option C; mural-geometry.js texelModel / hueOf): (1 − density) × the colour's hue × Tint on the panes.
+    float mC = max(rgb.r, max(rgb.g, rgb.b)), wC = clamp(mC / ${HUE_FLOOR.toFixed(4)}, 0.0, 1.0);
+    vec3 hue = mC > 1e-6 ? vec3(1.0 - wC) + wC * rgb / mC : vec3(1.0);
+    img = clamp(vec3(1.0) - fG * (vec3(1.0) - (1.0 - densF) * (vec3(1.0 - kc) + kc * hue * uTint)), 0.0, 1.0);
     if (gMode > 1.5) img = vec3(1.0) - pane * (vec3(1.0) - img);
   }
   return img;

@@ -123,10 +123,11 @@ for (const alt of [45, 30, 60]) {
   check("a painting (alpha 1, any colour): solid", T([0.9, 0.5, 0.2, 1]).every(v => near(v, 0)));
   check("a clear hole (alpha 0): neither stops nor tints, whatever its colour", T([1, 0, 0, 0]).every(v => near(v, 1)) && T([0, 0, 0, 0]).every(v => near(v, 1)));
   const pane = T([1, 0, 0, 0.3]);
-  // 0.75.0 (option B): what passes = (1 − alpha) + alpha × the glass's colour.
-  check("0.75 a red pane at alpha 0.3: red all through, the rest at 0.7", near(pane[0], 1) && near(pane[1], 0.7) && near(pane[2], 0.7), pane);
-  check("0.75 a white pane: clear (white glass changes nothing)", T([1, 1, 1, 0.5]).every(v => near(v, 1)));
-  check("0.75 a black pane at alpha 0.5: half the light, uncoloured (colour no second alpha)", T([0, 0, 0, 0.5]).every(v => near(v, 0.5)));
+  // 0.76.0 (option C): what passes = (1 − alpha) × the colour's hue.
+  check("0.76 a red pane at alpha 0.3: red passes at 0.7, the rest stopped", near(pane[0], 0.7) && near(pane[1], 0) && near(pane[2], 0), pane);
+  check("0.76 a white pane at alpha 0.5: half the light, uncoloured", T([1, 1, 1, 0.5]).every(v => near(v, 0.5)));
+  check("0.76 a black pane at alpha 0.5: half the light, uncoloured (colour no second alpha)", T([0, 0, 0, 0.5]).every(v => near(v, 0.5)));
+  check("0.76 a dark red pane passes as a bright one (the hue, not the brightness)", T([0.3, 0, 0, 0.5]).every((v, i) => near(v, [0.5, 0, 0][i])), T([0.3, 0, 0, 0.5]));
   // 0.46.0 (the user: as in Nuke, Gain 0 is no image): lead and panes alike let all through, uncoloured.
   // 0.48.0: Sight density and Sight tint change sight only; the light as graded.
   { const pane = [1, 0, 0, 0.6], L1 = G.lookFrom({}), L2 = G.lookFrom({ sightDensity: 1.5, sightTint: 0 });
@@ -141,7 +142,7 @@ for (const alt of [45, 30, 60]) {
   check("Lift 0.4: a hole dims, uncoloured", T([1, 0, 0, 0], { alphaLift: 0.4 }).every(v => near(v, 0.6)));
   check("Invert: bars ↔ gaps (lead clear, holes solid)", T([0, 0, 0, 1], { alphaInvert: true }).every(v => near(v, 1)) && T([0, 0, 0, 0], { alphaInvert: true }).every(v => near(v, 0)));
   const inv = T([1, 0, 0, 0.7], { alphaInvert: true });
-  check("Invert: a pane at 0.7 reads as one at 0.3", near(inv[0], 1) && near(inv[1], 0.7), inv);
+  check("Invert: a pane at 0.7 reads as one at 0.3", near(inv[0], 0.7) && near(inv[1], 0), inv);
   check("alpha grade: Lift and Gain 0–1, Invert a box", G.lookFrom({ alphaLift: 2, alphaGain: -1 }).alphaLift === 1 && G.lookFrom({ alphaGain: -1 }).alphaGain === 0 && G.lookFrom({ alphaInvert: "true" }).alphaInvert === true && G.lookFrom({}).alphaInvert === false);
   // 0.20.0: Gamma bends the greys (a^(1/γ)); lead (1) and holes (0) don't move, nor whether the colour counts.
   { const g = x => G.alphaGrade(x, G.lookFrom({ alphaGamma: 0.3 }));
@@ -150,7 +151,7 @@ for (const alt of [45, 30, 60]) {
     check("alpha Gamma: Gain and Lift after it", near(G.alphaGrade(0.5, G.lookFrom({ alphaGamma: 2, alphaGain: 0.5 })).d, 0.5 * Math.SQRT1_2, 1e-6));
     check("alpha Gamma: clamped to its range, 1 by default", G.lookFrom({ alphaGamma: 0 }).alphaGamma === G.ALPHA_GAMMA[0] && G.lookFrom({ alphaGamma: 9 }).alphaGamma === G.ALPHA_GAMMA[1] && G.lookFrom({}).alphaGamma === 1); }
   check("colour counts on panes only: in over HOLE_ALPHA from a hole, out over SOLID_EDGE to a solid", G.alphaGrade(G.HOLE_ALPHA, G.LOOK_DEFAULTS).k === 1 && near(G.alphaGrade(G.HOLE_ALPHA / 2, G.LOOK_DEFAULTS).k, 0.25) && G.alphaGrade(1 - G.SOLID_EDGE, G.LOOK_DEFAULTS).k > 0.999 && G.alphaGrade(0, G.LOOK_DEFAULTS).k === 0 && G.alphaGrade(1, G.LOOK_DEFAULTS).k === 0);
-  check("tint: on the pane, not the hole", (t => near(t[0], 1) && near(t[1], 0.5) && near(t[2], 0.5))(T([1, 1, 1, 0.5], { tint: "#ff0000" })) && T([1, 1, 1, 0], { tint: "#ff0000" }).every(v => near(v, 1)));
+  check("tint: on the pane, not the hole", (t => near(t[0], 0.5) && near(t[1], 0) && near(t[2], 0))(T([1, 1, 1, 0.5], { tint: "#ff0000" })) && T([1, 1, 1, 0], { tint: "#ff0000" }).every(v => near(v, 1)));
   check("sight: 1 − the density, whatever the colour", near(G.texelSight(0.3, G.LOOK_DEFAULTS), 0.7) && G.texelSight(1, G.LOOK_DEFAULTS) === 0 && near(G.texelSight(1, G.lookFrom({ alphaInvert: true })), 1));
 }
 
@@ -570,8 +571,8 @@ for (const alt of [45, 30, 60]) {
   const clear = () => [0, 0, 0, 0], whitePane = () => [1, 1, 1, 0.5];
   const on = G.lookFrom({ tint: "#ff8000" });
   const T = (L, read = whitePane) => G.wallTexel(L, 0.5, 0.5, 0, 0, 0, read);
-  check("tint: white (the default) none (a white pane is clear)", T(G.lookFrom({})).every(v => near(v, 1)));
-  check("tint: the pane's glass × the tint", near(T(on)[0], 1) && near(T(on)[1], 0.5 + 0.5 * 128 / 255, 1e-3) && near(T(on)[2], 0.5), T(on).map(v => v.toFixed(3)).join());
+  check("tint: white (the default) none", T(G.lookFrom({})).every(v => near(v, 0.5)));
+  check("tint: the pane's light × the tint", near(T(on)[0], 0.5) && near(T(on)[1], 0.5 * 128 / 255, 1e-3) && near(T(on)[2], 0), T(on).map(v => v.toFixed(3)).join());
   check("tint: not a clear hole", JSON.stringify(T(on, clear)) === "[1,1,1]");
   check("tint: not the solid wall round a doorway", JSON.stringify(G.wallTexel({ ...on, fillOpacity: 1 }, 0.5, 0.5, 0, 0, 0, clear, { solid: true })) === "[0,0,0]");
   // Thick glass deepens at a slant (Beer–Lambert through Thickness): a pale green pane, 1 ft thick, a lamp straight
@@ -580,7 +581,7 @@ for (const alt of [45, 30, 60]) {
   const thick = G.muralFrom({ ax: 0, ay: 0, bx: 2000, by: 0, bottom: 0, top: 400, thickness: 20, vivid: 0 });
   const front = G.transmissionAt(thick, G.pointRig({ x: 1000, y: -200, z: 300, floor: 0, radius: 9000 }), 1000, 100, paleRead);
   const slant = G.transmissionAt(thick, G.pointRig({ x: 100, y: -30, z: 300, floor: 0, radius: 9000 }), 1500, 30, paleRead);
-  check("glass: thick glass is deeper at a slant (light crossing more glass)", slant[0] < front[0] - 0.05 && near(front[1], 1, 0.01) && near(front[0], 0.775, 0.01), `${front.map(v => v.toFixed(2))} ${slant.map(v => v.toFixed(2))}`);
+  check("glass: thick glass is deeper at a slant (light crossing more glass)", slant[0] < front[0] - 0.02 && slant[1] < front[1] && near(front[1], 0.7, 0.01), `${front.map(v => v.toFixed(2))} ${slant.map(v => v.toFixed(2))}`);
   // Ripple (0.22.0: fx.js's warp): moves with time; shimmer between 1 − 0.25·r and 1.
   const args = { lenPx: 300, heightPx: 300, grid: 100 };
   const r1 = G.lookFrom({ ripple: 1, rippleSize: 1, blend: 5 });
@@ -675,10 +676,10 @@ for (const alt of [45, 30, 60]) {
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });
   const T = o => G.transmissionAt(wall({ vivid: 1, ...o }), rig, 200, 50, red06);
   // 0.39.0: Vivid gone (the user: Colour's controls as Nuke's); Gain brightens instead.
-  check("0.75: red 0.6 at alpha 0.5: 0.5 + 0.5 × the colour", near(T({})[0], 0.8) && near(T({})[1], 0.5), T({}));
-  check("0.75: Gain 1/0.6 passes red at full", near(T({ colourGain: 1 / 0.6 })[0], 1) && near(T({ colourGain: 1 / 0.6 })[1], 0.5), T({ colourGain: 1 / 0.6 }));
-  check("0.75: colour Gain 0 (black glass): the alpha's shadow, 0.5", T({ colourGain: 0 }).every(v => near(v, 0.5)), T({ colourGain: 0 }));
-  check("0.75: colour Lift −1 black glass, Lift 1 white glass (clear); the lead stays solid either way", T({ colourLift: -1 }).every(v => near(v, 0.5)) && T({ colourLift: 1 }).every(v => near(v, 1)) && G.transmissionAt(wall({ colourLift: 1 }), rig, 200, 50, () => [0, 0, 0, 1]).every(v => near(v, 0)));
+  check("0.76: red 0.6 at alpha 0.5: (1 − 0.5) × red's hue", near(T({})[0], 0.5) && near(T({})[1], 0), T({}));
+  check("0.76: colour Gain 0 (black): the alpha's grey shadow, 0.5", T({ colourGain: 0 }).every(v => near(v, 0.5)), T({ colourGain: 0 }));
+  check("0.76: colour Lift −1 and Lift 1 both the alpha's grey (0.5); the lead stays solid", T({ colourLift: -1 }).every(v => near(v, 0.5)) && T({ colourLift: 1 }).every(v => near(v, 0.5)) && G.transmissionAt(wall({ colourLift: 1 }), rig, 200, 50, () => [0, 0, 0, 1]).every(v => near(v, 0)));
+  check("0.76: Alpha Gamma 3 blocks more, Alpha Lift 1 blocks all; Lift 0.95 → 1 with no jump", T({ alphaGamma: 3 })[0] < T({})[0] - 0.05 && T({ alphaLift: 1 }).every(v => near(v, 0)) && T({ alphaLift: 0.95 })[0] < 0.06, [T({ alphaGamma: 3 }), T({ alphaLift: 0.95 })]);
   check("vivid: a black lead line stays black", G.transmissionAt(wall({ vivid: 1 }), rig, 200, 50, () => [0, 0, 0, 1]).every(v => near(v, 0)));
   check("vivid: sight doesn't change", near(G.sightProfile(G.lookFrom({ vivid: 1 }), () => [0.3, 0.3, 0.3, 0.5], { columns: 4 })[0], 0.5));
   check("gain: Glow ÷ how bright the light shows, from 0.15, at most 4", near(G.glassGain(0.3, 1), 1 / 0.3) && G.glassGain(0, 1) === 4 && near(G.glassGain(0.5, 2), 4) && G.glassGain(1, 1) === 1 && G.glassGain(0.3, 0) === 0 && G.glassGain(undefined, 1) === 1);

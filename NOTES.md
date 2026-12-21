@@ -1,10 +1,17 @@
 # Penumbra – Wall Murals — notes
 
-**Module id:** `penumbra-wall-murals` · **Version:** 0.75.1 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
+**Module id:** `penumbra-wall-murals` · **Version:** 0.76.0 · **Target:** Foundry v14 only · **Status:** working in Foundry (the user's first look at 0.1.0: shadows from an image with alpha); 0.1.1 fixed the crease they found but lost the shadow; 0.1.2 brought it back (confirmed working). 0.2.0 added Opacity, colour grading and placement controls (working well). 0.3.0: thickness as a solid with adaptive steps, and a card preview. 0.4.0: Quality, sway, thickened copies, a long broken stone wall to test with. 0.5.0: murals on doors (Slow Doors' doorPieces, core's door state, @door).
 
 Its own module in the Penumbra family (the "Wall Mural" chat; see `wall-mural/HANDOFF.md` in the Project). Started as a Penumbra side branch to fold in later; since 0.16.0 (the user, 2026-11-18) it stays separate: it works without Penumbra, and half of it is sight, not light. Penumbra and it meet through handshakes only (`docs/PENUMBRA-SEPARATE.md`, `shared/edge-conventions.md` §3–4).
 
 Terms (shared with Penumbra, Slow Doors and Heightmaps): **Wall** = WallDocument. **Edge** = canvas.edges entry. **Segment** = `{ax, ay, bx, by}`. **Sense** = move / sight / light / sound.
+
+## 0.76.0 (2026-12-20: option C: alpha blocks the light, colour only tints it)
+
+- **The user on 0.75.x:** Alpha Gamma 3 looked like 1 (under option B a pane all of coloured glass still passes its colour); Alpha Lift popped between 0.95 and 1 (B's solid rule). Sheet `alpha-options.png` (not kept): B against C. The user: "white (solid alpha) should block light": **option C**.
+- **Now** (texelModel, `hueOf`, the shader's colourOf): T = (1 − d) × hue × Tint on the panes, hue = the colour ÷ its brightest channel, fading to white below `HUE_FLOOR` 0.05 (black tints nothing, near-black isn't noisy). Alpha 1 blocks all; Alpha Gamma above 1 blocks more; Alpha Lift fades to black with no jump. Black or white colour: the alpha's grey shadow. For the light only the colour's hue counts (Saturation, Tint, Gamma's washing out; Gain and Lift through the hue only). The overlay (the view past) the same. Kept from 0.75.0: the solid cut's copy black (no tint either way), the warm-up, the preload.
+- **Still open:** sight as a painted sheet (the view showing the mural's colour and brightness over what's behind).
+- **Tests:** geometry 263 (C's values; a dark red pane passes as a bright one; Alpha Gamma 3, Lift 1, Lift 0.95), pattern 35, render 149, glass view 26, mock 485 (glassOf's amber half through again); Penumbra's 3 + 8 skipped. ALL PASSED.
 
 ## 0.75.1 (2026-12-20: no CanvasEdges#refresh on v14)
 

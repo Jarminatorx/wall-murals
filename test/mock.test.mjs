@@ -1160,7 +1160,7 @@ const result = await page.evaluate(async () => {
     M.glassOf(gdoc({}, paneImg));
     await new Promise(r => setTimeout(r, 300));
     const amber = M.glassOf(gdoc({}, paneImg));
-    check("glassOf 0.75: stained glass: its colour, warm; half glass: (1 − 0.5) + 0.5 × amber", amber && amber.mean[0] > amber.mean[2] && amber.strength > 0.3 && amber.color.startsWith("#ff") && near(amber.transmission, 1, 0.03) && near(amber.mean[1], 0.75, 0.03), JSON.stringify(amber));
+    check("glassOf 0.76: stained glass: its colour, warm, half through", amber && amber.mean[0] > amber.mean[2] && amber.strength > 0.3 && amber.color.startsWith("#ff") && near(amber.transmission, 0.5, 0.03), JSON.stringify(amber));
     check("glassOf: Gain 0: clear, uncoloured where solid", (g => g && g.strength < 1e-6 && near(g.transmission, 1))(M.glassOf(gdoc({ alphaGain: 0 }))));
     check("glassOf: Tint: tintStrength 1, the colour given", (g => g && g.tint === "#80c0ff" && g.tintStrength === 1)(M.glassOf(gdoc({ tint: "#80c0ff" }, paneImg))) && M.glassOf(gdoc({}, paneImg)).tintStrength === 0);
     check("glassOf: no mural, null", M.glassOf({ id: "n", flags: {} }) === null);
