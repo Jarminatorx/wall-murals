@@ -1,4 +1,4 @@
-// SwiftShader loses the WebGL context under these shaders on a Mac and takes minutes; a CI runner has no GPU.
+// SwiftShader loses the WebGL context under these shaders on a Mac and takes minutes. On GitHub's Linux runner, which has no GPU, it kills the machine.
 const GL = process.env.MURALS_GL ?? (process.platform === "darwin" ? "gpu" : "swiftshader");
 
 export const GL_ARGS = {

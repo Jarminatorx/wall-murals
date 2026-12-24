@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # The mural shaders need a GPU: drawing them on the CPU kills the Linux runner.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
 
