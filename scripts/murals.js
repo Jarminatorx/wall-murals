@@ -30,13 +30,13 @@ import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, v
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
+import { savedMural, flagsChanged } from "./host/flags.js";
+import { registerSettings, muralHeight, floorLampHeight, eyeShadowOn, sightBuild } from "./host/settings.js";
 import { readLight, qualityLevel, onQualityChanged, shadeLights } from "./host/penumbra.js";
 import { wallBounds, topWithoutOwn, heightsApply, heightsChanged, saveWallTop, onDefaultWallHeightChanged } from "./host/heights.js";
 
 const KEY = Symbol(MODULE_ID);
-const FLAG = "mural";
 const CLASS_PATH = "foundry.canvas.sources.PointLightSource";
-const setting = k => game.settings.get(MODULE_ID, k);
 
 /*
  * What each of Penumbra's quality levels costs here.
@@ -56,37 +56,6 @@ export const quality = () => QUALITY_LEVELS[qualityLevel()];
 const DRAW_BUDGET_MS = 4;
 
 /* -------------------------------------------- */
-/*  Settings                                    */
-/* -------------------------------------------- */
-
-function registerSettings() {
-  const redraw = () => { murals.dirty = true; queueAll(); };
-  game.settings.register(MODULE_ID, "defaultHeight", {
-    name: "PENUMBRA_MURALS.DefaultHeight.Name", hint: "PENUMBRA_MURALS.DefaultHeight.Hint",
-    scope: "world", config: true, type: Number, default: 20, range: { min: 1, max: 100, step: 1 }, onChange: redraw
-  });
-  game.settings.register(MODULE_ID, "eyeShadow", {
-    name: "PENUMBRA_MURALS.EyeShadow.Name", hint: "PENUMBRA_MURALS.EyeShadow.Hint",
-    scope: "client", config: true, type: Boolean, default: true
-  });
-  // "current" is the older sight shadow, kept beside its replacement.
-  game.settings.register(MODULE_ID, "eyeBuild", {
-    name: "PENUMBRA_MURALS.EyeBuild.Name", hint: "PENUMBRA_MURALS.EyeBuild.Hint",
-    scope: "client", config: true, type: String, default: "new",
-    choices: { new: "PENUMBRA_MURALS.EyeBuild.New", current: "PENUMBRA_MURALS.EyeBuild.Current" }
-  });
-  game.settings.register(MODULE_ID, "frostHides", {
-    name: "PENUMBRA_MURALS.FrostHides.Name", hint: "PENUMBRA_MURALS.FrostHides.Hint",
-    scope: "world", config: true, type: Number, default: 0.3, range: { min: 0, max: 1, step: 0.05 },
-    onChange: () => { try { canvas?.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ } }
-  });
-  game.settings.register(MODULE_ID, "floorLampHeight", {
-    name: "PENUMBRA_MURALS.FloorLampHeight.Name", hint: "PENUMBRA_MURALS.FloorLampHeight.Hint",
-    scope: "world", config: true, type: Number, default: 10, range: { min: 1, max: 30, step: 0.5 }, onChange: redraw
-  });
-}
-
-/* -------------------------------------------- */
 /*  Murals: from the scene's walls              */
 /* -------------------------------------------- */
 
@@ -95,15 +64,13 @@ const pxPerUnit = () => { const d = canvas.dimensions; return d.distancePixels ?
 /** Unsaved values from an open wall sheet, by wall id. */
 const previews = new Map();
 
-/** The open sheet's unsaved values first, else the wall's flags, read raw: getFlag throws until this module's scope is registered. */
+/** The open sheet's unsaved values first, else the wall's flags. */
 export const muralFlags = doc => {
-  const f = previews.get(doc?.id) ?? doc?.flags?.[MODULE_ID]?.[FLAG];
+  const f = previews.get(doc?.id) ?? savedMural(doc);
   // Older saves carry no `enabled`, and count as on.
   const has = patternOf(f) || (typeof f?.image === "string" && f.image.trim());
   return f && typeof f === "object" && f.enabled !== false && has ? f : null;
 };
-
-const muralHeight = () => Number(setting("defaultHeight")) || 20;
 
 /** The wall's bounds with the sheet's unsaved values in place of the saved ones; a wallTop of Infinity is an emptied field. */
 function boundsWith(doc, { wallBottom, wallTop }) {
@@ -154,7 +121,7 @@ export function setPreview(id, values) {
 
 /** The sight runs on the sheet's card. eyeOnly: the eye's height alone, for Sight as the wall or an image still loading. */
 function sightPreview(doc, values) {
-  const f = { ...(doc?.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values };
+  const f = { ...savedMural(doc), ...values };
   const src = imageSrc(doc, { ...f, enabled: true });
   const own = boundsWith(doc, values), { bottom } = own;
   const top = Number.isFinite(own.top) ? own.top : bottom + muralHeight();
@@ -214,7 +181,7 @@ function syncImageTop(doc) {
   if (!doc?.id || deletedWalls.has(doc.id) || !heightsApply(doc.parent)) return;
   const gm = game.users?.activeGM;
   if (gm ? !gm.isSelf : !game.user?.isGM) return;
-  const top = imageTopOf(doc, doc.flags?.[MODULE_ID]?.[FLAG], null, () => syncImageTop(doc));
+  const top = imageTopOf(doc, savedMural(doc), null, () => syncImageTop(doc));
   if (top === null || Math.abs(wallBounds(doc).top - top) < 0.005) return;
   saveWallTop(doc, top);
 }
@@ -354,7 +321,7 @@ function currentMurals() {
     let { bottom, top } = wallHeights(doc);
     const fromImage = heightFromImageOn(f) && !isDoor(doc) ? heightFromImage(doorLen / k, texture.width || 1, imgH) : null;
     if (fromImage) top = bottom + fromImage;
-    const sway = previews.get(doc.id)?.motion?.sway ?? motionsOf(doc, MODULE_ID).sway ?? null;
+    const sway = previews.get(doc.id)?.motion?.sway ?? motionsOf(doc).sway ?? null;
     const door = isDoor(doc) ? doorOf(doc, { bottom, top }) : null;
     const pieces = door ? door.pieces : [{ segment: doc.c, u: [0, 1] }];
     // A door's image is on its leaves, which fill the doorway.
@@ -488,7 +455,7 @@ export function rigFor(source) {
   }
   if (!(light.radius > 0)) return null;
   // Penumbra gives no height to a lamp on the floor. From there every ray would cross the picture's lowest row alone.
-  const z = light.z ?? light.floor + setting("floorLampHeight");
+  const z = light.z ?? light.floor + floorLampHeight();
   return { ...pointRig({ x: light.x, y: light.y, z: z * k, floor, radius: light.radius }), bulb: light.bulb?.px ?? 0 };
 }
 
@@ -735,7 +702,7 @@ function followLightSources() {
 /*  Hooks and API                               */
 /* -------------------------------------------- */
 
-const touchesMural = (doc, changes) => !!muralFlags(doc) || foundry.utils?.hasProperty?.(changes ?? {}, `flags.${MODULE_ID}`);
+const touchesMural = (doc, changes) => !!muralFlags(doc) || flagsChanged(changes);
 
 /** For tintsLight, a texel at most this dense is see-through. */
 const SEE_THROUGH = 0.95;
@@ -845,15 +812,14 @@ function diagnose(source) {
 }
 
 function logVersion() {
-  try {
-    const v = game.modules?.get?.(MODULE_ID)?.version ?? "?";
-    const get = k => { try { return setting(k); } catch { return undefined; } };
-    console.log(`penumbra-wall-murals ${v} | sight shadow ${get("eyeBuild") ?? "?"} | eye shadows ${get("eyeShadow") === false ? "off" : "on"}`);
-  } catch { /* never in the way */ }
+  console.log(`${MODULE_ID} ${game.modules.get(MODULE_ID).version} | sight shadow ${sightBuild()} | eye shadows ${eyeShadowOn() ? "on" : "off"}`);
 }
 
 Hooks.once("init", () => {
-  registerSettings();
+  registerSettings({
+    redraw: () => { murals.dirty = true; queueAll(); },
+    refreshVision: () => { if (canvas.ready) canvas.perception.update({ refreshVision: true }); }
+  });
   logVersion();
   followLightSources();
   try { kit.installStyles(); } catch (err) { console.error(`${MODULE_ID} | panel kit styles`, err); }
@@ -891,7 +857,7 @@ Hooks.once("init", () => {
   Hooks.on("updateWall", (doc, changes) => {
     if (touchesMural(doc, changes) || murals.list.some(e => e.wall === doc.id)) { murals.dirty = true; queueAll(); }
     if (changes && "ds" in changes) { doorChanged.set(doc.id, performance.now()); setTimeout(() => { murals.dirty = true; updateSway(); }, DOOR_MOVING_MS + 100); }
-    if (changes?.c || changes?.flags?.[MODULE_ID] || heightsChanged(changes)) syncImageTop(doc);
+    if (changes.c || flagsChanged(changes) || heightsChanged(changes)) syncImageTop(doc);
   });
   Hooks.on("createWall", doc => syncImageTop(doc));
   Hooks.on("canvasReady", () => { for (const w of canvas?.walls?.placeables ?? []) syncImageTop(w.document); });
@@ -904,7 +870,7 @@ Hooks.once("init", () => {
     updateSway();
     clearTimeout(swayAgain); swayAgain = setTimeout(updateSway, 150);
   });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, doorOpenClear, doorMoving, srcOf: (doc, values) => imageSrc(doc, { ...(doc.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values, enabled: true }) }));
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, doorOpenClear, doorMoving, srcOf: (doc, values) => imageSrc(doc, { ...savedMural(doc), ...values, enabled: true }) }));
   Hooks.on("renderSettingsConfig", (app, element) => {
     try { kit.settings.compact(element instanceof HTMLElement ? element : element?.[0] ?? app?.element, { module: MODULE_ID }); }
     catch (err) { console.error(`${MODULE_ID} | settings layout`, err); }
@@ -914,7 +880,7 @@ Hooks.once("init", () => {
   Hooks.on("updateScene", (scene, changes) => { if (scene === canvas.scene && heightsChanged(changes)) reheight(); });
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, wrap, eyeCovers, blocksLight, solidSight });
   installGlassView({ currentMurals, pxPerUnit, sightOf, viewer, eyeLevel, eyeCovers, eyeTints, eyeSeenMask, eyeOverlayMask });
-  installEyeShadow({ frostHides: () => { try { return Number(setting("frostHides")); } catch { return 0.3; } }, solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
+  installEyeShadow({ solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); } });
   onQualityChanged(() => { murals.dirty = true; queueAll(); });
   // A save has already written the flags.
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));
@@ -925,7 +891,7 @@ Hooks.once("init", () => {
   });
   // Slow Doors and Wall Profile read coversDoorSight in every sight sweep.
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
 });
 
 export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };

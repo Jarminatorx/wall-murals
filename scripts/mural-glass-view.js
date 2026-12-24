@@ -4,6 +4,7 @@
  */
 
 import { MODULE_ID } from "./core/ids.js";
+import { savedMural } from "./host/flags.js";
 import { paneTint } from "./core/look/look.js";
 import { castBottom, castTop } from "./core/shadow/mural.js";
 import { paneSpans } from "./core/sight/runs.js";
@@ -42,7 +43,7 @@ export function panes(eye = viewer()) {
     // Sight from the image: only the see-through stretches at eye level. While the eye shadow covers the wall, the whole
     // pane: the eye sees floor through the glass above and below eye level too.
     let spans = [[0, 1]];
-    if (!e.id.includes("#") && e.doc?.flags?.[MODULE_ID]?.mural?.sight === "image" && !deps.eyeCovers?.(e.doc)) {
+    if (!e.id.includes("#") && savedMural(e.doc)?.sight === "image" && !deps.eyeCovers?.(e.doc)) {
       if (!sightCache.has(e.wall)) sightCache.set(e.wall, deps.sightOf?.(e.doc) ?? null);
       const s = sightCache.get(e.wall);
       if (s) spans = paneSpans(s.runs);

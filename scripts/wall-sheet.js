@@ -15,6 +15,7 @@ import { pixelsFor, imageState } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
 import { pv, PREVIEW_CSS } from "./preview-window.js";
 import { cardEye } from "./mural-sight.js";
+import { muralField as field, swayField, savedMural, savedMotion } from "./host/flags.js";
 import { wallHeightFields } from "./host/heights.js";
 
 export { kit };
@@ -36,7 +37,6 @@ export function doorImageOf(doc, img) {
 }
 
 export const DEFAULT_IMAGE = `modules/${MODULE_ID}/assets/stained-glass.webp`;
-const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 const KEYS = Object.keys(MURAL_FLAGS);
@@ -102,7 +102,6 @@ function colourControl(value, key = "fillColor") {
 }
 
 const SWAY = Object.keys(SWAY_FLAGS);
-const swayField = k => `flags.${MODULE_ID}.motion.sway.${k}`;
 
 function readValues(form) {
   const out = {};
@@ -169,7 +168,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // v14 keeps the window element across re-renders, so the last render's listeners would pile up on it.
     try { app._pwmCleanup?.(); } catch { /* a failed cleanup must not stop the new section */ }
     const ac = new AbortController(), sig = { signal: ac.signal };
-    const saved = doc.flags?.[MODULE_ID]?.mural ?? {};
+    const saved = savedMural(doc) ?? {};
     // A Ripple saved before `blend` 5 has no size: its waves were a third of the wall's height. The sheet shows that
     // size in grid squares and saves it.
     const f = { ...saved };
@@ -178,7 +177,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       if (h > 0) f.rippleSize = Math.round(oldRippleSize(h / g) * 100) / 100;
     }
     const isDoorWall = () => Number(form.querySelector('select[name="door"]')?.value ?? doc.door) > 0;
-    const sw = doc.flags?.[MODULE_ID]?.motion?.sway ?? {};
+    const sw = savedMotion(doc)?.sway ?? {};
     const units = esc(canvas?.scene?.grid?.units || "ft");
     const door = Number(doc.door) > 0;
     const on = enabledOf(saved);
@@ -564,7 +563,7 @@ function setFields(form, values) {
 const numOf = (form, k) => { const v = form.querySelector(`[name="${field(k)}"]`)?.value; return v === "" || v === undefined ? LOOK_DEFAULTS[k] : Number(v) || 0; };
 /** Shared by the sheet and the preview window. A door's Fill defaults to 1: the wall round the doorway is solid. */
 export function placementRows(f, fit, door) {
-  return kit.rows.placement(`flags.${MODULE_ID}.mural.`, { ...f, fit }, { fits: [...LOOK_FLAGS.fit.options], defaults: { fillOpacity: door ? 1 : 0 }, text: placeText });
+  return kit.rows.placement(field(), { ...f, fit }, { fits: [...LOOK_FLAGS.fit.options], defaults: { fillOpacity: door ? 1 : 0 }, text: placeText });
 }
 
 /** The kit's Reset: "" clears the field to its placeholder, undefined leaves the field alone. */
@@ -582,7 +581,7 @@ export const FX_SHOWN = ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "
 export function motionRows(f, sw, units) {
   const row = kit.ui.row;
   return `
-    ${kit.rows.fx(`flags.${MODULE_ID}.mural.`, f, { only: FX_SHOWN, text: fxText })}
+    ${kit.rows.fx(field(), f, { only: FX_SHOWN, text: fxText })}
     ${row(L("Sway"), L("SwayHint"), range(swayField("amount"), sw.amount, 0, 5, 0.1, 0, units))}
     ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25), { cls: "pwm-row-sub", attrs: { "data-pwm-needs": swayField("amount") } })}
     ${row(L("Gust"), L("GustHint"), range(swayField("gust"), sw.gust, 0, 1, 0.05, 0.5), { cls: "pwm-row-sub", attrs: { "data-pwm-needs": swayField("amount") } })}`;

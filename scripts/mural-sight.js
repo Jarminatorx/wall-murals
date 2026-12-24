@@ -11,6 +11,7 @@ import { placeLook, heightFromImage, heightFromImageOn } from "./core/look/place
 import { SIGHT, sightProfile, sightRuns, eyeRow } from "./core/sight/runs.js";
 import { FROST_LIMITS } from "./core/sight/through-glass.js";
 import { pixelsFor } from "./card-preview.js";
+import { flagsChanged } from "./host/flags.js";
 import { eyeOf, floorOf } from "./host/heights.js";
 
 /** Grid squares above the floor, with no token to look from. */
@@ -253,7 +254,7 @@ export function installSight(d) {
   Hooks.on("initializeEdges", () => { pieces.clear(); setTimeout(applyAll, 0); });
   Hooks.on("canvasReady", () => { lastEye = eyeLevel(); applyAll(); });
   Hooks.on("canvasTearDown", () => { pieces.clear(); touched.clear(); });
-  Hooks.on("updateWall", (doc, changes) => { if (foundry.utils?.hasProperty?.(changes ?? {}, `flags.${MODULE_ID}`) || pieces.has(doc.id)) queueWall(doc.id); });
+  Hooks.on("updateWall", (doc, changes) => { if (flagsChanged(changes) || pieces.has(doc.id)) queueWall(doc.id); });
   Hooks.on("deleteWall", doc => clearPieces(doc.id));
   Hooks.on("controlToken", (t, on) => { if (on && t) lastViewer = t; eyeMaybeMoved(); });
   Hooks.on("canvasTearDown", () => { lastViewer = null; });

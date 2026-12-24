@@ -6,6 +6,7 @@
 import { MODULE_ID, DOOR_IMAGE } from "./core/ids.js";
 import { LOOK_FLAGS } from "./core/flag-schema.js";
 import { LOOK_DEFAULTS } from "./core/look/look.js";
+import { isMuralsField, swayField } from "./host/flags.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
 import * as fx from "../kit/fx.js";
@@ -148,8 +149,7 @@ function panel(ctl) {
     : `<input type="text" name="${F("image")}" value="${esc(raw("image"))}">`;
   const row = (label, hint, control, cls = "") => kit.ui.row(label, hint, control, { cls });
   const now = Object.fromEntries(["fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", ...FX_SHOWN].map(k => [k, raw(k)]));
-  const sway = k => `flags.${MODULE_ID}.motion.sway.${k}`;
-  const swayRaw = k => ctl.field(sway(k))?.value ?? "";
+  const swayRaw = k => ctl.field(swayField(k))?.value ?? "";
   const units = esc(globalThis.canvas?.scene?.grid?.units || "ft");
   return `
     ${row(L("Image"), L("ImageHint"), `<div class="pwm-panel-img">${image}${door ? `<button type="button" class="pwm-panel-door" data-tooltip="${esc(L("UseDoorImage"))}">${icon("fa-solid fa-door-closed")}</button>` : ""}</div>`)}
@@ -221,7 +221,7 @@ export const pv = kit.preview.define({
   ],
   toolbar: [{ id: "reset", icon: "fa-solid fa-arrow-rotate-left", get label() { return L("PreviewReset"); }, get hint() { return L("ResetPlacement"); }, run: ctl => ctl.reset() }],
   cardButtons: [{ id: "reset", icon: "fa-solid fa-arrow-rotate-left", get hint() { return L("ResetPlacement"); }, run: ctl => ctl.reset() }],
-  mirror: name => name.startsWith(`flags.${MODULE_ID}.`),
+  mirror: isMuralsField,
   panel, panelWired, panelRefresh,
   draw, handle
 });

@@ -13,6 +13,7 @@ import { SIGHT } from "./core/sight/runs.js";
 import { MuralPainter, multiplyBlend } from "./mural-render.js";
 import { viewer, viewers, eyeLevelOf } from "./mural-sight.js";
 import { floorUnder, wallBounds, tokenHeight, leanPoint, leanFade } from "./host/heights.js";
+import { eyeShadowOn, sightBuild, frostHides } from "./host/settings.js";
 import { pixelsFor } from "./card-preview.js";
 
 // Fixed whatever the Quality setting, so Quality leaves what a token sees unchanged.
@@ -155,7 +156,7 @@ export function overlayMask() {
 const visionMask = () => { const v = canvas?.masks?.vision; return v && typeof v.addChild === "function" ? v : null; };
 
 export function active() {
-  return !!deps && deps.enabled?.() !== false && !!visionMask() && eyeRigs().length > 0;
+  return !!deps && eyeShadowOn() && !!visionMask() && eyeRigs().length > 0;
 }
 
 /** mural-sight.js puts no flat pieces on a wall this covers. */
@@ -182,7 +183,7 @@ function viewBound() {
 
 /** `bound` (world px) replaces the view, for the fog's commit. `pending` counts murals whose image is still loading. */
 export function plan({ bound: over = null } = {}) {
-  if (!deps || deps.enabled?.() === false) return null;
+  if (!deps || !eyeShadowOn()) return null;
   const ers = eyeRigs();
   if (!ers.length) return null;
   const murals = sightMurals(), eyes = [], all = [], sigs = [];
@@ -387,9 +388,7 @@ void main() {
   gl_FragColor = vec4(v, v, v, 1.0);
 }`;
 /** The client setting "Sight shadow": the rebuild unless set to "current", the old build. */
-export function newBuild() {
-  try { return deps?.build?.() !== "current"; } catch { return true; }
-}
+export const newBuild = () => sightBuild() !== "current";
 
 const GAUSS_TAPS = 12;
 const GAUSS_FRAG = `
@@ -551,7 +550,7 @@ export function update() {
     if (timing.on) timing.plan.push(performance.now() - tu);
     const mask = visionMask();
     if (!p || !mask) {
-      if (!mask && deps?.enabled?.() !== false && eyeRig()) stats.noMask++;
+      if (!mask && eyeShadowOn() && eyeRig()) stats.noMask++;
       if (timing.on) timing.update.push(performance.now() - tu);
       setDoors(act ? coveredIds() : null, act ? eyeTokens() : null);
       return off();
@@ -975,7 +974,7 @@ function fogMask() {
   bound ??= [s.x, s.y, s.width, s.height];
   const p0 = plan({ bound });
   if (!p0?.items) return p0;   // null, or { pending }
-  const p = frostedForFog(p0, Number(deps.frostHides?.() ?? 0.3));
+  const p = frostedForFog(p0, frostHides());
   if (p.key !== fog.key || !fog.rt || fog.rt.destroyed) {
     const { layout } = p, renderer = canvas.app.renderer;
     if (!fog.rt || fog.rt.destroyed) fog.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
@@ -1102,7 +1101,7 @@ export function hidesToken(token) {
   if (!murals.length) return false;
   // Only eyes whose line of sight reaches the token count; with none, Foundry decides. A line through a mural frosted past
   // the world's threshold doesn't see the token.
-  const thr = Number(deps.frostHides?.() ?? 0.3);
+  const thr = frostHides();
   const frosted = thr < 1 ? murals.map(({ e }) => e.mural).filter(m => (m?.look?.frost ?? 0) > thr) : [];
   const throughFrost = (E, p) => frosted.some(m => {
     const rx = p.x - E.x, ry = p.y - E.y, sx = m.bx - m.ax, sy = m.by - m.ay, den = rx * sy - ry * sx;
@@ -1333,7 +1332,7 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
   } catch { out.gpu = null; }
   const setting = (m, k) => { try { return game.settings.get(m, k); } catch { return undefined; } };
   out.screen = { width: renderer.screen?.width, height: renderer.screen?.height, resolution: renderer.resolution, canvasPx: [renderer.view?.width, renderer.view?.height], zoom: canvas.stage?.scale?.x };
-  out.settings = { maxFPS: setting("core", "maxFPS"), performanceMode: setting("core", "performanceMode"), eyeShadow: deps.enabled?.() !== false };
+  out.settings = { maxFPS: setting("core", "maxFPS"), performanceMode: setting("core", "performanceMode"), eyeShadow: eyeShadowOn() };
   out.active = active();
   const p0 = plan(), p = p0?.items ? p0 : null;
   out.mask = p ? { murals: p.items.length, texels: [p.layout.tw, p.layout.th], rect: p.layout.rect.map(Math.round) } : null;
