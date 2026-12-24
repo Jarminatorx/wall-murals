@@ -1,8 +1,7 @@
-// Procedural patterns (scripts/pattern.js, 0.36.0; 0.37.0: one seamless tile, no Angle). Run: node test/pattern.test.mjs
-import * as P from "../scripts/pattern.js";
-import { lookFrom, placeLook, heightFromImageOn } from "../scripts/mural-geometry.js";
-let pass = 0, fail = 0;
-const check = (name, ok, detail = "") => { if (ok) pass++; else { fail++; console.log("FAIL", name, detail); } };
+// Procedural patterns (scripts/pattern.js, 0.36.0; 0.37.0: one seamless tile, no Angle).
+import * as P from "../../scripts/pattern.js";
+import { lookFrom, placeLook, heightFromImageOn } from "../../scripts/mural-geometry.js";
+import { check } from "../support/checks.js";
 const cover = d => { let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s / 255 / (d.length / 4); };
 const draw = spec => { const z = P.patternSize(spec); return { ...z, d: P.makePattern(spec, z.W, z.H, z.ppu) }; };
 const a = (r, x, y) => r.d[(y * r.W + x) * 4 + 3];
@@ -63,7 +62,12 @@ check("black: colour is 0 everywhere", bars.d.every((v, i) => i % 4 === 3 || v =
 const sizes = [0.1, 0.5].map(size => cover(draw({ pattern: "bars", size, gap: 1 - size }).d));
 check("Size in scene units: the solid share follows size ÷ period", Math.abs(sizes[0] - 0.1) < 0.02 && Math.abs(sizes[1] - 0.5) < 0.02, sizes.join(" "));
 let worst = 0;
-for (const pattern of P.PATTERNS) for (const [size, gap] of [[0.25, 0.75], [0.05, 3], [2, 0.1]]) for (const random of [0, 0.7]) { const t0 = performance.now(); draw({ pattern, size, gap, random, seed: 2 }); worst = Math.max(worst, performance.now() - t0); }
+for (const pattern of P.PATTERNS) for (const [size, gap] of [[0.25, 0.75], [0.05, 3], [2, 0.1]]) for (const random of [0, 0.7]) {
+  // The best of three: one sample also counts whatever else the machine was doing.
+  let best = Infinity;
+  for (let i = 0; i < 3; i++) { const t0 = performance.now(); draw({ pattern, size, gap, random, seed: 2 }); best = Math.min(best, performance.now() - t0); }
+  worst = Math.max(worst, best);
+}
 check("fast: any tile in under 80 ms (0.36's wall-sized picture: ~half a second)", worst < 80, `${worst.toFixed(1)} ms`);
 
 // Placement: a pattern repeats (Tile forced), Fit plain, its tile sized in scene units on the wall.
@@ -75,6 +79,3 @@ const placed2 = placeLook(lookFrom({ source: "pattern", patternSize: 0.25, patte
 check("place: Scale grows the tile", Math.abs(placed2.scaleX - 0.2) < 1e-9);
 check("an image look isn't touched", !lookFrom({ fit: "cover" }).patternTile && lookFrom({ fit: "cover" }).fit === "cover");
 check("Wall Top from image: never for a pattern", heightFromImageOn({ fit: "height" }) && !heightFromImageOn({ fit: "height", source: "pattern" }));
-
-console.log(fail ? `pattern: ${pass} passed, ${fail} FAILED` : `pattern: ${pass} passed`);
-process.exit(fail ? 1 : 0);

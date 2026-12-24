@@ -1,34 +1,6 @@
-// The long broken stone wall (assets/broken-stone-wall.webp) as a solo mural: 64 ft long, 8 ft tall, 2 ft
-// thick, under a low directional light, a lamp 12 ft up and a torch at the floor (5 ft). Writes
-// test/out/stone-wall.png. For looking at, not pass / fail.
-// Run: node test/stone-wall.mjs   (PLAYWRIGHT_PATH, PIXI_PATH to override)
-import fs from "node:fs";
-import path from "node:path";
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
-const pixiDir = (() => { let d = path.dirname(require.resolve("pixi.js")); while (!fs.existsSync(path.join(d, "dist/pixi.min.js")) && d !== path.dirname(d)) d = path.dirname(d); return d; })();
-const pixiFile = process.env.PIXI_PATH ?? path.join(pixiDir, "dist/pixi.min.js");
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outFile = path.join(root, process.env.STEPS || process.env.THICKEN ? `test/out/stone-wall-${process.env.STEPS ?? 12}${process.env.THICKEN === "0" ? "-plain" : ""}.png` : "test/out/stone-wall.png");
-
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage();
-page.on("console", m => { if (m.type() === "error") console.log("[page]", m.text()); });
-await page.route("http://t/**", route => {
-  const url = new URL(route.request().url());
-  if (url.pathname === "/") return route.fulfill({ body: `<!doctype html><html><body><script src="http://t/pixi.js"></script></body></html>`, contentType: "text/html" });
-  if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
-  const type = url.pathname.endsWith(".webp") ? "image/webp" : "text/javascript";
-  return route.fulfill({ path: path.join(root, url.pathname), contentType: type });
-});
-await page.goto("http://t/");
-
-const dataUrl = await page.evaluate(async ([steps, thicken]) => {
-  const G = await import("http://t/scripts/mural-geometry.js");
-  const R = await import("http://t/scripts/mural-render.js");
+export default async function ([steps, thicken]) {
+  const G = await import("/scripts/mural-geometry.js");
+  const R = await import("/scripts/mural-render.js");
   const img = new Image(); img.src = "http://t/assets/broken-stone-wall.webp"; await img.decode();
   // As the module does: a copy at Quality 3's size (512 px), no mipmaps.
   const c = document.createElement("canvas"); c.width = 512; c.height = 64;
@@ -85,8 +57,4 @@ const dataUrl = await page.evaluate(async ([steps, thicken]) => {
     sg.fillStyle = "#eee"; sg.font = "14px sans-serif"; sg.fillText(cs.title, 8, py - 8);
   }
   return sheet.toDataURL("image/png");
-}, [Number(process.env.STEPS ?? 12), process.env.THICKEN !== "0"]);
-await browser.close();
-fs.mkdirSync(path.dirname(outFile), { recursive: true });
-fs.writeFileSync(outFile, Buffer.from(dataUrl.split(",")[1], "base64"));
-console.log(`stone wall: wrote ${path.relative(root, outFile)}`);
+}

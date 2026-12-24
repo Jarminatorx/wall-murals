@@ -1,4 +1,4 @@
-// Writes test/scenes/mural-test.json: a scene laid out like the tests (test/look.mjs), one booth per case.
+// Writes test/scenes/mural-test.json: a scene laid out like the tests (test/render/page/look.js), one booth per case.
 // Run: node test/scenes/make-mural-test.mjs. Built in Foundry by mural-test-macro.js.
 // Grid 100 px = 5 ft, padding 0: coordinates are grid squares; heights and light radii in feet.
 // Each booth is 12 × 12 squares: its lamp above (north of) its mural, the shadow falling south.
@@ -64,7 +64,7 @@ const stone = {
 
 const layout = {
   name: "Penumbra – Wall Murals test",
-  about: "One booth per test case (test/look.mjs): a lamp north of a mural, its shadow falling south. Grid 100 px = 5 ft. Bulbs are Penumbra's (soft shadows); without Penumbra the shadows are hard.",
+  about: "One booth per test case (test/render/page/look.js): a lamp north of a mural, its shadow falling south. Grid 100 px = 5 ft. Bulbs are Penumbra's (soft shadows); without Penumbra the shadows are hard.",
   grid: { size: 100, distance: 5, units: "ft" },
   squares: [48, 48],
   darkness: 0.7,

@@ -1,34 +1,7 @@
-// A look sheet: mural shadows rendered on the GPU (MuralPainter, as in Foundry)
-// over a lit stone floor, six cases side by side. Writes test/out/look.png.
-// Not a pass / fail test: it's for looking at.
-// Run: node test/look.mjs   (PLAYWRIGHT_PATH, PIXI_PATH to override)
-import fs from "node:fs";
-import path from "node:path";
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
-const pixiDir = (() => { let d = path.dirname(require.resolve("pixi.js")); while (!fs.existsSync(path.join(d, "dist/pixi.min.js")) && d !== path.dirname(d)) d = path.dirname(d); return d; })();
-const pixiFile = process.env.PIXI_PATH ?? path.join(pixiDir, "dist/pixi.min.js");
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outFile = path.join(root, "test/out/look.png");
-
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage();
-page.on("console", m => { if (m.type() === "error") console.log("[page]", m.text()); });
-await page.route("http://t/**", route => {
-  const url = new URL(route.request().url());
-  if (url.pathname === "/") return route.fulfill({ body: `<!doctype html><html><body><script src="http://t/pixi.js"></script></body></html>`, contentType: "text/html" });
-  if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
-  return route.fulfill({ path: path.join(root, url.pathname), contentType: "text/javascript" });
-});
-await page.goto("http://t/");
-
-const dataUrl = await page.evaluate(async () => {
-  const G = await import("http://t/scripts/mural-geometry.js");
-  const R = await import("http://t/scripts/mural-render.js");
-  const C = await import("http://t/scripts/card-preview.js");
+export default async function () {
+  const G = await import("/scripts/mural-geometry.js");
+  const R = await import("/scripts/mural-render.js");
+  const C = await import("/scripts/card-preview.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);
   let seed = 7;
@@ -223,8 +196,4 @@ const dataUrl = await page.evaluate(async () => {
     sg.fillStyle = "#eee"; sg.font = "14px sans-serif"; sg.fillText(cs.title, px + 8, py - 8);
   }
   return sheet.toDataURL("image/png");
-});
-await browser.close();
-fs.mkdirSync(path.dirname(outFile), { recursive: true });
-fs.writeFileSync(outFile, Buffer.from(dataUrl.split(",")[1], "base64"));
-console.log(`look: wrote ${path.relative(root, outFile)}`);
+}

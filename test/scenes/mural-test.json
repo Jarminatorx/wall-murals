@@ -1,6 +1,6 @@
 {
   "name": "Penumbra – Wall Murals test",
-  "about": "One booth per test case (test/look.mjs): a lamp north of a mural, its shadow falling south. Grid 100 px = 5 ft. Bulbs are Penumbra's (soft shadows); without Penumbra the shadows are hard.",
+  "about": "One booth per test case (test/render/page/look.js): a lamp north of a mural, its shadow falling south. Grid 100 px = 5 ft. Bulbs are Penumbra's (soft shadows); without Penumbra the shadows are hard.",
   "grid": {
     "size": 100,
     "distance": 5,

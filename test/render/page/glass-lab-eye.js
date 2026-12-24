@@ -1,33 +1,6 @@
-// The glass lab from a token's eyes (step 2 check): the lab's scene (tools/make-glass-lab.py, glass-lab-macro.js),
-// the floor lit by the lamp through the window, then what the eye shadow lets a token south of it see.
-// Not pass / fail: writes test/out/glass-lab-eye.png. Run: node test/glass-lab-eye.mjs
-import fs from "node:fs";
-import path from "node:path";
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
-const pixiDir = (() => { let d = path.dirname(require.resolve("pixi.js")); while (!fs.existsSync(path.join(d, "dist/pixi.min.js")) && d !== path.dirname(d)) d = path.dirname(d); return d; })();
-const pixiFile = process.env.PIXI_PATH ?? path.join(pixiDir, "dist/pixi.min.js");
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outFile = path.join(root, "test/out/glass-lab-eye.png");
-const cases = JSON.parse(process.env.LAB_CASES ?? "null");
-
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage();
-page.on("console", m => console.log("[page]", m.text()));
-await page.route("http://t/**", route => {
-  const url = new URL(route.request().url());
-  if (url.pathname === "/") return route.fulfill({ body: `<!doctype html><html><body><script src="http://t/pixi.js"></script></body></html>`, contentType: "text/html" });
-  if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
-  return route.fulfill({ path: path.join(root, url.pathname), contentType: url.pathname.endsWith(".webp") ? "image/webp" : "text/javascript" });
-});
-await page.goto("http://t/");
-
-const dataUrl = await page.evaluate(async cases => {
-  const G = await import("http://t/scripts/mural-geometry.js");
-  const R = await import("http://t/scripts/mural-render.js");
+export default async function (cases) {
+  const G = await import("/scripts/mural-geometry.js");
+  const R = await import("/scripts/mural-render.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);
   const b = await (await fetch("http://t/assets/test/glass-lab.webp")).blob();
@@ -100,8 +73,4 @@ const dataUrl = await page.evaluate(async cases => {
   }
   console.log(JSON.stringify(out));
   return sheet.toDataURL("image/png");
-}, cases);
-await browser.close();
-fs.mkdirSync(path.dirname(outFile), { recursive: true });
-fs.writeFileSync(outFile, Buffer.from(dataUrl.split(",")[1], "base64"));
-console.log(`glass lab eye: wrote ${path.relative(root, outFile)}`);
+}

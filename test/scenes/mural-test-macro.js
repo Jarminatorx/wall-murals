@@ -1,6 +1,6 @@
 // Penumbra – Wall Murals test scene. Paste into a Script macro and run it as GM.
 // Builds the scene from modules/penumbra-wall-murals/test/scenes/mural-test.json (laid out like the module's
-// headless picture test, test/look.mjs): twelve booths, each a lamp north of a mural with its shadow falling
+// headless picture test, test/render/page/look.js): twelve booths, each a lamp north of a mural with its shadow falling
 // south, a label on each; a 64 ft broken stone wall; a directional light (hidden: show it to try it).
 // Images: modules/penumbra-wall-murals/assets/test/. Wants Wall Height (heights) and Penumbra (bulbs: soft
 // shadows; the directional light). Without Penumbra the shadows are hard and there's no directional light.

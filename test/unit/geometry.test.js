@@ -1,13 +1,11 @@
 // Mural geometry in Node: shadow lengths against the textbook formulas, the
 // sums against an independent brute-force ray march, thickness against two
 // separate faces, glass colours, footprints always holding the shadow.
-// Run: node test/geometry.test.mjs
-import * as G from "../scripts/mural-geometry.js";
-import * as FX from "../kit/fx.js";
+import * as G from "../../scripts/mural-geometry.js";
+import * as FX from "../../kit/fx.js";
+import { test } from "vitest";
+import { check } from "../support/checks.js";
 
-let passed = 0;
-const fails = [];
-const check = (name, ok, extra = "") => { if (ok) passed++; else fails.push(`${name} ${extra}`); };
 const near = (a, b, tol = 1e-3) => Math.abs(a - b) <= tol;
 
 const solid = () => [0, 0, 0, 1];
@@ -253,7 +251,7 @@ for (const alt of [45, 30, 60]) {
 
 // ---- Sway (mural-motion.js) and the step cap -------------------------------------------------
 {
-  const Mo = await import("../scripts/mural-motion.js");
+  const Mo = await import("../../scripts/mural-motion.js");
   let worst = 0, seen = new Set();
   for (let t = 0; t < 20000; t += 37) { const o = Mo.swayOffset({ amount: 2, period: 3, gust: 1 }, t); worst = Math.max(worst, Math.abs(o)); seen.add(o.toFixed(2)); }
   check("sway: never past its amount", worst <= 2 + 1e-9 && worst > 1, worst);
@@ -355,9 +353,9 @@ for (const alt of [45, 30, 60]) {
   check("contact hardening: the side edge near the wall is sharper than the far edge", nearW < farW, `${nearW} ${farW}`);
   // Penumbra's own Soft Shadows maths for the same wall (a 100 px top) and bulb: the same light, within a little.
   // Needs Penumbra's code at ../penumbra (or PENUMBRA_PATH); skipped (said so) without it.
-  const pRoot = process.env.PENUMBRA_PATH ? new URL(`file://${process.env.PENUMBRA_PATH.replace(/\/?$/, "/")}`) : new URL("../../penumbra/", import.meta.url);
+  const pRoot = process.env.PENUMBRA_PATH ? new URL(`file://${process.env.PENUMBRA_PATH.replace(/\/?$/, "/")}`) : new URL("../../../penumbra/", import.meta.url);
   const P = await import(new URL("scripts/soft-geometry.js", pRoot).href).catch(() => null);
-  if (!P) console.log("  (skipped: Penumbra's Soft Shadows comparison, no ../penumbra or PENUMBRA_PATH)");
+  if (!P) test.skip("matches Penumbra's Soft Shadows (scripts/soft-geometry.js not found)", () => {});
   else {
   const light = { x: 200, y: -200, r: 40, z: 300, floor: 0 };
   let worst = 0, sum = 0, n = 0;
@@ -716,7 +714,7 @@ for (const alt of [45, 30, 60]) {
 // GLSL inlines every call site (and Windows' Direct3D compiler unrolls the loops): 0.21.1's sixteen copies of the ray
 // march took minutes to compile in the user's Foundry and crashed a browser. Turns of a loop, never a second call.
 {
-  const src = (await import("node:fs")).readFileSync(new URL("../scripts/mural-render.js", import.meta.url), "utf8");
+  const src = (await import("node:fs")).readFileSync(new URL("../../scripts/mural-render.js", import.meta.url), "utf8");
   const frag = src.slice(src.indexOf("const DRAW_FRAG"), src.indexOf("`;", src.indexOf("const DRAW_FRAG")));
   const calls = name => (frag.match(new RegExp(`\\b${name}\\(`, "g")) ?? []).length - 1;   // minus its definition
   check("shader: throughRay is called from one place (no inlined copies)", calls("throughRay") === 1, calls("throughRay"));
@@ -792,6 +790,3 @@ for (const alt of [45, 30, 60]) {
   const o1 = G.texelModel(teal, L(1)).over, o01 = G.texelModel(teal, { ...L(1), sightDensity: 0.1 }).over;
   check("0.64 Sight density 0.1: the overlay mixed 90 % towards clear, hue kept", o01.every((c, i) => Math.abs(c - (1 - 0.1 * (1 - o1[i]))) < 1e-6), JSON.stringify([o01, o1]));
 }
-
-if (fails.length) { console.log(fails.join("\n")); console.log(`geometry: ${passed} passed, ${fails.length} FAILED`); process.exit(1); }
-console.log(`geometry: ${passed} passed`);

@@ -1,39 +1,6 @@
-// Draws test/out/mural-test.png: the test scene (mural-test.json) from above, every lamp with its murals'
-// shadows (soft by its Bulb, as with Penumbra), from the real image files. A check that the scene's paths,
-// flags and layout cast as meant before taking it into Foundry. Run: node test/scenes/preview-mural-test.mjs
-import { createRequire } from "node:module";
-import { execSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || path.join(execSync("npm root -g").toString().trim(), "playwright"));
-const pixiFile = process.env.PIXI_PATH ?? path.join(root, "node_modules/pixi.js/dist/pixi.min.js");
-const layout = JSON.parse(fs.readFileSync(path.join(root, "test/scenes/mural-test.json"), "utf8"));
-// Every image the scene names is in the module.
-const missing = [];
-const srcOf = w => (w.mural.image === "@door" ? w.door.texture : w.mural.image);
-for (const w of [...layout.stations.map(s => s.wall), layout.stone.wall]) {
-  const f = path.join(root, srcOf(w).replace("modules/penumbra-wall-murals/", ""));
-  if (!fs.existsSync(f)) missing.push(f);
-}
-if (missing.length) { console.error("missing:", missing); process.exit(1); }
-
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage();
-await page.route("http://t/**", route => {
-  const url = new URL(route.request().url());
-  if (url.pathname === "/") return route.fulfill({ body: `<!doctype html><html><body><script src="http://t/pixi.js"></script></body></html>`, contentType: "text/html" });
-  if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
-  const p = url.pathname.replace("/modules/penumbra-wall-murals/", "/");
-  return route.fulfill({ path: path.join(root, p), contentType: p.endsWith(".webp") ? "image/webp" : "text/javascript" });
-});
-await page.goto("http://t/");
-const res = await page.evaluate(async L => {
-  const G = await import("http://t/scripts/mural-geometry.js");
-  const R = await import("http://t/scripts/mural-render.js");
+export default async function (L) {
+  const G = await import("/scripts/mural-geometry.js");
+  const R = await import("/scripts/mural-render.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);
   const g = L.grid.size, pxPerFt = g / L.grid.distance;
@@ -117,10 +84,4 @@ const res = await page.evaluate(async L => {
   cg.fillStyle = "#fff"; cg.font = "bold 13px sans-serif";
   for (const s of [...L.stations, L.stone]) cg.fillText(s.title, s.label[0] * g / Q, s.label[1] * g / Q + 14);
   return { url: cv.toDataURL("image/png"), report };
-}, layout);
-await browser.close();
-fs.mkdirSync(path.join(root, "test/out"), { recursive: true });
-fs.writeFileSync(path.join(root, "test/out/mural-test.png"), Buffer.from(res.url.split(",")[1], "base64"));
-const dark = res.report.filter(r => !(r.murals > 0 && r.shaded > 30));
-console.log(`mural test scene: ${res.report.length} lamps, each casting: ${dark.length ? "NO " + JSON.stringify(dark) : "yes"}; wrote test/out/mural-test.png`);
-if (dark.length) process.exit(1);
+}

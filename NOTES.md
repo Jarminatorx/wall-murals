@@ -1231,11 +1231,11 @@ The user picked these from the ideas list (2026-10-31).
 ## 0.7.1 (a test scene)
 
 A scene laid out like the tests, to look at in Foundry:
-- `assets/test/*.webp`: the test images (tree, stained glass, fence, lattice, hedge), drawn as in test/look.mjs at twice the size (`node tools/make-test-assets.mjs`).
+- `assets/test/*.webp`: the test images (tree, stained glass, fence, lattice, hedge), drawn as in test/render/page/look.js at twice the size (`node tools/make-test-assets.mjs`).
 - `test/scenes/mural-test.json`: the layout (`node test/scenes/make-mural-test.mjs`). Twelve 12 × 12 square booths, each a lamp north of a mural, plus a row with the 64 ft broken stone wall and two lamps, and a hidden directional light (1.5°):
   1 tree card (swaying), 2 stained glass, 3 smoked glass, 4 window in a solid wall (Fit, Scale 0.5, Fill), 5 window in blue glass, 6 tiled glass, 7 fence, 8 hedge end on 3 ft thick, 9 railing 1 ft deep, 10 lattice gate (a double swinging door, @door), 11–12 lattice at Bulb 2 and 4.
 - `test/scenes/mural-test-macro.js`: paste into a Script macro and run as GM. It builds the scene from the JSON: walls (visual only, Wall Height heights), lamps with Penumbra's Bulb size, a label per booth, and the directional light when Penumbra runs.
-- `test/scenes/preview-mural-test.mjs` (in run-all): draws the scene from above (test/out/mural-test.png) from the real files, and fails if a path is missing or a lamp casts nothing.
+- `test/render/pictures.test.js`: draws the scene from above (test/out/mural-test.png) from the real files, and fails if a path is missing or a lamp casts nothing.
 
 ## 0.7.0 (soft edges from Penumbra's bulb)
 
@@ -1340,7 +1340,7 @@ From the user: no heavy performance hit, so Quality settings now. Sway, written 
 - **A long broken stone wall** to test with: `assets/broken-stone-wall.webp` (2048 × 256, alpha), made by `tools/make-stone-wall.py` (seeded, so it can be remade or varied).
   - Courses of stones; a ragged top, stone by stone; two breaches (knee and waist height) and a slumped stretch; stones that lose half their support fall.
   - For a solo wall about 64 ft long, Wall Height 8 ft, Thickness 1.5–2 ft.
-  - `test/stone-wall.mjs` renders it under a low directional light, a lamp 12 ft up and a torch at 5 ft (`STEPS=6 THICKEN=0` to compare).
+  - `test/render/pictures.test.js` renders it under a low directional light, a lamp 12 ft up and a torch at 5 ft (`STEPS=6 THICKEN=0` to compare).
 - **Tests:**
   - geometry 65: sway bounds and motion, still at 0, a sine at gust 0, phase, motionsOf as Penumbra's, foot still and top leaning, the step cap; dilate (spans, colour); levelFor; grazing posts at 6 steps streak without the copies and not with them
   - render 52: a leaning thick mural, grazing a long thick wall at 6 steps with the stacked copies, every control at 8 steps
@@ -1495,11 +1495,17 @@ From the user's first look at 0.1.0 in Foundry: it works. The mural's shadow sho
 - **The floor is flat:** the level's bottom, so no shadows on raised ground.
 - **Video images:** the first frame only.
 
-## Tests (`bash test/run-all.sh`)
+## Tests (`npm test`)
 
-Needs Node 22, `npm install` here (pixi.js@7) and Playwright with Chromium (`PLAYWRIGHT_PATH`, else the global one).
+Needs Node 22.18 or later, `npm ci` and `npx playwright install chromium`. Vitest runs the unit and render tiers; `npx vitest run test/render/module/doors.test.js` runs one file.
 
-- `geometry.test.mjs` (Node, 31):
+- **Page code:** each render test runs a file from `test/render/page/` in headless Chromium and reports every check in it as a test. `test/render/page/module/` holds the module's own tests, on a stubbed Foundry (`foundry-stub.js`) with one mural and one lamp (`start.js`).
+- **Renderer:** the Mac's GPU, or SwiftShader on other systems. `MURALS_GL=gpu` or `swiftshader` overrides it. On a Mac SwiftShader loses the WebGL context and 90 mask checks fail.
+- **Pictures:** `npm test` writes them to `test/out/`. Compare pictures from the same renderer.
+- **Penumbra:** the comparisons with its code show as skipped. They read `scripts/soft-geometry.js`, which Penumbra 2 moved.
+- **e2e:** `npm run test:e2e` runs `test/e2e/` in a licensed headless Foundry through `foundry-test`, on this machine only.
+
+- `test/unit/geometry.test.js`:
   - directional shadow lengths (h ÷ tan altitude at 30°, 45° and 60°)
   - a lamp above the top (finite, ends where the formula says) and below it (runs past reach)
   - a hanging mural lets light under it
@@ -1508,11 +1514,11 @@ Needs Node 22, `npm install` here (pixi.js@7) and Playwright with Chromium (`PLA
   - glass colours
   - footprints hold every shadowed point (24 random cases)
   - mask layout on its grid and within its size
-- `render.test.mjs` (Chromium, 32):
+- `test/render/masks.test.js`:
   - masks match the CPU texel for texel: lamp above and below the top, glass, premultiplied and straight images, thick at a slant and end on, two murals multiplying
   - the patched light shader reads the mask at the right place and the right way up, off when off, at the given darkness, GLSL 1 and 3
   - with Penumbra's own patches (soft-shadow mask, animation projection, gobo) in either order: compiles, and the mural stays put while an animation is projected elsewhere
-- `mock.test.mjs` (Chromium, stubbed Foundry, 30):
+- `test/render/module/*.test.js`:
   - patching at configure and at draw
   - shadow behind the opaque part, light through the clear part
   - the uv rect, kept when unchanged
@@ -1524,7 +1530,7 @@ Needs Node 22, `npm install` here (pixi.js@7) and Playwright with Chromium (`PLA
   - heights without Wall Height
   - the wall sheet (section, field names, light note, added once)
   - tear down
-- `look.mjs`: writes `test/out/look.png`: a tree card with a lamp at 20 ft and at 40 ft, a stained-glass window, a fence at a slant, and a hedge end on without and with thickness.
+- `test/render/pictures.test.js`: writes `test/out/look.png`: a tree card with a lamp at 20 ft and at 40 ft, a stained-glass window, a fence at a slant, and a hedge end on without and with thickness.
 
 ## Roadmap
 

@@ -1,45 +1,9 @@
-// The GPU side in headless Chromium against real PIXI 7.4 (Foundry's renderer):
-// - masks drawn by MuralPainter match mural-geometry.js's transmissionAt texel
-//   for texel (point and directional lights, thin and thick, glass, two murals
-//   multiplying, images premultiplied or not);
-// - a light shader patched by injectMural multiplies its output by the mask at
-//   the right place and the right way up;
-// - with Penumbra's own patches (soft shadows' mask, the animation projection,
-//   gobos), in either order: compiles, and the mural stays on the light's real
-//   position when an animation is projected.
-// Run: node test/render.test.mjs   (PLAYWRIGHT_PATH, PIXI_PATH, PENUMBRA_PATH to override)
-import fs from "node:fs";
-import path from "node:path";
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
-const pixiDir = (() => { let d = path.dirname(require.resolve("pixi.js")); while (!fs.existsSync(path.join(d, "dist/pixi.min.js")) && d !== path.dirname(d)) d = path.dirname(d); return d; })();
-const pixiFile = process.env.PIXI_PATH ?? path.join(pixiDir, "dist/pixi.min.js");
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const penumbra = process.env.PENUMBRA_PATH ?? path.resolve(root, "../penumbra");
-const havePenumbra = fs.existsSync(path.join(penumbra, "scripts/soft-geometry.js"));
-
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage();
-page.on("console", m => { if (m.type() === "error") console.log("[page]", m.text()); });
-await page.route("http://t/**", route => {
-  const url = new URL(route.request().url());
-  if (url.pathname === "/") return route.fulfill({ body: `<!doctype html><html><body><script src="http://t/pixi.js"></script></body></html>`, contentType: "text/html" });
-  if (url.pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
-  if (url.pathname.startsWith("/penumbra/")) return route.fulfill({ path: path.join(penumbra, url.pathname.slice("/penumbra/".length)), contentType: "text/javascript" });
-  return route.fulfill({ path: path.join(root, url.pathname), contentType: "text/javascript" });
-});
-await page.goto("http://t/");
-
-const result = await page.evaluate(async havePenumbra => {
-  const G = await import("http://t/scripts/mural-geometry.js");
-  const R = await import("http://t/scripts/mural-render.js");
-  const out = { passed: 0, fails: [], notes: [] };
-  const check = (name, ok, extra = "") => { if (ok) out.passed++; else out.fails.push(`${name} ${extra}`); };
+export default async function (havePenumbra) {
+  const G = await import("/scripts/mural-geometry.js");
+  const R = await import("/scripts/mural-render.js");
+  const out = { checks: [] };
+  const check = (name, ok, detail = "") => out.checks.push({ name, ok: !!ok, detail: String(detail) });
   const renderer = new PIXI.Renderer({ width: 64, height: 64, backgroundAlpha: 0 });
-  out.notes.push(`webgl ${renderer.context.webGLVersion}`);
 
   // ---- A test image: holes, an opaque frame, a translucent red pane ----
   const W = 64, H = 32, data = new Uint8Array(W * H * 4);
@@ -358,7 +322,7 @@ const result = await page.evaluate(async havePenumbra => {
   // 0.36.0 (the user: patterns must respect Invert and the rest as an image does): a pattern's picture (bars) drawn
   // as murals.js draws it, then cast: bars block, gaps pass; with Invert the other way round; at Gain 0, nothing.
   {
-    const PT = await import("http://t/scripts/pattern.js");
+    const PT = await import("/scripts/pattern.js");
     // 0.37.0: one tile (a 1 ft bar in a 2 ft period), repeated over an 8 ft wall as murals.js places it.
     const spec = { pattern: "bars", size: 1, gap: 1, seed: 1 }, z = PT.patternSize(spec), data = PT.makePattern(spec, z.W, z.H, z.ppu);
     const tex = eyeTex(data, z.W, z.H);
@@ -636,8 +600,8 @@ void main() {
   }
 
   if (havePenumbra) {
-    const sg = await import("http://t/penumbra/scripts/soft-geometry.js");
-    const pj = await import("http://t/penumbra/scripts/projection.js");
+    const sg = await import("/penumbra/scripts/soft-geometry.js");
+    const pj = await import("/penumbra/scripts/projection.js");
     const variants = {
       "mural then Penumbra mask": sg.injectMask(R.injectMural(frag3)),
       "Penumbra mask then mural": R.injectMural(sg.injectMask(frag3)),
@@ -653,12 +617,6 @@ void main() {
       try { at = renderLight(vert3, src, extra); } catch (err) { check(`${nm}: compiles`, false, String(err)); continue; }
       expectMask(nm, at);
     }
-  } else out.notes.push("Penumbra not found next to this module: its patches weren't checked");
+  }
   return out;
-}, havePenumbra);
-
-await browser.close();
-for (const n of result.notes) console.log(`note: ${n}`);
-if (result.firstBad) console.log(JSON.stringify(result.firstBad));
-if (result.fails.length) { console.log(result.fails.join("\n")); console.log(`render: ${result.passed} passed, ${result.fails.length} FAILED`); process.exit(1); }
-console.log(`render: ${result.passed} passed`);
+}
