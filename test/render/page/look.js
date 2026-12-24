@@ -114,7 +114,7 @@ export default async function () {
     { title: "Card: rotated window, red Fill 0.5, dotted wall", img: glass, card: { length: 20, height: 10, frame: 8, look: { scaleX: 0.3, scaleY: 0.6, rotation: 30, fillColor: "#ff4040", fillOpacity: 0.5 } } },
     { title: "Card: a door, doorway 0–7 of 10 ft, solid round it", img: lattice, card: { length: 6, height: 10, frame: 8, band: { from: 0.3, to: 1 }, look: { fillOpacity: 1 } } },
     { title: "Glass lab: the floor through the window", img: lab, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft }, lamp: { x: 500, y: 250, z: 14 * ft, r: 900 } },
-    { title: "Glass lab: what the eye sees past it", img: lab, grey: true, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft }, lamp: { x: 500, y: 250, z: 5 * ft, r: 900 } },
+    { title: "Glass lab: what the eye sees past it", img: lab, eye: true, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft }, lamp: { x: 500, y: 250, z: 5 * ft, r: 900 } },
     { title: "Glass lab: Invert (bars are glass)", img: lab, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft, alphaInvert: true }, lamp: { x: 500, y: 250, z: 14 * ft, r: 900 } },
     { title: "Glass lab: Gain 0.5 (thin lead and panes)", img: lab, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft, alphaGain: 0.5 }, lamp: { x: 500, y: 250, z: 14 * ft, r: 900 } },
     { title: "Glass lab: Lift 0.6 (the hole fills in)", img: lab, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft, alphaLift: 0.6 }, lamp: { x: 500, y: 250, z: 14 * ft, r: 900 } },
@@ -125,7 +125,7 @@ export default async function () {
     { title: "Grille, Tint blue", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, tint: "#5090ff" }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
     { title: "Grille, Tint amber", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, tint: "#ffb040" }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
     { title: "Grille, Tint amber, Frost 0.6", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, tint: "#ffb040", frost: 0.6 }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
-    { title: "Grille: what the eye sees", img: grille, grey: true, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft }, lamp: { x: 500, y: 280, z: 5 * ft, r: 900 } }
+    { title: "Grille: what the eye sees", img: grille, eye: true, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft }, lamp: { x: 500, y: 280, z: 5 * ft, r: 900 } }
   ];
   const P = 300, S = 1000 / P;   // panel px, world px per panel px
   const sheet = document.createElement("canvas");
@@ -149,7 +149,7 @@ export default async function () {
     const layout = { rect: [0, 0, 1000, 1000], tw: P, th: P, texel: S };
     const rt = PIXI.RenderTexture.create({ width: P, height: P });
     const t = tex(cs.img);
-    painter.paint(rt, layout, rig, ms.filter(x => G.relevant(x, rig)).map(x => ({ mural: x, texture: t, footprint: G.footprint(x, rig) })), { lightSamples: 16, grey: !!cs.grey });
+    painter.paint(rt, layout, rig, ms.filter(x => G.relevant(x, rig)).map(x => ({ mural: x, texture: t, footprint: G.footprint(x, rig) })), { lightSamples: 16, eye: !!cs.eye });
     const T = renderer.extract.pixels(rt);
     rt.destroy(true);
     const img = sg.createImageData(P, P);

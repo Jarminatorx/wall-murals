@@ -56,7 +56,7 @@ export default async function () {
     M.flush();
     await Promise.all([...M._test.images.values()].map(e => e.promise));
     const pe = [...M._test.images.values()].find(e => String(e.src).startsWith("pattern:grid"));
-    check("0.36: the pattern's picture loads as an image does (texture, blurred and opened copies)", !!pe?.texture && !!pe.texture.penumbraBlur && !!pe.texture.penumbraOpen && !pe.error, pe?.error);
+    check("0.36: the pattern's picture loads as an image does (texture, blurred copies)", !!pe?.texture && !!pe.texture.penumbraBlur && !pe.error, pe?.error);
     sel.value = "bars"; sel.dispatchEvent(new Event("change", { bubbles: true }));
     srcSel.value = "image"; srcSel.dispatchEvent(new Event("change", { bubbles: true }));
     check("0.37 sheet: back to Image: its row back, Fit and Tile live; Drift greyed again (Tile off)", !off(imgRow) && !fitRow.classList.contains("pwm-locked-by-pattern") && driftOff());

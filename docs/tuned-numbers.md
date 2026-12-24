@@ -2,8 +2,6 @@
 
 Most of these values were set by eye in Foundry. Each row gives a value's reason, or what went wrong with other values. The lists record approaches that failed. Change a value only with the pictures in `test/out/` and a live scene to compare.
 
-Two sight builds exist. "The rebuild" is the default. "The old build" is the client setting "Sight shadow: current".
-
 These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUGH`, the limits of Gain, Gamma and Saturation and the middle of the Thickness slider (`core/flag-schema.js`), `DEFAULT_EYE`, `PATTERNS_KEPT`, the sway's gust weights, and the card's 0.32 opacity outside the wall.
 
 ## The maths
@@ -30,7 +28,6 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 - Pieces on one wall line add up what they stop. Multiplying their averages leaves a thin bright strip at a doorway's seam, wider with a bigger bulb: half the rays stopped by each piece gives ½ × ½ = ¼ of the light.
 - The image blends into Fill from its edge outward. A blend centred on the edge darkens the image's last stretch where it runs to the wall's end, and draws a black line where a door meets the walls beside it.
-- The eye shadow reads `openPyramid`, the clearest texel of each block. The averaged copies turn bars finer than a reading into grey: a rail at eye height then hides the far floor, and bright rims run along the bars' shadows.
 
 ### Soft edges at the wall
 
@@ -108,16 +105,9 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `EYE_CUT_W` (`core/sight/runs.js`) | 0.05 | Half the width of the ramp around `SIGHT.limited`. Sight below Limited counts as none, as the token test and fog have it. When the mask hid in proportion, a Fill Opacity of 0.9 let 10 % of sight by and drew a light, soft grey. |
-| Overlay ramp in `wallRead` (`core/shader/wall-texel.js`) | `SIGHT.limited` − 2 × `EYE_CUT_W` to `SIGHT.limited` | A texel the eye cannot see through is seen round (1), and one it sees through shows its colour. A hard switch at Limited made the look jump as Alpha Gain changed: the mask half opened onto an undimmed floor and the lead flashed grey. The ramp closes with the mask's own cut. |
-| Reads across the eye's span in `wallRead` (`core/shader/wall-texel.js`) | 9 (3 × 3, a third of the span apart) from a copy whose block is a sixth of the span (`log2(6.0)`) | Neighbouring reads reach each other, so together they cover the span. The clearest read wins. Averaging over the eye let a thin rail at eye height hide the whole far floor and left bright rims along the bars' shadows. |
-| Ghost cut-off in `wallRead` (`core/shader/wall-texel.js`) | `smoothstep(0.1, 0.3)` on alpha | Smoothing leaves a faint ghost of a bar at a hole's edge. The clearest read took it for a dark pane, so faint alpha reads as clear. |
 | Supersamples in `main` (`core/shader/mask.js`) | 4, on a rotated grid | One sample a texel is seen or hidden: a staircase that the texture's smoothing turns to rope once a mask texel exceeds a screen pixel. Four samples give the edge in-between greys, at four times the shader work. |
 
 - The vision mask says seen or hidden, and the overlay carries how much a pane lets by. Foundry's lighting and fog both read the vision mask, so a grey in it darkens twice: a pane that let a third by came out near black, darker still in a dark scene.
-- The eye is one disc. Several eye points made odd shapes and made the shadow jump as a token moved along a wall.
-- The eye mask reads its blurred and opened copies through a cubic B-spline (`blurCopySmooth`). A cut at Limited through a bilinear read of a magnified copy steps along its texels.
-- The overlay works out each of the four nearest texels, then blends the results. Blending the image first turns every bar's edge into a dark pane and draws black outlines, over darkness too. Reading the nearest texel alone steps when magnified. Taking the clearest of nine single texels draws stripes, copies of a hole's edge a third of the span apart.
 
 ### Image reads and edges (mask shader)
 
@@ -127,7 +117,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | Solid image in `throughRay` (`core/shader/ray.js`) | `smoothstep(0.0, 0.03)` on the brightest channel let through | An image that lets almost nothing by counts as wall, as Fill does. Otherwise Penumbra's shadow darkness lightens it, and Alpha Lift 1 leaves the floor past the window lit. |
 
 - The image's edge blends into Fill from the edge outwards. A blend half inside the image laid a door's solid Fill over the image's last stretch and drew a dark line where the door meets the next wall.
-- In a blurred read, the sharp copy decides whether colour counts (`paneW`, `holeW`). A blur between a black bar and a hole has part alpha in the bar's colour, and it darkened every soft edge as a dark pane, even at Alpha Gain 0.
+- In a blurred read, the sharp copy decides whether colour counts (`paneW`). A blur between a black bar and a hole has part alpha in the bar's colour, and it darkened every soft edge as a dark pane, even at Alpha Gain 0.
 - Alpha Gain fades the whole texel towards clear, colour included, so a thin pane keeps its hue.
 - `throughRay`, `shadeAt`, `wallT` and `wallRead` each keep one call site, and repeats are turns of a loop. GLSL inlines every call, and Direct3D's compiler unrolls the loops. Sixteen copies of the ray march took minutes to compile and crashed a browser.
 
@@ -167,15 +157,13 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 |---|---|---|
 | `SOLID_CUT` (`core/sight/runs.js`) | 0.05 | Lead and a solid Fill pass 0, and the densest pane of the glass lab test image passes 0.15. The cut between them hides solid parts and keeps every pane visible. The token test uses the same cut, so a token behind a visible pane is visible too. |
 | Ramp in `SOLID_FRAG` (`core/shader/eye-shadow.js`) | ±0.02 | The ramp spans about one texel, which keeps the cut sharp. |
-| `SIGHT.limited` in the old build (`features/eye-shadow/paint.js`, `seenCut`) | 0.15 | The old build hides what passes less than Foundry's Limited cut, so a Fill Opacity of 0.9 hides fully, as a wall does. |
-| Ramp in `FOG_FRAG` (`core/shader/eye-shadow.js`) | ±0.03 round `SIGHT.limited` | Fog records seen or hidden. A 10 % share adds up over about 30 commits a second while a door moves, and the floor counts as explored within frames. |
+| Ramp in `FOG_FRAG` (`core/shader/eye-shadow.js`) | ±0.03 round `SIGHT.limited` | Fog reads the mask after `SOLID_CUT` has made it seen or hidden, so the ramp only settles the texels along an edge. A 10 % share adds up over about 30 commits a second while a door moves, and the floor counts as explored within frames. |
 
 ### Soft edges
 
 | Name | Value | Reason |
 |---|---|---|
-| Outline width in `outlineBlurPx` (`features/eye-shadow/paint.js`) | 1 | The rebuild's outline takes the width of Foundry's own blur, so it meets a plain wall's edge. Jar checked 1 in Foundry and it looked right. `api.eyeDebug({ outline: k })` tries other widths live. |
-| `EYE_BLUR_SHARE` (`features/eye-shadow/old-build.js`) | 0.5 | Old build only. At Foundry's full blur, each small pane's patch gets a dark ring over unexplored black. Unblurred, a visible step appears where the shadow meets Foundry's own sight edge. Half the blur halves the ring and shows no hard step. |
+| Outline width in `outlineBlurPx` (`features/eye-shadow/paint.js`) | 1 | The outline takes the width of Foundry's own blur, so it meets a plain wall's edge. Jar checked 1 in Foundry and it looked right. `api.eyeDebug({ outline: k })` tries other widths live. |
 | `GAUSS_TAPS` (`core/shader/eye-shadow.js`) | 12 a side, over 3 sigma | The taps sit one texel apart while 3 sigma fits in 12 texels and spread wider past that, so the cost stays fixed. |
 | Mask padding in `plan` (`features/eye-shadow/plan.js`) | 3.5 sigma | The blurred outline reaches past the shadow's bounds. A mask that ended at those bounds cut off the outer half of the soft edge and left a gap. |
 
@@ -183,7 +171,6 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `EYE_RADIUS` (`features/eye-shadow/old-build.js`) | 1 scene unit | Old build only. One foot gives a head room to bob. The size fades with Wall Profile's lean: a full-size eye at every distance turned the shadows of bars into spikes near the wall and eroded them from further off. |
 | `MAX_EYES` (`core/shader/eye-shadow.js`) | 4 | Each eye costs a full eye shadow. Four eyes need eight textures in one combining pass. |
 | Tie-break in `PICK_FRAG` (`core/shader/eye-shadow.js`) | 0.5 × the overlay's brightest channel | Where two eyes both see a texel, the first eye used to win and the view kept a far token's tint and lead. The half weight picks the eye that sees the texel clearest. |
 | Token sample points in `hidesToken` (`features/eye-shadow/hiding.js`) | heights 0.05, 0.5 and 1 of the eye's height; the centre and a third of the width either side | A token is hidden when murals block the lines to all nine points, so one visible part shows the token. |
@@ -198,7 +185,9 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 - Foundry's blur filter drawn into our own texture did not give a plain blur, so the lead's core came out part seen. The outline uses our own Gaussian.
 - One blur over the whole mask eroded the holes and panes inside the mural. Only the outline is soft.
 - Line of sight written into the mask's alpha with custom blend modes on a Graphics failed: Foundry's batch renderer drew it as a plain fill and every mask became fully seen. Each line of sight has its own texture.
-- An eye drawn as a bulb in the rebuild (eight drawings an eye) lagged near walls, and the lead turned see-through while the panes stayed. The rebuild draws from a point.
+- An eye drawn as a bulb (eight drawings an eye) lagged near walls, and the lead turned see-through while the panes stayed. The eye is a point.
+- An eye 2 ft wide, which saw with its clearest part, let a token at a fence see past the bars. It turned the shadows of bars into spikes near the wall, and each picture needed two more sets of copies on the graphics card.
+- A cut at Foundry's Limited, 15 %, hid dense panes along with the lead, and a Fill Opacity of 0.9 hid as fully as a wall.
 - An average over the eye's disc hid the far floor behind a thin rail and left bright rims along the shadows of bars. The clearest point decides.
 - Frost applied to the image's sight shadow spread it like light and wore it away. Frost blurs only the view beyond the glass.
 - Seen patches grown in the fog to offset Foundry's softening left the lead's shadow half explored, in blobs.

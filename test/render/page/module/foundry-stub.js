@@ -25,12 +25,7 @@ const wallProfile = {
     const at = (level ?? source?.los?.level ?? canvas.level)?.elevation;
     return Number(at?.base ?? at?.bottom ?? 0);
   },
-  leanPoint: source => ({ x: source.data.x, y: source.data.y }),
-  leanFade(source, a, b) {
-    const { x, y } = source.data, dx = b.x - a.x, dy = b.y - a.y;
-    const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
-    return Math.max(0, 1 - Math.hypot(x - a.x - t * dx, y - a.y - t * dy) / canvas.dimensions.distancePixels / 15);
-  }
+  leanPoint: source => ({ x: source.data.x, y: source.data.y })
 };
 // Penumbra's answers for a plain lamp; a light's object may carry others in `reading`. test/e2e/lights.spec.js checks the real ones.
 window.__quality = 3;
@@ -44,7 +39,7 @@ const penumbra = {
 };
 const mods = { "penumbra-wall-murals": {}, penumbra: { active: true, api: penumbra }, "wall-profile": { active: true, api: wallProfile } };
 window.game = {
-  settings: { register: (m, k, o) => { settings[k] = k === "eyeBuild" ? "current" : o.default; }, get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; } },
+  settings: { register: (m, k, o) => { settings[k] = o.default; }, get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; } },
   i18n: { localize: k => k, format: k => k },
   user: { isGM: true },
   modules: { get: id => mods[id] }

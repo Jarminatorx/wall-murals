@@ -13,7 +13,7 @@ import { lightSources, viewedWalls, wallDocOf } from "./host/canvas.js";
 import { savedMural, flagsChanged } from "./host/flags.js";
 import { wallBounds, topWithoutOwn, heightsChanged, onDefaultWallHeightChanged } from "./host/heights.js";
 import { qualityLevel, onQualityChanged } from "./host/penumbra.js";
-import { registerSettings, eyeShadowOn, sightBuild } from "./host/settings.js";
+import { registerSettings, eyeShadowOn } from "./host/settings.js";
 import { eachFrame } from "./host/ticker.js";
 import { announceGlass, announceGlassPaced } from "./murals/doors/announce.js";
 import { followDoors } from "./murals/doors/moving.js";
@@ -108,7 +108,7 @@ function redrawAll() {
 }
 
 function logVersion() {
-  console.log(`${MODULE_ID} ${game.modules.get(MODULE_ID).version} | sight shadow ${sightBuild()} | eye shadows ${eyeShadowOn() ? "on" : "off"}`);
+  console.log(`${MODULE_ID} ${game.modules.get(MODULE_ID).version} | eye shadows ${eyeShadowOn() ? "on" : "off"}`);
 }
 
 Hooks.once("init", () => {

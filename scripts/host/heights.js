@@ -36,9 +36,6 @@ export const tokenHeight = tokenDoc => eyeOf(tokenDoc) - (Number(tokenDoc.elevat
 /** Where a vision source looks over walls from: one point for every wall, so the shadows of walls that meet line up. */
 export const leanPoint = visionSource => wallProfile().leanPoint(visionSource);
 
-/** How much of its lean a vision source has at the wall: 1 against it, 0 out of range or with Lean off. */
-export const leanFade = (visionSource, [ax, ay, bx, by]) => wallProfile().leanFade(visionSource, { x: ax, y: ay }, { x: bx, y: by });
-
 export const heightsApply = scene => wallProfile().heightsApply(scene);
 
 export const heightsChanged = changes => wallProfile().heightsChanged(changes);

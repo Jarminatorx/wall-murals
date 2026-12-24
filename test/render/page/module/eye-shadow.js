@@ -36,17 +36,15 @@ export default async function () {
     check("eye shadow: the floor behind the disc hidden (beyond where the disc's lower half lands)", shade(1400, 900) < 20, shade(1400, 900));
     check("eye shadow: nearer the wall (seen under the disc), seen", shade(1400, 1120) > 240, shade(1400, 1120));
     check("eye shadow: beside the disc's shadow, seen (round, not a wedge)", shade(1220, 900) > 240 && shade(1580, 900) > 240, `${shade(1220, 900)} ${shade(1580, 900)}`);
-    // 0.60.0: who's hidden follows the build's cut: behind the solid disc hidden either way; at Alpha Gain 0.9 (10 %
-    // passes), hidden with Current (below Limited, 15 %), seen with New (above the solid cut, 5 %).
+    // Behind the solid disc a token is hidden; at Alpha Gain 0.9, 10 % passes, above the solid cut, and it is seen.
     {
       const behind = { document: { id: "b60", x: 1350, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1400, y: 900 } };
-      const set = (b, g) => { game.settings.set("penumbra-wall-murals", "eyeBuild", b); ew.flags["penumbra-wall-murals"].mural.alphaGain = g; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update(); };
-      set("new", 1); const n1 = ES.hidesToken(behind);
-      set("new", 0.9); const n9 = ES.hidesToken(behind);
-      set("current", 0.9); const c9 = ES.hidesToken(behind);
-      delete ew.flags["penumbra-wall-murals"].mural.alphaGain; set("current", undefined); delete ew.flags["penumbra-wall-murals"].mural.alphaGain;
+      const set = g => { ew.flags["penumbra-wall-murals"].mural.alphaGain = g; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update(); };
+      set(1); const n1 = ES.hidesToken(behind);
+      set(0.9); const n9 = ES.hidesToken(behind);
+      delete ew.flags["penumbra-wall-murals"].mural.alphaGain;
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update();
-      check("0.60 tokens: behind the disc hidden (New); at 10 % seen with New, hidden with Current", n1 === true && n9 === false && c9 === true, JSON.stringify([n1, n9, c9]));
+      check("tokens: behind the disc hidden, and seen once it lets 10 % by", n1 === true && n9 === false, JSON.stringify([n1, n9]));
     }
     // 0.71.0 (the user): past the Frost threshold (0.5 by default) a token seen through the mural can't be seen.
     {
@@ -95,7 +93,7 @@ export default async function () {
       let worst = 0;
       for (const [x, y] of [[1400, 900], [1400, 1120], [1300, 800], [1500, 950], [1400, 1000], [1250, 700]]) {
         const want = G.transmissionAt(it.mural, p.eyes[0].er.rig, x, y, flat, { eye: true })[0];   // the eye texel (0.15.0)
-        worst = Math.max(worst, Math.abs(want * 255 - shade(x, y)));
+        worst = Math.max(worst, Math.abs((want < G.SOLID_CUT ? 0 : 255) - shade(x, y)));
       }
       check("eye shadow: matches the CPU (a lamp at the eyes, the eye texel)", worst < 40, worst);
     }
@@ -131,7 +129,7 @@ export default async function () {
       canvas.createBlurFilter = st => { const f = new PIXI.BlurFilter(st, 4); made.push(f); return f; };
       ES.update();
       const sp = ES.state.sprite;
-      check("0.49.1 blur: the outline softened by our own Gaussian (no Foundry filter), the sprite multiplied in unfiltered", !sp.filters && sp.blendMode >= 7000 && made.length === 0 && ES.state.softDone === true, JSON.stringify([sp.filters?.length, made.length, ES.state.softDone]));
+      check("0.49.1 blur: the outline softened by our own Gaussian (no Foundry filter), the sprite multiplied in unfiltered", !sp.filters && sp.blendMode >= 7000 && made.length === 0, JSON.stringify([sp.filters?.length, made.length]));
       // Render the vision mask (white: all seen) with our sprite in it, and read it back.
       const L = ES.state.layout, rt = PIXI.RenderTexture.create({ width: 2000, height: 1500 });
       const c = new PIXI.Container(), white = c.addChild(new PIXI.Graphics().beginFill(0xffffff).drawRect(0, 0, 2000, 1500).endFill());
@@ -166,7 +164,7 @@ export default async function () {
         delete mf.fillOpacity; delete mf.alphaLift;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       }
-      check("0.49.1 blur: half Foundry's strength as a Gaussian, in the mask's texels", Math.abs((ES.stats.blur ?? 0) - 6 * 0.5 * Math.sqrt(1.056 / 2) / (L.texel * (canvas.stage?.scale?.x ?? 1))) < 1e-6, `${ES.stats.blur} ${L.texel}`);
+      check("blur: as wide as Foundry's own, as a Gaussian in the mask's texels", Math.abs((ES.stats.blur ?? 0) - 6 * Math.sqrt(1.076 / 2) / L.texel) < 1e-6, `${ES.stats.blur} ${L.texel}`);
       (was ?? vmask).addChild(sp); white.destroy(); rt.destroy(true);
       // 0.49.2: the user's test switches.
       {
@@ -174,21 +172,19 @@ export default async function () {
         ES.update();
         const off = !ES.state.sprite.visible && (!ES.state.overlay || !ES.state.overlay.visible);
         ES.eyeDebug({ overlay: true, mask: true, soft: false }); ES.update();
-        const sharp = !ES.state.sprite.filters && ES.state.softDone === false && ES.state.sprite.visible;
+        const sharp = !ES.state.sprite.filters && ES.state.sprite.visible;
         const back = ES.eyeDebug({ soft: true }); ES.update();
-        check("0.49.2 eyeDebug: mask and overlay off; soft off draws it sharp, unfiltered; all back on; a report", off && sharp && ES.state.sprite.visible && ES.state.softDone === true && !!back.flags && "blur" in back && "visionMask" in back, JSON.stringify([off, sharp, ES.state.softDone, Object.keys(rep ?? {})]));
+        check("0.49.2 eyeDebug: mask and overlay off; soft off draws it sharp, unfiltered; all back on; a report", off && sharp && ES.state.sprite.visible && !!back.flags && "blur" in back && "visionMask" in back, JSON.stringify([off, sharp, Object.keys(rep ?? {})]));
       }
-      // 0.50.0, the rebuild's step 1: the light's drawing from the eyes tints the view; nothing hidden.
       {
-        game.settings.set("penumbra-wall-murals", "eyeBuild", "new"); ES.update();
         const ov = ES.state.overlay, sp2 = ES.state.sprite;
-        // 0.77.0: the paint sprite, added right after the overlay (the view = behind × overlay + paint), the rebuild only.
+        // 0.77.0: the paint sprite, added right after the overlay (the view = behind × overlay + paint).
         {
           // (The mock has no environment group to place the overlay in: a holder stands in for it.)
           const holder = new PIXI.Container(), wasP = ov?.parent ?? null;
           if (ov && !wasP) { holder.addChild(new PIXI.Container()); holder.addChild(ov); holder.addChild(new PIXI.Container()); ES.update(); }
           const pa = ES.state.paint, par = ov?.parent;
-          check("0.77 paint: its sprite right after the overlay, added, shown with the rebuild", !!pa && pa.visible && pa.blendMode === PIXI.BLEND_MODES.ADD && par && pa.parent === par && par.getChildIndex(pa) === par.getChildIndex(ov) + 1 && ES.overlayMask()?.paint === ES.state.prt, JSON.stringify([!!pa, pa?.visible, pa?.blendMode, par && pa && par.getChildIndex(pa) - par.getChildIndex(ov), ES.state.hasPaint, !!ov?.parent, ov?.visible, !!pa?.parent]));
+          check("0.77 paint: its sprite right after the overlay, added, shown", !!pa && pa.visible && pa.blendMode === PIXI.BLEND_MODES.ADD && par && pa.parent === par && par.getChildIndex(pa) === par.getChildIndex(ov) + 1 && ES.overlayMask()?.paint === ES.state.prt, JSON.stringify([!!pa, pa?.visible, pa?.blendMode, par && pa && par.getChildIndex(pa) - par.getChildIndex(ov), !!ov?.parent, ov?.visible, !!pa?.parent]));
           const n0 = ES.stats.paintAttached ?? 0, o0 = ES.stats.overlayAttached ?? 0; ES.update(); ES.update();
           check("0.77 paint: not moved again frame after frame", (ES.stats.paintAttached ?? 0) === n0 && (ES.stats.overlayAttached ?? 0) === o0, JSON.stringify([n0, ES.stats.paintAttached, o0, ES.stats.overlayAttached]));
           if (!wasP) { ov?.parent?.removeChild(ov); pa?.parent?.removeChild(pa); }
@@ -211,9 +207,6 @@ export default async function () {
           if (wasS) wasS.addChild(sp2);
         }
         rt2.destroy(true);
-        game.settings.set("penumbra-wall-murals", "eyeBuild", "current"); ES.update();
-        check("0.50 step 1: back to current, the sprite shows again", ES.state.sprite.visible);
-        check("0.77 paint: none with the old build", !ES.state.paint?.visible && !ES.overlayMask()?.paint);
       }
       canvas.blur = { enabled: false, strength: 0 }; delete canvas.createBlurFilter;
       ES.update();
@@ -238,14 +231,13 @@ export default async function () {
       check("fog: beside it and nearer the wall, explored", e(1220, 900) > 225 && e(1580, 900) > 225 && e(1400, 1120) > 225, `${e(1220, 900)} ${e(1580, 900)} ${e(1400, 1120)}`);
       check("fog: explored before stays explored", e(1400, 900) > 225, e(1400, 900));
       check("fog: the mask drawn into the commit, then taken out again", ES.stats.fogApplied === c0 + 1 && vision.children.length === 1 && vision.children[0] === seen && !vision.filters);
-      // 0.57.0, the rebuild's step 4: fog records the same solid cut as the sight shadow.
+      // Fog records the same solid cut as the sight shadow.
       {
-        game.settings.set("penumbra-wall-murals", "eyeBuild", "new"); ES.update();
         renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
         const c1 = ES.stats.fogApplied;
         new foundry.canvas.perception.FogManager().commit();
         const pn = renderer.extract.pixels(explored), en = (x, y) => pn[(y * 2000 + x) * 4];
-        check("0.57 fog (New): behind the disc not explored, beside it explored, the mask applied once", hid.every(([x, y]) => en(x, y) < 30) && en(1220, 900) > 225 && en(1580, 900) > 225 && ES.stats.fogApplied === c1 + 1, JSON.stringify([hid.map(([x, y]) => en(x, y)), en(1220, 900), en(1580, 900), ES.stats.fogApplied - c1]));
+        check("fog: behind the disc not explored, beside it explored, the mask applied once", hid.every(([x, y]) => en(x, y) < 30) && en(1220, 900) > 225 && en(1580, 900) > 225 && ES.stats.fogApplied === c1 + 1, JSON.stringify([hid.map(([x, y]) => en(x, y)), en(1220, 900), en(1580, 900), ES.stats.fogApplied - c1]));
         // 0.73.0 (the user): past the Frost threshold (0.3), Frost × density above it explores nothing behind.
         {
           const mf = ew.flags["penumbra-wall-murals"].mural;
@@ -264,7 +256,6 @@ export default async function () {
           const fl = ES.fogLook({ frostSeen: 0.8, look: { frost: 0 } }, 0.3).look;
           check("0.73 fog: the fog's cut carries Frost and the threshold (none under it)", fl.fogFrost === 0.8 && fl.fogThr === 0.3 && ES.fogLook({ frostSeen: 0.2, look: {} }, 0.3).look.fogFrost === undefined, JSON.stringify(fl));
         }
-        game.settings.set("penumbra-wall-murals", "eyeBuild", "current"); ES.update();
         renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
         renderer.render(old, { renderTexture: explored, clear: false });
       }
@@ -280,16 +271,15 @@ export default async function () {
         check("fog: the commit's mask covers the vision's bounds", fr[0] <= 1100 && fr[1] <= 500 && fr[0] + fr[2] >= 1700 && fr[1] + fr[3] >= 1200, JSON.stringify(fr));
         viewer.vision.data.x = 1400; viewer.center.x = 1400;
       }
-      // 0.15.11: a mural that lets a little sight by (Gain 0.9: 10 %) isn't explored commit by commit (30 a second
-      // while a door moves): fog records seen or not, by the token's cut (SIGHT's Limited).
-      {
-        ew.flags["penumbra-wall-murals"].mural.alphaGain = 0.9;
+      // Fog records what the eye shadow shows: a part that lets 3 % by hides, however many commits add up, and one at 10 % shows.
+      for (const [gain, hidden] of [[0.97, true], [0.9, false]]) {
+        ew.flags["penumbra-wall-murals"].mural.alphaGain = gain;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
         renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
         for (let i = 0; i < 12; i++) new foundry.canvas.perception.FogManager().commit();
         const px2 = renderer.extract.pixels(explored), e2 = (x, y) => px2[(y * 2000 + x) * 4];
-        const hid2 = [[1400, 800], [1400, 1000], [1300, 800], [1450, 700]].filter(([x, y]) => shade(x, y) < 40);
-        check("fog: 12 commits through 10 % sight leave it unexplored (no adding up)", hid2.length >= 2 && hid2.every(([x, y]) => e2(x, y) < 30) && e2(1580, 900) > 225, JSON.stringify(hid2.map(([x, y]) => [x, y, shade(x, y), e2(x, y)])));
+        const behind = [[1400, 800], [1400, 1000], [1300, 800], [1450, 700]].map(([x, y]) => [shade(x, y), e2(x, y)]);
+        check(`fog: 12 commits at Gain ${gain} leave the floor behind the disc ${hidden ? "unexplored" : "explored"}, as the eye shadow has it`, behind.filter(([seen, fogged]) => (hidden ? seen < 20 && fogged < 30 : seen > 235 && fogged > 225)).length >= 2 && behind.every(([seen, fogged]) => (seen > 128) === (fogged > 128)) && e2(1580, 900) > 225, JSON.stringify(behind));
         delete ew.flags["penumbra-wall-murals"].mural.alphaGain;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       }

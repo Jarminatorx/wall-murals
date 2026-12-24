@@ -17,5 +17,3 @@ export const multiplyBlend = blendMode(7272, gl => [gl.DST_COLOR, gl.ZERO, gl.DS
 export const addBlend = blendMode(7273, gl => [gl.ONE, gl.ONE, gl.ONE, gl.ONE]);
 /** dst × src alpha, for colour and alpha. */
 export const scaleBlend = blendMode(7274, gl => [gl.ZERO, gl.SRC_ALPHA, gl.ZERO, gl.SRC_ALPHA]);
-/** dst × (1 − src), for colour and alpha. */
-export const hiddenBlend = blendMode(7275, gl => [gl.ZERO, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA]);

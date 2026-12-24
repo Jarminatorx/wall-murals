@@ -26,10 +26,10 @@ export default async function (cases) {
     { title: "Invert, eye 5 ft: the hole is above the eyes", eye: { ...eye, z: 5 * ft }, look: { alphaInvert: true } }
   ];
   const COLS = 3, ROWS = Math.ceil(list.length / COLS);
-  const run = (rig, items, grey) => {
+  const run = (rig, items, options) => {
     const layout = { rect: [0, 0, W, H], tw: P, th: PH, texel: S };
     const rt = PIXI.RenderTexture.create({ width: P, height: PH });
-    painter.paint(rt, layout, rig, items.filter(i => G.relevant(i.mural, rig)).map(i => ({ ...i, footprint: G.footprint(i.mural, rig) })), { lightSamples: grey ? 1 : 8, grey, maxSteps: G.MAX_SAMPLES });
+    painter.paint(rt, layout, rig, items.filter(i => G.relevant(i.mural, rig)).map(i => ({ ...i, footprint: G.footprint(i.mural, rig) })), { ...options, maxSteps: G.MAX_SAMPLES });
     const px = renderer.extract.pixels(rt); rt.destroy(true); return px;
   };
   const sheet = document.createElement("canvas"); sheet.width = P * COLS; sheet.height = (PH + 26) * ROWS;
@@ -39,10 +39,12 @@ export default async function (cases) {
     const win = muralOf({ ax: 550, ay: 500, bx: 950, by: 500, bottom: 1 * ft, top: 11 * ft, ...(cs.look ?? {}) });
     const walls = plain.map(m => ({ mural: muralOf(m), texture: solidT }));
     const lightRig = { ...G.pointRig({ x: lamp.x, y: lamp.y, z: lamp.z, floor: 0, radius: lamp.dim }), bulb: 15 };
-    const L = run(lightRig, [{ mural: win, texture: labT }, ...walls], false);
+    const L = run(lightRig, [{ mural: win, texture: labT }, ...walls], { lightSamples: 8 });
     const eyeRig = G.pointRig({ x: cs.eye.x, y: cs.eye.y, z: cs.eye.z, floor: 0, radius: 3000 });
-    const E = run(eyeRig, [{ mural: win, texture: labT }, ...walls], true);
-    const O = run(eyeRig, [{ mural: win, texture: labT }, ...walls], "overlay");
+    // As the eye shadow draws it: what each pane lets by, uncoloured, and the mural's own colour added.
+    const clear = muralOf({ ax: 550, ay: 500, bx: 950, by: 500, bottom: 1 * ft, top: 11 * ft, ...(cs.look ?? {}), colourGain: 0 });
+    const E = run(eyeRig, [{ mural: clear, texture: labT }, ...walls], { eye: true });
+    const C = run(eyeRig, [{ mural: win, texture: labT }, ...walls], { eye: true, paint: true });
     const img = sg.createImageData(P, PH);
     const stats = { beyondMean: 0, n: 0 };
     for (let j = 0; j < PH; j++) for (let i = 0; i < P; i++) {
@@ -51,13 +53,12 @@ export default async function (cases) {
       const floor = [0.54 * grid, 0.52 * grid, 0.47 * grid];
       const d = Math.hypot(x - lamp.x, y - lamp.y);
       const k0 = d >= lamp.dim ? 0 : d < lamp.bright ? 1 : 0.5 * (1 - (d - lamp.bright) / (lamp.dim - lamp.bright)) + 0.25;
-      const seen = E[o] / 255;   // Foundry's vision mask: seen or not (0.20.0)
-      if (y < 480 && Math.abs(x - 750) < 250) { stats.beyondMean += seen * O[o + 1] / 255; stats.n++; }
+      const lets = E[o + 3] ? E[o] / E[o + 3] : 0, seen = lets >= G.SOLID_CUT ? 1 : 0;
+      if (y < 480 && Math.abs(x - 750) < 250) { stats.beyondMean += seen * lets; stats.n++; }
       for (let c = 0; c < 3; c++) {
         const amb = cs.ambient ?? 0.15;
         const lit = Math.min(1, floor[c] * (amb + 1.3 * k0 * L[o + c] / 255));
-        // Foundry: the vision mask picks between what's lit and the dark (unexplored: black); then the overlay.
-        img.data[o + c] = Math.round(255 * lit * seen * O[o + c] / 255);
+        img.data[o + c] = Math.round(255 * seen * Math.min(1, lit * lets + 1 - (C[o + 3] ? C[o + c] / C[o + 3] : 1)));
       }
       img.data[o + 3] = 255;
     }

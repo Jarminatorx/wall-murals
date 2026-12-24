@@ -4,7 +4,6 @@ import { sceneRect, viewRect, zoom } from "../../host/canvas.js";
 import { isDoor } from "../../murals/doors/pieces.js";
 import { eyeCopy, seenFrom, sightMurals } from "./casters.js";
 import { eyeRigs, leanRig } from "./eyes.js";
-import { eyeSizeAt, usesOldBuild } from "./old-build.js";
 import { outlineBlur, outlineBlurPx } from "./paint.js";
 
 // minTexel is in world px. The fog's mask over the whole vision uses this; screenMask() lays out the on-screen one.
@@ -47,13 +46,9 @@ function paddedBox(footprints, pad) {
 /** The murals one eye looks through. Every one falls on the floor of the token's own level: on its wall's lowest floor, a wall from the ground up would hide floor below a viewer upstairs. */
 function itemsFor(er, murals) {
   const rig = leanRig(er);
-  return murals.map(({ e, src, texture }) => ({ e, src, texture, mural: seenFrom(e, rig) })).filter(({ mural }) => relevant(mural, rig)).map(({ e, src, texture, mural }) => {
-    const eyeSize = usesOldBuild() ? eyeSizeAt(er.token.vision, e.doc) : 0;
-    return {
-      mural, texture, footprint: footprint(mural, rig), wall: e.wall, door: isDoor(e.doc), rig, eyeSize,
-      sig: `${e.sig}|${src}|v${rig.x.toFixed(2)},${rig.y.toFixed(2)}|e${eyeSize.toFixed(2)}`
-    };
-  });
+  return murals.map(({ e, src, texture }) => ({ e, src, texture, mural: seenFrom(e, rig) })).filter(({ mural }) => relevant(mural, rig)).map(({ e, src, texture, mural }) => ({
+    mural, texture, footprint: footprint(mural, rig), wall: e.wall, door: isDoor(e.doc), rig, sig: `${e.sig}|${src}|v${rig.x.toFixed(2)},${rig.y.toFixed(2)}`
+  }));
 }
 
 function losSig({ token }) {
@@ -91,6 +86,6 @@ export function plan({ bound = null } = {}) {
   const layout = maskLayout(footprints, within, bound ? EYE_MASK : screenMask());
   if (!layout) return null;
   const sigs = eyes.map(eye => eyeSig(eye, eyes.length > 1));
-  const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|b${Math.round(outlineBlur(layout) * 2) / 2}|n${usesOldBuild() ? 0 : 1}`;
+  const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|b${Math.round(outlineBlur(layout) * 2) / 2}`;
   return { eyes, items, layout, key, pending };
 }

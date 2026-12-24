@@ -1,6 +1,7 @@
 import { pixelReader } from "../../core/image-copies/panes.js";
 import { errorOnce } from "../../core/report.js";
 import { crossesPane, sightBetween } from "../../core/sight/eye-rays.js";
+import { SOLID_CUT } from "../../core/sight/runs.js";
 import { gridDistance, gridSize, pxPerUnit } from "../../host/canvas.js";
 import { tokenHeight, wallBounds } from "../../host/heights.js";
 import { frostHides } from "../../host/settings.js";
@@ -9,7 +10,6 @@ import { pixelsFor } from "../../murals/images/copies.js";
 import { seenFrom, sightMurals } from "./casters.js";
 import { active, eyeRigs, leanRig, losReaches } from "./eyes.js";
 import { clock, stats } from "./instruments.js";
-import { seenCut } from "./paint.js";
 
 /** The murals sight may cross, each with its reader; empty while an image loads, when Foundry's answer stands. */
 function readableMurals(except = null) {
@@ -28,11 +28,11 @@ function panesFor(er, murals) {
  */
 function hiddenBy(murals, eyes, centre, pointsFor, frostLimit = 1) {
   if (!murals.length) return false;
-  const reaching = eyes.filter(er => losReaches(er, centre)), cut = seenCut();
+  const reaching = eyes.filter(er => losReaches(er, centre));
   return reaching.length > 0 && reaching.every(er => {
     const { eye } = er, panes = panesFor(er, murals), frosted = panes.filter(({ m }) => m.frostSeen > frostLimit);
     const veiled = p => frosted.some(({ m, eye: { x, y } }) => crossesPane(m, { x, y, z: eye.z }, p));
-    return pointsFor(eye).every(p => veiled(p) || sightBetween(eye.z, p, panes, cut) < cut);
+    return pointsFor(eye).every(p => veiled(p) || sightBetween(eye.z, p, panes, SOLID_CUT) < SOLID_CUT);
   });
 }
 

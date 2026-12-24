@@ -55,7 +55,6 @@ export default async function () {
       check("tokens: one beside it is seen", vis.testVisibility(beside.center, { object: beside }) === true);
       check("tokens: a tall one behind it is seen (its head over the disc)", vis.testVisibility(tall.center, { object: tall }) === true);
       check("tokens: one on the viewer's side is seen", vis.testVisibility(near.center, { object: near }) === true);
-      check("a viewer with no sight has a point eye", ES.eyeSizeAt(null, { c: [0, 200, 640, 200] }) === 0);
       // 0.15.20 (the user: with glass on a door, other doors' icons showed in the dark beyond it): a door's icon
       // (DoorControl: its wall) Foundry would show is hidden when the murals block every line to it.
       {
@@ -211,13 +210,12 @@ export default async function () {
           const lintel = () => ES.plan()?.items?.find(i => i.door && i.wall === "bars" && i.mural.solid)?.mural;
           Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
           check("lintel: at rest, the wall above the doorway (8–11 ft) is in the eye shadow, and its shadow hides the floor beyond", !!lintel() && Math.round(lintel().bottom) === 160 && Math.round(lintel().top) === 220 && shade(1800, 980) < 60, `${lintel()?.bottom} ${lintel()?.top} ${shade(1800, 980)}`);
-          // 0.15.16 (the user: the lintel below the eyes, at Fill Opacity 0.9, lighter and softer than a wall): sight
-          // below Limited is none, so 10 % through hides fully, as Foundry's own walls do.
+          // Only a part that lets less than the solid cut by hides; at Fill Opacity 0.9 the overlay shows the floor through it at 10 %.
           bars.flags["penumbra-wall-murals"].mural.fillOpacity = 0.9;
-          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
-          check("lintel: Fill Opacity 0.9 (10 % through, under Limited) hides fully, as a wall", shade(1800, 980) < 6, shade(1800, 980));
+          Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
+          check("lintel: Fill Opacity 0.9 shows the floor beyond at 10 %", shade(1800, 980) > 235 && Math.abs(oshade(1800, 980) - 25.5) < 6, `${shade(1800, 980)} ${oshade(1800, 980)}`);
           delete bars.flags["penumbra-wall-murals"].mural.fillOpacity;
-          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
+          Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
           swing = 0.4; withDoorway = false;
           Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
           check("lintel: swinging, with no doorway in the moving answer, the lintel stays", !!lintel() && Math.round(lintel().bottom) === 160 && shade(1800, 980) < 60, `${lintel()?.bottom} ${shade(1800, 980)}`);

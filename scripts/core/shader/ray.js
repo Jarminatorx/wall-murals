@@ -35,8 +35,6 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   // bulbGap.
   float gap = 0.0, tw = abs(dv) > 1e-9 ? clamp(-d0 / dv, 0.0, 1.0) : 0.5;
   if (n > 1.0 && uBulb > 0.0) gap = 2.0 * tw * (uKind < 0.5 ? uBulb : length(V) * uBulb) / sqrt(n);
-  // The eye is a disc: its rays to one floor point cross the wall over a stretch this wide.
-  if (uGrey > 0.5 && uKind < 0.5) gap = max(gap, uEyeSize * tw);
   // The soft edges' width where the ray crosses the wall.
   float es = uSoft > 0.0 ? uSoft * (uKind < 0.5 ? max(0.0, 1.0 - tw) : 1.0) : 0.0;
   vec2 eA = edgeSoft(uSoftFree.x, es, gap), eB = edgeSoft(uSoftFree.y, es, gap), eZ = edgeSoft(uSoftFree.z, es, gap);
@@ -70,7 +68,7 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
     vec2 c0 = crossTexels(O, V), cx = crossTexels(O + vec3(uTexel, 0.0, 0.0), V), cy = crossTexels(O + vec3(0.0, uTexel, 0.0), V);
     float m = max(length(cx - c0), length(cy - c0));
     float gt = max(gapW.x * uTexSize.x / max(abs(uScale.x), 1e-3), gapW.y * uTexSize.y / max(abs(uScale.y), 1e-3));
-    gSharp = uSharp > 0.5 ? 1.0 / max(1e-3, max(m, gt)) : 1.0;
+    gSharp = uEye > 0.5 ? 1.0 / max(1e-3, max(m, gt)) : 1.0;
   }
   // The least any step lets through, darkened for a path longer than the thickness.
   float k = thin ? 1.0 : max(1.0, span * length(V.xy) / (2.0 * uHalf));
@@ -86,8 +84,8 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
     vec3 tw = wallT(w, level, lod, gapW, fillW);
     least = min(least, vec3(1.0) - cov * (vec3(1.0) - tw));
     // Where the image lets nothing by it counts as wall, as Fill does: Penumbra's shadow darkness leaves it dark.
-    solid = max(solid, cov * max(fillW * uFill.a, gMode < 0.5 && uSharp < 0.5 ? 1.0 - smoothstep(0.0, 0.03, max(tw.r, max(tw.g, tw.b))) : 0.0));
+    solid = max(solid, cov * max(fillW * uFill.a, uEye < 0.5 ? 1.0 - smoothstep(0.0, 0.03, max(tw.r, max(tw.g, tw.b))) : 0.0));
   }
-  // The caller applies the fade fl: the eye shadow fades after its cut at Limited.
+  // The caller applies the fade fl.
   return vec4(pow(max(least, vec3(0.0)), vec3(k)), solid);
 }`;

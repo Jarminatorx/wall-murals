@@ -5,7 +5,6 @@ export const UNIFORMS = `precision highp float;
 varying vec2 vWorld;
 uniform float uKind;      // 0 point, 1 directional
 uniform vec3 uLight;      // point: the lamp (px); directional: unit vector towards the light
-uniform float uEyeSize;   // the eye shadow's eye: a disc this wide (px), 0 a point
 uniform float uFloor;
 uniform vec2 uA;          // the wall's end a (px)
 uniform vec2 uE;          // unit vector a → b
@@ -44,11 +43,8 @@ uniform float uAdd;        // 1: a piece of a line group: writes what it stops
 // The panel kit's warp (fx.js), then Tile: 0 off, 1 repeat, 2 mirror.
 ${fx.fxUniformsGlsl("uFx")}uniform float uSS;         // 1: four samples a texel, averaged
 uniform float uTexel;      // the mask's texel (world px)
-uniform float uSharp;      // 1: magnified alpha edges read sharp (the eye shadow's rebuild)
+uniform float uEye;        // 1: the eye shadow's pass, which reads magnified alpha edges sharp and takes Sight density and tint
 uniform float uPaint;      // 1: the paint the view shows on the mural
-uniform float uGrey;       // 0 light; 1 the eye shadow's mask for Foundry's vision; 2 its overlay: what each pane
-                           // lets by, in its colour, and 1 where hidden
-float gMode;               // what wallT reads now: 0 the light, 1 sight, 2 the overlay
 uniform float uRows;       // rows stacked in uImage: the copies, then the pane map if uPane
 uniform float uPane;       // 1: the last row is the pane map
 uniform float uSoft;       // soft edges' width on the floor (px; 0 none)

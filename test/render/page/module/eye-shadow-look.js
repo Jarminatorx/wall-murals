@@ -45,16 +45,11 @@ export default async function () {
       viewer.vision.los = { level: { elevation: { base: 3, bottom: 1 } } };
       check("eye shadow: the floor of the level the viewer's sight is on", ES.eyeRig().rig.floor === 60, ES.eyeRig().rig.floor);
       delete viewer.vision.los;
-      const { leanPoint, leanFade } = wallProfile;
+      const { leanPoint } = wallProfile;
       wallProfile.leanPoint = source => ({ x: source.data.x - 12, y: source.data.y + 7 });
       const leant = ES.plan()?.items?.[0]?.rig;
       check("lean: a wall's eye shadow is cast from Wall Profile's lean point, at the eye's height", !!leant && Math.abs(leant.x - (viewer.vision.data.x - 12)) < 1e-6 && Math.abs(leant.y - (viewer.vision.data.y + 7)) < 1e-6 && leant.z === ES.eyeRig().rig.z, JSON.stringify(leant));
       wallProfile.leanPoint = leanPoint;
-      wallProfile.leanFade = () => 0.25;
-      check("lean: the eye's size follows Wall Profile's lean fade", Math.abs(ES.plan()?.items?.[0]?.eyeSize - 0.25 * 2 * 20) < 1e-6, ES.plan()?.items?.[0]?.eyeSize);
-      wallProfile.leanFade = () => 0;
-      check("lean: Lean off is a point eye", ES.plan()?.items?.[0]?.eyeSize === 0);
-      wallProfile.leanFade = leanFade;
       viewer.document.elevation = 0;
     }
     // 0.15.12 (the user): on Level 2 (floor 20 ft) a wall on every level, standing from the ground, still hides what it
@@ -85,7 +80,6 @@ export default async function () {
     ES.update();
     // 0.20.0: Foundry's mask says seen (above Limited); the overlay holds how much: 1 − the density (a solid disc: no colour).
     check("eye shadow: a thinned disc is seen in Foundry's mask (above Limited)", shade(1400, 900) > 235, shade(1400, 900));
-    // 0.27.0: read well inside the disc (the eye, 2 ft across, sees past its edge near 1400, 900).
     check("eye shadow overlay: the thinned disc lets 1 − its density by (0x30)", Math.abs(oshade(1400, 600) - 0x30) < 14 && Math.abs(oshade(1400, 600, 1) - oshade(1400, 600)) < 3, `${oshade(1400, 600)} ${oshade(1400, 600, 1)}`);
     check("eye shadow overlay: 1 beside the disc's shadow and nearer the wall", oshade(1220, 900) > 250 && oshade(1400, 1120) > 250, `${oshade(1220, 900)} ${oshade(1400, 1120)}`);
     check("eye shadow overlay: placed over the picture, multiplying", !!ES.state.overlay && ES.state.overlay.visible && ES.state.overlay.blendMode >= 7000, String(ES.state.overlay?.blendMode));
@@ -97,9 +91,9 @@ export default async function () {
       env.addChild(new PIXI.Container()); canvas.stage?.addChild?.(env); canvas.stage?.addChild?.(iface);
       canvas.environment = env; canvas.interface = iface;
       ES.update();
-      check("eye shadow overlay: the environment's last child, not in the interface", ES.state.overlay?.parent === env && env.children[env.children.length - 1] === ES.state.overlay && ES.state.overlay.parent !== iface, String(ES.state.overlay?.parent?.constructor?.name));
+      check("eye shadow overlay: last in the environment with its paint after it, not in the interface", ES.state.overlay?.parent === env && env.children.at(-2) === ES.state.overlay && env.children.at(-1) === ES.state.paint && ES.state.overlay.parent !== iface, String(ES.state.overlay?.parent?.constructor?.name));
       env.addChild(new PIXI.Container()); ES.update();
-      check("eye shadow overlay: kept last when something comes after it", env.children[env.children.length - 1] === ES.state.overlay);
+      check("eye shadow overlay: kept last, with its paint, when something comes after it", env.children.at(-2) === ES.state.overlay && env.children.at(-1) === ES.state.paint);
       canvas.environment = envWas; canvas.interface = ifWas; env.parent?.removeChild(env); iface.parent?.removeChild(iface);
       ES.state.overlay?.parent?.removeChild(ES.state.overlay); ES.update();
     }

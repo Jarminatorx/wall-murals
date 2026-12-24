@@ -1,5 +1,5 @@
 import { bleedColour, paneRow } from "../../core/image-copies/panes.js";
-import { blurPyramid, openPyramid, pyramidLayout } from "../../core/image-copies/pyramids.js";
+import { blurPyramid, pyramidLayout } from "../../core/image-copies/pyramids.js";
 import { LEVELS, dilate } from "../../core/image-copies/widened.js";
 import { textureOf } from "../../host/gpu.js";
 import { canvasOf, pixelsWithin } from "../../host/picture.js";
@@ -22,14 +22,11 @@ export function prepareTextures(img, max) {
   texture.penumbraRows = rows.length;
   // Blurred copies, for soft edges from a light's bulb.
   texture.penumbraBlur = pyramidTexture(blurPyramid(new Uint8ClampedArray(data), w, h));
-  // Opened copies (each texel the clearest of the four it covers) and Invert's, for the eye shadow.
-  texture.penumbraOpen = pyramidTexture(openPyramid(data, w, h, false));
-  texture.penumbraOpenInv = pyramidTexture(openPyramid(data, w, h, true));
   return { texture, pixels };
 }
 
 export function freeTextures(texture) {
-  for (const copy of [texture.penumbraBlur.texture, texture.penumbraOpen.texture, texture.penumbraOpenInv.texture, texture]) copy.destroy(true);
+  for (const copy of [texture.penumbraBlur.texture, texture]) copy.destroy(true);
 }
 
 /** The picture's width and height in texels, without the rows below it. */

@@ -118,9 +118,3 @@ export const PINK_FRAG = `
 varying vec2 vTextureCoord;
 uniform sampler2D uSampler;
 void main() { vec4 c = texture2D(uSampler, vTextureCoord); float h = c.a * (1.0 - c.r); gl_FragColor = vec4(1.0, 0.16, 0.78, 1.0) * h * 0.75; }`;
-
-/** As a filter: what the mask hides, 1 − seen. */
-export const INVERT_FRAG = `
-varying vec2 vTextureCoord;
-uniform sampler2D uSampler;
-void main() { vec4 c = texture2D(uSampler, vTextureCoord); float h = c.a * (1.0 - c.r); gl_FragColor = vec4(h, h, h, h); }`;

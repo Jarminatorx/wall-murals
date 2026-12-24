@@ -13,14 +13,14 @@ export function eyeDebug(options = {}) {
   forgetDrawing();
   canvas.perception.update({ refreshVision: true, initializeVision: true });
   const size = t => (t ? { w: t.width, h: t.height, res: t.resolution ?? t.baseTexture?.resolution } : null);
-  const { layout, softDone } = drawing, mask = visionMask(), { enabled, strength, passes, kernels } = canvas.blur, { screen, resolution } = canvas.app.renderer;
+  const { layout } = drawing, mask = visionMask(), { enabled, strength, passes, kernels } = canvas.blur, { screen, resolution } = canvas.app.renderer;
   return {
     flags: { ...switches },
     blur: { enabled, strength, passes, kernels },
     visionMask: mask ? { rt: size(mask.renderTexture), resolution: mask.resolution, filters: (mask.filters ?? []).map(filter => filter?.constructor?.name) } : null,
     screen: { w: screen.width, h: screen.height, res: resolution },
     zoom: zoom(),
-    ours: layout ? { rect: layout.rect.map(Math.round), tw: layout.tw, th: layout.th, texel: layout.texel, softDone, sigma: Math.round(outlineBlur(layout) * 100) / 100 } : null,
+    ours: layout ? { rect: layout.rect.map(Math.round), tw: layout.tw, th: layout.th, texel: layout.texel, sigma: Math.round(outlineBlur(layout) * 100) / 100 } : null,
     fog: size(canvas.fog.sprite?.texture), stats: { ...stats }
   };
 }

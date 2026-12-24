@@ -95,7 +95,7 @@ export function seenMask() {
 /** For the glass view, which blurs the view without the overlay and lays the overlay back sharp. `rect` is world px. */
 export function overlayMask() {
   if (!alive(drawing.ort) || !switches.overlay || !runs()) return null;
-  return { texture: drawing.ort, rect: drawing.layout.rect, paint: drawing.hasPaint ? drawing.prt : null };
+  return { texture: drawing.ort, rect: drawing.layout.rect, paint: drawing.prt };
 }
 
 function start() {

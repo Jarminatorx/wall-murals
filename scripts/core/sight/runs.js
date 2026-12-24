@@ -7,9 +7,6 @@ import { wallTexel } from "../look/wall-texel.js";
  */
 export const SIGHT = Object.freeze({ open: 0.4, limited: 0.15, eyeBand: 0.15, smooth: 0.2, minRun: 0.25 });
 
-/** Half the width of the sight ramp centred on SIGHT.limited, as a share of the light let through. */
-export const EYE_CUT_W = 0.05;
-
 /** Sight hides what passes less than this share. */
 export const SOLID_CUT = 0.05;
 

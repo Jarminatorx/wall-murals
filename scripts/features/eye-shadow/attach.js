@@ -6,7 +6,6 @@ import { keepAfter, keepLast, restoreTargetAfter } from "../../host/gpu.js";
 import { drawing } from "./drawing.js";
 import { visionMask } from "./eyes.js";
 import { stats, switches } from "./instruments.js";
-import { freeOldBuild, oldFilters, usesOldBuild } from "./old-build.js";
 
 /** The parts on the canvas: `mask` in Foundry's vision mask, the others over the picture. */
 export const sprites = { mask: null, overlay: null, paint: null, pink: null };
@@ -38,9 +37,8 @@ function hide(part) {
 export function attach() {
   const { renderer } = canvas.app, mask = visionMask();
   hookMask();
-  const sprite = place("mask", drawing.rt), filters = drawing.softDone ? null : oldFilters(renderer);
-  sprite.filters = filters;
-  sprite.blendMode = filters ? PIXI.BLEND_MODES.NORMAL : multiplyBlend(renderer);
+  const sprite = place("mask", drawing.rt);
+  sprite.blendMode = multiplyBlend(renderer);
   sprite.visible = switches.mask;
   if (keepLast(mask, sprite)) {
     stats.attached++;
@@ -67,7 +65,7 @@ function attachOverlay(renderer) {
 
 /** Added right after the overlay: view × overlay + paint. */
 function attachPaint() {
-  if (!drawing.hasPaint || !switches.overlay) { hide("paint"); return; }
+  if (!switches.overlay) { hide("paint"); return; }
   const { overlay } = sprites, paint = place("paint", drawing.prt);
   paint.blendMode = PIXI.BLEND_MODES.ADD;
   paint.visible = true;
@@ -121,7 +119,7 @@ function joinRender(mask) {
   sprite.visible = switches.mask;
   stats.maskWithSprite++;
   const redraws = mask.renderable && (mask.autoRender || mask.renderDirty) && mask.renderTexture;
-  return !usesOldBuild() && sprite.visible && redraws ? sprite : null;
+  return sprite.visible && redraws ? sprite : null;
 }
 
 /** Bound by hand: renderer.render inside the mask's own render leaves the frame drawing to the wrong target. */
@@ -151,7 +149,6 @@ export function freeSprites() {
     sprites[part]?.destroy();
     sprites[part] = null;
   }
-  freeOldBuild();
   const mask = visionMask();
   if (!ownRenders.has(mask)) return;
   mask.render = ownRenders.get(mask);

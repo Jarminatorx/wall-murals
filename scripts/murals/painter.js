@@ -12,9 +12,8 @@ import { MAX_SAMPLES } from "../core/shadow/steps.js";
 /** fx.js's warp uniforms when nothing warps (mode −1). */
 const FX_STILL = Object.freeze({ A: [0, 0.8, 0, 1], B: [0, 1, 0, -1], C: [0.5, 0.5, 1, 1], D: [0, 0, 0, 0] });
 
-/** The bulb's uniforms. `open`: the eye shadow reads the opened copies (openPyramid), which have a set for Invert. */
-function bulbUniforms(rig, texture, lightSamples, open = false, invert = false) {
-  const blur = (open && (invert ? texture.penumbraOpenInv : texture.penumbraOpen)) || texture.penumbraBlur, rects = new Float32Array(BLUR_LEVELS * 4);
+function bulbUniforms(rig, texture, lightSamples) {
+  const blur = texture.penumbraBlur, rects = new Float32Array(BLUR_LEVELS * 4);
   if (blur) blur.rects.forEach((r, k) => { if (k < BLUR_LEVELS) rects.set(r, k * 4); });
   const base = blur?.texture?.baseTexture;
   return {
@@ -88,8 +87,8 @@ export class MuralPainter {
   }
 
   /**
-   * Draws the mask `rt` over layout.rect (world px) for `rig`. items: [{ mural, texture, footprint, group?, rig?,
-   * eyeSize? }]; footprint is a flat convex polygon, or null for the whole rect.
+   * Draws the mask `rt` over layout.rect (world px) for `rig`. items: [{ mural, texture, footprint, group?, rig? }];
+   * footprint is a flat convex polygon, or null for the whole rect. `eye`: the eye shadow's pass; `paint`: its colour alone.
    */
   paint(rt, layout, rig, items, opts = {}) {
     if (firstPaint.ms !== null || !items?.length) return this.paintNow(rt, layout, rig, items, opts);
@@ -99,7 +98,7 @@ export class MuralPainter {
     return out;
   }
 
-  paintNow(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeSize = 0, sharp = false, paint = false } = {}) {
+  paintNow(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, supersample = false, eye = false, paint = false } = {}) {
     const r = this.renderer;
     clearsTo(rt, [1, 1, 1, 1]);
     r.render(this.empty, { renderTexture: rt, clear: true });
@@ -111,7 +110,7 @@ export class MuralPainter {
     for (const it of items) if (it.group != null) groups.set(it.group, [...(groups.get(it.group) ?? []), it]);
     for (const [k, g] of groups) if (g.length < 2) groups.delete(k);
     // The eye shadow gives each item its own rig, for the floor at its wall.
-    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, grey, supersample, sharp, paint, eyeSize: it.eyeSize ?? eyeSize });
+    const draw = (it, target, blendMode, add) => this.drawMural(it, target, blendMode, add, layout, it.rig ?? rig, whole, { maxSteps, lightSamples, supersample, eye, paint });
     for (const it of items) if (!groups.has(it.group)) draw(it, rt, blend, false);
     for (const g of groups.values()) {
       const sum = this.scratchFor(layout.tw, layout.th);
@@ -128,7 +127,7 @@ export class MuralPainter {
   }
 
   /** `add`: the mural's stopped light adds into a line group's scratch. */
-  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, grey = false, supersample = false, eyeSize = 0, sharp = false, paint = false }) {
+  drawMural({ mural: m, texture, footprint }, target, blendMode, add, layout, rig, whole, { maxSteps, lightSamples, supersample, eye, paint }) {
     const r = this.renderer;
     {
       if (!texture?.baseTexture || texture.baseTexture.destroyed) return;
@@ -141,7 +140,7 @@ export class MuralPainter {
       const point = rig.kind === "point", look = m.look ?? LOOK_DEFAULTS;
       const shader = new PIXI.Shader(this.program, {
         uRect: new Float32Array(layout.rect), uSize: new Float32Array([layout.tw, layout.th]),
-        uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor, uEyeSize: grey && eyeSize > 0 ? eyeSize : 0,
+        uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
         uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uAlpha: new Float32Array([look.alphaLift ?? 0, look.alphaGain ?? 1, look.alphaInvert ? 1 : 0, look.alphaGamma ?? 1]), uFogCut: new Float32Array([look.fogFrost ?? 0, look.fogThr ?? 1]), uTint: new Float32Array(paneTint(look)), uSolid: m.solid ? 1 : 0,
         uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),
@@ -151,11 +150,11 @@ export class MuralPainter {
         uURange: new Float32Array([m.u0 ?? 0, m.u1 ?? 1]), uSway: m.sway ?? 0, uMaxSteps: maxSteps,
         uRot: new Float32Array([Math.cos((look.rotation ?? 0) * Math.PI / 180), Math.sin((look.rotation ?? 0) * Math.PI / 180), look.aspect ?? 1]), uGrade: new Float32Array([look.colourGain ?? 1, look.saturation ?? 1, 1 / (look.colourGamma ?? 1)]), uGrade2: new Float32Array([look.colourLift ?? 0, look.colourInvert ? 1 : 0]), uSight: new Float32Array([look.sightDensity ?? 1, look.sightTint ?? 1]),
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
-        uAdd: add ? 1 : 0, uGrey: grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uSharp: sharp ? 1 : 0, uPaint: paint ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw),
+        uAdd: add ? 1 : 0, uSS: supersample ? 1 : 0, uEye: eye ? 1 : 0, uPaint: paint ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw),
         uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C), uFxD: new Float32Array((look.fx ?? FX_STILL).D ?? FX_STILL.D),
         uFxTile: tileIndex(look),
         uSoft: m.soft ?? 0, uSoftFront: (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
-        ...bulbUniforms(muralRig(m, rig), texture, lightSamples, !!grey && eyeSize > 0, !!m.look?.alphaInvert)
+        ...bulbUniforms(muralRig(m, rig), texture, lightSamples)
       });
       const state = PIXI.State.for2d();
       state.blendMode = blendMode;
