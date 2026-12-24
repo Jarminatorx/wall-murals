@@ -215,7 +215,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| Default image preload (`murals.js`, `renderWallConfig`) | idle time, 1500 ms at most; 200 ms without `requestIdleCallback` | The first mural took about 3 seconds to appear. Preparing the image and the eye shadow's own copy of it takes about a second, so both start while the sheet is read. |
+| Default image preload (`readyDefaultImage` in `ui/wall-section/turn-on.js`) | idle time, 1500 ms at most | The first mural took about 3 seconds to appear. Preparing the image and the eye shadow's own copy of it takes about a second, so both start while the sheet is read. |
 
 - `drawScaled` shrinks images in halving steps. The browser's one-step downscale aliased slanted edges, and the eye shadow magnified them into a ropy outline.
 - `bleedColour` runs the panes' colour under the lead. Without it light lines show beside the lead.
@@ -260,15 +260,15 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `DEFAULT_IMAGE` (`wall-sheet.js`) | `stained-glass.webp` | Turning the mural on with an empty Image slot fills it with this picture, so the first click shows a mural. The alternative was a "No image yet" warning. |
-| `pwm-no-anim` (`wall-sheet.js`) | two animation frames | Foundry redraws the sheet on each door click. The kit's 120 ms opacity fade then ran from full to grey and the greyed rows flashed. The section starts without transitions. |
-| Mural section's place (`placeSection`) | after the last of the wall's own sections | Slow Doors reorders the sheet's sections and keeps its own section, hidden, at Door Type None. Following the last section keeps Mural at the bottom through both. |
+| `DEFAULT_IMAGE` (`ui/wall-section/turn-on.js`) | `stained-glass.webp` | Turning the mural on with an empty Image slot fills it with this picture, so the first click shows a mural. The alternative was a "No image yet" warning. |
+| `pwm-no-anim` (`ui/wall-section/layout.js`) | two animation frames | Foundry redraws the sheet on each door click. The kit's 120 ms opacity fade then ran from full to grey and the greyed rows flashed. The section starts without transitions. |
+| Mural section's place (`ui/wall-section/layout.js`) | after the last of the wall's own sections | Slow Doors reorders the sheet's sections and keeps its own section, hidden, at Door Type None. Following the last section keeps Mural at the bottom through both. |
 | Rows that do not apply | greyed in place | Hiding them moved the other rows about. |
-| `StatusDoorMoving` (`showStatus`) | look again after 500 ms | "No light casts it" was wrong while a door moved, and an empty status line made the rows below jump. |
-| `StatusClear` (`showStatus`) | a note | Gain and Lift at 0 clear the mural. A warning there read as a fault. |
-| `statusSoon` (`wall-sheet.js`) | 300 ms, and again on each `maskChanged` | Lights update a frame or two after an edit. A single look at 300 ms left "No light casts it" standing while a new image loaded. |
-| Label column (`alignInputs`) | measured from the form's first native row | The inputs line up with Door Configuration's. |
-| Eye line hooks (`eyeCheck`) | token control, update and refresh, and level change | The line once moved only after a control in the sheet was touched. |
+| `StatusDoorMoving` (`ui/wall-section/status.js`) | look again after 500 ms | "No light casts it" was wrong while a door moved, and an empty status line made the rows below jump. |
+| `StatusClear` (`ui/wall-section/status.js`) | a note | Gain and Lift at 0 clear the mural. A warning there read as a fault. |
+| `showSoon` (`ui/wall-section/status.js`) | 300 ms, and again on each `maskChanged` | Lights update a frame or two after an edit. A single look at 300 ms left "No light casts it" standing while a new image loaded. |
+| Label column (`alignLabels` in `ui/wall-section/layout.js`) | measured from the form's first native row | The inputs line up with Door Configuration's. |
+| Eye line hooks (`followEyes` in `ui/wall-section/index.js`) | token control, update and refresh, and level change | The line once moved only after a control in the sheet was touched. |
 
 - An edit's preview waits for the next frame. A frame that landed after the sheet closed left the unsaved mural on the wall, so closing cancels it.
 - Older murals store Sway's `period` in seconds. The Speed row shows its inverse, in swings per second.
@@ -278,13 +278,13 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `CARD_BOX_HEIGHT` (`preview-window.js`) | 20 scene units | The card is the size of a wall this high. A card sized to the wall itself changed shape whenever the wall's top changed. |
-| `CARD` (`preview-window.js`) | 260 × 320 px, frame 6 px | The card always draws at this width and the kit scales it down in a narrow column, so its lines and checkerboard keep their proportions. |
-| Length mark (`marks`) | a thick light line with a dark edge and round handles | It resembles a wall on Foundry's canvas. |
-| Height mark (`marks`) | dotted, with ticks | A solid line read as a second wall. |
+| `CARD_BOX_HEIGHT` (`ui/preview-window/draw.js`) | 20 scene units | The card is the size of a wall this high. A card sized to the wall itself changed shape whenever the wall's top changed. |
+| `CARD` (`ui/preview-window/draw.js`) | 260 × 320 px, frame 6 px | The card always draws at this width and the kit scales it down in a narrow column, so its lines and checkerboard keep their proportions. |
+| Length mark (`ui/preview-window/marks.js`) | a thick light line with a dark edge and round handles | It resembles a wall on Foundry's canvas. |
+| Height mark (`ui/preview-window/marks.js`) | dotted, with ticks | A solid line read as a second wall. |
 | `SMALL_MAX` (`murals/images/copies.js`) | 192 px | The card redraws every pixel on each slider step, so it reads a small copy. |
-| Checkerboard cell (`drawCard`) | 8 display px | Sizes follow display px, so a low-resolution draft looks like the full card. |
-| Dashed eye line (`drawCard`) | clamped to the frame | The line vanished when the eyes were above a low wall. It now stays at the eyes' height, or at the frame's edge beyond that. White marks the eye's height alone (Sight as the wall, or an image still loading). |
+| Checkerboard cell (`ui/card/draw.js`) | 8 display px | Sizes follow display px, so a low-resolution draft looks like the full card. |
+| Dashed eye line (`ui/card/lines.js`) | clamped to the frame | The line vanished when the eyes were above a low wall. It now stays at the eyes' height, or at the frame's edge beyond that. White marks the eye's height alone (Sight as the wall, or an image still loading). |
 
 - Dragging follows the pointer in the page's pixels. Measuring in the canvas's own pixels was tried and dropped: a draft redraw nudges the canvas between moves.
 - The image's edges snap only while it is neither turned nor tiled; otherwise its middle alone snaps.
