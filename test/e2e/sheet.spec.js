@@ -58,6 +58,16 @@ test("ticking Mural on a plain wall fills in the default picture and lets light 
   expect([light, flags[moduleId].mural.enabled, flags[moduleId].mural.image]).toEqual([0, true, DEFAULT_IMAGE]);
 });
 
+test("every label of the wall window and the preview window has its words", async ({ gmPage, moduleId }) => {
+  const image = await solidPicture(gmPage);
+  await openScene(gmPage, { walls: [wallWith(moduleId, { image }, { door: 1 })] });
+  const { sheet } = await openWallWindow(gmPage, moduleId);
+  await sheet.locator('[data-pwm-pv="popout"]').evaluate(el => el.click());
+  const preview = gmPage.locator("#pwm-preview");
+  await expect(preview).toBeVisible();
+  for (const part of [sheet.locator(".pwm-mural"), preview]) expect(await part.evaluate(el => el.outerHTML.match(/PENUMBRA_MURALS[\w.]*/g))).toBeNull();
+});
+
 test("the first picture picked for a wall turns its mural on", async ({ gmPage, moduleId }) => {
   await openScene(gmPage, { walls: [{ c: WALL }] });
   const { sheet, setMural } = await openWallWindow(gmPage, moduleId);

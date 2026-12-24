@@ -59,8 +59,6 @@ const placementFields = onDoor => [
 export const placementRows = (values, onDoor) => muralRows({ ...values, tile: tileOf(values.tile, values.repeat) }, placementFields(onDoor), "place");
 
 const MOTION_FIELDS = FX_FIELDS.filter(({ key }) => key !== "tile");
-const SWAY_TEXT = { amount: "Sway", speed: "SwaySpeed", gust: "Gust" };
-const swayText = key => (key.endsWith("Hint") ? text(`${SWAY_TEXT[key.slice(0, -4)]}Hint`) : text(SWAY_TEXT[key]));
 const rounded = value => (Number.isFinite(value) ? Math.round(value * 100) / 100 : value);
 
 /** `sway`: the saved motion, or the form's. */
@@ -70,8 +68,8 @@ export function motionRows(values, sway = {}) {
     { key: "speed", min: 0.05, max: 2, step: 0.05, default: 0.25, needs: "amount" },
     { key: "gust", min: 0, max: 1, step: 0.05, default: 0.5, needs: "amount" }
   ];
-  return kit.rows.fields(muralField(), values, MOTION_FIELDS, { text: key => text(`Fx_${key}`), group: "fx" })
-    + kit.rows.fields(swayField, { ...sway, speed: rounded(withSpeed(sway).speed) }, fields, { text: swayText, group: "sway" });
+  return muralRows(values, MOTION_FIELDS, "fx")
+    + kit.rows.fields(swayField, { ...sway, speed: rounded(withSpeed(sway).speed) }, fields, { text: key => text(`Sway${key[0].toUpperCase()}${key.slice(1)}`), group: "sway" });
 }
 
 const COLOURS = ["tint", "fillColor"];
