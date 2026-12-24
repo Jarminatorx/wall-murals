@@ -23,67 +23,64 @@ export default async function () {
   // ---- 0.26.0 (the user): Fit "Wall height from image" sets Wall Top (greyed, with a note), kept as the wall changes ----
   {
     const fh = document.createElement("form");
-    fh.innerHTML = `<div class="form-group"><input type="number" name="flags.wall-height.top" value="5"></div><div class="form-group"><input type="number" name="flags.wall-height.bottom" value="2"></div><footer class="form-footer"></footer>`;
+    fh.innerHTML = `<fieldset><div class="form-group"><input type="number" name="flags.wall-profile.top" value="5"></div><div class="form-group"><input type="number" name="flags.wall-profile.bottom" value="2"></div></fieldset><footer class="form-footer"></footer>`;
     document.body.append(fh);
     // A 400 px (20 ft) wall, the 64 × 32 image: 10 ft tall, so Wall Top 2 + 10.
-    const hdoc = { id: "hfi", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3, fit: "height" } }, "wall-height": { bottom: 2, top: 5 } } };
+    const hdoc = { id: "hfi", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3, fit: "height" } }, "wall-profile": { bottom: 2, top: 5 } } };
     const happ = { document: hdoc };
     Hooks.callAll("renderWallConfig", happ, fh);
     await new Promise(r => setTimeout(r, 80)); await new Promise(r => requestAnimationFrame(r));
-    const top = fh.querySelector('[name="flags.wall-height.top"]'), grp = top.closest(".form-group");
-    // 0.30.0 (the user: writing Wall Top live made Wall Height's sliders chunky and stuck): the row disabled, its value left.
+    const top = fh.querySelector('[name="flags.wall-profile.top"]'), grp = top.closest(".form-group");
+    // 0.30.0 (the user: writing Wall Top live made the sliders chunky and stuck): the row disabled, its value left.
     check("0.30 sheet: Wall height from image leaves Wall Top's value alone", top.value === "5", top.value);
     check("0.30 sheet: Wall Top disabled and greyed, with a warning under it", top.disabled && grp.classList.contains("pwm-top-locked") && fh.querySelectorAll(".pwm-top-note").length === 1 && fh.querySelector(".pwm-top-note").textContent.includes("TopLocked"), grp.outerHTML.slice(0, 200));
-    const bot = fh.querySelector('[name="flags.wall-height.bottom"]');
+    const bot = fh.querySelector('[name="flags.wall-profile.bottom"]');
     bot.value = "-4"; bot.dispatchEvent(new Event("input", { bubbles: true }));
     check("0.30 sheet: Wall Bottom moves freely (below zero too), Wall Top untouched", top.value === "5" && !bot.disabled && bot.value === "-4", `${top.value} ${bot.value}`);
     const fitSel = fh.querySelector('[name="flags.penumbra-wall-murals.mural.fit"]');
     fitSel.value = "stretch"; fitSel.dispatchEvent(new Event("change", { bubbles: true }));
     check("0.30 sheet: another Fit, Wall Top the user's again", !top.disabled && !grp.classList.contains("pwm-top-locked") && !fh.querySelector(".pwm-top-note"));
     fitSel.value = "height"; fitSel.dispatchEvent(new Event("change", { bubbles: true }));
-    top.disabled = false;   // a disabled field Wall Height had of its own stays so
+    top.disabled = false;   // a disabled field the window had of its own stays so
     fitSel.value = "stretch"; fitSel.dispatchEvent(new Event("change", { bubbles: true }));
     check("0.30 sheet: on and off again, as it was", !top.disabled);
     Hooks.callAll("closeWallConfig", happ);
     fh.remove();
-    // The canvas: the GM's client writes Wall Height's flag, and again when the wall is dragged longer.
+    // The canvas: the GM's client saves the wall's top, and again when the wall is dragged longer.
     const ups = [];
-    hdoc.update = u => { ups.push(u); hdoc.flags["wall-height"].top = u["flags.wall-height.top"]; return Promise.resolve(hdoc); };
-    mods["wall-height"] = { active: true };
+    hdoc.update = u => { ups.push(u); hdoc.flags["wall-profile"].top = u["flags.wall-profile.top"]; return Promise.resolve(hdoc); };
     M._test.syncImageTop(hdoc);
-    check("0.26 canvas: Wall Top written from the image", ups.length === 1 && ups[0]["flags.wall-height.top"] === 12, JSON.stringify(ups));
+    check("0.26 canvas: Wall Top written from the image", ups.length === 1 && ups[0]["flags.wall-profile.top"] === 12, JSON.stringify(ups));
     hdoc.c = [0, 0, 600, 0];
     Hooks.callAll("updateWall", hdoc, { c: hdoc.c });
-    check("0.26 canvas: the wall made longer, Wall Top follows", ups.length === 2 && ups[1]["flags.wall-height.top"] === 17, JSON.stringify(ups));
-    Hooks.callAll("updateWall", hdoc, { flags: { "wall-height": { top: 17 } } });
+    check("0.26 canvas: the wall made longer, Wall Top follows", ups.length === 2 && ups[1]["flags.wall-profile.top"] === 17, JSON.stringify(ups));
+    Hooks.callAll("updateWall", hdoc, { flags: { "wall-profile": { top: 17 } } });
     check("0.26 canvas: its own write comes back as no change (no loop)", ups.length === 2, ups.length);
     game.user.isGM = false; hdoc.c = [0, 0, 800, 0]; Hooks.callAll("updateWall", hdoc, { c: hdoc.c });
     check("0.26 canvas: a player's client writes nothing", ups.length === 2, ups.length);
     game.user.isGM = true;
     hdoc.flags["penumbra-wall-murals"].mural.fit = "stretch"; M._test.syncImageTop(hdoc);
     check("0.26 canvas: another Fit leaves Wall Top alone", ups.length === 2, ups.length);
-    delete mods["wall-height"];
   }
 
   // ---- 0.10.0: the card follows the wall's heights at once; a warning for a wall with no top; glassOf ----
   {
     const fw = document.createElement("form");
-    fw.innerHTML = `<input type="number" name="flags.wall-height.top" value="10"><footer class="form-footer"></footer>`;
+    fw.innerHTML = `<fieldset><input type="number" name="flags.wall-profile.top" value="10"></fieldset><footer class="form-footer"></footer>`;
     document.body.append(fw);
-    const wapp = { document: { id: "hw", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-height": { top: 10 } } } };
+    const wapp = { document: { id: "hw", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-profile": { top: 10 } } } };
     Hooks.callAll("renderWallConfig", wapp, fw);
     await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
     const cv = fw.querySelector(".pwm-pv-card-canvas"), h10 = cv.height;
     check("card: a 10 ft wall leaves the box's top empty", [...cv.getContext("2d").getImageData(20, 60, 1, 1).data.slice(0, 3)].every(v => v < 5));
-    const topField = fw.querySelector('[name="flags.wall-height.top"]');
+    const topField = fw.querySelector('[name="flags.wall-profile.top"]');
     topField.value = "20"; topField.dispatchEvent(new Event("input", { bubbles: true }));
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     // 0.10.2: the box stays put; the wall in it grows (a point above the 10 ft top is now on the wall).
     const px2 = (x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
-    check("card: a Wall Height change shows at once (the box fixed, the wall taller in it)", cv.height === h10 && px2(20, 60).some(v => v > 30) && fw.querySelector(".pwm-pv-card-size").textContent.startsWith("20 × 20"), `${h10} → ${cv.height} ${px2(20, 60)} ${fw.querySelector(".pwm-pv-card-size").textContent}`);
+    check("card: a height change shows at once (the box fixed, the wall taller in it)", cv.height === h10 && px2(20, 60).some(v => v > 30) && fw.querySelector(".pwm-pv-card-size").textContent.startsWith("20 × 20"), `${h10} → ${cv.height} ${px2(20, 60)} ${fw.querySelector(".pwm-pv-card-size").textContent}`);
     check("card: no warning while the wall has a top", fw.querySelector(".pwm-pv-card-note").hidden === true);
     topField.value = ""; topField.dispatchEvent(new Event("input", { bubbles: true }));
-    wapp.document.flags["wall-height"] = {};
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     check("card: a wall with no top is warned about", fw.querySelector(".pwm-pv-card-note").hidden === false && /no top|WallEndless/.test(fw.querySelector(".pwm-pv-card-note").textContent), fw.querySelector(".pwm-pv-card-note").textContent);
     Hooks.callAll("closeWallConfig", wapp);
@@ -91,12 +88,12 @@ export default async function () {
     // the card stay at 9 ft with the wall saved at 30 ft). A save shows at once (updateWall).
     {
       const fs = document.createElement("form");
-      fs.innerHTML = `<input type="hidden" name="flags.wall-height.top" value="9"><footer class="form-footer"></footer>`;
+      fs.innerHTML = `<fieldset><input type="hidden" name="flags.wall-profile.top" value="9"></fieldset><footer class="form-footer"></footer>`;
       document.body.append(fs);
-      const sdoc = { id: "st", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-height": { top: 9 } } };
+      const sdoc = { id: "st", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-profile": { top: 9 } } };
       Hooks.callAll("renderWallConfig", { document: sdoc }, fs);
       await new Promise(r => setTimeout(r, 30));
-      sdoc.flags["wall-height"].top = 30;
+      sdoc.flags["wall-profile"].top = 30;
       Hooks.callAll("updateWall", sdoc, { flags: sdoc.flags });
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       check("card: the saved height wins over an unchanged field (10 × 30 ft)", fs.querySelector(".pwm-pv-card-size").textContent.startsWith("10 × 30"), fs.querySelector(".pwm-pv-card-size").textContent);

@@ -25,7 +25,7 @@
 
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
   const px = v => v * g;
-  const heights = { "wall-height": { bottom: 0, top: 12 } };
+  const heights = { "wall-profile": { bottom: 0, top: 12 } };
   // Two plain walls either side (they stop light and sight), the window between them: visual only (light and sight
   // pass for the mural to shade them; the eye shadow hides what the lead and panes hide).
   const plain = (a, b) => ({ c: [a, 5, b, 5].map(px), move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, flags: heights });
@@ -33,7 +33,7 @@
     c: [5.5, 5, 9.5, 5].map(px), move: M.NORMAL, sight: S.NONE, light: S.NONE, sound: S.NONE,
     flags: { ...heights, [MOD]: { mural: { enabled: true, image: `modules/${MOD}/assets/test/glass-lab.webp`, blend: 4, sight: "image" } } }
   };
-  windowWall.flags["wall-height"] = { bottom: 1, top: 11 };
+  windowWall.flags["wall-profile"] = { bottom: 1, top: 11 };
   await scene.createEmbeddedDocuments("Wall", [plain(2, 5.5), windowWall, plain(9.5, 13)]);
 
   // The light: north of the window, above its top, a small bulb (Penumbra).
@@ -53,6 +53,5 @@
 
   let note = "";
   if (!game.modules.get("penumbra")?.active) note += " No Penumbra: hard edges.";
-  if (!game.modules.get("wall-height")?.active) note += " Without Wall Height, murals use their own Height.";
   ui.notifications.info(`Glass lab made: one light, three walls, the window in the middle.${note}`, { permanent: true });
 })();

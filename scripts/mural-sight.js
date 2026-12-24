@@ -11,9 +11,8 @@
  * v14: a wall's edge belongs to its WallDocument (initializeEdge re-creates it when the wall changes) and each Level
  * has its own edges; pieces go into every edge set that holds the wall's own edge.
  *
- * Eye level: the controlled token's (else, for a player, the first token they own that has vision), its elevation +
- * 0.9 × its height (Wall Height's token height, else its size × the grid distance); with none, the viewed level's
- * floor + 0.9 squares. Read from a fixed small copy of the image (the card's), never Quality's, so Quality can't
+ * Eye level: the controlled token's (else, for a player, the first token they own that has vision), from
+ * Wall Profile; with none, the viewed level's floor + 0.9 squares. Read from a fixed small copy of the image (the card's), never Quality's, so Quality can't
  * change what a token sees (shared rule 1). Sway, Spin and Drift don't move it (vision isn't redrawn per frame).
  * Frosted glass (0.13.0): with Glass on and Frost from FROST_LIMITS, what would be open is Limited (shapes, no detail).
  * Doors: not yet (Slow Doors' edges); the sheet says so.
@@ -23,11 +22,12 @@
 
 import { MODULE_ID, SIGHT, FROST_LIMITS, lookFrom, placeLook, sightProfile, sightRuns, eyeRow, pixelReader, heightFromImage, heightFromImageOn } from "./mural-geometry.js";
 import { pixelsFor } from "./card-preview.js";
+import { eyeOf, floorOf } from "./host/heights.js";
 
-/** Eyes sit at this share of a token's height. */
-export const EYE = 0.9;
+/** With no token to look from, the eye stands this many squares above the floor. */
+const DEFAULT_EYE = 0.9;
 
-let deps = null;   // from murals.js: { muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom, wrap, previewOf }
+let deps = null;   // from murals.js: { muralFlags, imageSrc, wallHeights, pxPerUnit, wrap, previewOf }
 const pieces = new Map();   // wall id → [{ E (an edge set), edge }]
 const touched = new Set();  // edge sets changed since the last refresh
 let refreshQueued = false;
@@ -72,19 +72,8 @@ export function cardEye() {
   return { eye: eyeLevelOf(t), token: t };
 }
 
-/** A token's eye level (scene units, absolute); none: the viewed level's floor + 0.9 squares. */
-export function eyeLevelOf(t) {
-  const d = t?.document;
-  // 0.15.13 (EWH 0.5.2): with Wall Height active, the eye is its Token#losHeight (elevation + its token height), as
-  // Enhanced Wall Height's and Slow Doors' are, so their strips and our shadows meet at the same lines of sight.
-  if (t && game.modules?.get?.("wall-height")?.active && Number.isFinite(Number(t.losHeight))) return Number(t.losHeight);
-  if (d) {
-    const th = Number(d.flags?.["wall-height"]?.tokenHeight);
-    const h = th > 0 ? th : Math.max(Number(d.width) || 1, Number(d.height) || 1) * gridDist();
-    return (Number(d.elevation) || 0) + EYE * h;
-  }
-  return (deps?.levelBottom?.() ?? 0) + EYE * gridDist();
-}
+/** A token's eye level (scene units, absolute); with none, the default eye over the viewed level. */
+export const eyeLevelOf = t => (t ? eyeOf(t) : floorOf() + DEFAULT_EYE * gridDist());
 
 /**
  * A wall's sight runs for these mural settings `f` (saved or the sheet's): { eye, v, runs, lengthUnits } or null
@@ -193,7 +182,7 @@ export function applyWall(doc) {
   const sets = edgeSets(doc);
   const { NONE = 0, LIMITED = 10, NORMAL = 20 } = SENSE();
   const on = wantsSight(f) && !isDoor(doc);
-  const runs = on ? sightFor(doc, f, pixelsFor(deps.imageSrc(doc, f), () => queueWall(doc.id)), deps.wallHeights(doc, f))?.runs : null;
+  const runs = on ? sightFor(doc, f, pixelsFor(deps.imageSrc(doc, f), () => queueWall(doc.id)), deps.wallHeights(doc))?.runs : null;
   // 0.67.0: nothing lets sight by: the wall's own sight, as a plain wall (no pieces, no eye shadow).
   const take = on && !!runs && !deps.solidSight?.(doc);
   // The wall's own edge stops blocking sight while its image decides (put back when that's turned off): every copy
@@ -258,7 +247,7 @@ export function queueWall(id) {
 }
 
 let eyeTimer = 0, lastEye = null;
-/** The eye may have moved (a token controlled, its elevation): every sight wall again, if it did. */
+/** The eye may have moved (a token controlled or changed): every sight wall again, if it did. */
 function eyeMaybeMoved() {
   clearTimeout(eyeTimer);
   eyeTimer = setTimeout(() => { const e = eyeLevel(); if (e !== lastEye) { lastEye = e; applyAll(); } }, 50);
@@ -297,7 +286,7 @@ export function installSight(d) {
   Hooks.on("deleteWall", doc => clearPieces(doc.id));
   Hooks.on("controlToken", (t, on) => { if (on && t) lastViewer = t; eyeMaybeMoved(); });
   Hooks.on("canvasTearDown", () => { lastViewer = null; });
-  Hooks.on("updateToken", (doc, changes) => { if ("elevation" in (changes ?? {}) || "width" in (changes ?? {}) || foundry.utils?.hasProperty?.(changes ?? {}, "flags.wall-height")) eyeMaybeMoved(); });
+  Hooks.on("updateToken", eyeMaybeMoved);
 }
 
 /** For tests. */

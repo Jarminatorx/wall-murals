@@ -3,11 +3,10 @@
   "coreGlobals": [],
   "features": [],
   "moduleIds": {
-    "mural-eye-shadow.js": 9,
+    "mural-eye-shadow.js": 4,
     "mural-glass-view.js": 1,
-    "mural-sight.js": 3,
-    "murals.js": 26,
-    "wall-sheet.js": 8
+    "murals.js": 16,
+    "wall-sheet.js": 5
   },
   "wraps": {
     "murals.js": 2

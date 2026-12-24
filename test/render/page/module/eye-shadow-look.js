@@ -11,10 +11,10 @@ export default async function () {
     const dc = document.createElement("canvas"); dc.width = 128; dc.height = 128;
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
-    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-height": { bottom: 0, top: 20 } });
+    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 20 } });
     walls.push({ document: ew });
-    // The viewer: 12 ft tall (eyes at 10.8 ft), 250 px in front of the wall.
-    const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-height": { tokenHeight: 12 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
+    // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
+    const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
     canvas.tokens.controlled = [viewer];
     Hooks.callAll("updateWall", ew, { flags: ew.flags });
     const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,52 +37,23 @@ export default async function () {
     {
       viewer.document.elevation = 5;
       const r = ES.eyeRig().rig;
-      check("eye shadow: a raised token's floor is the level's, its eyes raised", r.floor === 0 && Math.abs(r.z - (5 + 0.9 * 12) * 20) < 1e-6, JSON.stringify([r.floor, r.z]));
+      check("eye shadow: a raised token's floor is the level's, its eyes raised", r.floor === 0 && Math.abs(r.z - (5 + 10.8) * 20) < 1e-6, JSON.stringify([r.floor, r.z]));
       canvas.level = { elevation: { bottom: 2 } };
       check("eye shadow: the viewed level's floor", ES.eyeRig().rig.floor === 40, ES.eyeRig().rig.floor);
-      // 0.15.13 (EWH 0.5.2): the floor from Enhanced Wall Height's floorAt for the viewer's vision source when it runs;
-      // else its rule: the sweep's level's base elevation.
       delete canvas.level;
       viewer.vision.los = { level: { elevation: { base: 3, bottom: 1 } } };
-      check("eye shadow: without EWH, the sweep's level's base elevation (EWH's rule)", ES.eyeRig().rig.floor === 60, ES.eyeRig().rig.floor);
-      let asked = null;
-      mods["enhanced-wall-height"] = { active: true, api: { floorAt: o => { asked = o?.source; return 4; } } };
-      check("eye shadow: with EWH, its floorAt for the viewer's vision source", ES.eyeRig().rig.floor === 80 && asked === viewer.vision, ES.eyeRig().rig.floor);
-      // 0.21.1 (EWH 0.6.2, Lean): each wall cast from EWH's leanPoint(vision source, a, b), cached until the eyes move.
-      {
-        const calls = [];
-        mods["enhanced-wall-height"].api.leanPoint = (src, a, b) => { if (!a) return null; calls.push([src, a, b]); return { x: viewer.vision.data.x + 30, y: viewer.vision.data.y - 20 }; };   // an EWH before 0.6.5: no point without a wall
-        const it = ES.plan()?.items?.[0];
-        const n1 = calls.length; ES.plan();
-        check("lean: a wall's eye shadow cast from EWH's leanPoint (vision source, the wall's ends), the eye's height kept", !!it && Math.abs(it.rig.x - (viewer.vision.data.x + 30)) < 1e-6 && Math.abs(it.rig.y - (viewer.vision.data.y - 20)) < 1e-6 && Math.abs(it.rig.z - ES.eyeRig().rig.z) < 1e-6 && calls[0]?.[0] === viewer.vision && Number.isFinite(calls[0]?.[1]?.x), JSON.stringify([it?.rig, calls.length]));
-        check("lean: cached per wall until the eyes move", n1 > 0 && calls.length === n1, `${n1} ${calls.length}`);
-        // 0.62.0: kept for one frame only, and keyed on the eye's height too (a lean from another elevation came back).
-        ES.leanCache.frame = "an older frame"; ES.plan();
-        check("0.62 lean: asked afresh on a new frame", calls.length > n1, `${n1} ${calls.length}`);
-        check("0.62 lean: the cache key holds the eye's height", /^[-\d.]+,[-\d.]+,[-\d.]+\|/.test(ES.leanCache.key ?? ""), ES.leanCache.key);
-        // 0.58.0 (EWH 0.6.5): leanPoint(source) with no wall, the eye's one point, is used for every wall.
-        ES.leanCache.key = null; ES.leanCache.map.clear();
-        mods["enhanced-wall-height"].api.leanPoint = (src, a, b) => a ? { x: 0, y: 0 } : { x: viewer.vision.data.x - 12, y: viewer.vision.data.y + 7 };
-        const it2 = ES.plan()?.items?.[0];
-        check("0.58 lean: EWH's one lean point per eye used (not the wall's)", !!it2 && Math.abs(it2.rig.x - (viewer.vision.data.x - 12)) < 1e-6 && Math.abs(it2.rig.y - (viewer.vision.data.y + 7)) < 1e-6, JSON.stringify(it2?.rig));
-        delete mods["enhanced-wall-height"].api.leanPoint;
-        ES.leanCache.key = null; ES.leanCache.map.clear();
-      }
-      // 0.40.0 (EWH 0.6.4): the eye's size follows EWH's lean fade at each wall (api.leanFade(source, a, b), 0–1).
-      {
-        const fades = [];
-        mods["enhanced-wall-height"].api.leanFade = (src, a, b) => { fades.push([src, a, b]); return 0.25; };
-        const it = ES.plan()?.items?.[0];
-        check("0.40 lean fade: the eye's size is EWH's leanFade × the full eye (vision source, the wall's ends)", !!it && fades[0]?.[0] === viewer.vision && Number.isFinite(fades[0]?.[1]?.x) && Math.abs(it.eyeSize - 0.25 * 2 * (canvas.dimensions.distancePixels ?? canvas.dimensions.size / (canvas.dimensions.distance || 1))) < 1e-6, JSON.stringify([it?.eyeSize, fades.length]));
-        mods["enhanced-wall-height"].api.leanFade = () => 0;
-        check("0.40 lean fade: Lean off (0) is a point eye", ES.plan()?.items?.[0]?.eyeSize === 0);
-        delete mods["enhanced-wall-height"].api.leanFade;
-      }
-      delete mods["enhanced-wall-height"]; delete viewer.vision.los;
-      // With Wall Height active, the eye is its Token#losHeight (EWH's and Slow Doors' eye).
-      mods["wall-height"] = { active: true }; viewer.losHeight = 17;
-      check("eye shadow: with Wall Height, the eye at its losHeight", Math.abs(ES.eyeRig().rig.z - 17 * 20) < 1e-6, ES.eyeRig().rig.z);
-      delete mods["wall-height"]; delete viewer.losHeight;
+      check("eye shadow: the floor of the level the viewer's sight is on", ES.eyeRig().rig.floor === 60, ES.eyeRig().rig.floor);
+      delete viewer.vision.los;
+      const { leanPoint, leanFade } = wallProfile;
+      wallProfile.leanPoint = source => ({ x: source.data.x - 12, y: source.data.y + 7 });
+      const leant = ES.plan()?.items?.[0]?.rig;
+      check("lean: a wall's eye shadow is cast from Wall Profile's lean point, at the eye's height", !!leant && Math.abs(leant.x - (viewer.vision.data.x - 12)) < 1e-6 && Math.abs(leant.y - (viewer.vision.data.y + 7)) < 1e-6 && leant.z === ES.eyeRig().rig.z, JSON.stringify(leant));
+      wallProfile.leanPoint = leanPoint;
+      wallProfile.leanFade = () => 0.25;
+      check("lean: the eye's size follows Wall Profile's lean fade", Math.abs(ES.plan()?.items?.[0]?.eyeSize - 0.25 * 2 * 20) < 1e-6, ES.plan()?.items?.[0]?.eyeSize);
+      wallProfile.leanFade = () => 0;
+      check("lean: Lean off is a point eye", ES.plan()?.items?.[0]?.eyeSize === 0);
+      wallProfile.leanFade = leanFade;
       viewer.document.elevation = 0;
     }
     // 0.15.12 (the user): on Level 2 (floor 20 ft) a wall on every level, standing from the ground, still hides what it

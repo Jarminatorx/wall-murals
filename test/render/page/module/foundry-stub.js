@@ -6,7 +6,33 @@ window.Hooks = {
   callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
 };
 const settings = {};
-const mods = { "penumbra-wall-murals": {}, penumbra: { active: true, api: null } };
+// Wall Profile's answers from its own flags, by its default settings. Its lean is off centre by nothing and fades in a straight line over 15 ft.
+const ownHeights = doc => doc?.flags?.["wall-profile"] ?? {};
+const orElse = (value, fallback) => (Number.isFinite(value) ? value : fallback);
+const wallProfile = {
+  heightsApply: () => true,
+  defaultWallHeight: () => 0,
+  getWallBounds: wall => ({ bottom: orElse(ownHeights(wall).bottom, -Infinity), top: orElse(ownHeights(wall).top, Infinity) }),
+  sweepBounds: wall => wallProfile.getWallBounds(wall),
+  wallBoundsUpdate: (bottom, top) => ({ "flags.wall-profile.bottom": orElse(bottom, null), "flags.wall-profile.top": orElse(top, null) }),
+  heightsChanged: changes => !!changes?.flags?.["wall-profile"],
+  wallConfigSection: root => root.querySelector('[name="flags.wall-profile.top"]')?.closest("fieldset") ?? null,
+  eye(token) {
+    const doc = token.document ?? token;
+    return (doc.elevation || 0) + (ownHeights(doc).tokenHeight ?? 0.89 * 5 * Math.max(doc.width ?? 1, doc.height ?? 1));
+  },
+  floorAt({ level, source } = {}) {
+    const at = (level ?? source?.los?.level ?? canvas.level)?.elevation;
+    return Number(at?.base ?? at?.bottom ?? 0);
+  },
+  leanPoint: source => ({ x: source.data.x, y: source.data.y }),
+  leanFade(source, a, b) {
+    const { x, y } = source.data, dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
+    return Math.max(0, 1 - Math.hypot(x - a.x - t * dx, y - a.y - t * dy) / canvas.dimensions.distancePixels / 15);
+  }
+};
+const mods = { "penumbra-wall-murals": {}, penumbra: { active: true, api: null }, "wall-profile": { active: true, api: wallProfile } };
 window.game = {
   settings: { register: (m, k, o) => { settings[k] = k === "eyeBuild" ? "current" : o.default; }, get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; } },
   i18n: { localize: k => k, format: k => k },

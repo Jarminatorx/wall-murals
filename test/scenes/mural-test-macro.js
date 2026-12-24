@@ -30,7 +30,7 @@
     const doc = {
       // Sight from the image (0.12.0): a wall that blocks sight, its mural letting it through the window.
       c: w.c.map(px), move: M.NONE, sight: w.sight === "normal" ? S.NORMAL : S.NONE, light: S.NONE, sound: S.NONE,
-      flags: { [MOD]: { mural, ...(motion ? { motion } : {}) }, "wall-height": { bottom: w.bottom, top: w.top } }
+      flags: { [MOD]: { mural, ...(motion ? { motion } : {}) }, "wall-profile": { bottom: w.bottom, top: w.top } }
     };
     if (w.door) Object.assign(doc, {
       move: M.NORMAL, door: CONST.WALL_DOOR_TYPES.DOOR, ds: CONST.WALL_DOOR_STATES.CLOSED,
@@ -66,6 +66,5 @@
       note = " The directional light is hidden: show it (Lighting layer) to try it.";
     } catch (err) { console.warn("Wall Murals test: directional light not made", err); }
   } else note = " No Penumbra: hard shadows, no directional light.";
-  if (!game.modules.get("wall-height")?.active) note += " Without Wall Height, murals use their own Height (bottoms at the floor).";
   ui.notifications.info(`${L.name}: ${walls.length} murals, ${L.stations.length + L.stone.lamps.length} lamps.${note}`, { permanent: true });
 })();

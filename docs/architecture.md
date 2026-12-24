@@ -2,15 +2,15 @@
 
 ## Resume here
 
-Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. Step 0, the guardrails, is done. No code under `scripts/` has moved. The next step is 0b, the height repair, because every mural has the wrong height until then.
+Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. Steps 0 and 0b, the guardrails and the height repair, are done. `scripts/host/heights.js` is the first file in the new layers, and every height comes from Wall Profile through it. The next step is 1: dead features and switches go.
 
 - **Branch:** `main`, on the fork `rune-goblin/wall-murals`. `tests-vitest` was merged into it. A pull request to `Jarminatorx/wall-murals` comes when the work is ready.
-- **Tests:** `npm test` runs 987 tests in about 10 seconds. Two Penumbra comparisons are skipped. `npm run test:e2e` takes about 40 seconds.
-- **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `docs/code-health-baseline.md` holds the scores each step compares with. `test/e2e/` covers a door, fog and a hidden token on a real Foundry.
-- **Faults the e2e tests hold open:** `door.spec.js` marks the moving door (C1) as an expected failure, which turns red once step 6 repairs it. `sight.spec.js` ignores the error of m8 until step 2.
+- **Tests:** `npm test` runs 975 tests in about 10 seconds. Two Penumbra comparisons are skipped. `npm run test:e2e` takes about 40 seconds.
+- **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `docs/code-health-baseline.md` holds the scores each step compares with. `test/e2e/` covers a door, fog, a hidden token and heights on a real Foundry.
+- **Faults the e2e tests hold open:** `door.spec.js` marks the moving door (C1) as an expected failure, which turns red once step 6 repairs it. `sight.spec.js` and `heights.spec.js` ignore the error of m8 until step 2.
 - **Reference pictures:** `test/out/baseline-0.77.0/`, on Mark's Mac only, because git ignores it. To make a new set, run `npm test` at `9495d34` and copy the pictures from `test/out/`.
 - **CI:** none until the code is in shape. The shaders kill GitHub's Linux runner, even with one browser open. A Mac runner was set up in `4afa630` and cancelled before it ran a test.
-- **Stubbed Foundry:** the nine files in `test/render/module/` run on a stand-in for Foundry, carried over from the old suite. They hold the line while code moves. Each check about Foundry's own behaviour moves to `test/e2e/`, and its stub check goes. New coverage of documents, hooks, sheets or the canvas starts in `test/e2e/`. The stub also reads heights the old way, so it cannot catch the height fault.
+- **Stubbed Foundry:** the nine files in `test/render/module/` run on a stand-in for Foundry, carried over from the old suite. They hold the line while code moves. Each check about Foundry's own behaviour moves to `test/e2e/`, and its stub check goes. New coverage of documents, hooks, sheets or the canvas starts in `test/e2e/`. The stub answers for Wall Profile from its flags; `heights.spec.js` checks heights against the real module.
 - **`foundry-test`:** `package.json` pins a tag. The other modules leave the tag off and let the lock file hold the commit.
 - **Open decisions:** work goes on by each recommendation, and Jar confirms afterwards. Deleting the old sight build is the exception, and waits for Jar.
 
@@ -134,9 +134,9 @@ Every step keeps `npm test` passing and the pictures in `test/out/` identical to
 | Step | Work | Findings |
 |---|---|---|
 | 0 | Done 2026-12-24. Guardrails: the rule checker, a Code Health baseline, and e2e tests for a door, fog and a hidden token | |
-| 0b | Heights from Wall Profile: walls, tokens, floors, the sheet's fields and Wall Top from the image. `module.json` requires Penumbra | C1 |
+| 0b | Done 2026-12-24. Heights from Wall Profile: walls, tokens, floors, the sheet's fields and Wall Top from the image. `module.json` requires Penumbra | C1 |
 | 1 | Dead features and switches go. The reasons behind tuned numbers move to `docs/`, and version history leaves the comments | M6, conventions, nits |
-| 2 | Confirmed faults fixed, one commit each, each with a test that fails first | M1, M2, M4, m1, m2, m3, m8 |
+| 2 | Confirmed faults fixed, one commit each, each with a test that fails first | M1, M2, M4, m1, m2, m8 |
 | 3 | The old sight build goes, after its tests move to the new one | M5, M3 |
 | 4 | `core/`: the maths split by subject, and the flag schema | m7 |
 | 5 | `host/`: Foundry services, and one file for each other module | M9, M10 |
@@ -153,6 +153,16 @@ Step 3 waits for Jar. Steps 4 to 8 can start without it, and the old build then 
 Step 6 needs the Penumbra changes under "Penumbra's side" in Part 6. Moving doors do not wait for them.
 
 Step 11 needs Slow Doors and Wall Profile to accept both ids first.
+
+### Behaviour after step 0b
+
+For Jeremy's notes. Each follows from Wall Profile owning heights.
+
+- A token's eye is Wall Profile's: 0.89 squares up for a medium token, or its own Token height. Its light sits at its eye.
+- Default Wall Height sets the top of a mural whose wall has none. With it at 0, the Mural height setting still applies.
+- A scene with Advanced Vision off treats a mural's wall as one with no top or bottom.
+- The eye shadow uses Wall Profile's lean. The eye's size fades over Lean Range (20 ft), where Murals had a 15 ft fade of its own.
+- Heights saved by Wall Height or Levels are not read.
 
 ### Open decisions
 
@@ -172,7 +182,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 ### Critical
 
 - **C1. Outdated integrations fail silently** — Error Hiding, missing Anti-Corruption Layer `[cross-cutting]`.
-  - **Heights.** Murals reads `flags["wall-height"]` and `enhanced-wall-height`. Wall Profile stores heights under `flags["wall-profile"]` and conflicts with Wall Height. So a mural ignores the wall's own top and bottom and stands 20 ft tall by default. Token heights, the sheet's height fields and the Fit "Wall height from image" fail for the same reason. `murals.js:139, 182, 272, 299, 613`; `mural-sight.js:80`; `mural-eye-shadow.js:111, 162, 179, 1475, 1534`; `wall-sheet.js:172, 501`.
+  - **Heights.** Done in step 0b. Murals read `flags["wall-height"]` and `enhanced-wall-height`. Wall Profile stores heights under `flags["wall-profile"]` and conflicts with Wall Height. So a mural ignored the wall's own top and bottom and stood 20 ft tall by default. Token heights, the sheet's height fields and the Fit "Wall height from image" failed for the same reason. `murals.js:139, 182, 272, 299, 613`; `mural-sight.js:80`; `mural-eye-shadow.js:111, 162, 179, 1475, 1534`; `wall-sheet.js:172, 501`.
   - **Moving doors.** `slowDoors.edgesChanged` is gone, so a moving door triggers no redraw. Confirmed in Foundry: after the door opens, the light mask and the hidden tokens stay as they were until something else refreshes the view. `murals.js:1282`; `mural-eye-shadow.js:1657`. Its replacement, `wallProfile.edgesChanged`, names no door, so Murals must work out which doors moved.
   - **Lights.** `_penumbraDir` and `_penumbraSpot` are gone. A directional light is read as a lamp, and a spotlight loses its target's floor. `murals.js:596, 605, 621`.
 - **C2. `murals.js` owns the application** — God Module, Divergent Change `[cross-cutting]`. `murals.js:87, 330, 413, 524, 599, 705, 1045, 1233`.
@@ -197,7 +207,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 
 - **m1. A pattern needs an image it never uses** — Broken Invariant `[local]`. Confirmed. `murals.js:173`.
 - **m2. The status check reads a renamed field** — Stale Code `[local]`. `wall-sheet.js:476` reads `v.repeat`; the field is `tile`.
-- **m3. A token's height change is missed** — Incomplete Condition `[local]`. `mural-sight.js:300` watches `width` alone.
+- **m3. A token's height change is missed** — Incomplete Condition `[local]`. Done in step 0b: every token update compares the eye level.
 - **m4. Bare strings and numbers carry meaning** — Primitive Obsession `[cross-cutting]`. `wall-sheet.js:44`; `mural-render.js:725`; `murals.js:462`.
 - **m5. Two sheet modules import each other** — Cyclic Dependency `[local]`. `wall-sheet.js:30`; `preview-window.js:24, 34`.
 - **m6. Debug tools sit in the public API** — Interface Segregation `[local]`. `murals.js:1324`.

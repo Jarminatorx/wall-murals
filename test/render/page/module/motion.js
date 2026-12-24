@@ -42,7 +42,7 @@ export default async function () {
     Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
     // The door's card: Slow Doors' doorway 0–7 ft on a 10 ft wall: the card 7 ft tall, the doorway all of it.
     mods["slow-doors"] = { active: true, api: { doorPieces: () => ({ state: "closed", open: 0, doorway: { bottom: 0, top: 7 }, pieces: [] }) } };
-    const cs = M._test.cardSizeOf({ id: "dd", door: 1, c: [0, 0, 200, 0], flags: { "wall-height": { top: 10 } } });
+    const cs = M._test.cardSizeOf({ id: "dd", door: 1, c: [0, 0, 200, 0], flags: { "wall-profile": { top: 10 } } });
     check("door card: stands to Door Top (7 ft), not Wall Top", cs.height === 7 && cs.band && cs.band.from === 0 && cs.band.to === 1, JSON.stringify(cs));
     delete mods["slow-doors"];
     // The sheet's Motion: Speed (not Period), Spin, Drift, Direction; Drift dimmed while Tile is off.

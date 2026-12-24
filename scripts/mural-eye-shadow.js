@@ -29,9 +29,10 @@
  * This client only; nothing saved. Setting: Eye shadows (client, on).
  */
 
-import { MODULE_ID, SIGHT, castBottom, castTop, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES, segDist } from "./mural-geometry.js";
+import { MODULE_ID, SIGHT, castBottom, castTop, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES } from "./mural-geometry.js";
 import { MuralPainter, multiplyBlend } from "./mural-render.js";
-import { viewer, viewers, eyeLevelOf, EYE } from "./mural-sight.js";
+import { viewer, viewers, eyeLevelOf } from "./mural-sight.js";
+import { floorUnder, wallBounds, tokenHeight, leanPoint, leanFade } from "./host/heights.js";
 import { pixelsFor } from "./card-preview.js";
 
 /** Fixed, whatever the Quality (shared rule 1): the image copy, the mask's finest texel and longest side. */
@@ -95,26 +96,9 @@ export function eyeRig(t = viewer()) {
   // The floor the eyes look down on (0.15.6): the level's floor, not the token's own elevation. A token raised 5 ft
   // sees the same ground through a low window, from higher up (the user: with the floor at its elevation, a window
   // low on the wall sank under it and only its top corner let sight by). Never above the token's feet.
-  const floor = Math.min(groundOf(t), Number(d.elevation) || 0) * k, z = Math.max(eyeLevelOf(t) * k, floor + 1);
+  const floor = Math.min(floorUnder(t.vision), Number(d.elevation) || 0) * k, z = Math.max(eyeLevelOf(t) * k, floor + 1);
   const dims = canvas.dimensions ?? {}, reach = Math.hypot(dims.width ?? 4000, dims.height ?? 4000);
   return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z }, token: t };
-}
-
-/**
- * The ground under the viewer's line of sight (0.15.13, EWH 0.5.2): Enhanced Wall Height's floorAt for its vision
- * source when EWH runs (Heightmaps' terrain will answer through it); else EWH's rule copied: the base elevation of the
- * level its sweep is on (elevation.base, else .bottom), else the viewed level's, else 0.
- */
-function groundOf(t) {
-  const src = t?.vision ?? null;
-  try {
-    const ewh = game.modules?.get?.("enhanced-wall-height");
-    const f = ewh?.active ? ewh.api?.floorAt?.({ source: src }) : undefined;
-    if (Number.isFinite(Number(f)) && f !== null) return Number(f);
-  } catch { /* our own rule */ }
-  const lvl = src?.los?.level ?? canvas?.level;
-  const base = Number(lvl?.elevation?.base ?? lvl?.elevation?.bottom ?? lvl?.bottom);
-  return Number.isFinite(base) ? base : 0;
 }
 
 /**
@@ -141,68 +125,14 @@ export const EYE_RADIUS = 1;
 const eyeSizePx = () => 2 * EYE_RADIUS * (deps?.pxPerUnit?.() ?? 1);
 
 /**
- * How big the eye is for one mural (0.28.0, the user: the clearest part ate bars into spikes, and from further off
- * they came out eroded; "like EWH's lean": none from EYE_FADE scene units (ft) off, ramping up as the token nears).
- * The token's middle's distance to the wall in plan: full EYE_RADIUS against it, none at EYE_FADE and beyond,
- * straight between. Diameter in px (0 = a point eye).
+ * How big the eye is for one mural, as a diameter in px. It fades with Wall Profile's lean: full against the wall, and a
+ * point out of the lean's range, with Lean off or for a token with no sight.
  */
-export const EYE_FADE = 15;
-export function eyeSizeAt(eye, doc, src = null) {
-  if (!Array.isArray(doc?.c) || doc.c.length < 4) return eyeSizePx();
-  // 0.40.0 (EWH 0.6.4, the checklist's Changes line 12-11): EWH's own lean fade at this wall (0–1, its Lean Range),
-  // so the eye grows as EWH's lean does; with Lean off EWH gives 0 (a point eye, as no lean). Without it: our ramp.
-  const fade = ewhLeanFade(src, doc);
-  if (fade !== null) return eyeSizePx() * fade;
-  const k = deps?.pxPerUnit?.() ?? 1, d = segDist(eye.x, eye.y, doc.c[0], doc.c[1], doc.c[2], doc.c[3]) / k;
-  const w = Math.min(1, Math.max(0, 1 - d / EYE_FADE));
-  return eyeSizePx() * w;
-}
-/** EWH's api.leanFade(source, a, b) (0.6.4): 0–1, or null without it. */
-function ewhLeanFade(src, doc) {
-  const mod = game.modules?.get?.("enhanced-wall-height"), fn = mod?.active ? mod.api?.leanFade : null;
-  if (!src || typeof fn !== "function") return null;
-  try {
-    const v = fn.call(mod.api, src, { x: doc.c[0], y: doc.c[1] }, { x: doc.c[2], y: doc.c[3] });
-    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null;
-  } catch { return null; }
-}
+export const eyeSizeAt = (visionSource, doc) => (visionSource ? eyeSizePx() * leanFade(visionSource, doc.c) : 0);
 
-/**
- * Where the viewer looks over a wall from (0.21.1, EWH 0.6.2 "Lean"): Enhanced Wall Height's
- * api.leanPoint(visionSource, a, b), its settings applied (the token's square nearest the wall, inset, fading out
- * with distance; the source's centre with Lean off or the wall out of range). Without EWH: the eye's own x, y.
- * Cached per wall until the source moves (one closest point and one distance a call: cheap anyway).
- */
-const leanCache = { key: null, frame: null, map: new Map() };
-function leanOf(er, doc) {
-  const src = er?.token?.vision ?? null, eye = er.eye;
-  const api = game.modules?.get?.("enhanced-wall-height");
-  const fn = api?.active ? api.api?.leanPoint : null;
-  if (!src || typeof fn !== "function" || !Array.isArray(doc?.c)) return { x: eye.x, y: eye.y };
-  // 0.29.0: several eyes share the cache (each its own key on the wall's); emptied when it grows.
-  // 0.62.0 (the user: now and then the mural's place on the floor jumped as a token stepped sideways, until a
-  // reload): the cache was keyed on the eye's x, y only, so a lean worked out once there (at another elevation, or
-  // before EWH had caught up with a move) came back whenever the token stood there again. Keyed on the eye's height
-  // too, and kept for one frame only: EWH is asked afresh each frame.
-  const k = `${eye.x.toFixed(2)},${eye.y.toFixed(2)},${(eye.z ?? 0).toFixed(2)}|${er.token?.document?.id ?? ""}`;
-  const frame = canvas?.app?.ticker?.lastTime ?? 0;
-  if (leanCache.frame !== frame || leanCache.map.size > 400) { leanCache.map.clear(); leanCache.frame = frame; }
-  leanCache.key = k;
-  const wk = `${k}|${doc.id}:${doc.c.join(",")}`;
-  let v = leanCache.map.get(wk);
-  if (!v) {
-    try {
-      // 0.58.0 (EWH 0.6.5, after wall-mural/NEXT-EWH-ONE-LEAN.md): leanPoint(source) with no wall is the eye's one
-      // lean point, the one EWH casts its own walls' shadows from; every mural uses it, so shared corners line up.
-      // Older EWH (no such point): the wall's own, as before.
-      let got = null;
-      try { got = fn.call(api.api, src); } catch { got = null; }
-      if (!(Number.isFinite(got?.x) && Number.isFinite(got?.y))) got = fn.call(api.api, src, { x: doc.c[0], y: doc.c[1] }, { x: doc.c[2], y: doc.c[3] });
-      v = Number.isFinite(got?.x) && Number.isFinite(got?.y) ? { x: got.x, y: got.y } : { x: eye.x, y: eye.y };
-    } catch { v = { x: eye.x, y: eye.y }; }
-    leanCache.map.set(wk, v);
-  }
-  return v;
+/** Where the viewer looks over walls from: its lean point, or its own place for a token with no sight. */
+function leanOf(er) {
+  return (er.token.vision && leanPoint(er.token.vision)) || { x: er.eye.x, y: er.eye.y };
 }
 
 /** A mural as sight sees it: its colours only with Glass on (sightProfile's rule); soft only across its line. */
@@ -368,18 +298,16 @@ export function plan({ bound: over = null } = {}) {
     for (const { e, src } of murals) {
       const img = deps.imageFor(src, EYE_IMAGE);
       if (!img?.texture) { if (!img?.error && er === ers[0]) pending++; continue; }
-      // The floor (0.21.1, the user's decision 11-28, as EWH and Slow Doors have it): the token's own level (groundOf:
-      // EWH's floorAt for its vision source, else its sweep's level's base), for every mural. 0.15.12 used each wall's
-      // own lowest floor (a wall from the ground up, seen from Level 2, hid floor below the viewer's own).
-      // The lean (0.21.1, EWH 0.6.2): each wall cast from where the viewer looks over it from (leanOf), at the eyes' height.
-      const V = leanOf(er, e.doc);
+      // Every mural falls on the floor of the token's own level: on its wall's lowest floor, a wall from the ground up
+      // would hide floor below a viewer upstairs.
+      const V = leanOf(er);
       const r = V.x === rig.x && V.y === rig.y ? rig : pointRig({ x: V.x, y: V.y, z: rig.z, floor: rig.floor, radius: rig.radius });
       const m = forSight(e.face ? faceLight(e.mural, r) : e.mural, EYE_SOFT * (canvas.dimensions?.size ?? 100));
       if (!m || !relevant(m, r)) continue;
       // 0.24.0: Bars are glass with Frost or Ripple: the view through only the bars is frosted and bent (glassMask).
       const L0 = e.mural?.look ?? {};
       const glassView = L0.glassParts === "bars" && (L0.frost ?? 0) > 0   // 0.38.0: Ripple no longer bends the view;
-      const eyeSize = eyeSizeAt(er.eye, e.doc, er.token?.vision);
+      const eyeSize = eyeSizeAt(er.token.vision, e.doc);
       items.push({ mural: m, texture: img.texture, footprint: footprint(m, r), wall: e.wall ?? e.doc?.id, door: isDoor(e.doc), rig: r, glassView, eyeSize });
       sigs.push(`${e.sig}|${src}|v${r.x.toFixed(2)},${r.y.toFixed(2)}|e${eyeSize.toFixed(2)}`);
     }
@@ -1422,7 +1350,7 @@ function commitWithEye(wrapped, ...args) {
 function sightBetween(ez, p, list, side = 0, up = 0) {
   let t = 1;
   for (const { m, read, eye, r = 0 } of list) {
-    // 0.28.0: (up, side) a point of the eye's disc as a share of its radius here (EYE_FADE: per mural).
+    // 0.28.0: (up, side) a point of the eye's disc as a share of its radius here (eyeSizeAt: per mural).
     const sd = side * r, ezm = ez + up * r;
     // The ray runs from the lower point (a lamp's floor) up to the higher (the lamp): symmetric, so either way round.
     // 0.24.0: the eye moved `side` px across the line of sight (0.25.0: a point of its disc, EYE_RADIUS).
@@ -1460,9 +1388,9 @@ function crossesInPlan(m, a, b) {
 }
 
 /**
- * Is this token hidden from the viewer by murals, in 3D? Every line from the eyes to it blocked: its feet, middle and
- * head (Wall Height's token height, else its size), at its middle and a third of its width either side, across the
- * view. False when it can't be told (no viewer, the viewer itself, nothing in the way).
+ * Is this token hidden from the viewer by murals, in 3D? Every line from the eyes to it blocked: to its feet, middle and
+ * eye, at its middle and a third of its width either side, across the view. False when it can't be told (no viewer, the
+ * viewer itself, nothing in the way).
  */
 export function hidesToken(token) {
   if (!deps || !active() || !token) return false;
@@ -1472,8 +1400,7 @@ export function hidesToken(token) {
   const k = deps.pxPerUnit(), d = token.document ?? {};
   const size = canvas.dimensions?.size ?? 100;
   const c = token.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * size / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * size / 2 };
-  const th = Number(d.flags?.["wall-height"]?.tokenHeight);
-  const h = (th > 0 ? th : Math.max(Number(d.width) || 1, Number(d.height) || 1) * gridDist()) * k;
+  const h = tokenHeight(d) * k;
   const z0 = (Number(d.elevation) || 0) * k;
   const murals = [];
   for (const { e, src } of sightMurals()) {
@@ -1500,10 +1427,10 @@ export function hidesToken(token) {
   for (const er of ers) {
     if (!losReaches(er, c)) continue;
     reached++;
-    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc, er.token?.vision) / 2 }));
+    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er), r: eyeSizeAt(er.token.vision, e.doc) / 2 }));
     const E = er.eye, dx = c.x - E.x, dy = c.y - E.y, dl = Math.hypot(dx, dy) || 1;
     const sx = -dy / dl, sy = dx / dl, half = (Number(d.width) || 1) * size / 3;
-    for (const o of [0, -half, half]) for (const f of [0.05, 0.5, EYE]) {
+    for (const o of [0, -half, half]) for (const f of [0.05, 0.5, 1]) {
       const p = { x: c.x + sx * o, y: c.y + sy * o, z: z0 + f * h };
       if (!throughFrost(E, p) && seenFrom(E.z, p, list)) return false;
     }
@@ -1531,10 +1458,8 @@ export function hidesDoor(control, point) {
   if (!deps || !active() || !wall || !point) return false;
   const ers = eyeRigs();
   if (!ers.length) return false;
-  const k = deps.pxPerUnit(), wh = wall.flags?.["wall-height"] ?? {};
-  const b = Number(wh.bottom), t = Number(wh.top);
-  const bottom = (Number.isFinite(b) && wh.bottom !== null && wh.bottom !== "" ? b : deps.wallFloor?.(wall) ?? 0) * k;
-  const top = Number.isFinite(t) && wh.top !== null && wh.top !== "" ? t * k : bottom + 2 * gridDist() * k;
+  const k = deps.pxPerUnit(), own = wallBounds(wall), bottom = own.bottom * k;
+  const top = Number.isFinite(own.top) ? own.top * k : bottom + 2 * gridDist() * k;
   const murals = [];
   for (const { e, src } of sightMurals()) {
     if ((e.wall ?? e.doc?.id) === wall.id) continue;
@@ -1548,7 +1473,7 @@ export function hidesDoor(control, point) {
   for (const er of ers) {
     if (!losReaches(er, point)) continue;
     reached++;
-    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er, e.doc), r: eyeSizeAt(er.eye, e.doc, er.token?.vision) / 2 }));
+    const list = murals.map(({ e, read }) => ({ m: forSight(e.face ? faceLight(e.mural, er.rig) : e.mural), read, eye: leanOf(er), r: eyeSizeAt(er.token.vision, e.doc) / 2 }));
     for (const f of [0.05, 0.5, 0.95]) {
       if (seenFrom(er.eye.z, { x: point.x, y: point.y, z: bottom + f * (top - bottom) }, list)) return false;
     }
@@ -1576,7 +1501,6 @@ function tearDown() {
   combine.pick?.destroy(); combine.take?.destroy(); combine.los?.destroy(); combine.pickRt?.destroy(true);
   combine.pick = combine.take = combine.los = combine.pickRt = null;
   doors.ids = new Set(); doors.viewer = null; doors.announced = new Set();
-  leanCache.key = null; leanCache.map.clear();
   state.sprite = state.rt = state.painter = null;
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
   state.ticker = null;
@@ -1774,4 +1698,4 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
 }
 
 /** For tests and diagnose. */
-export const _test = { fogLook, eyeDebug, stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, leanCache, sightBetween, seenFrom, eyeSees, overlayMask };
+export const _test = { fogLook, eyeDebug, stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, sightBetween, seenFrom, eyeSees, overlayMask };

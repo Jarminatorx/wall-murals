@@ -20,7 +20,7 @@ export default async function () {
     wg.fillStyle = "#666"; wg.fillRect(0, 0, 128, 64);
     wg.globalCompositeOperation = "destination-out"; wg.beginPath(); wg.moveTo(64, 0.2 * 64); wg.lineTo(64 + 0.15 * 128, 32); wg.lineTo(64, 0.8 * 64); wg.lineTo(64 - 0.15 * 128, 32); wg.closePath(); wg.fill();
     const win = wc.toDataURL("image/png");
-    const sw = wallDoc("s1", [0, 1000, 400, 1000], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-height": { bottom: 0, top: 10 } });
+    const sw = wallDoc("s1", [0, 1000, 400, 1000], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } });
     const own = { id: "s1", a: { x: 0, y: 1000 }, b: { x: 400, y: 1000 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0, object: { document: sw } };
     edges.set("s1", own);
     walls.push({ document: sw });
@@ -48,8 +48,8 @@ export default async function () {
     Hooks.callAll("controlToken", tok, true);
     await until(() => piecesNow().length === 0);
     check("sight: eyes over the top see past it", piecesNow().length === 0 && own.sight === 0);
-    // Eyes low (a token on the floor, 2 ft tall by Wall Height: eyes at 1.8 ft, row 0.82): under the diamond, all blocked.
-    tok.document.elevation = 0; tok.document.flags = { "wall-height": { tokenHeight: 2 } };
+    // Eyes low (a token on the floor, eyes at 1.8 ft, row 0.82): under the diamond, all blocked.
+    tok.document.elevation = 0; tok.document.flags = { "wall-profile": { tokenHeight: 1.8 } };
     Hooks.callAll("updateToken", tok.document, { elevation: 0 });
     await until(() => piecesNow().length === 1);
     check("sight: eyes below the window: one blocking piece, the whole wall", piecesNow().length === 1 && piecesNow()[0].a.x === 0 && piecesNow()[0].b.x === 400, JSON.stringify(piecesNow().map(p => [p.a.x, p.b.x])));
@@ -84,7 +84,7 @@ export default async function () {
     // 0.13.3: v14 doesn't key a wall's edge by the wall's id (Foundry showed sight doing nothing). Its key is the edge's
     // own; a Level's collection holds the same edge. Both get the pieces; every copy of the own edge lets sight by.
     {
-      const sw2 = wallDoc("s2", [0, 1200, 400, 1200], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-height": { bottom: 0, top: 10 } });
+      const sw2 = wallDoc("s2", [0, 1200, 400, 1200], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } });
       const own2 = { id: "Wall.s2", a: { x: 0, y: 1200 }, b: { x: 400, y: 1200 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0 };
       const ref2 = { ...own2 };   // the wall's own reference, a separate copy
       sw2.object = { document: sw2, edge: ref2 }; own2.object = sw2.object;
@@ -176,7 +176,7 @@ export default async function () {
   // ---- 0.13.1: a deleted wall's mural goes at once, even while Foundry still lists its placeable ----
   {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
-    const ghost = wallDoc("ghost", [0, 2000, 300, 2000], { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-height": { bottom: 0, top: 10 } });
+    const ghost = wallDoc("ghost", [0, 2000, 300, 2000], { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } });
     walls.push({ document: ghost });
     Hooks.callAll("createWall", ghost);
     M.flush();
@@ -200,7 +200,7 @@ export default async function () {
     wg.fillStyle = "#666"; wg.fillRect(0, 0, 128, 64);
     wg.globalCompositeOperation = "destination-out"; wg.beginPath(); wg.moveTo(64, 0.2 * 64); wg.lineTo(64 + 0.15 * 128, 32); wg.lineTo(64, 0.8 * 64); wg.lineTo(64 - 0.15 * 128, 32); wg.closePath(); wg.fill();
     const mural = { image: wc.toDataURL("image/png"), sight: "image", tint: "#80c0ff" };
-    const gw = wallDoc("g1", [0, 1400, 400, 1400], { "penumbra-wall-murals": { mural }, "wall-height": { bottom: 0, top: 10 } });
+    const gw = wallDoc("g1", [0, 1400, 400, 1400], { "penumbra-wall-murals": { mural }, "wall-profile": { bottom: 0, top: 10 } });
     const own = { id: "g1", a: { x: 0, y: 1400 }, b: { x: 400, y: 1400 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0, object: { document: gw } };
     edges.set("g1", own);
     walls.push({ document: gw });
@@ -241,13 +241,13 @@ export default async function () {
     Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { glassParts: "none" } } } });
     check("0.24: glassParts null for a wall with no mural", api.glassParts("nope") === null);
     // 0.19.0: no image, no mural (no plain pane).
-    const pane = wallDoc("p1", [600, 1400, 800, 1400], { "penumbra-wall-murals": { mural: { image: "", tint: "#ff0000" } }, "wall-height": { bottom: 0, top: 10 } });
+    const pane = wallDoc("p1", [600, 1400, 800, 1400], { "penumbra-wall-murals": { mural: { image: "", tint: "#ff0000" } }, "wall-profile": { bottom: 0, top: 10 } });
     walls.push({ document: pane });
     Hooks.callAll("updateWall", pane, { flags: { "penumbra-wall-murals": { mural: { tint: "#ff0000" } } } });
     await sleep(60);
     check("glass: no image is no mural (0.19.0: no plain pane)", !M._test.currentMurals().some(e => e.wall === "p1") && api.tintsLight(pane) === false);
     // 0.13.1: a Slow Doors door with Mural glass: Slow Doors still draws its view until its handshake says otherwise.
-    const gdoor = wallDoc("gd", [600, 1600, 800, 1600], { "penumbra-wall-murals": { mural: { image: mural.image, tint: "#ff0000" } }, "wall-height": { bottom: 0, top: 10 } });
+    const gdoor = wallDoc("gd", [600, 1600, 800, 1600], { "penumbra-wall-murals": { mural: { image: mural.image, tint: "#ff0000" } }, "wall-profile": { bottom: 0, top: 10 } });
     gdoor.door = 1; gdoor.ds = 0;
     walls.push({ document: gdoor });
     canvas.tokens.controlled = [{ ...tok, vision: { data: { x: 700, y: 1800 } }, center: { x: 700, y: 1800 } }];

@@ -7,7 +7,7 @@ export default async function () {
 
   // ---- Doors (0.5.0) ----
   const door = { id: "d1", c: [300, 600, 500, 600], door: 1, ds: 0, light: 0, animation: { texture: image },
-    flags: { "penumbra-wall-murals": { mural: { image: "@door" } }, "wall-height": { bottom: 0, top: 8 } } };
+    flags: { "penumbra-wall-murals": { mural: { image: "@door" } }, "wall-profile": { bottom: 0, top: 8 } } };
   walls.push({ document: door });
   window.CONST.WALL_DOOR_STATES = { CLOSED: 0, OPEN: 1, LOCKED: 2 };
   Hooks.callAll("createWall", door);

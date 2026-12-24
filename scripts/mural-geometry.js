@@ -2,7 +2,7 @@
  * Penumbra – Wall Murals: the geometry (pure: no Foundry, no PIXI).
  *
  * A mural is an image standing on a wall segment: along the wall from its
- * end a to its end b, up from the wall's bottom to its top (Wall Height), and
+ * end a to its end b, up from the wall's bottom to its top (Wall Profile), and
  * optionally `thickness` deep (centred on the wall's line). Every light that
  * reaches it sees it from where it is and throws its image onto the floor.
  *

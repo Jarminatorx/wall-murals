@@ -23,13 +23,25 @@ export const halfPicture = page => page.evaluate(() => {
   return picture.toDataURL("image/png");
 });
 
-/** The share of a light's red, 0 to 1, that its mural mask lets reach each floor point; null while it has no mask. */
+/** A picture solid over the lowest `share` of its height and clear above. One column stays clear: Murals leaves a wholly solid picture to the wall. */
+export const solidPicture = (page, share = 1) => page.evaluate(share => {
+  const picture = document.createElement("canvas");
+  picture.width = picture.height = 64;
+  picture.getContext("2d").fillRect(1, 64 * (1 - share), 63, 64 * share);
+  return picture.toDataURL("image/png");
+}, share);
+
+/** The share of a light's red, 0 to 1, that its mural mask lets reach each floor point, 1 beyond the mask; null while it has no mask. */
 export const lightAt = (page, moduleId, points) => page.evaluate(({ id, points }) => {
   const mask = game.modules.get(id).api.shadowMaskFor(canvas.lighting.placeables[0].lightSource);
   if (!mask) return null;
   const { width, height } = mask.texture, [x0, y0, w, h] = mask.rect;
   const pixels = canvas.app.renderer.extract.pixels(mask.texture);
-  return points.map(({ x, y }) => pixels[4 * (Math.floor((y - y0) / h * height) * width + Math.floor((x - x0) / w * width))] / 255);
+  return points.map(({ x, y }) => {
+    const column = Math.floor((x - x0) / w * width), row = Math.floor((y - y0) / h * height);
+    const inside = column >= 0 && column < width && row >= 0 && row < height;
+    return inside ? pixels[4 * (row * width + column)] / 255 : 1;
+  });
 }, { id: moduleId, points });
 
 export const visibleTokens = page => page.evaluate(() => canvas.tokens.placeables.filter(t => t.visible).map(t => t.name).sort());

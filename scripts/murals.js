@@ -4,8 +4,7 @@
  *
  * - A mural is a wall with flags["penumbra-wall-murals"].mural = { image,
  *   glass, thickness, height }. It stands from the wall's bottom to its top
- *   (Wall Height's flags; without a top: its own Height, else the world's
- *   Mural height), along the wall from its end a to its end b, centred on the
+ *   (Wall Profile's; without a top: the world's Mural height), along the wall from its end a to its end b, centred on the
  *   wall's line and `thickness` deep.
  * - Each light that reaches a mural gets a small mask (mural-render.js): how
  *   much light, and what colour, gets past its murals to each floor point.
@@ -34,6 +33,7 @@ import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, e
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, glassMask as eyeGlassMask, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
+import { wallBounds, topWithoutOwn, floorOf, eyeOf, heightsApply, heightsChanged, saveWallTop, onDefaultWallHeightChanged } from "./host/heights.js";
 import { isPatternSrc, patternCanvas, patternOf, patternSrc } from "./pattern.js";
 
 const KEY = Symbol(MODULE_ID);
@@ -126,42 +126,6 @@ function registerSettings() {
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const pxPerUnit = () => { const d = canvas.dimensions; return d.distancePixels ?? (d.size / (d.distance || 1)); };
-const levelBottom = (lvl = canvas.level) => Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? 0) || 0;
-
-/**
- * The floor a light's shadows fall on (0.16.2, as Penumbra 0.50.1 has it): Enhanced Wall Height's
- * `floorAt({ level })` for the light's level when EWH runs, else EWH's rule (the level's elevation.base, else
- * .bottom), else 0. Before, the level's bottom only: on a level whose base differs, a mural's shadow fell on
- * another floor than the walls' beside it.
- */
-function lightFloor(lvl = canvas.level) {
-  try {
-    const ewh = game.modules?.get?.("enhanced-wall-height");
-    const f = ewh?.active && typeof ewh.api?.floorAt === "function" ? ewh.api.floorAt({ level: lvl ?? null }) : undefined;
-    if (f !== null && f !== undefined && Number.isFinite(Number(f))) return Number(f);
-  } catch { /* EWH's rule below */ }
-  const base = Number(lvl?.elevation?.base ?? lvl?.elevation?.bottom ?? lvl?.bottom);
-  return Number.isFinite(base) ? base : 0;
-}
-
-/**
- * Where a wall with no bottom of its own stands (0.15.12): the lowest floor among the levels it's on (every level
- * when it lists none), not the level being viewed. The user: a mural wall on three levels (bottom −∞, top 15.5 ft)
- * vanished when the token climbed to Level 2 (floor 20 ft): standing on the viewed level's floor, it had no height
- * left. A wall's picture spans the same heights whichever level is viewed. No levels: the viewed level's floor (0).
- */
-function wallFloor(doc) {
-  const all = [...(canvas?.scene?.levels ?? [])];
-  if (!all.length) return levelBottom();
-  const ids = doc?.levels;
-  const list = ids instanceof Set ? [...ids] : Array.isArray(ids) ? ids : ids && typeof ids[Symbol.iterator] === "function" && typeof ids !== "string" ? [...ids] : [];
-  const want = list.map(x => x?.id ?? x);
-  const mine = want.length ? all.filter(l => want.includes(l?.id ?? l?._id)) : all;
-  // A level's floor as EWH reads it (0.15.13): its base elevation, else its bottom.
-  const floors = (mine.length ? mine : all).map(l => Number(l?.elevation?.base ?? l?.elevation?.bottom ?? l?.bottom)).filter(Number.isFinite);
-  return floors.length ? Math.min(...floors) : levelBottom();
-}
-
 /** Unsaved values from an open wall sheet (live preview), by wall id; dropped when the sheet closes. */
 const previews = new Map();
 
@@ -174,16 +138,22 @@ export const muralFlags = doc => {
   return f && typeof f === "object" && f.enabled !== false && has ? f : null;
 };
 
+/** How tall a mural stands on a wall with no top. */
+const muralHeight = () => Number(setting("defaultHeight")) || 20;
+
+/** A wall's bounds with the sheet's unsaved wallTop and wallBottom in place of the saved ones. */
+function boundsWith(doc, { wallBottom, wallTop }) {
+  const saved = wallBounds(doc), bottom = wallBottom ?? saved.bottom;
+  return { bottom, top: wallTop === Infinity ? topWithoutOwn(bottom) : wallTop ?? saved.top };
+}
+
 /** A wall's length and the mural's height (scene units) for the sheet's card, with the sheet's values. */
 function cardSizeOf(doc, values = {}) {
   const c = doc?.c ?? [], k = pxPerUnit();
   const length = c.length >= 4 ? Math.hypot(c[2] - c[0], c[3] - c[1]) / k : 0;
-  // The wall's heights as the sheet has them now (its Wall Height fields before saving), else as saved.
-  const wh = doc?.flags?.["wall-height"] ?? {}, lv = doc?.flags?.levels ?? {};
-  const bottom = num(values.wallBottom) ?? num(wh.bottom) ?? num(lv.rangeBottom) ?? wallFloor(doc);
-  const ownTop = num(values.wallTop) ?? num(wh.top) ?? num(lv.rangeTop);
-  const finiteTop = ownTop !== null && Number.isFinite(ownTop);
-  const top = finiteTop ? ownTop : bottom + (Number(setting("defaultHeight")) || 20);
+  const { bottom, top: ownTop } = boundsWith(doc, values);
+  const finiteTop = Number.isFinite(ownTop);
+  const top = finiteTop ? ownTop : bottom + muralHeight();
   const out = { length, height: Math.max(0, top - bottom), units: canvas?.scene?.grid?.units ?? "", endless: finiteTop ? null : "wall", band: null };
   // A door: its doorway (Door Bottom / Top), as shares of the wall from its top; an endless one is said so too.
   if (values.door !== false && isDoor(doc)) {
@@ -221,14 +191,13 @@ export function setPreview(id, values) {
 
 /**
  * Sight from the image (0.12.0) for the sheet's card: the runs at eye level with the sheet's values (its edited
- * Wall Height fields too), or null. { eye, v, bottom, top, runs }.
+ * heights too), or null. { eye, v, bottom, top, runs }.
  */
 function sightPreview(doc, values) {
   const f = { ...(doc?.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values };
   const src = imageSrc(doc, { ...f, enabled: true });
-  const h = wallHeights(doc, f);
-  const top = values.wallTop !== undefined ? (Number.isFinite(values.wallTop) ? values.wallTop : h.bottom + (Number(setting("defaultHeight")) || 20)) : h.top;
-  const bottom = values.wallBottom !== undefined ? values.wallBottom : h.bottom;
+  const own = boundsWith(doc, values), { bottom } = own;
+  const top = Number.isFinite(own.top) ? own.top : bottom + muralHeight();
   // 0.21.0: the card's eye: the selected token's, else the one selected last (the Walls layer releases it).
   const { eye, token } = cardEye();
   const who = token?.name ?? token?.document?.name ?? null;
@@ -247,7 +216,7 @@ function sightOf(wall) {
   const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
   const f = muralFlags(doc);
   if (f?.sight !== "image" || isDoor(doc)) return null;
-  return sightFor(doc, f, pixelsFor(imageSrc(doc, f)), wallHeights(doc, f));
+  return sightFor(doc, f, pixelsFor(imageSrc(doc, f)), wallHeights(doc));
 }
 
 /**
@@ -267,13 +236,10 @@ function glassChangedFor(test, paced = false) {
   }
 }
 
-/** A wall's bottom and top (scene units): Wall Height's flags, else the floor and the mural's own height. */
-export function wallHeights(doc, f = muralFlags(doc)) {
-  const wh = doc?.flags?.["wall-height"] ?? {}, lv = doc?.flags?.levels ?? {};
-  const bottom = num(wh.bottom) ?? num(lv.rangeBottom) ?? wallFloor(doc);
-  // The wall's own heights only (0.9.0: the mural's Height field is gone); none: the world's Mural height.
-  const top = num(wh.top) ?? num(lv.rangeTop) ?? bottom + (Number(setting("defaultHeight")) || 20);
-  return { bottom, top };
+/** Where a mural stands on its wall: a wall with no top gives it the world's Mural height. */
+export function wallHeights(doc) {
+  const { bottom, top } = wallBounds(doc);
+  return { bottom, top: Number.isFinite(top) ? top : bottom + muralHeight() };
 }
 
 /**
@@ -286,26 +252,21 @@ export function imageTopOf(doc, f, bottom = null, onLoad = null) {
   const n = naturalOf(imageSrc(doc, { ...f, enabled: true }), onLoad);
   const h = n ? heightFromImage(Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]) / pxPerUnit(), n.w, n.h) : null;
   if (!h) return null;
-  const b = Number.isFinite(bottom) ? bottom : wallHeights(doc, f).bottom;
+  const b = Number.isFinite(bottom) ? bottom : wallHeights(doc).bottom;
   return Math.round((b + h) * 100) / 100;
 }
 
 /**
- * Keep a wall's Wall Top on its image's height (0.26.0): Wall Height's flag, written by the active GM only (once), when
- * the wall's length, bottom, image or Fit change, or its image loads. Its own write comes back as the same top: no loop.
+ * Keep a wall's top on its image's height, saved once by the active GM's client. The save comes back through updateWall
+ * with the same top, which ends it.
  */
 function syncImageTop(doc) {
-  try {
-    if (!doc?.id || deletedWalls.has(doc.id) || !game.modules?.get?.("wall-height")?.active) return;
-    const gm = game.users?.activeGM;
-    if (gm ? !gm.isSelf : !game.user?.isGM) return;
-    const f = doc.flags?.[MODULE_ID]?.[FLAG];
-    const t = imageTopOf(doc, f, null, () => syncImageTop(doc));
-    if (t === null) return;
-    const cur = num(doc.flags?.["wall-height"]?.top);
-    if (cur !== null && Math.abs(cur - t) < 0.005) return;
-    doc.update({ "flags.wall-height.top": t })?.catch?.(err => console.warn(`${MODULE_ID} | Wall Top from the image`, err));
-  } catch (err) { console.warn(`${MODULE_ID} | Wall Top from the image`, err); }
+  if (!doc?.id || deletedWalls.has(doc.id) || !heightsApply(doc.parent)) return;
+  const gm = game.users?.activeGM;
+  if (gm ? !gm.isSelf : !game.user?.isGM) return;
+  const top = imageTopOf(doc, doc.flags?.[MODULE_ID]?.[FLAG], null, () => syncImageTop(doc));
+  if (top === null || Math.abs(wallBounds(doc).top - top) < 0.005) return;
+  saveWallTop(doc, top);
 }
 
 const murals = { list: [], dirty: true, level: null };
@@ -435,7 +396,7 @@ function currentMurals() {
     if (!texture) continue;
     const doorLen = Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]);
     const imgH = (texture.height || 1) / (texture.penumbraRows ?? texture.penumbraLevels ?? 1);
-    let { bottom, top } = wallHeights(doc, f);
+    let { bottom, top } = wallHeights(doc);
     // Height from the image (0.8.0): as tall as the image is for the wall's length (not on doors: a door is its wall).
     const fromImage = heightFromImageOn(f) && !isDoor(doc) ? heightFromImage(doorLen / k, texture.width || 1, imgH) : null;
     if (fromImage) top = bottom + fromImage;
@@ -601,7 +562,7 @@ export function rigFor(source) {
   if (!source || d.walls === false || d.disabled) return null;
   if (String(source.sourceId ?? "").startsWith("penumbra.bounce.")) return null;
   if (source.isGlobal || /global/i.test(source.constructor?.name ?? "")) return null;
-  const k = pxPerUnit(), base = lightFloor(source.level ?? canvas.level);
+  const k = pxPerUnit(), base = floorOf(source.level ?? canvas.level);
   const dir = source.object?._penumbraDir;
   if (dir && isDirectional(source)) return withBulb(source, directionalRig({ toLight: Number(dir.toLight) || 0, altitude: Number(dir.altitude) || 45, floor: base * k }));
   const r = sourceRadius(source);
@@ -610,12 +571,7 @@ export function rigFor(source) {
   let floor = base, z;
   if (doc?.documentName === "Token") {
     floor = Number(doc.elevation) || 0;
-    const th = Number(doc.flags?.["wall-height"]?.tokenHeight), dist = Number(canvas.scene?.grid?.distance ?? canvas.dimensions?.distance) || 5;
-    z = floor + (th > 0 ? th : Math.max(Number(doc.width) || 1, Number(doc.height) || 1) * dist);
-    // 0.16.2 (Penumbra 0.50.1): while Wall Height runs, a token's light sits at its eye (Token#losHeight), as
-    // Penumbra's Soft Shadows puts it, so a mural's shadow and the walls' beside it fall from the same point.
-    const los = Number(source.object?.losHeight);
-    if (game.modules?.get?.("wall-height")?.active && Number.isFinite(los) && los > floor) z = los;
+    z = eyeOf(doc);
   } else {
     z = Number(doc?.elevation ?? d.elevation ?? 0) || 0;
     const target = source.object?._penumbraSpot?.target;   // a Penumbra spotlight: its floor is its target's
@@ -1226,7 +1182,7 @@ function logVersion() {
   try {
     const v = game.modules?.get?.(MODULE_ID)?.version ?? "?";
     const get = k => { try { return setting(k); } catch { return undefined; } };
-    console.log(`penumbra-wall-murals ${v} | sight shadow ${get("eyeBuild") ?? "?"} | eye shadows ${get("eyeShadow") === false ? "off" : "on"} | penumbra ${game.modules?.get?.("penumbra")?.active ? "on" : "off"} | ewh ${game.modules?.get?.("enhanced-wall-height")?.active ? "on" : "off"}`);
+    console.log(`penumbra-wall-murals ${v} | sight shadow ${get("eyeBuild") ?? "?"} | eye shadows ${get("eyeShadow") === false ? "off" : "on"} | penumbra ${game.modules?.get?.("penumbra")?.active ? "on" : "off"}`);
   } catch { /* never in the way */ }
 }
 
@@ -1274,7 +1230,7 @@ Hooks.once("init", () => {
     if (touchesMural(doc, changes) || murals.list.some(e => e.wall === doc.id)) { murals.dirty = true; queueAll(); }
     if (changes && "ds" in changes) { doorChanged.set(doc.id, performance.now()); setTimeout(() => { murals.dirty = true; updateSway(); }, DOOR_MOVING_MS + 100); }
     // 0.26.0: its length, bottom, image or Fit changed: Wall Top follows the image (dragging an end on the canvas too).
-    if (changes?.c || changes?.flags?.[MODULE_ID] || changes?.flags?.["wall-height"]) syncImageTop(doc);
+    if (changes?.c || changes?.flags?.[MODULE_ID] || heightsChanged(changes)) syncImageTop(doc);
   });
   Hooks.on("createWall", doc => syncImageTop(doc));
   Hooks.on("canvasReady", () => { for (const w of canvas?.walls?.placeables ?? []) syncImageTop(w.document); });
@@ -1296,12 +1252,15 @@ Hooks.once("init", () => {
     try { kit.settings.compact(element instanceof HTMLElement ? element : element?.[0] ?? app?.element, { module: MODULE_ID }); }
     catch (err) { console.error(`${MODULE_ID} | settings layout`, err); }
   });
+  const reheight = () => { murals.dirty = true; queueAll(); sightAll(); };
+  onDefaultWallHeightChanged(reheight);
+  Hooks.on("updateScene", (scene, changes) => { if (scene === canvas.scene && heightsChanged(changes)) reheight(); });
   // Sight from the image (0.12.0): mural-sight.js.
-  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, levelBottom: () => levelBottom(), wrap, eyeCovers, blocksLight, solidSight });
+  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, wrap, eyeCovers, blocksLight, solidSight });
   // The view through glass (0.13.0): mural-glass-view.js.
   installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints, eyeGlassMask, eyeSeenMask, eyeOverlayMask });
   // The eye shadow (0.14.0): mural-eye-shadow.js.
-  installEyeShadow({ frostHides: () => { try { return Number(setting("frostHides")); } catch { return 0.3; } }, solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, wallFloor, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
+  installEyeShadow({ frostHides: () => { try { return Number(setting("frostHides")); } catch { return 0.3; } }, solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
   // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);
@@ -1325,4 +1284,4 @@ Hooks.once("init", () => {
 });
 
 /** For tests. */
-export const _test = { wallFloor, eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };
+export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };

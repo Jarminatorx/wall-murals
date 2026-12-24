@@ -3,7 +3,7 @@
     "DefaultHeight": {
       "Name": "Mural height",
       "Short": "For walls with no top",
-      "Hint": "How tall a mural stands (scene units) when its wall has no top of its own (Wall Height)."
+      "Hint": "How tall a mural stands (scene units) when its wall has no top (Wall Profile's Wall top, or its Default Wall Height)."
     },
     "EyeBuild": {
       "Name": "Sight shadow",
@@ -117,7 +117,7 @@
       "Sight_image": "From the image",
       "SightDoor": "On a Slow Doors door (Swing, Swivel, Slide, Ascend or Descend): what the door's picture hides is hidden as your token's eyes see it, in 3D (Eye shadows), and Slow Doors takes the door's pieces out of your token's sight while it does. Without a token selected the door blocks sight as a solid door. Light through it is the mural's shadow.",
       "SightDoorOff": "On doors, Sight from the image needs Slow Doors and a picture in Image. Until then the door's sight is Slow Doors' or Foundry's.",
-      "WallEndless": "This wall has no top (Wall Height): the mural stands the world's Mural height ({height} ft) tall. Give the wall a top to set it.",
+      "WallEndless": "This wall has no top (Wall Profile): the mural stands the world's Mural height ({height} ft) tall. Give the wall a top to set it.",
       "DoorEndless": "This door's doorway has no top (Door Top): the image fills the wall to its top. Give the door a Door Top to set it.",
       "ResetPlacement": "Reset Fit, Tile, Scale, Offset and Rotation",
       "LinkScale": "Keep X and Y the same size",

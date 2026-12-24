@@ -56,25 +56,12 @@ export default async function () {
   const floorLamp = make("floor", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 0 } });
   check("on the floor: Height of lights on the floor (default 10)", M.rigFor(floorLamp).z === 10 * 20);
   const tok = make("tok", { x: 500, y: 300, dim: 800 }, { document: { documentName: "Token", elevation: 10, width: 2, height: 2, flags: {} } });
-  check("token: floor at its elevation, light at its top", M.rigFor(tok).floor === 200 && M.rigFor(tok).z === (10 + 10) * 20);
-  // 0.16.2 (Penumbra 0.50.1): with Wall Height active, a token's light at its eye (Token#losHeight); without it, as before.
+  check("token: floor at its elevation, light at its eye", M.rigFor(tok).floor === 200 && Math.abs(M.rigFor(tok).z - (10 + 0.89 * 10) * 20) < 1e-6, M.rigFor(tok).z);
   {
-    const eyed = make("eyed", { x: 500, y: 300, dim: 800 }, { document: { documentName: "Token", elevation: 10, width: 2, height: 2, flags: {} }, losHeight: 17 });
-    check("token: without Wall Height, losHeight ignored", M.rigFor(eyed).z === 20 * 20, M.rigFor(eyed).z);
-    mods["wall-height"] = { active: true };
-    check("token: with Wall Height, its light at losHeight", M.rigFor(eyed).z === 17 * 20 && M.rigFor(eyed).floor === 200, M.rigFor(eyed).z);
-    delete mods["wall-height"];
-    // The light's floor: EWH's floorAt({ level }) when it runs, else the level's elevation.base, else .bottom.
     const lvl = { id: "L2", elevation: { base: 12, bottom: 9 } };
     const up = make("up", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 30 } });
     up.level = lvl;
-    check("floor: the level's elevation.base (EWH's rule)", M.rigFor(up).floor === 12 * 20, M.rigFor(up).floor);
-    let asked = null;
-    mods["enhanced-wall-height"] = { active: true, api: { floorAt: o => { asked = o?.level; return 14; } } };
-    check("floor: with EWH, its floorAt for the light's level", M.rigFor(up).floor === 14 * 20 && asked === lvl, M.rigFor(up).floor);
-    mods["enhanced-wall-height"].api.floorAt = () => null;
-    check("floor: EWH with no answer, its rule", M.rigFor(up).floor === 12 * 20);
-    delete mods["enhanced-wall-height"];
+    check("floor: the base of the light's level", M.rigFor(up).floor === 12 * 20, M.rigFor(up).floor);
     up.level = { id: "L3", elevation: { bottom: 9 } };
     check("floor: no base, the level's bottom", M.rigFor(up).floor === 9 * 20);
   }
@@ -157,7 +144,7 @@ export default async function () {
 
   // ---- 0.8.0: turning to face the light, height from the image, the cost guard, copy / paste ----
   {
-    const card = wallDoc("f1", [1100, 700, 1300, 700], { "penumbra-wall-murals": { mural: { image, blend: 2 } }, "wall-height": { bottom: 0, top: 10 } });
+    const card = wallDoc("f1", [1100, 700, 1300, 700], { "penumbra-wall-murals": { mural: { image, blend: 2 } }, "wall-profile": { bottom: 0, top: 10 } });
     walls.push({ document: card });
     Hooks.callAll("createWall", card);
     const side = make("side", { x: 1700, y: 700, dim: 900, elevation: 15 }, { document: { documentName: "AmbientLight", elevation: 15 } });
@@ -168,8 +155,9 @@ export default async function () {
     check("face on: turned to the lamp, its shadow behind it", at(side, 1000, 700)[0] < 30, at(side, 1000, 700));
     const e = () => M._test.currentMurals().find(x => x.id === "f1");
     check("face: the wall itself stays as it is (each light turns its own copy)", e().face === true && e().mural.ay === 700 && e().mural.by === 700);
-    // Height from the image: the mock image is 2 : 1, the card 200 px (10 ft) long: 5 ft tall, whatever its Wall Height.
+    // Height from the image: the mock image is 2 : 1, the card 200 px (10 ft) long: 5 ft tall, whatever its wall's top.
     card.flags["penumbra-wall-murals"].mural.heightFromImage = true;
+    card.update = () => {};
     Hooks.callAll("updateWall", card, { flags: card.flags }); flushAll();
     check("height from image: 10 ft long, a 2 : 1 image, 5 ft tall", Math.abs(e().mural.top - 100) < 1e-6 && e().mural.bottom === 0, e().mural.top);
     // The cost guard (0.9.0): always full Quality; while changing, at most one draw per motionMs, the last one later.
@@ -189,9 +177,9 @@ export default async function () {
 
   // ---- 0.11.0: placement after Slow Doors, the Penumbra hook, culling, the moving card, glassChanged ----
   {
-    // 0.13.1 (the user): at the bottom of the wall's sections, under Wall Height, below Slow Doors, door or not.
+    // 0.13.1 (the user): at the bottom of the wall's sections, under its heights, below Slow Doors, door or not.
     const sdForm = document.createElement("form");
-    sdForm.innerHTML = `<fieldset class="core-restrictions"><select name="light"><option value="0">None</option><option value="20" selected>Normal</option></select></fieldset><fieldset class="core-door"><select name="door"><option value="0" selected>None</option><option value="1">Door</option></select></fieldset><fieldset class="wh"><input name="flags.wall-height.top"><input name="flags.wall-height.bottom"></fieldset><fieldset class="core-anim"><select name="animation.type"></select></fieldset><fieldset class="slow-doors-config-fieldset sd-section" hidden><legend>Slow Doors</legend></fieldset><fieldset class="tagger"></fieldset><footer class="form-footer"></footer>`;
+    sdForm.innerHTML = `<fieldset class="core-restrictions"><select name="light"><option value="0">None</option><option value="20" selected>Normal</option></select></fieldset><fieldset class="core-door"><select name="door"><option value="0" selected>None</option><option value="1">Door</option></select></fieldset><fieldset class="wh"><input name="flags.wall-profile.top"><input name="flags.wall-profile.bottom"></fieldset><fieldset class="core-anim"><select name="animation.type"></select></fieldset><fieldset class="slow-doors-config-fieldset sd-section" hidden><legend>Slow Doors</legend></fieldset><fieldset class="tagger"></fieldset><footer class="form-footer"></footer>`;
     document.body.append(sdForm);
     Hooks.callAll("renderWallConfig", { document: { id: "sdw", door: 0, c: [0, 0, 100, 0], flags: {} } }, sdForm);
     const sec = sdForm.querySelector("fieldset.pwm-mural");
@@ -208,7 +196,7 @@ export default async function () {
     sdForm.querySelector(".slow-doors-config-fieldset").remove();
     check("place: without Slow Doors, after core's Door Animation", P(sdForm, sec) === "door-animation" && sec.previousElementSibling?.classList.contains("core-anim"));
     sdForm.querySelector(".core-anim").remove();
-    check("place: no door animation, under Wall Height", P(sdForm, sec) === "wall-height" && sec.previousElementSibling?.classList.contains("wh"));
+    check("place: no door animation, under the heights", P(sdForm, sec) === "heights" && sec.previousElementSibling?.classList.contains("wh"));
     sdForm.querySelector(".wh").remove(); sdForm.querySelector(".core-door").remove();
     check("place: a plain wall, after the restrictions", P(sdForm, sec) === "restrictions" && sec.previousElementSibling?.classList.contains("core-restrictions"));
     check("sheet: a new wall's mural starts off", sec.querySelector(".pwm-legend-toggle").checked === false && sec.classList.contains("pwm-off"));
@@ -330,14 +318,14 @@ export default async function () {
     {
       const L = [{ id: "A", elevation: { bottom: 0, top: 20 } }, { id: "B", elevation: { bottom: 20, top: 35 } }, { id: "C", elevation: { bottom: 35, top: 50 } }];
       const wasLv = canvas.scene.levels; canvas.scene.levels = L;
-      const doc = { id: "lv", c: [0, 0, 280, 0], levels: new Set(["A", "B", "C"]), flags: { "wall-height": { top: 15.5 } } };
+      const doc = { id: "lv", c: [0, 0, 280, 0], levels: new Set(["A", "B", "C"]), flags: { "wall-profile": { top: 15.5 } } };
       canvas.level = L[1];
-      const h = M.wallHeights(doc, {});
+      const h = M.wallHeights(doc);
       check("levels: a wall with no bottom stands on its lowest level's floor, whichever level is viewed", h.bottom === 0 && h.top === 15.5, JSON.stringify(h));
       doc.levels = new Set(["B", "C"]);
-      check("levels: on Levels 2 and 3 only, it stands on Level 2's floor", M.wallHeights(doc, {}).bottom === 20);
+      check("levels: on Levels 2 and 3 only, it stands on Level 2's floor", M.wallHeights(doc).bottom === 20);
       doc.levels = new Set();
-      check("levels: on every level (none listed), the scene's lowest floor", M.wallHeights(doc, {}).bottom === 0);
+      check("levels: on every level (none listed), the scene's lowest floor", M.wallHeights(doc).bottom === 0);
       canvas.scene.levels = wasLv;
     }
     delete canvas.level; mural.levels = [];

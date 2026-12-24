@@ -11,10 +11,10 @@ export default async function () {
     const dc = document.createElement("canvas"); dc.width = 128; dc.height = 128;
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
-    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-height": { bottom: 0, top: 20 } });
+    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 20 } });
     walls.push({ document: ew });
-    // The viewer: 12 ft tall (eyes at 10.8 ft), 250 px in front of the wall.
-    const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-height": { tokenHeight: 12 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
+    // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
+    const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
     canvas.tokens.controlled = [viewer];
     Hooks.callAll("updateWall", ew, { flags: ew.flags });
     const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -62,7 +62,7 @@ export default async function () {
     // the wall's end): where its line of sight reaches, that floor is seen; with its los only round itself, not.
     {
       const box = (x0, y0, x1, y1) => ({ points: [x0, y0, x1, y0, x1, y1, x0, y1], contains: (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 });
-      const v2 = { document: { id: "v2", x: 950, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-height": { tokenHeight: 12 } }, sight: { enabled: true } }, isOwner: true, hasSight: true, vision: { data: { x: 1000, y: 1450 }, los: box(0, 0, 3000, 3000) }, center: { x: 1000, y: 1450 } };
+      const v2 = { document: { id: "v2", x: 950, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, hasSight: true, vision: { data: { x: 1000, y: 1450 }, los: box(0, 0, 3000, 3000) }, center: { x: 1000, y: 1450 } };
       const other = { document: { id: "o9", x: 1350, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1400, y: 900 } };
       const redraw = () => { ES.state.key = null; ES.update(); };
       canvas.tokens.controlled = [viewer, v2];

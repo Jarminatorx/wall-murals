@@ -11,10 +11,10 @@ export default async function () {
     const dc = document.createElement("canvas"); dc.width = 128; dc.height = 128;
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
-    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-height": { bottom: 0, top: 20 } });
+    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 20 } });
     walls.push({ document: ew });
-    // The viewer: 12 ft tall (eyes at 10.8 ft), 250 px in front of the wall.
-    const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-height": { tokenHeight: 12 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
+    // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
+    const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
     canvas.tokens.controlled = [viewer];
     Hooks.callAll("updateWall", ew, { flags: ew.flags });
     const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -51,7 +51,7 @@ export default async function () {
       const CP = await import("/scripts/card-preview.js");
       await new Promise(r => { CP.pixelsFor(disc, r); setTimeout(r, 300); });
       const vis = new foundry.canvas.groups.CanvasVisibility();
-      const tokenAt = (x, y, tall = 5) => ({ document: { documentName: "Token", x: x - 50, y: y - 50, elevation: 0, width: 1, height: 1, flags: { "wall-height": { tokenHeight: tall } } }, center: { x, y } });
+      const tokenAt = (x, y, tall = 5) => ({ document: { documentName: "Token", x: x - 50, y: y - 50, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: tall } } }, center: { x, y } });
       const behind = tokenAt(1400, 900), beside = tokenAt(1150, 900), tall = tokenAt(1400, 900, 30), near = tokenAt(1400, 1350);
       check("tokens: one behind the disc is hidden", vis.testVisibility(behind.center, { object: behind }) === false);
       check("tokens: one beside it is seen", vis.testVisibility(beside.center, { object: beside }) === true);
@@ -65,29 +65,25 @@ export default async function () {
         const W = 64, px = { data: new Uint8ClampedArray(W * 8 * 4), w: W, h: 8 };
         for (let y = 0; y < 8; y++) for (let x = 0; x < W; x++) if (x % 2 === 0) px.data[(y * W + x) * 4 + 3] = 255;
         const m = G.muralFrom({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });
-        const r = ES.eyeSizeAt({ x: 325, y: 196 }, { c: [0, 200, 640, 200] }) / 2;
+        const r = ES.eyeSizeAt({ data: { x: 325, y: 196 } }, { c: [0, 200, 640, 200] }) / 2;
         const list = [{ m, read: G.pixelReader(px), eye: { x: 325, y: 196 }, r }];
         const p = { x: 325, y: 600, z: 30 };
         check("0.24: token test, from one point at a picket the token beyond is blocked", ES.sightBetween(60, p, list) < 0.15, ES.sightBetween(60, p, list));
         const avg = ES.eyeSees(60, p, list);
         check("0.27: token test, the clearest part of the eye sees through the fence", avg > 0.9, avg);
         check("0.25: token test, so the token beyond is seen", ES.seenFrom(60, p, list) === true);
-        // 0.28.0 (the user: as EWH's lean, none from 15 ft off, ramping up as the token nears): the eye's size by
-        // distance to the wall (EYE_FADE). Mock: 20 px a ft.
-        check("0.28: against the wall the eye is its full 2 ft", Math.abs(ES.eyeSizeAt({ x: 325, y: 200 }, { c: [0, 200, 640, 200] }) - 40) < 1e-9);
-        check("0.28: 7.5 ft off, half that", Math.abs(ES.eyeSizeAt({ x: 325, y: 50 }, { c: [0, 200, 640, 200] }) - 20) < 1e-9);
-        check("0.28: 15 ft off and further, a point", ES.eyeSizeAt({ x: 325, y: -100 }, { c: [0, 200, 640, 200] }) === 0 && ES.eyeSizeAt({ x: 325, y: -400 }, { c: [0, 200, 640, 200] }) === 0);
+        check("a viewer with no sight has a point eye", ES.eyeSizeAt(null, { c: [0, 200, 640, 200] }) === 0);
         const far = [{ ...list[0], eye: { x: 325, y: -200 }, r: 0 }];
         check("0.28: from 20 ft back, a point eye: through a picket blocked, as one point", ES.eyeSees(60, { x: 330, y: 600, z: 30 }, far) === ES.sightBetween(60, { x: 330, y: 600, z: 30 }, far));
       }
       // 0.15.20 (the user: with glass on a door, other doors' icons showed in the dark beyond it): a door's icon
       // (DoorControl: its wall) Foundry would show is hidden when the murals block every line to it.
       {
-        const doorAt = (x, y, id = "dc") => ({ wall: { document: { id, c: [x - 50, y, x + 50, y], flags: { "wall-height": { bottom: 0, top: 6 } } } } });
+        const doorAt = (x, y, id = "dc") => ({ wall: { document: { id, c: [x - 50, y, x + 50, y], flags: { "wall-profile": { bottom: 0, top: 6 } } } } });
         const behindD = doorAt(1400, 900), besideD = doorAt(1150, 900), nearD = doorAt(1400, 1350);
         check("doors: an icon behind the disc is hidden", vis.testVisibility({ x: 1400, y: 900 }, { object: behindD }) === false);
         check("doors: one beside it, or on the viewer's side, is seen", vis.testVisibility({ x: 1150, y: 900 }, { object: besideD }) === true && vis.testVisibility({ x: 1400, y: 1350 }, { object: nearD }) === true);
-        const tall = doorAt(1400, 900, "dt"); tall.wall.document.flags["wall-height"].top = 60;
+        const tall = doorAt(1400, 900, "dt"); tall.wall.document.flags["wall-profile"].top = 60;
         check("doors: a tall door behind it, its top clearing the disc, is seen", vis.testVisibility({ x: 1400, y: 900 }, { object: tall }) === true);
         const own = doorAt(1400, 1200, "e1");
         check("doors: the mural's own wall doesn't hide its icon", vis.testVisibility({ x: 1400, y: 1200 }, { object: own }) === true);
@@ -122,7 +118,7 @@ export default async function () {
       const EM = await import("/scripts/mural-eye-shadow.js");
       const api = game.modules.get("penumbra-wall-murals").api;
       const bars = { id: "bars", c: [1700, 1200, 1900, 1200], door: 1, ds: 0, light: 0, animation: { texture: disc },
-        flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "image", blend: 3 } }, "wall-height": { bottom: 0, top: 10 } } };
+        flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } } };
       walls.push({ document: bars });
       const sdWas = mods["slow-doors"];
       mods["slow-doors"] = { active: true, api: { doorPieces: d => (d.id === "bars" ? { state: "closed", open: 0, pieces: [{ segment: [1700, 1200, 1900, 1200], u: [0, 1], bottom: 0, top: 10 }] } : null) } };
@@ -229,7 +225,7 @@ export default async function () {
         // 0.15.10 (the user, a raised token at a swinging door): the wall above the doorway (the lintel) stays while the
         // door moves, also when the moving answer leaves out the doorway; and its shadow is there at rest.
         {
-          const wasH = bars.flags["wall-height"].top; bars.flags["wall-height"].top = 11;
+          const wasH = bars.flags["wall-profile"].top; bars.flags["wall-profile"].top = 11;
           let swing = 0, withDoorway = true;
           mods["slow-doors"].api.doorPieces = d => {
             if (d.id !== "bars") return null;
@@ -257,7 +253,7 @@ export default async function () {
           check("lintel: open, no leaf, the lintel drawn: still covered (no second, crisp strip from EWH)", !!lintel() && api.coversDoorSight("bars", viewer) === true && api.castsDoorLight("bars") === false);
           mods["slow-doors"].api.doorPieces = sdOpen;
           withDoorway = true; swing = 0;
-          viewer.vision.data.x = 1400; viewer.center.x = 1400; viewer.document.elevation = 0; bars.flags["wall-height"].top = wasH;
+          viewer.vision.data.x = 1400; viewer.center.x = 1400; viewer.document.elevation = 0; bars.flags["wall-profile"].top = wasH;
         }
         mods["slow-doors"].api.doorPieces = sdPieces;
         Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();

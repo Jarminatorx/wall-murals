@@ -29,6 +29,7 @@ import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
 import { kit } from "./panel-kit.js";
 import { pv, PREVIEW_CSS } from "./preview-window.js";
 import { cardEye } from "./mural-sight.js";
+import { wallHeightFields } from "./host/heights.js";
 import { PATTERNS, PATTERN_DEFAULTS, patternOf } from "./pattern.js";
 
 export { kit };
@@ -161,7 +162,7 @@ export function enabledOf(saved) {
  * elsewhere (and failing those) after core's restrictions; failing all, before the footer.
  */
 function placeSection(form, section) {
-  // 0.13.1 (the user): always at the bottom of the wall's own sections, under Wall Height, and below Slow Doors (also
+  // 0.13.1 (the user): always at the bottom of the wall's own sections, under its heights, and below Slow Doors (also
   // when Door Type is None: Slow Doors' section is still there, hidden). Slow Doors orders Door Configuration, the
   // height section, Door Animation, then its own; ours goes after whichever of those (or core's restrictions) is
   // last, so Slow Doors' reordering never lands below it.
@@ -169,7 +170,7 @@ function placeSection(form, section) {
   const of = sel => { const el = form.querySelector(sel); return el ? top(el.closest("fieldset") ?? el.closest(".form-group") ?? el) : null; };
   const marks = [
     ["restrictions", of('[name="light"]')],
-    ["wall-height", of('fieldset.sd-height') ?? of('input[name="flags.wall-height.top"], input[name="flags.wall-height.bottom"]')],
+    ["heights", of("fieldset.sd-height") ?? wallHeightFields(form)?.section],
     ["door", of('select[name="door"]')],
     ["door-animation", of('[name="animation.type"], [name="animation.texture"]')],
     ["slow-doors", of("fieldset.sd-section:not(.pwm-section), fieldset.slow-doors-config-fieldset")]
@@ -266,9 +267,9 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       ${sub("pwm:placement", L("PlacementLegend"), pv.cardHtml({ side: placementRows(f, fitNow, door), sideGrid: true }), { grid: false })}
       ${sub("pwm:motion", L("MotionLegend"), motionRows(f, sw, units))}`;
     placeSection(form, section);
-    // Slow Doors and Wall Height may add theirs after ours (hook order): look again once every module has had its
+    // Slow Doors and Wall Profile may add theirs after ours (hook order): look again once every module has had its
     // turn, and whenever the form's sections move.
-    setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); kit.refit(app); } }, 0);
+    setTimeout(() => { if (section.isConnected) { placeSection(form, section); keepPlaced(form, section); lockTop(); kit.refit(app); } }, 0);
     // Kit 1.6: the legend and the sub-heads collapse, and the legend's box dims the body while it's off (pwm-off).
     kit.ui.finish(app, root, section);
     // 0.39.0 (the user: line the inputs up with Door Configuration's): each row grid's label column ends where the
@@ -494,29 +495,9 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
 
     // The card: the mural as it stands on its wall (in Placement, and a bigger one popped out). 0.22.0: the kit's
     // preview shell (kit.preview, preview-window.js) draws, plays and handles it; this sheet says what it shows.
-    // The wall's heights as the sheet has them (0.10.1): Wall Height's top / bottom fields, found by name anywhere in
-    // the window, used only once edited (a field that hasn't changed since the sheet opened may be a stand-in a
-    // compact layout keeps; the saved heights are the truth until then). "" or a word: no top (endless).
-    const heightFields = () => {
-      const all = [...(app.element ?? root).querySelectorAll?.("[name]") ?? []].filter(el => /wall.?height/i.test(el.name));
-      return { top: all.find(el => /top$/i.test(el.name)), bottom: all.find(el => /bottom$/i.test(el.name)) };
-    };
-    const opened = (() => { const h = heightFields(); return { top: h.top?.value, bottom: h.bottom?.value }; })();
-    /**
-     * 0.26.0 (the user): with Fit "Wall height from image" (Mural on, not a door), Wall Height's Wall Top is the image's
-     * height for the wall's length. 0.30.0 (the user: writing it into Wall Height's slider live made both sliders
-     * chunky, and stuck below zero): the sheet no longer touches its value. The Wall Top row is disabled (greyed, not
-     * submitted) with a warning under it; on Update the GM's client sets Wall Top from the image (murals.js
-     * syncImageTop, as when the wall is dragged). Any other Fit: the row is the user's again, as it was.
-     */
-    const topBox = () => {
-      const h = heightFields(), el = h.top;
-      if (!el) return null;
-      // The smallest box round Wall Top that doesn't hold Wall Bottom too (its form group, unless they share one).
-      let box = el;
-      while (box.parentElement && box.parentElement !== form && !(h.bottom && box.parentElement.contains(h.bottom)) && !box.classList?.contains("form-group")) box = box.parentElement;
-      return box;
-    };
+    // With Fit "Wall height from image" the image sets the wall's top (murals.js syncImageTop), so its row is locked.
+    // Slow Doors puts a row of its own in place of Wall Profile's.
+    const topBox = () => form.querySelector('[data-sd-height-row="wallTop"]') ?? wallHeightFields(form)?.top?.closest(".form-group") ?? null;
     const lockTop = () => {
       const box = topBox();
       if (!box) return;
@@ -533,14 +514,11 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       if (on && !note) { note = document.createElement("p"); note.className = "pwm-top-note hint"; note.textContent = L("TopLocked"); box.after(note); }
       if (!on) note?.remove();
     };
+    // Unsaved heights only: an unchanged field may be older than the wall, whose heights also change on the canvas.
     const editedHeights = () => {
-      const h = heightFields(), out = {};
-      for (const k of ["top", "bottom"]) {
-        const el = h[k];
-        if (!el || el.value === opened[k]) continue;
-        const n = el.value === "" ? NaN : Number(el.value);
-        out[k === "top" ? "wallTop" : "wallBottom"] = Number.isFinite(n) ? n : k === "top" ? Infinity : undefined;
-      }
+      const fields = wallHeightFields(form), edited = el => !!el && el.value !== el.defaultValue, out = {};
+      if (edited(fields?.top)) out.wallTop = fields.top.value === "" ? Infinity : Number(fields.top.value);
+      if (edited(fields?.bottom) && fields.bottom.value !== "") out.wallBottom = Number(fields.bottom.value);
       return out;
     };
     // Moving (0.11.0): with Sway, Spin or Drift set, the card plays them (about 15 frames a second, only while it's
@@ -558,7 +536,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
      */
     const cardOpts = (now = null) => {
       const values = readValues(form);
-      // The wall's heights as the sheet has them now (Wall Height's fields, before saving).
+      // The wall's heights as the sheet has them now (its height fields, before saving).
       const size = sizeOf?.(doc, { ...values, ...editedHeights(), door: isDoorWall() }) ?? { length: 0, height: 0, units: "" };
       // "@door": the door's own image (core's door animation texture), as the shadows use it.
       const pixels = pixelsFor(srcNow(values), () => { ctl.changed(); showStatus(); });
@@ -580,8 +558,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const resetPlacement = () => confirmReset().then(ok => { if (ok) setFields(form, { fit: "stretch", tile: "off", scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: "" }); return ok; });
     // The wall itself changed (its heights saved, Slow Doors' door fields, which save at once): the card again.
     let closed = false;
-    // 0.21.0 (the user): with the Mural box off, nothing outside the section redraws the card or the window (Wall
-    // Height's fields, the wall saving); ticking the box on is an edit in the section, so it draws then.
+    // 0.21.0 (the user): with the Mural box off, nothing outside the section redraws the card or the window (the
+    // wall's height fields, the wall saving); ticking the box on is an edit in the section, so it draws then.
     const muralOn = () => section.querySelector(".pwm-legend-toggle")?.checked !== false;
     const wallHook = Hooks.on("updateWall", changed => { if (changed?.id === doc.id) { ctl.changed(); statusSoon(); } });
     // 0.13.1: a light's mask redrawn (an image finished loading, a light reached it): the status line again. It used
@@ -589,7 +567,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const maskHook = Hooks.on("penumbraWallMurals.maskChanged", () => { if (section.isConnected) statusSoon(); });
     // 0.21.0: the eye line follows the selected token (its eyes), so a token selected redraws the card. 0.24.0 (the user:
     // it only moved once a knob was touched): and whenever its eyes move (raised or lowered, moved, another token
-    // selected or released, Wall Height's token height), checked on each of those, redrawn only when they changed.
+    // selected or released, its token height), checked on each of those, redrawn only when they changed.
     let eyeWas = null;
     const eyeKey = () => { try { const c = cardEye(); return `${c.token?.document?.id ?? c.token?.id ?? ""}:${Number(c.eye ?? 0).toFixed(3)}`; } catch { return null; } };
     const eyeCheck = () => { if (!section.isConnected) return; const k = eyeKey(); if (k !== eyeWas) { eyeWas = k; ctl.changed(); } };
