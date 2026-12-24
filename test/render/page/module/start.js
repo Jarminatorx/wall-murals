@@ -46,10 +46,11 @@ export async function start() {
   const [{ imageSrc }, { wallHeights }, { tintsLight, solidSight }] = await Promise.all(["list", "heights", "see-through"].map(name => import(`/scripts/murals/${name}.js`)));
   // The sections step the module by hand. Each step here starts as a frame does, with the list of murals brought up to date.
   const inFrame = step => (...args) => { module.refreshList(); return step(...args); };
-  const { eyeTest, glassRegions, currentMurals } = module._test;
+  const { regions } = await import("/scripts/features/glass-view/panes.js"), eyeShadow = await import("/scripts/mural-eye-shadow.js");
+  const { eyeTest, currentMurals } = module._test;
   const M = {
     ...module, imageSrc, wallHeights, tintsLight, solidSight, flush: inFrame(module.flush),
-    _test: { ...module._test, currentMurals: inFrame(currentMurals), glassRegions: inFrame(glassRegions), eyeTest: { ...eyeTest, update: inFrame(eyeTest.update) } }
+    _test: { ...module._test, currentMurals: inFrame(currentMurals), glassRegions: inFrame(() => regions(eyeShadow)), eyeTest: { ...eyeTest, update: inFrame(eyeTest.update) } }
   };
   const G = await import("/test/support/core.js");
   Hooks.callAll("init");

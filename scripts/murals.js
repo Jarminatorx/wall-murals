@@ -2,6 +2,7 @@ import { MODULE_ID } from "./core/ids.js";
 import { failures } from "./core/report.js";
 import { eyeRow } from "./core/sight/runs.js";
 import { applyAll as applyFlatSight, installFlatSight, queueWall as queueFlatSight, stats as flatSightStats } from "./features/flat-sight.js";
+import { installGlassView, stats as glassStats } from "./features/glass-view/index.js";
 import { castersOf, flush, installLightMasks, lightReport, nearDoor, queueAll, queueMoving, queueNear, shadowMaskFor, stateOf, stats as maskStats } from "./features/light-masks/index.js";
 import { pacing, updateMask } from "./features/light-masks/mask.js";
 import { rigFor } from "./features/light-masks/rig.js";
@@ -13,8 +14,7 @@ import { wallBounds, topWithoutOwn, heightsChanged, onDefaultWallHeightChanged }
 import { qualityLevel, onQualityChanged } from "./host/penumbra.js";
 import { registerSettings, eyeShadowOn, sightBuild } from "./host/settings.js";
 import { eachFrame } from "./host/ticker.js";
-import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, redrawForDoors, eyeDebug, saveEyeMask, timeEyeShadow, castsEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
+import { installEyeShadow, redrawForDoors, eyeDebug, saveEyeMask, timeEyeShadow, castsEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView, covers, seenMask, overlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
 import { announceGlass, announceGlassPaced } from "./murals/doors/announce.js";
 import { followDoors } from "./murals/doors/moving.js";
 import { doorMoving, doorOf, doorOpenClear, doorStateChanged, isDoor, DOOR_MOVING_MS } from "./murals/doors/pieces.js";
@@ -168,8 +168,8 @@ Hooks.once("init", () => {
   onDefaultWallHeightChanged(reheight);
   Hooks.on("updateScene", (scene, changes) => { if (scene === canvas.scene && heightsChanged(changes)) reheight(); });
   followViewers();
-  installFlatSight({ covered: eyeCovers });
-  installGlassView({ sightOf, eyeCovers, eyeTints, eyeSeenMask, eyeOverlayMask });
+  installFlatSight({ covered: covers });
+  installGlassView({ covers, tintsView, seenMask, overlayMask });
   installEyeShadow({ onActiveChange: applyFlatSight, doorsCovered: docs => announceGlass(doc => docs.includes(doc)) });
   onQualityChanged(redrawAll);
   // A save has already written the flags.
@@ -181,4 +181,4 @@ Hooks.once("init", () => {
 
 export { flush, rigFor };
 
-export const _test = { eyeTest, glassRegions, nearDoor, swayTick: tick, run, updateMask, stateOf, currentMurals: list.current, images: imagesTest.copies, stats: maskStats, previews: list._test.previews, pacing, cardSizeOf, syncImageTop, doorOpenClear, doorMoving };
+export const _test = { eyeTest, nearDoor, swayTick: tick, run, updateMask, stateOf, currentMurals: list.current, images: imagesTest.copies, stats: maskStats, previews: list._test.previews, pacing, cardSizeOf, syncImageTop, doorOpenClear, doorMoving };

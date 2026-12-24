@@ -4,7 +4,8 @@ export default async function () {
   const hooks = {};
   window.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f), callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a)) };
   window.game = { user: { isGM: true }, modules: new Map([["wall-profile", { api: { eye: () => 50 } }]]) };
-  const V = await import("/scripts/mural-glass-view.js");
+  const V = await import("/scripts/features/glass-view/index.js");
+  const { failures } = await import("/scripts/core/report.js");
   const { _test: list } = await import("/scripts/murals/list.js");
   const G = await import("/test/support/core.js");
 
@@ -30,10 +31,11 @@ export default async function () {
   const viewer = { document: { sight: { enabled: true } }, vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } };
   let tokens = [viewer];
   window.canvas = { stage, environment, interface: ui, blur: { enabled: true, strength: 4 }, dimensions: { size: 100, distancePixels: 1, width: W, height: H }, get tokens() { return { controlled: tokens, placeables: [] }; } };
-  V.installGlassView({ sightOf: () => null });
+  const eyeShadow = { covers: () => false, tintsView: () => false, seenMask: () => null, overlayMask: () => null };
+  V.installGlassView(eyeShadow);
   Hooks.callAll("canvasReady");
-  const node = V._test.node;
-  check("view: the overlay sits just under the interface", node.parent === rendered && rendered.children.at(-2) === node && rendered.children.at(-1) === ui);
+  const node = rendered.children.at(-2);
+  check("view: the overlay sits just under the interface", node.name === "penumbra-wall-murals.glassView" && rendered.children.at(-1) === ui);
 
   const gl = renderer.gl;
   const readScreen = () => { const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return (x, y) => { const o = ((H - 1 - y) * W + x) * 4; return [px[o], px[o + 1], px[o + 2]]; }; };
@@ -123,7 +125,7 @@ export default async function () {
   const f0 = V.stats.frames;
   renderer.render(stage);
   // 0.38.0 (the user: Ripple bent the grid and tokens seen through): the view through is never bent; Ripple is the image's.
-  check("view: Ripple doesn't bend the view (tinted, no ripple filter)", V.stats.frames > f0 && !V.stats.lastError && node.slots.every(S => !S.sprite.visible || S.sprite.filters?.length === 1) && node.slots.some(S => S.sprite.visible), V.stats.lastError);
+  check("view: Ripple doesn't bend the view (tinted, no ripple filter)", V.stats.frames > f0 && !failures().length && node.slots.every(S => !S.sprite.visible || S.sprite.filters?.length === 1) && node.slots.some(S => S.sprite.visible), JSON.stringify(failures()));
   look = G.lookFrom({ tint: "#ff8000" });
 
   // 5. No viewer (a GM with nothing selected): plain, nothing drawn. Glass off: nothing either.
@@ -138,11 +140,9 @@ export default async function () {
   check("view: no Tint, Frost or Ripple (0.19.0), nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
   // Eyes over the glass (eye level 150 on a 0–100 pane): nothing.
   look = G.lookFrom({ tint: "#ff8000" });
-  V.installGlassView({ currentMurals: () => [entry()], sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 150 });
   renderer.render(stage);
   // 0.72.0: eyes over the glass see through it down onto the floor near it: one region, short of the far floor.
   check("0.72 view: eyes over the glass, a region (through it onto the floor near it)", V.stats.regions === 1, V.stats.regions);
-  V.installGlassView({ currentMurals: () => [entry()], sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 150, eyeCovers: () => false });
   // 6. (0.25.0, the user: Frost should not blur the eye shadow) With the eye shadow's mask: right of x 100 hidden. The
   // copy isn't drawn there (its own edge stays), and the blur near it averages only what's seen (no white bar in it).
   {
@@ -150,13 +150,13 @@ export default async function () {
     const mg = mc.getContext("2d"); mg.fillStyle = "#000"; mg.fillRect(0, 0, W, H); mg.fillStyle = "#fff"; mg.fillRect(0, 0, 100, H);
     const seen = PIXI.Texture.from(mc);
     look = G.lookFrom({ frost: 0.25 });
-    V.installGlassView({ currentMurals: () => [entry()], sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 50, eyeSeenMask: () => ({ texture: seen, rect: [0, 0, W, H], cut: 0.15 }) });
+    eyeShadow.seenMask = () => ({ texture: seen, rect: [0, 0, W, H], cut: 0.15 });
     renderer.render(stage);
     at = readScreen();
     check("0.25 view: where the eye shadow hides, Frost leaves the picture as it is", near(at(140, 40), sceneAt(140, 40)) && near(at(102, 40), [255, 255, 255]), `${at(140, 40)} ${at(102, 40)}`);
     check("0.25 view: next to it, the blur takes in only what's seen (no hidden bar bleeds in)", at(94, 40)[2] < 80, `${at(94, 40)}`);
-    check("0.25 view: no errors", !V.stats.lastError, V.stats.lastError);
+    check("0.25 view: no errors", !failures().length, JSON.stringify(failures()));
   }
-  check("view: no errors", !V.stats.lastError, V.stats.lastError);
+  check("view: no errors", !failures().length, JSON.stringify(failures()));
   return res;
 }
