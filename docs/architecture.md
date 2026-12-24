@@ -175,6 +175,7 @@ For Jeremy's notes.
 - A closed door whose solid picture is smaller than the door, with Fill left at its default, blocks sight and light in Slow Doors as it does in the shadow. Set Fill below 95% to let them round the picture.
 
 - With several tokens selected, the view through glass starts from the first that has sight.
+- A pattern casts with the Image field empty. A wall saved that way, which cast nothing before, now casts.
 
 ### Open decisions
 
@@ -216,7 +217,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 
 ### Minor
 
-- **m1. A pattern needs an image it never uses** — Broken Invariant `[local]`. Confirmed. `murals.js:173`.
+- **m1. A pattern needs an image it never uses** — Broken Invariant `[local]`. Done in step 2: a mural is on with a picture or a pattern.
 - **m2. The status check reads a renamed field** — Stale Code `[local]`. `wall-sheet.js:476` reads `v.repeat`; the field is `tile`. A tiled mural with Fill above 0 therefore never shows the "clear" note.
 - **m3. A token's height change is missed** — Incomplete Condition `[local]`. Done in step 0b: every token update compares the eye level.
 - **m4. Bare strings and numbers carry meaning** — Primitive Obsession `[cross-cutting]`. `wall-sheet.js:44`; `mural-render.js:725`; `murals.js:462`.

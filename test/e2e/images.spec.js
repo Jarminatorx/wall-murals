@@ -42,3 +42,11 @@ test("the eye shadow's meshes leave the GPU once another scene opens", async ({ 
   await openScene(gmPage);
   expect(await muralMeshes()).toBe(0);
 });
+
+test("a pattern casts with the Image field empty", async ({ gmPage, moduleId }) => {
+  const mural = { enabled: true, image: "", source: "pattern", pattern: "bars" };
+  await openScene(gmPage, { walls: [{ c: [400, 500, 1000, 500], light: 0, flags: { [moduleId]: { mural } } }], lights: [LAMP] });
+  const across = Array.from({ length: 60 }, (_, i) => ({ x: 550 + 5 * i, y: 450 }));
+  const darkest = async () => Math.min(...(await lightAt(gmPage, moduleId, across) ?? [1]));
+  await expect.poll(darkest).toBeLessThan(0.2);
+});

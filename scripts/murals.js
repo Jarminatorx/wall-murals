@@ -99,7 +99,7 @@ const previews = new Map();
 export const muralFlags = doc => {
   const f = previews.get(doc?.id) ?? doc?.flags?.[MODULE_ID]?.[FLAG];
   // Older saves carry no `enabled`, and count as on.
-  const has = typeof f?.image === "string" && f.image.trim();
+  const has = patternOf(f) || (typeof f?.image === "string" && f.image.trim());
   return f && typeof f === "object" && f.enabled !== false && has ? f : null;
 };
 

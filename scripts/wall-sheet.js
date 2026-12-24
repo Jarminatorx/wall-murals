@@ -118,10 +118,10 @@ function readValues(form) {
   return out;
 }
 
-/** An older mural has no `enabled` flag: it is on when it has an image. */
+/** An older mural has no `enabled` flag: it is on when it has an image or a pattern. */
 export function enabledOf(saved) {
   if (saved?.enabled === true || saved?.enabled === false) return saved.enabled;
-  return typeof saved?.image === "string" && !!saved.image.trim();
+  return !!patternOf(saved) || (typeof saved?.image === "string" && !!saved.image.trim());
 }
 
 /**
