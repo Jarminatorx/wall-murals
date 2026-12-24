@@ -3,40 +3,15 @@ import { start } from "./start.js";
 export default async function () {
   const { M, out, check, image, walls, wallDoc, mural, P, lights, make, lamp, at, flushAll } = await start();
   check("api", !!game.modules.get("penumbra-wall-murals").api?.diagnose);
-  const u = lamp.layers.illumination.shader.uniforms;
   const st = M._test.stateOf(lamp);
-  check("lamp: patched at configure", "penumbraMuralOn" in u && lamp.layers.background.shader.constructor.name.startsWith("PenumbraMural"));
-  check("lamp: mask on", u.penumbraMuralOn === 1 && u.penumbraMuralMask === st.rt && !!st.rt, JSON.stringify({ on: u.penumbraMuralOn, st: !!st?.rt }));
-  const fu = [...u.penumbraMuralFloor].map(v => +v.toFixed(3));
-  // Values seen in the user's v14 world (darkness 0.65): the shader's colorBackground is white, the floor is canvas.colors.background.
-  check("illumination: towards the scene's background, not the shader's white colorBackground", u.penumbraMuralFloorOn === 1 && fu.join() === "0.447,0.447,0.447", fu);
-  check("other layers: towards nothing", lamp.layers.coloration.shader.uniforms.penumbraMuralFloorOn === 0 && lamp.layers.background.shader.uniforms.penumbraMuralFloorOn === 0);
-  // The scene's darkness changes: followed on the next lighting refresh.
-  canvas.colors.background = { rgb: [0.3, 0.3, 0.3] };
-  Hooks.callAll("lightingRefresh");
-  check("illumination: follows the darkness", [...u.penumbraMuralFloor].map(v => +v.toFixed(3)).join() === "0.3,0.3,0.3", [...u.penumbraMuralFloor]);
-  delete canvas.colors.background;
-  Hooks.callAll("lightingRefresh");
-  check("illumination: else the darkness colour", [...u.penumbraMuralFloor].map(v => +v.toFixed(3)).join() === "0.188,0.188,0.188", [...u.penumbraMuralFloor]);
-  canvas.colors.background = { rgb: [0.447, 0.447, 0.447] };
-  // 0.65.0 (found live): with Penumbra's soft shadows in the same shader, no floor shading (the light taken away).
-  {
-    const sh = lamp.layers.illumination.shader, had = Object.getOwnPropertyDescriptor(sh, "program");
-    Object.defineProperty(sh, "program", { value: { fragmentSrc: "void main() { gl_FragColor *= penumbraVisibility(vUvs); }" }, configurable: true });
-    Hooks.callAll("lightingRefresh");
-    check("0.65 illumination: under Penumbra's soft shadows, no floor shading", u.penumbraMuralFloorOn === 0, u.penumbraMuralFloorOn);
-    if (had) Object.defineProperty(sh, "program", had); else delete sh.program;
-    Hooks.callAll("lightingRefresh");
-    check("0.65 illumination: without them, the floor shading back", u.penumbraMuralFloorOn === 1, u.penumbraMuralFloorOn);
-  }
-  check("lamp: rig", st && M.rigFor(lamp).z === 15 * 20 && M.rigFor(lamp).floor === 0);
+  check("lamp: mask on, handed to Penumbra", st?.on && !!st.rt && window.__shadeOf(lamp)?.texture === st.rt);
+  check("lamp: rig", M.rigFor(lamp).z === 15 * 20 && M.rigFor(lamp).floor === 0);
   // 0.15.0: masks are drawn before Penumbra's soft shadows compose them (LOW + 1): ours at LOW + 2 (a moving light flickered).
   { let l = canvas.app.ticker._head?.next, pr = null; while (l) { if (l.fn === M.flush) pr = l.priority; l = l.next; }
     check("ticker: masks drawn at LOW + 2, before Penumbra's soft shadows (LOW + 1)", pr === PIXI.UPDATE_PRIORITY.LOW + 2, pr); }
   check("lamp: shadow behind the opaque part", at(lamp, 560, 540)[0] < 10, at(lamp, 560, 540));
   check("lamp: light through the clear quarter", at(lamp, 330, 540)[0] > 245, at(lamp, 330, 540));
   check("lamp: lit in front", at(lamp, 500, 450)[0] > 245);
-  check("lamp: uv rect in its square", Math.abs(st.uvRect[0] - (st.layout.rect[0] - (500 - 800)) / 1600) < 1e-6);
 
   // Unchanged: kept, not redrawn.
   const draws = M._test.stats.draws;
@@ -45,73 +20,47 @@ export default async function () {
 
   // Lights that don't get a mask.
   const far = make("far", { x: 1800, y: 100, dim: 200, elevation: 10 }, { document: { documentName: "AmbientLight", elevation: 10 } });
-  const bounce = make("penumbra.bounce.area.x", { x: 500, y: 300, dim: 800, walls: false });
   const wallless = make("wallless", { x: 500, y: 300, dim: 800, elevation: 10, walls: false });
   M.flush();
-  for (const [n, s] of [["out of reach", far], ["Bounce's light", bounce], ["walls off", wallless]]) {
-    check(`${n}: no mask`, s.layers.illumination.shader.uniforms.penumbraMuralOn === 0 && !M._test.stateOf(s)?.rt);
+  for (const [n, s] of [["out of reach", far], ["walls off", wallless]]) {
+    check(`${n}: no mask`, !window.__shadeOf(s) && !M._test.stateOf(s)?.rt);
   }
 
-  // Heights: on the floor, tokens, Penumbra spotlights.
   const floorLamp = make("floor", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 0 } });
   check("on the floor: Height of lights on the floor (default 10)", M.rigFor(floorLamp).z === 10 * 20);
-  const tok = make("tok", { x: 500, y: 300, dim: 800 }, { document: { documentName: "Token", elevation: 10, width: 2, height: 2, flags: {} } });
-  check("token: floor at its elevation, light at its eye", M.rigFor(tok).floor === 200 && Math.abs(M.rigFor(tok).z - (10 + 0.89 * 10) * 20) < 1e-6, M.rigFor(tok).z);
-  {
-    const lvl = { id: "L2", elevation: { base: 12, bottom: 9 } };
-    const up = make("up", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 30 } });
-    up.level = lvl;
-    check("floor: the base of the light's level", M.rigFor(up).floor === 12 * 20, M.rigFor(up).floor);
-    up.level = { id: "L3", elevation: { bottom: 9 } };
-    check("floor: no base, the level's bottom", M.rigFor(up).floor === 9 * 20);
-  }
-  const spot = make("spot", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 30 }, _penumbraSpot: { target: { elevation: 5 } } });
-  check("spotlight: floor at its target", M.rigFor(spot).floor === 100 && M.rigFor(spot).z === 600);
 
-  // Penumbra directional light: parallel, mask over the scene's murals; Penumbra's shadow darkness.
-  class DirectionalLightSource extends P { static penumbraSizeUnit = "deg"; }
-  game.modules.get("penumbra").api = { softShadows: { config: s => ({ on: true, darkness: s.sourceId === "dir" ? 0.6 : 1 }) } };
-  const dir = make("dir", { x: 1000, y: -3000, dim: 6000 }, { document: { documentName: "AmbientLight", elevation: 0 }, _penumbraDir: { toLight: 270, altitude: 45 } }, DirectionalLightSource);
+  // A directional light: parallel, its mask over the scene's murals.
+  const sun = { document: { documentName: "AmbientLight", elevation: 0 }, reading: { type: "directional", z: null, direction: { toLight: 270, altitude: 45 } } };
+  const dir = make("dir", { x: 1000, y: -3000, dim: 6000 }, sun);
   M.flush();
-  const du = dir.layers.illumination.shader.uniforms;
-  check("directional: parallel rig", M.rigFor(dir).kind === "directional");
-  check("directional: mask on, Penumbra darkness", du.penumbraMuralOn === 1 && Math.abs(du.penumbraMuralDarkness - 0.6) < 1e-6, du.penumbraMuralDarkness);
+  check("directional: parallel rig, mask on", M.rigFor(dir).kind === "directional" && !!window.__shadeOf(dir));
   // 10 ft at 45°: a 10 ft (200 px) shadow to the south.
   check("directional: shadow 10 ft long", at(dir, 560, 650)[0] < 10 && at(dir, 560, 720)[0] > 245, `${at(dir, 560, 650)} ${at(dir, 560, 720)}`);
-  // 0.7.0: Penumbra's bulb softens the mural's shadow as it does the walls' (its size: grid units, or degrees).
+  // Penumbra's bulb softens the mural's shadow as it does the walls'.
   const hardAt = at(dir, 560, 700)[0];
-  let sizes = { dir: 4, lamp: 1 }, on = true;
-  game.modules.get("penumbra").api = { softShadows: { config: s => ({ on, size: sizes[s.sourceId] ?? 0, darkness: s.sourceId === "dir" ? 0.6 : 1 }) } };
+  sun.reading.bulb = { deg: 4 };
+  lamp.object.reading = { bulb: { px: 100 } };
   check("bulb: a directional light's angle (tan of 4°)", Math.abs(M.rigFor(dir).bulb - Math.tan(4 * Math.PI / 180)) < 1e-9);
-  check("bulb: a lamp's grid units × grid size, capped at 0.95 × its radius", M.rigFor(lamp).bulb === 100 && (sizes.lamp = 50, Math.abs(M.rigFor(lamp).bulb - 0.95 * 800) < 1e-6), M.rigFor(lamp).bulb);
-  sizes.lamp = 1;
+  check("bulb: a lamp's radius in px", M.rigFor(lamp).bulb === 100);
   game.modules.get("penumbra-wall-murals").api.refresh();
   for (let i = 0; i < 12; i++) M.flush();   // past the 4 ms budget a light waits for the next flush
   const softAt = at(dir, 560, 700)[0];
   check("bulb: the shadow's edge goes soft (its middle half lit), its heart and the light beyond as before", softAt > 60 && softAt < 200 && at(dir, 560, 640)[0] < 10 && at(dir, 560, 740)[0] > 245, `hard ${hardAt} soft ${softAt} ${at(dir, 560, 640)} ${at(dir, 560, 740)}`);
   check("bulb: the image has its blurred copies", !!M._test.currentMurals().find(e => e.id === "w1")?.texture.penumbraBlur?.texture);
-  on = false;
-  check("bulb: none with Penumbra's soft shadows off for the light", !(M.rigFor(dir).bulb > 0) && !(M.rigFor(lamp).bulb > 0));
-  game.modules.get("penumbra").api = { softShadows: { config: s => ({ on: true, darkness: s.sourceId === "dir" ? 0.6 : 1 }) } };
+  delete sun.reading.bulb;
+  delete lamp.object.reading;
   game.modules.get("penumbra-wall-murals").api.refresh();
   check("bulb gone: hard again", at(dir, 560, 700)[0] === hardAt, `${at(dir, 560, 700)[0]} ${hardAt}`);
-
-  // Shaders swapped at draw (classes not from _configureShaders).
-  window.__mode = "layers";
-  const late = make("late", { x: 500, y: 300, dim: 800, elevation: 15 }, { document: { documentName: "AmbientLight", elevation: 15 } });
-  M.flush();
-  check("swapped at draw", late.layers.coloration.shader.uniforms.penumbraMuralOn === 1 && late.layers.coloration.shader.uniforms.brightness === 1);
-  window.__mode = "configure";
 
   // The wall moves away: masks go.
   mural.c = [1500, 1400, 1600, 1400];
   Hooks.callAll("updateWall", mural, { c: mural.c });
   M.flush();
-  check("wall moved away: lamp's mask off", lamp.layers.illumination.shader.uniforms.penumbraMuralOn === 0);
+  check("wall moved away: lamp's mask off", !window.__shadeOf(lamp));
   mural.c = [300, 500, 700, 500];
   Hooks.callAll("updateWall", mural, { c: mural.c });
   M.flush();
-  check("wall back: lamp's mask on", lamp.layers.illumination.shader.uniforms.penumbraMuralOn === 1);
+  check("wall back: lamp's mask on", !!window.__shadeOf(lamp));
 
   // A missing image: an error, no mural.
   const bad = wallDoc("w2", [300, 600, 700, 600], { "penumbra-wall-murals": { mural: { image: "http://t/missing.png" } } });
@@ -124,23 +73,19 @@ export default async function () {
   check("no top: world height (0.9.0: the mural's own Height is gone; default 20)", M.wallHeights(bad).top === 20 && M.wallHeights({ flags: { "penumbra-wall-murals": { mural: { image: "x", height: 4 } } } }).top === 20);
 
   // ---- Quality ----
-  check("quality: Auto without a Performance Mode is Medium (3)", M.qualityLevel() === 3 && game.modules.get("penumbra-wall-murals").api.quality().from === "this module");
-  game.settings.set("penumbra-wall-murals", "quality", "1");
-  Hooks.callAll("clientSettingChanged", "core.performanceMode");
+  window.__quality = 1;
+  Hooks.callAll("penumbraQuality", 1);
   M.flush();
   await new Promise(r => setTimeout(r, 60)); M.flush();
   const q1 = M._test.stateOf(lamp);
   check("quality 1: coarser masks (4 px texels at least)", q1.layout.texel >= 4, q1.layout.texel);
   check("quality 1: a 256 px image copy", [...M._test.images.values()].some(e => e.src === image && e.max === 256));
-  // Penumbra running: its Quality decides.
-  game.settings.settings = new Map([["penumbra.general.quality", {}]]);
-  settings["general.quality"] = "5";
-  check("quality: Penumbra's setting decides when it runs", M.qualityLevel() === 5 && game.modules.get("penumbra-wall-murals").api.quality().from === "penumbra");
+  window.__quality = 5;
   Hooks.callAll("penumbraQuality", 5);
   M.flush(); await new Promise(r => setTimeout(r, 60)); M.flush();
   check("quality 5: finest masks", M._test.stateOf(lamp).layout.texel <= 2, M._test.stateOf(lamp).layout.texel);
-  game.settings.settings = undefined; game.settings.set("penumbra-wall-murals", "quality", "auto");
-  Hooks.callAll("clientSettingChanged", "core.performanceMode"); M.flush();
+  window.__quality = 3;
+  Hooks.callAll("penumbraQuality", 3); M.flush();
 
   // ---- 0.8.0: turning to face the light, height from the image, the cost guard, copy / paste ----
   {
@@ -166,10 +111,8 @@ export default async function () {
     await new Promise(r => setTimeout(r, 120));
     const st = M._test.stateOf(side), draws0 = M._test.stats.draws, paced0 = M._test.stats.paced;
     side.data.x = 1690; game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
-    const rect0 = Array.from(st.uvRect);
     side.data.x = 1680; game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
     check("cost guard: a second change within motionMs waits (paced), drawn once", M._test.stats.draws === draws0 + 1 && M._test.stats.paced > paced0, `${M._test.stats.draws - draws0} ${M._test.stats.paced - paced0}`);
-    check("cost guard: meanwhile the last mask stays put in the world (its rect follows the light's square)", Math.abs(st.uvRect[0] - rect0[0]) > 1e-6);
     await new Promise(r => setTimeout(r, 160)); flushAll();
     check("cost guard: the last change drawn a moment later, at full Quality", M._test.stats.draws === draws0 + 2, `${M._test.stats.draws - draws0}`);
     M._test.pacing.on = false;
@@ -332,31 +275,9 @@ export default async function () {
     Hooks.callAll("updateWall", mural, { levels: [] }); Hooks.callAll("lightingRefresh"); flushAll();
   }
 
-  // ---- 0.18.0: glass glow and the background's level, from Penumbra (lightAppears, filterLevel), read live ----
-  {
-    const pen = game.modules.get("penumbra"), was = pen.api;
-    flushAll();
-    let appears = 0.3, level = 0.25;
-    pen.api = { ...(was ?? {}), lightAppears: s => (s === lamp ? appears : 1), filterLevel: s => (s === lamp ? level : 1) };
-    game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
-    const U = k => lamp.layers[k].shader.uniforms;
-    check("glow: illumination and coloration take Glow ÷ how bright the light shows", Math.abs(U("illumination").penumbraMuralGain - 1 / 0.3) < 1e-6 && Math.abs(U("coloration").penumbraMuralGain - 1 / 0.3) < 1e-6, U("illumination").penumbraMuralGain);
-    check("glow: the background takes no gain, its level by Brightness instead", U("background").penumbraMuralGain === 1 && U("background").penumbraMuralLevel === 0.25 && U("illumination").penumbraMuralLevel === 1);
-    // The Lighting Multiplier changed: read again, nothing redrawn.
-    appears = 0.6; const d0 = M._test.stats.draws;
-    Hooks.callAll("clientSettingChanged", "penumbra.general.brightnessAt");
-    check("glow: Penumbra's Lighting Multiplier changing, read again (no redraw)", Math.abs(U("illumination").penumbraMuralGain - 1 / 0.6) < 1e-6 && M._test.stats.draws === d0);
-    // Glow on the mural: the light's gain follows its strongest.
-    mural.flags["penumbra-wall-murals"].mural.glow = 2;
-    Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
-    check("glow: the mural's Glow 2 doubles it (capped at 4)", Math.abs(U("illumination").penumbraMuralGain - 2 / 0.6) < 1e-6);
-    appears = 0; Hooks.callAll("clientSettingChanged", "penumbra.general.brightnessAt");
-    check("glow: never past 4", U("illumination").penumbraMuralGain === 4);
-    delete mural.flags["penumbra-wall-murals"].mural.glow;
-    pen.api = was;
-    Hooks.callAll("updateWall", mural, { flags: mural.flags }); game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
-    check("glow: without Penumbra's names, gain and level 1", U("illumination").penumbraMuralGain === 1 && U("background").penumbraMuralLevel === 1);
-  }
+  mural.flags["penumbra-wall-murals"].mural.glow = 2;
+  Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
+  check("glow: Penumbra gets the mural's Glow with its mask", window.__shadeOf(lamp)?.glow === 2, window.__shadeOf(lamp)?.glow);
 
   // Tear down: masks freed.
   Hooks.callAll("canvasTearDown");

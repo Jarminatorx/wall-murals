@@ -21,6 +21,7 @@ export async function start() {
   const M = await import("/scripts/murals.js");
   const G = await import("/scripts/mural-geometry.js");
   Hooks.callAll("init");
+  Hooks.callAll("setup");
   // Each change drawn at once (the cost guard's pacing is tested on its own below).
   M._test.pacing.on = false;
 

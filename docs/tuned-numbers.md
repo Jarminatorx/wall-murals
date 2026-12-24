@@ -73,7 +73,6 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `GLOW_FLOOR`, `GLOW_CAP` (`mural-geometry.js`) | 0.15, 4 | Penumbra's Lighting Multiplier shows a light at Brightness 0.5 at 0.3 of full, so a red 0.6 pane lands at about 0.18, far dimmer than the art. The gain makes up for that; the floor and cap bound it for very dim lights. |
 | `FROST_VIEW` (`mural-geometry.js`) | 0.32 squares | The same blur as Slow Doors' Frost at 100 %. |
 | `FROST_LIMITS` (`mural-geometry.js`) | 0.6 | From here up the glass shows shapes without detail, which is Limited sight. |
 | `OLD_RIPPLE_WAVES` (`mural-geometry.js`) | 3 | Murals saved before Ripple had a size drew waves a third of the wall's height long. |
@@ -131,10 +130,6 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 - In a blurred read, the sharp copy decides whether colour counts (`paneW`, `holeW`). A blur between a black bar and a hole has part alpha in the bar's colour, and it darkened every soft edge as a dark pane, even at Alpha Gain 0.
 - Alpha Gain fades the whole texel towards clear, colour included, so a thin pane keeps its hue.
 - `throughRay`, `shadeAt`, `wallT` and `wallRead` each keep one call site, and repeats are turns of a loop. GLSL inlines every call, and Direct3D's compiler unrolls the loops. Sixteen copies of the ray march took minutes to compile and crashed a browser.
-
-### Light shader patch
-- The illumination layer scales the light towards the scene's darkness colour. Scaling towards black creased the light at the edge of the hotspot and where the dim light runs out, because the brightest of light and darkness wins.
-- Under Penumbra's soft shadows the illumination layer scales towards nothing. The darkness colour drew a grey, lit-looking patch over the dark there.
 
 ### View through glass
 
@@ -244,12 +239,9 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | Solid test in `blocksLight` (`murals.js`) | density 0.999 | Only a fully dense mural may stop light as a plain wall does. |
 | `defaultHeight` (`murals.js`) | 20 | The height of a mural on a wall with no top, in scene units. Raised from 10 by eye. |
 | `floorLampHeight` (`murals.js`) | 10 | A lamp at floor level needs a height to cast from, in scene units. Raised from 5 by eye. |
-| Bulb cap in `withBulb` (`murals.js`) | 0.95 × the light's radius | Penumbra caps its bulb at the same share. A different cap softens a mural's shadow differently from a wall's. |
 
 - A mural that lets no light by stops light on its wall's own edge. With the wall's Light restriction at None, the floor behind counts as inside the light, and a token saw it lit but dark.
 - Such a mural casts no mask. The wall's shadow and the mask drawn together looked thicker and blurrier than the neighbouring walls' shadows.
-- The illumination shadow scales the light towards `canvas.colors.background`. The shader's `colorBackground`, `colorDim` and `colorBright` uniforms are white in v14, and shading towards them erased the shadow.
-- With Penumbra's soft shadows in the same shader, the shadow removes the light's colour and alpha. Shading towards the background colour laid a mid grey over the darkness.
 - An end that two mural walls share stays hard. Two soft ends overlap into a dark seam.
 
 ### Doors

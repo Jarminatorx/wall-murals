@@ -32,7 +32,17 @@ const wallProfile = {
     return Math.max(0, 1 - Math.hypot(x - a.x - t * dx, y - a.y - t * dy) / canvas.dimensions.distancePixels / 15);
   }
 };
-const mods = { "penumbra-wall-murals": {}, penumbra: { active: true, api: null }, "wall-profile": { active: true, api: wallProfile } };
+// Penumbra's answers for a plain lamp; a light's object may carry others in `reading`. test/e2e/lights.spec.js checks the real ones.
+window.__quality = 3;
+const penumbra = {
+  qualityLevel: () => window.__quality,
+  readLight(source) {
+    const { x, y } = source.data, z = source.object?.document?.elevation ?? 0;
+    return { type: "point", x, y, z: z > 0 ? z : null, floor: 0, radius: source.radius, direction: null, bulb: null, ...source.object?.reading };
+  },
+  provideShade: (id, shadeOf) => { window.__shadeOf = shadeOf; return { changed: () => {}, withdraw: () => {} }; }
+};
+const mods = { "penumbra-wall-murals": {}, penumbra: { active: true, api: penumbra }, "wall-profile": { active: true, api: wallProfile } };
 window.game = {
   settings: { register: (m, k, o) => { settings[k] = k === "eyeBuild" ? "current" : o.default; }, get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; } },
   i18n: { localize: k => k, format: k => k },

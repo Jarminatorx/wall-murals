@@ -57,3 +57,15 @@ export const lightAt = (page, moduleId, points) => page.evaluate(({ id, points }
 export const visibleTokens = page => page.evaluate(() => canvas.tokens.placeables.filter(t => t.visible).map(t => t.name).sort());
 
 export const controlToken = (page, name) => page.evaluate(name => { canvas.tokens.placeables.find(t => t.name === name).control(); }, name);
+
+/** The red the canvas shows at scene points, 0 to 1. */
+export const redAt = (page, points) => page.evaluate(points => {
+  const { renderer, stage } = canvas.app, { gl } = renderer;
+  renderer.render(stage);
+  renderer.framebuffer.bind(null);
+  return points.map(point => {
+    const { x, y } = stage.worldTransform.apply(point), pixel = new Uint8Array(4);
+    gl.readPixels(Math.round(x * renderer.resolution), gl.drawingBufferHeight - 1 - Math.round(y * renderer.resolution), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    return pixel[0] / 255;
+  });
+}, points);

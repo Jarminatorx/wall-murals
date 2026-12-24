@@ -226,20 +226,6 @@ export function alphaGrade(a, look = LOOK_DEFAULTS) {
   return { d, k: k * Math.min(1, d / HOLE_ALPHA) };
 }
 
-/*
- * Glass glow: Penumbra's Lighting Multiplier shows a dim light far below its Brightness, which leaves coloured glass
- * duller than the art. The light shader raises only the coloured part of what passes, by glassGain.
- */
-export const GLOW_CAP = 4, GLOW_FLOOR = 0.15;
-/** `appears`: how bright the light shows, 0–1 (Penumbra's api.lightAppears; 1 without it). */
-export const glassGain = (appears = 1, glow = 1) => Math.min(GLOW_CAP, Math.max(0, Number(glow) || 0) / Math.max(GLOW_FLOOR, Math.min(1, Number.isFinite(Number(appears)) ? Number(appears) : 1)));
-/** Shader twin: penumbraMural in injectMural. Grey light keeps its level. */
-export function glowLight(T, gain) {
-  const hi = Math.max(T[0], T[1], T[2]), lo = Math.min(T[0], T[1], T[2]);
-  const s = hi > 1e-4 ? 1 - lo / hi : 0, k = 1 + (gain - 1) * s;
-  return T.map(c => c * k);
-}
-
 /** Frost's blur of the view through the glass, in grid squares at Frost 1 (Slow Doors' Frost uses the same). */
 export const FROST_VIEW = 0.32;
 /** From this Frost up, sight through the image is Limited (mural-sight.js). */

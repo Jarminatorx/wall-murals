@@ -1,18 +1,19 @@
 /**
- * Each light with a mural in reach multiplies its shaders by a small mask of what its murals let by.
+ * Each light with a mural in reach gets a small mask of what its murals let by, which Penumbra draws into it.
  * The wall's own Light restriction still applies: it must be None for the image's shadow to show.
  */
 
 import * as fx from "../kit/fx.js";
-import { bleedColour, fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, openPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, alphaGrade, LOOK_DEFAULTS, MODULE_ID, DOOR_IMAGE, BARS_IMAGE, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, drawScaled, eyeRow } from "./mural-geometry.js";
-import { MuralPainter, injectMural, MURAL_UNIFORMS, warmUp, warm, firstPaint } from "./mural-render.js";
+import { bleedColour, fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, openPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, alphaGrade, LOOK_DEFAULTS, MODULE_ID, DOOR_IMAGE, BARS_IMAGE, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, paneRow, drawScaled, eyeRow } from "./mural-geometry.js";
+import { MuralPainter, warmUp, warm, firstPaint } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf, DEFAULT_IMAGE } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, viewer, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
-import { wallBounds, topWithoutOwn, floorOf, eyeOf, heightsApply, heightsChanged, saveWallTop, onDefaultWallHeightChanged } from "./host/heights.js";
+import { readLight, qualityLevel, onQualityChanged, shadeLights } from "./host/penumbra.js";
+import { wallBounds, topWithoutOwn, heightsApply, heightsChanged, saveWallTop, onDefaultWallHeightChanged } from "./host/heights.js";
 import { isPatternSrc, patternCanvas, patternOf, patternSrc } from "./pattern.js";
 
 const KEY = Symbol(MODULE_ID);
@@ -21,7 +22,7 @@ const CLASS_PATH = "foundry.canvas.sources.PointLightSource";
 const setting = k => game.settings.get(MODULE_ID, k);
 
 /*
- * Auto follows Foundry's Performance Mode; Penumbra's own Quality setting decides while it runs.
+ * What each of Penumbra's quality levels costs here.
  * minTexel: fewest world px a mask texel covers. maxSide, viewSide: most texels a side, for a lamp's and a directional light's mask.
  * image: longest side of the image copy, px. lightSamples: points of the light's bulb averaged into a soft edge.
  */
@@ -32,18 +33,6 @@ export const QUALITY_LEVELS = {
   4: { minTexel: 2, maxSide: 1536, viewSide: 2560, maxSteps: 16, image: 512, motionMs: 33, lightSamples: 12 },
   5: { minTexel: 1, maxSide: 2048, viewSide: 3072, maxSteps: 24, image: 1024, motionMs: 16, lightSamples: 16 }
 };
-const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
-const penumbraQuality = () => !!game.modules?.get?.("penumbra")?.active && !!game.settings?.settings?.has?.("penumbra.general.quality");
-
-export function qualityLevel() {
-  let v = "auto";
-  try { v = penumbraQuality() ? game.settings.get("penumbra", "general.quality") : setting("quality"); } catch { /* not registered (tests) */ }
-  const n = Number(v);
-  if (n >= 1 && n <= 5) return Math.round(n);
-  let mode = null;
-  try { mode = game.settings.get("core", "performanceMode"); } catch { /* none */ }
-  return FROM_PERFORMANCE_MODE[mode] ?? 3;
-}
 export const quality = () => QUALITY_LEVELS[qualityLevel()];
 
 /** Mask drawing per frame (ms); the lights left over draw next frame, from their latest state. */
@@ -55,12 +44,6 @@ const DRAW_BUDGET_MS = 4;
 
 function registerSettings() {
   const redraw = () => { murals.dirty = true; queueAll(); };
-  game.settings.register(MODULE_ID, "quality", {
-    name: "PENUMBRA_MURALS.Quality.Name", hint: "PENUMBRA_MURALS.Quality.Hint",
-    scope: "client", config: !game.modules?.get?.("penumbra")?.active, type: String, default: "auto",
-    choices: { auto: "PENUMBRA_MURALS.Quality.Auto", 1: "PENUMBRA_MURALS.Quality.L1", 2: "PENUMBRA_MURALS.Quality.L2", 3: "PENUMBRA_MURALS.Quality.L3", 4: "PENUMBRA_MURALS.Quality.L4", 5: "PENUMBRA_MURALS.Quality.L5" },
-    onChange: redraw
-  });
   game.settings.register(MODULE_ID, "defaultHeight", {
     name: "PENUMBRA_MURALS.DefaultHeight.Name", hint: "PENUMBRA_MURALS.DefaultHeight.Hint",
     scope: "world", config: true, type: Number, default: 20, range: { min: 1, max: 100, step: 1 }, onChange: redraw
@@ -136,10 +119,10 @@ function cardSizeOf(doc, values = {}) {
 /** A swung leaf stands up to a door's length off the wall line, so the light's radius grows by that much. */
 function nearDoor(src, doc) {
   if (src?.[KEY]?.walls?.has(doc.id)) return true;
-  const d = src?.data;
-  if (!d || isDirectional(src)) return !!d;
-  const c = doc.c ?? [], r = sourceRadius(src), reach = Math.hypot(c[2] - c[0], c[3] - c[1]);
-  return segDist(d.x, d.y, c[0], c[1], c[2], c[3]) <= r + reach;
+  const light = src?.data ? readLight(src) : null;
+  if (!light || light.direction) return !!light;
+  const c = doc.c ?? [], reach = Math.hypot(c[2] - c[0], c[3] - c[1]);
+  return segDist(light.x, light.y, c[0], c[1], c[2], c[3]) <= light.radius + reach;
 }
 
 /** `values` null: back to the wall's saved flags. */
@@ -475,67 +458,21 @@ export function imageSrc(doc, f = muralFlags(doc)) {
 /*  Lights                                      */
 /* -------------------------------------------- */
 
-const sourceRadius = s => s?.radius || Math.max(Number(s?.data?.bright) || 0, Number(s?.data?.dim) || 0);
-const isDirectional = s => s?.constructor?.penumbraSizeUnit === "deg" || /Directional/.test(s?.constructor?.name ?? "");
-
 /** The light as murals see it, in world px, or null for a light that ignores them. */
 export function rigFor(source) {
-  const d = source?.data ?? {};
-  if (!source || d.walls === false || d.disabled) return null;
-  if (String(source.sourceId ?? "").startsWith("penumbra.bounce.")) return null;
-  if (source.isGlobal || /global/i.test(source.constructor?.name ?? "")) return null;
-  const k = pxPerUnit(), base = floorOf(source.level ?? canvas.level);
-  const dir = source.object?._penumbraDir;
-  if (dir && isDirectional(source)) return withBulb(source, directionalRig({ toLight: Number(dir.toLight) || 0, altitude: Number(dir.altitude) || 45, floor: base * k }));
-  const r = sourceRadius(source);
-  if (!(r > 0)) return null;
-  const doc = source.object?.document;
-  let floor = base, z;
-  if (doc?.documentName === "Token") {
-    floor = Number(doc.elevation) || 0;
-    z = eyeOf(doc);
-  } else {
-    z = Number(doc?.elevation ?? d.elevation ?? 0) || 0;
-    const target = source.object?._penumbraSpot?.target;   // a Penumbra spotlight's floor is its target's
-    if (target) floor = Number(target.elevation) || 0;
+  const d = source?.data;
+  if (!d || d.walls === false || d.disabled) return null;
+  const light = readLight(source);
+  if (!light) return null;
+  const k = pxPerUnit(), floor = light.floor * k;
+  if (light.direction) {
+    const { toLight, altitude } = light.direction;
+    return { ...directionalRig({ toLight, altitude, floor }), bulb: light.bulb ? Math.tan(light.bulb.deg * Math.PI / 180) : 0 };
   }
-  if (!(z > floor + 1e-6)) z = floor + (Number(setting("floorLampHeight")) || 10);
-  return withBulb(source, pointRig({ x: d.x, y: d.y, z: z * k, floor: floor * k, radius: r }));
-}
-
-/**
- * The bulb of Penumbra's Soft Shadows, so a mural's shadow softens as a wall's does. Its size is a radius in grid squares,
- * or an angular radius in degrees for a directional light.
- */
-function withBulb(source, rig) {
-  try {
-    const cfg = game.modules.get("penumbra")?.api?.softShadows?.config?.(source);
-    const size = Number(cfg?.size);
-    if (!cfg?.on || !(size > 0)) return rig;
-    if (rig.kind === "directional") return { ...rig, bulb: Math.tan(Math.min(30, size) * Math.PI / 180) };
-    return { ...rig, bulb: Math.min(size * canvas.dimensions.size, 0.95 * rig.radius) };
-  } catch { return rig; }
-}
-
-/**
- * Penumbra's api.lightAppears (how bright the light shows) or api.filterLevel (how much of an image filter its
- * background layer shows); 1 without it.
- */
-function penumbraLevel(name, source) {
-  try {
-    const f = game.modules?.get?.("penumbra")?.api?.[name];
-    const v = typeof f === "function" ? Number(f(source)) : NaN;
-    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
-  } catch { return 1; }
-}
-
-/** Penumbra's shadow darkness for this light, so mural and wall shadows match; 1 without it. */
-function darknessOf(source) {
-  try {
-    const api = game.modules.get("penumbra")?.api?.softShadows;
-    const cfg = api?.config?.(source);
-    return cfg?.on && Number.isFinite(cfg.darkness) ? Math.min(1, Math.max(0, cfg.darkness)) : 1;
-  } catch { return 1; }
+  if (!(light.radius > 0)) return null;
+  // Penumbra gives no height to a lamp on the floor. From there every ray would cross the picture's lowest row alone.
+  const z = light.z ?? light.floor + setting("floorLampHeight");
+  return { ...pointRig({ x: light.x, y: light.y, z: z * k, floor, radius: light.radius }), bulb: light.bulb?.px ?? 0 };
 }
 
 let painter = null;
@@ -566,24 +503,26 @@ const muralFor = (e, rig) => (e.face ? faceLight(e.mural, rig) : e.mural);
 function updateMask(source) {
   const st = (source[KEY] ??= {});
   const rig = rigFor(source);
+  st.directional = rig?.kind === "directional";
   const level = lightLevel(source);
   // A wall whose mural blocks all light stops it itself (mural-sight.js); a mask too makes the shadow thicker and blurrier.
   const list = rig ? currentMurals().filter(e => onLevel(e.doc, level) && !(Number(e.doc?.door) > 0 ? false : blocksLight(e.doc))).map(e => ({ e, m: muralFor(e, rig) })).filter(x => relevant(x.m, rig)) : [];
   if (!list.length) return setOff(source);
-  const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
-  let bound = [sx, sy, 2 * r, 2 * r];
   const q = quality();
-  let maxSide = q.maxSide;
+  let bound, maxSide;
   // One mask over a big scene is coarse, so a directional light's covers the view, snapped so small pans keep it.
   if (rig.kind === "directional") {
     const s = canvas.dimensions.sceneRect;
     bound = viewBound(viewRect(0.15), [s.x, s.y, s.width, s.height]);
-    maxSide = q.viewSide ?? q.maxSide;
+    maxSide = q.viewSide;
+  } else {
+    bound = [rig.x - rig.radius, rig.y - rig.radius, 2 * rig.radius, 2 * rig.radius];
+    maxSide = q.maxSide;
   }
   const items = list.map(({ e, m }) => ({ mural: m, texture: e.texture, footprint: footprint(m, rig), sig: e.sig, group: e.group ?? null }));
   const layout = bound && maskLayout(items.map(i => i.footprint), bound, { minTexel: q.minTexel, maxSide });
   if (!layout) return setOff(source);
-  const rk = [...(rig.kind === "point" ? [rig.x, rig.y, rig.z, rig.floor, rig.radius] : [rig.dx, rig.dy, rig.dz, rig.floor]), rig.bulb ?? 0];
+  const rk = [...(rig.kind === "point" ? [rig.x, rig.y, rig.z, rig.floor, rig.radius] : [rig.dx, rig.dy, rig.dz, rig.floor]), rig.bulb];
   const base = `${qualityLevel()}|${rk.map(v => v.toFixed(4)).join(",")}|${layout.rect.join(",")}|${items.map(i => i.sig).join(";")}`;
   // A changing mask redraws at most once per motionMs, always at full Quality; a trailing draw catches the last change.
   const key = base;
@@ -591,12 +530,6 @@ function updateMask(source) {
   if (pacing.on && st.key && st.key !== key && st.rt && !st.rt.destroyed && now - (st.drawnAt ?? -Infinity) < q.motionMs) {
     stats.paced++;
     drawLater(source, st, q.motionMs - (now - st.drawnAt));
-    // The last mask stays put in the world while the light's square moves.
-    if (st.layout) {
-      const [rx, ry, rw, rh] = st.layout.rect;
-      st.uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
-      applyUniforms(source);
-    }
     return;
   }
   if (st.key !== key || !st.rt || st.rt.destroyed) {
@@ -609,29 +542,27 @@ function updateMask(source) {
     stats.draws++;
     st.changed = true;
   } else stats.kept++;
-  const [rx, ry, rw, rh] = layout.rect;
-  st.uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
   st.layout = layout;
   st.murals = items.length;
   st.swaying = list.some(x => x.e.sway || x.e.anim);
   st.walls = new Set(list.map(x => x.e.wall));
   st.on = true;
-  st.darkness = darknessOf(source);
   // A light has one glow gain: the strongest Glow of its murals.
   st.glow = Math.max(0, ...list.filter(x => !x.e.mural.solid).map(x => x.e.mural.look?.glow ?? 1));
-  applyUniforms(source);
+  shadeChanged(source);
   if (st.changed) { st.changed = false; maskChanged(source); }
 }
 
 /**
- * The light's mask for another module's shadow overlay. Format "penumbra-mural-v1": premultiplied RGB = what passes × A,
+ * The light's mask as Penumbra draws it, null for none. Format "penumbra-mural-v1": premultiplied RGB = what passes × A,
  * A = 1 − solid / 2, over `rect` in world px.
  */
 function shadowMaskFor(source) {
   const st = source?.[KEY];
   if (!st?.on || !st.rt || st.rt.destroyed || !st.layout) return null;
-  return { texture: st.rt, rect: Float32Array.from(st.layout.rect), format: "penumbra-mural-v1" };
+  return { texture: st.rt, rect: Float32Array.from(st.layout.rect), format: "penumbra-mural-v1", glow: st.glow };
 }
+const shadeChanged = shadeLights(MODULE_ID, shadowMaskFor);
 function maskChanged(source) {
   try { Hooks.callAll("penumbraWallMurals.maskChanged", source); } catch (err) { console.error(`${MODULE_ID} | maskChanged hook`, err); }
 }
@@ -656,7 +587,7 @@ function setOff(source) {
   const was = st.on;
   st.on = false;
   st.murals = 0;
-  applyUniforms(source);
+  shadeChanged(source);
   if (was) maskChanged(source);
 }
 
@@ -667,72 +598,6 @@ function release(source) {
   st.rt = null; st.on = false; st.key = null;
   clearTimeout(st.later); st.later = null;
   pending.delete(source);
-}
-
-/** The shader sits on the layer or on its mesh. */
-function layerShaders(source) {
-  const out = [];
-  for (const layer of Object.values(source?.layers ?? {})) {
-    const sh = layer?.shader ?? layer?.mesh?.shader;
-    if (sh?.uniforms) out.push(sh);
-  }
-  return out;
-}
-
-function layerOf(source, shader) {
-  for (const [k, l] of Object.entries(source?.layers ?? {})) if (l?.shader === shader || l?.mesh?.shader === shader) return k;
-  return null;
-}
-
-/** From a Color, an array or a number, to [r, g, b] 0–1. */
-function rgbOf(c) {
-  if (!c && c !== 0) return null;
-  if (Array.isArray(c?.rgb)) return c.rgb;
-  if (c instanceof Float32Array || Array.isArray(c)) return c.length >= 3 ? [c[0], c[1], c[2]] : null;
-  const n = Number(c);
-  return Number.isFinite(n) ? [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] : null;
-}
-
-/** Whether Penumbra's soft shadows patched this shader: its source then calls penumbraVisibility. */
-const softShadedCache = new WeakMap();
-function softShaded(sh) {
-  const prog = sh?.program;
-  if (!prog) return false;
-  if (!softShadedCache.has(prog)) softShadedCache.set(prog, String(prog.fragmentSrc ?? "").includes("penumbraVisibility("));
-  return softShadedCache.get(prog);
-}
-
-/**
- * What the illumination layer is drawn over. In v14 the shader's own colorBackground uniform is white, and shading
- * towards it erases the shadow.
- */
-function floorColour() {
-  return rgbOf(canvas?.colors?.background) ?? rgbOf(canvas?.colors?.ambientDarkness) ?? [0, 0, 0];
-}
-
-function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
-  const st = source?.[KEY];
-  const on = !!(st?.on && st.rt && !st.rt.destroyed);
-  for (const sh of shaders) {
-    const u = sh?.uniforms;
-    if (!u || !("penumbraMuralOn" in u)) continue;
-    u.penumbraMuralOn = on ? 1 : 0;
-    u.penumbraMuralMask = on ? st.rt : PIXI.Texture.WHITE;
-    u.penumbraMuralRect = on ? st.uvRect : new Float32Array([0, 0, 1, 1]);
-    u.penumbraMuralDarkness = on ? st.darkness ?? 1 : 1;
-    // Glow applies to illumination and coloration; the background layer fades by Brightness.
-    const layer = layerId ?? layerOf(source, sh), bg = layer === "background";
-    if ("penumbraMuralGain" in u) u.penumbraMuralGain = on && !bg ? glassGain(penumbraLevel("lightAppears", source), st.glow ?? 1) : 1;
-    if ("penumbraMuralLevel" in u) u.penumbraMuralLevel = on && bg ? penumbraLevel("filterLevel", source) : 1;
-    // Illumination blends MAX over the darkness, so a shadow scales the light towards the floor colour. Where Penumbra's
-    // soft shadows share the shader, the shadow takes the light away as theirs does: the floor colour would lie grey over the darkness.
-    const illum = layer === "illumination" && !softShaded(sh);
-    u.penumbraMuralFloorOn = illum ? 1 : 0;
-    if (illum) {
-      const f = floorColour();
-      if (u.penumbraMuralFloor instanceof Float32Array) u.penumbraMuralFloor.set(f); else u.penumbraMuralFloor = new Float32Array(f);
-    }
-  }
 }
 
 /* -------------------------------------------- */
@@ -823,58 +688,8 @@ export function flush() {
 }
 
 /* -------------------------------------------- */
-/*  Patching the light shaders                  */
+/*  Following the light sources                 */
 /* -------------------------------------------- */
-
-const muralShaders = new Map();
-const failures = {};
-
-function muralShaderFor(Base) {
-  if (!Base || Base.penumbraMural) return Base;
-  if (muralShaders.has(Base)) return muralShaders.get(Base);
-  let Derived = Base;
-  try {
-    const viaCreate = typeof Base._createFragmentShader === "function";
-    const src = viaCreate ? Base._createFragmentShader() : Base.fragmentShader;
-    const frag = injectMural(src);
-    if (frag) {
-      Derived = viaCreate
-        ? class extends Base {
-          static penumbraMural = true;
-          static _createFragmentShader(...args) { const out = super._createFragmentShader(...args); return injectMural(out) ?? out; }
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...MURAL_UNIFORMS() }; }
-        }
-        : class extends Base {
-          static penumbraMural = true;
-          static fragmentShader = frag;
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...MURAL_UNIFORMS() }; }
-        };
-      Object.defineProperty(Derived, "name", { value: `PenumbraMural${Base.name || "Shader"}` });
-    } else failures[Base.name] = "unexpected fragment source";
-  } catch (err) {
-    failures[Base?.name] = String(err);
-    console.error(`${MODULE_ID} | failed to patch ${Base?.name}`, err);
-  }
-  muralShaders.set(Base, Derived);
-  return Derived;
-}
-
-/** Swaps in a mural-aware shader of the same class, with its uniform values copied. */
-function ensureShader(source, layerId, mesh) {
-  const sh = mesh?.shader;
-  if (!sh?.uniforms) return;
-  if (!("penumbraMuralOn" in sh.uniforms)) {
-    const Cls = muralShaderFor(sh.constructor);
-    if (Cls !== sh.constructor && typeof Cls.create === "function") {
-      const ns = Cls.create();
-      for (const [k, v] of Object.entries(sh.uniforms)) if (k in ns.uniforms) ns.uniforms[k] = v;
-      mesh.shader = ns;
-      const layer = typeof layerId === "string" ? source.layers?.[layerId] : null;
-      if (layer && "shader" in layer) layer.shader = ns;
-    }
-  }
-  applyUniforms(source, [mesh.shader], typeof layerId === "string" ? layerId : null);
-}
 
 function wrap(path, fn) {
   const parts = path.split("."), method = parts.pop();
@@ -886,23 +701,8 @@ function wrap(path, fn) {
   return true;
 }
 
-function patch() {
+function followLightSources() {
   const P = `${CLASS_PATH}.prototype`;
-  wrap(`${P}._configureShaders`, function (wrapped, ...args) {
-    const shaders = wrapped(...args);
-    for (const k of Object.keys(shaders ?? {})) shaders[k] = muralShaderFor(shaders[k]);
-    return shaders;
-  });
-  wrap(`${P}._drawMesh`, function (wrapped, layerId, ...args) {
-    const mesh = wrapped(layerId, ...args);
-    try { ensureShader(this, layerId, mesh); } catch (err) { console.error(`${MODULE_ID} | light mesh`, err); }
-    return mesh;
-  });
-  wrap(`${P}._updateCommonUniforms`, function (wrapped, shader, ...args) {
-    const out = wrapped(shader, ...args);
-    try { if (shader?.uniforms && "penumbraMuralOn" in shader.uniforms) applyUniforms(this, [shader]); } catch { /* not ours */ }
-    return out;
-  });
   wrap(`${P}.initialize`, function (wrapped, ...args) {
     const out = wrapped(...args);
     queue(this);
@@ -1018,10 +818,10 @@ function diagnose(source) {
     murals: currentMurals().map(e => ({ wall: e.id, length: Math.round(e.mural.len), bottom: Math.round(e.mural.bottom), top: Math.round(e.mural.top), thickness: e.mural.half * 2 })),
     images: [...images].map(([src, e]) => ({ src, loaded: !!e.texture, error: e.error, loadMs: e.loadMs ?? null, prepMs: e.prepMs ?? null })),
     firstDraw: { warm: { ...warm }, firstPaintMs: firstPaint.ms },
-    light: source ? { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null, darkness: st?.darkness ?? null } : null,
-    quality: { level: qualityLevel(), from: penumbraQuality() ? "penumbra" : "this module", ...quality() },
+    light: source ? { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null } : null,
+    quality: { level: qualityLevel(), ...quality() },
     swaying: currentMurals().filter(e => e.sway).map(e => e.id),
-    stats: { ...stats }, failures: { ...failures }, sight: { eye: eyeLevel(), ...sightStats }, glassView: { ...glassStats }, eyeShadow: { on: eyeTest.state.on, ...eyeStats, doors: doorReport() }
+    stats: { ...stats }, sight: { eye: eyeLevel(), ...sightStats }, glassView: { ...glassStats }, eyeShadow: { on: eyeTest.state.on, ...eyeStats, doors: doorReport() }
   };
   console.log(`${MODULE_ID} | diagnose ${JSON.stringify(out)}`);
   return out;
@@ -1031,14 +831,14 @@ function logVersion() {
   try {
     const v = game.modules?.get?.(MODULE_ID)?.version ?? "?";
     const get = k => { try { return setting(k); } catch { return undefined; } };
-    console.log(`penumbra-wall-murals ${v} | sight shadow ${get("eyeBuild") ?? "?"} | eye shadows ${get("eyeShadow") === false ? "off" : "on"} | penumbra ${game.modules?.get?.("penumbra")?.active ? "on" : "off"}`);
+    console.log(`penumbra-wall-murals ${v} | sight shadow ${get("eyeBuild") ?? "?"} | eye shadows ${get("eyeShadow") === false ? "off" : "on"}`);
   } catch { /* never in the way */ }
 }
 
 Hooks.once("init", () => {
   registerSettings();
   logVersion();
-  patch();
+  followLightSources();
   try { kit.installStyles(); } catch (err) { console.error(`${MODULE_ID} | panel kit styles`, err); }
   // currentMurals starts the images loading.
   Hooks.on("canvasReady", () => { deletedWalls.clear(); dropUnusedImages(); murals.dirty = true; currentMurals(); queueAll(); warmUp(canvas.app?.renderer); });
@@ -1053,7 +853,7 @@ Hooks.once("init", () => {
   // Swaying lights skipped off screen catch up at once, and a directional light's mask follows the view.
   Hooks.on("canvasPan", () => {
     if (run.ticker) run.last = 0;
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY] && isDirectional(src)) queue(src);
+    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.directional) queue(src);
   });
   Hooks.on("canvasTearDown", () => {
     stopSway();
@@ -1098,26 +898,17 @@ Hooks.once("init", () => {
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, wrap, eyeCovers, blocksLight, solidSight });
   installGlassView({ currentMurals, pxPerUnit, sightOf, viewer, eyeLevel, eyeCovers, eyeTints, eyeSeenMask, eyeOverlayMask });
   installEyeShadow({ frostHides: () => { try { return Number(setting("frostHides")); } catch { return 0.3; } }, solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
-  const requality = () => { murals.dirty = true; queueAll(); };
-  Hooks.on("penumbraQuality", requality);
-  // Penumbra's Lighting Multiplier (general.brightnessAt) changes how bright lights show, and so the glow and level.
-  const reglow = key => { if (/general\.brightnessAt$/.test(String(key ?? "")) || key === null) for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src); };
-  Hooks.on("updateSetting", st => reglow(st?.key));
-  Hooks.on("clientSettingChanged", reglow);
-  Hooks.on("penumbraSettingsPreview", reglow);
-  Hooks.on("clientSettingChanged", key => { if (key === "core.performanceMode" || key === "penumbra.general.quality") requality(); });
+  onQualityChanged(() => { murals.dirty = true; queueAll(); });
   // A save has already written the flags.
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));
-  // The illumination layer's floor colour follows the scene's darkness.
   Hooks.on("lightingRefresh", () => {
     // A light with no level of its own sees the viewed level's murals.
     const lv = canvas?.level?.id ?? null;
     if (lv !== murals.level) { murals.level = lv; queueAll(); }
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
   });
   // Slow Doors and Wall Profile read coversDoorSight in every sight sweep.
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
+  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
 });
 
-export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };
+export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };

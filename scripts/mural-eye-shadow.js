@@ -344,7 +344,7 @@ void main() {
 const solidItems = items => items.map(it => ({ ...it, mural: { ...it.mural, look: { ...(it.mural?.look ?? {}), alphaLift: 1, alphaGain: 1, alphaInvert: false, alphaGamma: 1, sightDensity: 1, fillOpacity: 1 } } }));
 const soft = { gauss: null, mesh: null, decode: null, solid: null, paint: null };
 
-// The light's mask as the light shader reads it (mural-render.js injectMural): colour ÷ alpha.
+// The light's mask as Penumbra's shade patch reads it: colour ÷ alpha.
 const LIGHT_DECODE_FRAG = `
 precision mediump float;
 varying vec2 vUv;

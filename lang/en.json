@@ -229,17 +229,6 @@
       "Fx_tile_repeat": "Repeat",
       "Fx_tile_mirror": "Mirror"
     },
-    "Quality": {
-      "Name": "Quality",
-      "Short": "How fine mural shadows are",
-      "Hint": "How fine mural shadows are drawn on this client: mask resolution, steps through thick murals, image size and how smoothly swaying murals move. Auto follows Foundry's Performance Mode. With Penumbra, its own Quality setting is used.",
-      "Auto": "Auto (Performance Mode)",
-      "L1": "1: Lowest",
-      "L2": "2: Low",
-      "L3": "3: Medium",
-      "L4": "4: High",
-      "L5": "5: Highest"
-    },
     "FrostHides": {
       "Name": "Frost hides tokens above",
       "Hint": "A token seen only through a mural whose Frost is above this can't be seen or targeted: it's too blurry to make out. 1: never."

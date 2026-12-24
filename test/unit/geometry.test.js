@@ -683,10 +683,6 @@ for (const alt of [45, 30, 60]) {
   check("0.76: Alpha Gamma 3 blocks more, Alpha Lift 1 blocks all; Lift 0.95 → 1 with no jump", T({ alphaGamma: 3 })[0] < T({})[0] - 0.05 && T({ alphaLift: 1 }).every(v => near(v, 0)) && T({ alphaLift: 0.95 })[0] < 0.06, [T({ alphaGamma: 3 }), T({ alphaLift: 0.95 })]);
   check("vivid: a black lead line stays black", G.transmissionAt(wall({ vivid: 1 }), rig, 200, 50, () => [0, 0, 0, 1]).every(v => near(v, 0)));
   check("vivid: sight doesn't change", near(G.sightProfile(G.lookFrom({ vivid: 1 }), () => [0.3, 0.3, 0.3, 0.5], { columns: 4 })[0], 0.5));
-  check("gain: Glow ÷ how bright the light shows, from 0.15, at most 4", near(G.glassGain(0.3, 1), 1 / 0.3) && G.glassGain(0, 1) === 4 && near(G.glassGain(0.5, 2), 4) && G.glassGain(1, 1) === 1 && G.glassGain(0.3, 0) === 0 && G.glassGain(undefined, 1) === 1);
-  const g = G.glowLight([0.3, 0.1, 0.1], 3), k = 1 + 2 * (1 - 0.1 / 0.3);
-  check("glow: the coloured part raised, grey and clear kept", near(g[0], 0.3 * k) && near(g[1], 0.1 * k) && G.glowLight([0.2, 0.2, 0.2], 3).every(v => near(v, 0.2)) && G.glowLight([1, 1, 1], 3).every(v => near(v, 1)));
-  check("glow: the note's case, red at 1 × gain at Brightness 0.5 (appears 0.3) lands at 1 after the light's 0.3", near(G.glowLight([1, 0, 0], G.glassGain(0.3, 1))[0] * 0.3, 1, 1e-6));
 }
 
 // ---- Mask layout ------------------------------------------------------------------------

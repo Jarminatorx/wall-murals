@@ -305,7 +305,7 @@ export default async function () {
         window.__fogCommit = () => { calls++; renderer.render(vision, { renderTexture: explored, clear: false }); };
         const mf = ew.flags["penumbra-wall-murals"].mural, img0 = mf.image;
         // The light's copy loaded, the eye shadow's own copy (EYE_IMAGE px) still loading: a pending mural.
-        game.settings.set("penumbra-wall-murals", "quality", "1");   // the light's copy 256 px, the eye's 512: two copies
+        window.__quality = 1;   // the light's copy 256 px, the eye's 512: two copies
         const slow = img0 + "#slow";
         M._test.images.set(`${slow}|${ES2.EYE_IMAGE}`, { src: slow, max: ES2.EYE_IMAGE, texture: null, error: null, promise: new Promise(() => {}) });
         mf.image = slow;
@@ -318,7 +318,7 @@ export default async function () {
         const px3 = renderer.extract.pixels(explored);
         check("fog: an image still loading: Foundry's commit still called (once), recording nothing", calls === 1 && ES2.stats.fogHeld === h0 + 1 && px3[(900 * 2000 + 1580) * 4] < 30 && !vision.filters && vision.children.length === 1, `${calls} ${px3[(900 * 2000 + 1580) * 4]} held ${ES2.stats.fogHeld - h0} ${JSON.stringify(ES.plan({ bound: [0, 0, 2000, 2000] }) && Object.keys(ES.plan({ bound: [0, 0, 2000, 2000] })))} ${ES.plan()?.items?.map(i => i.wall)}`);
         mf.image = img0;
-        game.settings.set("penumbra-wall-murals", "quality", "auto");
+        window.__quality = 3;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
         calls = 0;
         const add = vision.addChild; vision.addChild = () => { throw new Error("boom"); };
