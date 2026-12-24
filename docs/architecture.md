@@ -4,11 +4,13 @@
 
 Recorded 2026-12-24 at `9495d34` (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. No code under `scripts/` has moved. The next step is 0: guardrails. Step 0b, the height repair, follows it, because every mural has the wrong height until then.
 
-- **Branch:** `tests-vitest`, on the fork `rune-goblin/wall-murals`. Pull requests go to `Jarminatorx/wall-murals`.
+- **Branch:** `main`, on the fork `rune-goblin/wall-murals`. `tests-vitest` was merged into it. A pull request to `Jarminatorx/wall-murals` comes when the work is ready.
 - **Tests:** `npm test` runs 972 tests in about 10 seconds. Two Penumbra comparisons are skipped. `npm run test:e2e` takes about 40 seconds.
 - **Reference pictures:** `test/out/baseline-0.77.0/`, on Mark's Mac only, because git ignores it. To make a new set, run `npm test` at `9495d34` and copy the pictures from `test/out/`.
 - **CI:** none until the code is in shape. The shaders kill GitHub's Linux runner, even with one browser open. A Mac runner was set up in `4afa630` and cancelled before it ran a test.
-- **Waiting for Jar:** the questions under "Open decisions". Steps 0 to 2 need none of them.
+- **Stubbed Foundry:** the nine files in `test/render/module/` run on a stand-in for Foundry, carried over from the old suite. They hold the line while code moves. Each check about Foundry's own behaviour moves to `test/e2e/`, and its stub check goes. New coverage of documents, hooks, sheets or the canvas starts in `test/e2e/`. The stub also reads heights the old way, so it cannot catch the height fault.
+- **`foundry-test`:** `package.json` pins a tag. The other modules leave the tag off and let the lock file hold the commit.
+- **Open decisions:** work goes on by each recommendation, and Jar confirms afterwards. Deleting the old sight build is the exception, and waits for Jar.
 
 Part 1 describes the system as it stands. Part 2 lists the constraints. Part 3 sets the target design. Part 4 orders the work. Part 5 lists the audit's findings by their C2 names, with a status to update as each one lands. Part 6 compares Murals with Penumbra 2.4.1.
 
