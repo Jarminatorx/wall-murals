@@ -1,7 +1,7 @@
 export default async function (L) {
   const G = await import("/test/support/core.js");
   const { mural } = await import("/test/support/shapes.js");
-  const R = await import("/scripts/murals/painter.js");
+  const R = await import("/scripts/murals/painter/index.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);
   const g = L.grid.size, pxPerFt = g / L.grid.distance;
@@ -51,7 +51,7 @@ export default async function (L) {
     const items = murals.map(x => ({ m: x.face ? G.faceLight(x.m, rig) : x.m, t: x.t })).filter(x => G.relevant(x.m, rig)).map(x => ({ mural: x.m, texture: x.t, footprint: G.footprint(x.m, rig) }));
     const rect = [rig.x - r, rig.y - r, 2 * r, 2 * r], tw = Math.ceil(2 * r / Q), th = tw;
     const rt = PIXI.RenderTexture.create({ width: tw, height: th });
-    painter.paint(rt, { rect, tw, th, texel: 2 * r / tw }, rig, items, { lightSamples: 12, maxSteps: 16 });
+    painter.paint(rt, { layout: { rect, tw, th, texel: 2 * r / tw }, rig, items, lightSamples: 12, maxSteps: 16 });
     const px = renderer.extract.pixels(rt); rt.destroy(true);
     let shaded = 0;
     for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {

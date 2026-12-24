@@ -1,7 +1,7 @@
 export default async function (cases) {
   const G = await import("/test/support/core.js");
   const { mural: muralOf } = await import("/test/support/shapes.js");
-  const R = await import("/scripts/murals/painter.js");
+  const R = await import("/scripts/murals/painter/index.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);
   const b = await (await fetch("http://t/assets/test/glass-lab.webp")).blob();
@@ -29,7 +29,7 @@ export default async function (cases) {
   const run = (rig, items, options) => {
     const layout = { rect: [0, 0, W, H], tw: P, th: PH, texel: S };
     const rt = PIXI.RenderTexture.create({ width: P, height: PH });
-    painter.paint(rt, layout, rig, items.filter(i => G.relevant(i.mural, rig)).map(i => ({ ...i, footprint: G.footprint(i.mural, rig) })), { ...options, maxSteps: G.MAX_SAMPLES });
+    painter.paint(rt, { layout, rig, items: items.filter(i => G.relevant(i.mural, rig)).map(i => ({ ...i, footprint: G.footprint(i.mural, rig) })), ...options, maxSteps: G.MAX_SAMPLES });
     const px = renderer.extract.pixels(rt); rt.destroy(true); return px;
   };
   const sheet = document.createElement("canvas"); sheet.width = P * COLS; sheet.height = (PH + 26) * ROWS;

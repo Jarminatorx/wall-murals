@@ -8,7 +8,7 @@ import { provideShade, qualityLevel } from "../../host/penumbra.js";
 import { isDoor } from "../../murals/doors/pieces.js";
 import { current } from "../../murals/list.js";
 import { moves } from "../../murals/motion.js";
-import { MuralPainter } from "../../murals/painter.js";
+import { MuralPainter } from "../../murals/painter/index.js";
 import { quality } from "../../murals/quality.js";
 import { blocksLight } from "../../murals/see-through.js";
 import { rigFor } from "./rig.js";
@@ -69,7 +69,7 @@ export function updateMask(source) {
   if (redraw) {
     st.rt = sizedTarget(st.rt, layout.tw, layout.th);
     painter ??= new MuralPainter(canvas.app.renderer);
-    painter.paint(st.rt, layout, rig, casters.map(({ item }) => item), { maxSteps: q.maxSteps, lightSamples: q.lightSamples });
+    painter.paint(st.rt, { layout, rig, items: casters.map(({ item }) => item), maxSteps: q.maxSteps, lightSamples: q.lightSamples });
     Object.assign(st, { key, drawnAt: now });
     stats.draws++;
   } else stats.kept++;

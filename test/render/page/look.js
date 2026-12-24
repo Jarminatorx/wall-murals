@@ -1,7 +1,7 @@
 export default async function () {
   const G = await import("/test/support/core.js");
   const { mural } = await import("/test/support/shapes.js");
-  const R = await import("/scripts/murals/painter.js");
+  const R = await import("/scripts/murals/painter/index.js");
   const C = await import("/scripts/ui/card/draw.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);
@@ -149,7 +149,7 @@ export default async function () {
     const layout = { rect: [0, 0, 1000, 1000], tw: P, th: P, texel: S };
     const rt = PIXI.RenderTexture.create({ width: P, height: P });
     const t = tex(cs.img);
-    painter.paint(rt, layout, rig, ms.filter(x => G.relevant(x, rig)).map(x => ({ mural: x, texture: t, footprint: G.footprint(x, rig) })), { lightSamples: 16, eye: !!cs.eye });
+    painter.paint(rt, { layout, rig, items: ms.filter(x => G.relevant(x, rig)).map(x => ({ mural: x, texture: t, footprint: G.footprint(x, rig) })), lightSamples: 16, eye: !!cs.eye });
     const T = renderer.extract.pixels(rt);
     rt.destroy(true);
     const img = sg.createImageData(P, P);

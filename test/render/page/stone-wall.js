@@ -1,7 +1,7 @@
 export default async function ([steps, thicken]) {
   const G = await import("/test/support/core.js");
   const { mural } = await import("/test/support/shapes.js");
-  const R = await import("/scripts/murals/painter.js");
+  const R = await import("/scripts/murals/painter/index.js");
   const img = new Image(); img.src = "http://t/assets/broken-stone-wall.webp"; await img.decode();
   // As the module does: a copy at Quality 3's size (512 px), no mipmaps.
   const c = document.createElement("canvas"); c.width = 512; c.height = 64;
@@ -28,7 +28,7 @@ export default async function ([steps, thicken]) {
     const m = mural(wall);   // stone: solid (alpha 1), so it casts a plain shadow
     const rig = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
     const rt = PIXI.RenderTexture.create({ width: PW, height: PH });
-    painter.paint(rt, { rect: [0, 0, W, H], tw: PW, th: PH, texel: S }, rig, [{ mural: m, texture: tex, footprint: G.footprint(m, rig) }], { maxSteps: steps });
+    painter.paint(rt, { layout: { rect: [0, 0, W, H], tw: PW, th: PH, texel: S }, rig, items: [{ mural: m, texture: tex, footprint: G.footprint(m, rig) }], maxSteps: steps });
     const T = renderer.extract.pixels(rt);
     rt.destroy(true);
     const id = sg.createImageData(PW, PH);

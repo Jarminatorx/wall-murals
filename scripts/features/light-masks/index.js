@@ -10,7 +10,8 @@ import { restoreTargetAfter } from "../../host/gpu.js";
 import { readLight } from "../../host/penumbra.js";
 import { eachFrame } from "../../host/ticker.js";
 import { wrapPath } from "../../host/wrap.js";
-import { firstPaint, warm, warmUp } from "../../murals/painter.js";
+import { firstPaint } from "../../murals/painter/index.js";
+import { warm, warmUp } from "../../murals/painter/warm-up.js";
 import { dropPainter, release, setOff, shadeLights, shadowMaskFor, stateOf, stats, updateMask } from "./mask.js";
 import { rigFor } from "./rig.js";
 

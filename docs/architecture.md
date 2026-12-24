@@ -30,7 +30,7 @@ A mural is a picture on a wall, treated as an object in 3D. A ray from a floor p
 | `murals.js` | 36 | The composition root: the features in order, and what each needs from another |
 | `ui/` | 1,184 | The wall window's Mural section, the preview window, the card, and the rows they share |
 | `host/` | 444 | Settings, flags, canvas, edges, ticker, wraps, render textures and blend modes; Wall Profile, Penumbra and Slow Doors, one file each; drawing a picture to a canvas |
-| `murals/` | 853 | The mural list, pictures and their copies, doors at rest and moving, heights, the look with its defaults, what lets light by, viewers, the mask painter, Quality's costs |
+| `murals/` | 958 | The mural list, pictures and their copies, doors at rest and moving, heights, the look with its defaults, what lets light by, viewers, the mask painter, Quality's costs |
 
 **A light's path.** `murals/list.js` builds the list from walls and door pieces. `updateMask` finds the murals a light reaches and paints a mask, a texture of what gets past in each colour. Penumbra multiplies the light by that mask. `flush` redraws changed masks, about 4 ms a frame.
 
@@ -84,7 +84,7 @@ A file imports from its own layer or a lower one. Features never import each oth
 |---|---|---|
 | `core/` | `look/`, `image-copies/`, `shadow/`, `sight/`, `shader/` (the shader sources), `door-leaves`, `pattern`, `sway`, `flag-schema`, `ids`, `segment` | none |
 | `host/` | `settings`, `flags`, `canvas`, `edges`, `ticker`, `wrap`, `gpu`, `blend-modes`, `hook-table`, `picture` (drawing to a 2D canvas), and one file for each other module: `penumbra` (lights, quality, the mural's shade), `heights` (Wall Profile), `slow-doors` | `game`, `canvas`, `CONFIG`, `CONST`, `foundry`, `Hooks`, `PIXI`; `document` in `picture` |
-| `murals/` | `list`, `images/` (`copies`, `textures`), `doors/` (`pieces`, `moving`, `announce`), `heights`, `sight-line`, `effective-look`, `see-through`, `motion`, `viewers`, `painter`, `quality` | as `host/` |
+| `murals/` | `list`, `images/` (`copies`, `textures`), `doors/` (`pieces`, `moving`, `announce`), `heights`, `sight-line`, `effective-look`, `see-through`, `motion`, `viewers`, `painter/` (`index`, `uniforms`, `warm-up`), `quality` | as `host/` |
 | `features/` | `light-masks/`, `flat-sight`, `eye-shadow/` (`plan`, `paint`, `attach`, `fog`, `hiding`, `doors` and their helpers), `glass-view/`, `motion`, `wall-top`, `mural-list` (the scene's hooks on the list), `api` (the API and `diagnose`, gathered from the features) | as `host/` |
 | `ui/` | `wall-section/` (markup, form, layout, relevance, status, turning on, the top's lock, live preview), `preview-window/`, `card/`, `rows`, `text`, `styles`, `panel` (the kit's instance) | as `host/`, plus `document` and the panel kit |
 
@@ -152,7 +152,7 @@ Every step keeps `npm test` passing and the pictures in `test/out/` identical to
 | 11 | Done 2026-12-24. The rename to `wall-murals`: a new module id, whose flags and settings start from their defaults. Slow Doors and Wall Profile read it | |
 | 12 | Release 2.0.0. README, changelog and licence are done 2026-12-24. The release pipeline is done too: `.github/workflows/release.yml` runs the unit tests, builds the zip with `tools/release.mjs` and publishes. Left: releases of Penumbra, Slow Doors and Wall Profile, the minimum versions here, version 2.0.0 with its changelog section, and CI | |
 
-Code Health waits until these steps are done. A CodeScene snapshot then sets the baseline for the Code Health pass.
+CodeScene's online analysis of 2026-12-24 is the baseline for Code Health: 9.21 overall and 7.58 for hotspots. It names two hotspots, the mask painter (7.67) and the mask test page (6.14). Both are split into a folder each.
 
 The steps run in the table's order, except step 3, which followed step 8.
 

@@ -1,7 +1,7 @@
 import { LIGHT_DECODE_FRAG, PAINT_DECODE_FRAG, SOLID_FRAG } from "../../core/shader/eye-shadow.js";
 import { zoom } from "../../host/canvas.js";
 import { restoreTargetAfter } from "../../host/gpu.js";
-import { MuralPainter } from "../../murals/painter.js";
+import { MuralPainter } from "../../murals/painter/index.js";
 import { visionMask } from "./eyes.js";
 import { stats, switches } from "./instruments.js";
 import { clarityInto, freePasses, losInto, pickInto, pooled, runPass, softOutline, solidItems, takeInto } from "./passes.js";
@@ -30,7 +30,7 @@ const uncoloured = items => items.map(item => ({ ...item, mural: { ...item.mural
 function paintEye({ er, items }, targets, { renderer, layout, supersample, sigma }, slot) {
   const paint = (name, drawn, options) => {
     const rt = pooled(name, slot, layout);
-    painter.paint(rt, layout, er.rig, drawn, { supersample, eye: true, ...options });
+    painter.paint(rt, { layout, rig: er.rig, items: drawn, supersample, eye: true, ...options });
     return rt;
   };
   const pass = (fragment, source, target) => runPass(fragment, { uL: source }, target, layout, renderer);
