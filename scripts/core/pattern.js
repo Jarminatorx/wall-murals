@@ -1,42 +1,38 @@
+import { PATTERN_FLAGS, readFlag } from "./flag-schema.js";
+
 /**
  * Procedural patterns: one seamless tile, black where solid, that stands in for the mural's image. Per-pixel sums use
  * only + − × ÷ and sqrt, and randomness is an integer hash, so every client draws the same pattern.
  */
 
-export const PATTERNS = ["bars", "grid", "dots", "splatter"];
-
-export const PATTERN_DEFAULTS = { pattern: "bars", patternSize: 1, patternGap: 1, patternGapY: 1, patternRandom: 0, patternSeed: 1 };
-
 /** Periods a side in a tile with any Randomness. The randomness wraps at the tile's edge, so tiles still meet. */
-export const RANDOM_CELLS = 4;
+const RANDOM_CELLS = 4;
 
 /** Noise cells a side in a splatter's tile. */
-export const SPLATTER_CELLS = 8;
+const SPLATTER_CELLS = 8;
 
 const PREFIX = "pattern:";
 
-const num = (v, d) => (Number.isFinite(Number(v)) && v !== "" && v !== null ? Number(v) : d);
+/** A pattern's settings within their limits, with the defaults filled in. */
+function specFrom({ pattern, size, gap, gapY, random, seed }) {
+  const across = readFlag(PATTERN_FLAGS.patternGap, gap);
+  return {
+    pattern: readFlag(PATTERN_FLAGS.pattern, pattern),
+    size: readFlag(PATTERN_FLAGS.patternSize, size),
+    gap: across,
+    gapY: readFlag(PATTERN_FLAGS.patternGapY, gapY, across),
+    random: readFlag(PATTERN_FLAGS.patternRandom, random),
+    seed: readFlag(PATTERN_FLAGS.patternSeed, seed)
+  };
+}
 
 /** A mural's pattern settings from its flags or the sheet's values; null when its Source is the image. `patternOn` is an older flag. */
 export function patternOf(f) {
   if (!f) return null;
   const on = f.source === "pattern" || (f.source === undefined && (f.patternOn === true || f.patternOn === "true"));
   if (!on) return null;
-  const pattern = PATTERNS.includes(f.pattern) ? f.pattern : PATTERN_DEFAULTS.pattern;
-  const gap = Math.max(0, num(f.patternGap, PATTERN_DEFAULTS.patternGap));
-  return {
-    pattern,
-    size: Math.max(0.01, num(f.patternSize, PATTERN_DEFAULTS.patternSize)),
-    gap,
-    gapY: Math.max(0, num(f.patternGapY, gap)),
-    random: Math.min(1, Math.max(0, num(f.patternRandom, PATTERN_DEFAULTS.patternRandom))),
-    seed: Math.round(num(f.patternSeed, PATTERN_DEFAULTS.patternSeed))
-  };
+  return specFrom({ pattern: f.pattern, size: f.patternSize, gap: f.patternGap, gapY: f.patternGapY, random: f.patternRandom, seed: f.patternSeed });
 }
-
-/** Fills in the fields a hand-written spec leaves out. */
-const full = spec => ({ ...spec, size: Math.max(0.01, num(spec.size, 1)), gap: Math.max(0, num(spec.gap, 1)), gapY: Math.max(0, num(spec.gapY, num(spec.gap, 1))),
-  random: Math.min(1, Math.max(0, num(spec.random, 0))), seed: Math.round(num(spec.seed, 1)) });
 
 const cellsOf = spec => (spec.pattern === "splatter" ? SPLATTER_CELLS : spec.random > 0 ? RANDOM_CELLS : 1);
 
@@ -46,14 +42,14 @@ const periodsOf = spec => { const px = spec.size + spec.gap; return [px, spec.pa
 /** The tile's size in scene units. */
 export function patternTileOf(spec) {
   if (!spec) return null;
-  spec = full(spec);
+  spec = specFrom(spec);
   const [px, py] = periodsOf(spec), n = cellsOf(spec);
   return { tw: px * n, th: py * n };
 }
 
 /** The pattern as an image path. It holds every setting, so the image caches key on it. */
 export function patternSrc(spec) {
-  spec = full(spec);
+  spec = specFrom(spec);
   const r = v => Math.round(v * 1000) / 1000;
   const rnd = spec.pattern === "splatter" || spec.random > 0;
   return `${PREFIX}${spec.pattern};size=${r(spec.size)};gap=${r(spec.gap)}${spec.pattern !== "bars" && spec.gapY !== spec.gap ? `;gapy=${r(spec.gapY)}` : ""}${spec.random > 0 ? `;rand=${r(spec.random)}` : ""}${rnd ? `;seed=${spec.seed}` : ""}`;
@@ -65,9 +61,7 @@ export function parsePatternSrc(src) {
   if (!isPatternSrc(src)) return null;
   const [pattern, ...parts] = src.slice(PREFIX.length).split(";");
   const o = Object.fromEntries(parts.map(p => p.split("=")));
-  const gap = Math.max(0, num(o.gap, 1));
-  return { pattern: PATTERNS.includes(pattern) ? pattern : "bars", size: Math.max(0.01, num(o.size, 1)), gap, gapY: Math.max(0, num(o.gapy, gap)),
-    random: Math.min(1, Math.max(0, num(o.rand, 0))), seed: Math.round(num(o.seed, 1)) };
+  return specFrom({ pattern, size: o.size, gap: o.gap, gapY: o.gapy, random: o.rand, seed: o.seed });
 }
 
 /**
@@ -75,7 +69,7 @@ export function parsePatternSrc(src) {
  * A thin solid gets a finer tile, up to the cap, to stay about 4 px across.
  */
 export function patternSize(spec) {
-  spec = full(spec);
+  spec = specFrom(spec);
   const [px, py] = periodsOf(spec), n = cellsOf(spec), lo = n > 4 ? 24 : n > 1 ? 32 : 64, hi = n > 4 ? 64 : n > 1 ? 128 : 256;
   const ppu = spec.pattern === "splatter" ? 40 / Math.max(px, py) : Math.min(hi / Math.max(px, py), Math.max(lo / Math.min(px, py), 4 / spec.size));
   const cx = Math.max(2, Math.round(px * ppu)), cy = Math.max(2, Math.round(py * ppu));
@@ -115,7 +109,7 @@ const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
  * to half; past 0.5 it also removes dots, up to a quarter of them. In a splatter it adds finer noise.
  */
 export function makePattern(spec, W, H, ppuX, ppuY = ppuX) {
-  spec = full(spec);
+  spec = specFrom(spec);
   const data = new Uint8ClampedArray(W * H * 4);
   const size = Math.max(0.01, spec.size), half = size / 2, rnd = Math.min(1, Math.max(0, spec.random ?? 0));
   const [px, py] = periodsOf({ ...spec, size, gap: Math.max(0, spec.gap), gapY: Math.max(0, spec.gapY ?? spec.gap) });

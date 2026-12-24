@@ -1,8 +1,9 @@
 import * as fx from "../../../kit/fx.js";
+import { readFlag, WALL_FLAGS } from "../flag-schema.js";
 import { patternOf } from "../pattern.js";
 
 /** True for the `height` Fit and for the older heightFromImage flag. Callers exclude doors. */
-export const heightFromImageOn = f => !patternOf(f) && (f?.fit === "height" || f?.heightFromImage === true || f?.heightFromImage === "true");
+export const heightFromImageOn = f => !patternOf(f) && (f?.fit === "height" || readFlag(WALL_FLAGS.heightFromImage, f?.heightFromImage));
 
 /** The wall height that leaves a w × h image unstretched on a wall `length` long. */
 export const heightFromImage = (length, w, h) => (length > 0 && w > 0 && h > 0 ? length * h / w : null);

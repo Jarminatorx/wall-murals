@@ -4,7 +4,8 @@
  */
 
 import { MODULE_ID, DOOR_IMAGE } from "./core/ids.js";
-import { LOOK_DEFAULTS, ALPHA_GAMMA } from "./core/look/look.js";
+import { LOOK_FLAGS } from "./core/flag-schema.js";
+import { LOOK_DEFAULTS } from "./core/look/look.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
 import * as fx from "../kit/fx.js";
@@ -138,7 +139,7 @@ function panel(ctl) {
   const raw = k => ctl.field(k)?.value ?? "";
   const on = k => !!ctl.field(k)?.checked;
   const door = !!ctl.pwm?.isDoor();
-  const range = (k, min, max, step, dflt, unit = "") => kit.ui.range(F(k), val(raw(k)), min, max, step, unit, { placeholder: String(dflt) });
+  const range = (k, step) => { const { min, max, default: dflt } = LOOK_FLAGS[k]; return kit.ui.range(F(k), val(raw(k)), min, max, step, "", { placeholder: String(dflt) }); };
   const colour = (k, dflt) => globalThis.customElements?.get?.("color-picker")
     ? `<color-picker name="${F(k)}" value="${esc(raw(k) || dflt)}"></color-picker>`
     : `<input type="color" name="${F(k)}" value="${esc(raw(k) || dflt)}">`;
@@ -158,9 +159,9 @@ function panel(ctl) {
       ${colourRows(Object.fromEntries(["colourGain", "colourGamma", "colourLift", "saturation", "tint", "brightness"].map(k => [k, raw(k)])), F, k => `<input type="checkbox" name="${F(k)}" ${on(k) ? "checked" : ""}>`, () => colour("tint", LOOK_DEFAULTS.tint))}
     `, { note: " " })}
     ${kit.ui.sub("pwm:pv:alpha", L("AlphaLegend"), `
-      ${row(L("AlphaGain"), L("AlphaGainHint"), range("alphaGain", 0, 1, 0.05, LOOK_DEFAULTS.alphaGain))}
-      ${row(L("AlphaGamma"), L("AlphaGammaHint"), range("alphaGamma", ALPHA_GAMMA[0], ALPHA_GAMMA[1], 0.05, LOOK_DEFAULTS.alphaGamma))}
-      ${row(L("AlphaLift"), L("AlphaLiftHint"), range("alphaLift", 0, 1, 0.05, LOOK_DEFAULTS.alphaLift))}
+      ${row(L("AlphaGain"), L("AlphaGainHint"), range("alphaGain", 0.05))}
+      ${row(L("AlphaGamma"), L("AlphaGammaHint"), range("alphaGamma", 0.05))}
+      ${row(L("AlphaLift"), L("AlphaLiftHint"), range("alphaLift", 0.05))}
       ${row(L("AlphaInvert"), L("AlphaInvertHint"), `<input type="checkbox" name="${F("alphaInvert")}" ${on("alphaInvert") ? "checked" : ""}>`)}
     `, { note: " " })}
     <p class="pwm-panel-note">${esc(L("PreviewNote"))}</p>`;

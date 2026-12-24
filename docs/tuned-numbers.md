@@ -4,7 +4,7 @@ Most of these values were set by eye in Foundry. Each row gives a value's reason
 
 Two sight builds exist. "The rebuild" is the default. "The old build" is the client setting "Sight shadow: current".
 
-These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUGH`, `THICKNESS_MID`, `COLOUR_GAIN_MAX`, `COLOUR_GAMMA`, `SATURATION_MAX`, `DEFAULT_EYE`, `PATTERNS_KEPT`, the sway's gust weights, and the card's 0.32 opacity outside the wall.
+These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUGH`, the limits of Gain, Gamma and Saturation and the middle of the Thickness slider (`core/flag-schema.js`), `DEFAULT_EYE`, `PATTERNS_KEPT`, the sway's gust weights, and the card's 0.32 opacity outside the wall.
 
 ## The maths
 

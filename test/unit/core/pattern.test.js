@@ -1,5 +1,5 @@
 import * as P from "../../../scripts/core/pattern.js";
-import { lookFrom, placeLook, heightFromImageOn } from "../../support/core.js";
+import { PATTERN_FLAGS, lookFrom, placeLook, heightFromImageOn } from "../../support/core.js";
 import { check } from "../../support/checks.js";
 const cover = d => { let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s / 255 / (d.length / 4); };
 const draw = spec => { const z = P.patternSize(spec); return { ...z, d: P.makePattern(spec, z.W, z.H, z.ppu) }; };
@@ -61,7 +61,7 @@ check("black: colour is 0 everywhere", bars.d.every((v, i) => i % 4 === 3 || v =
 const sizes = [0.1, 0.5].map(size => cover(draw({ pattern: "bars", size, gap: 1 - size }).d));
 check("Size in scene units: the solid share follows size ÷ period", Math.abs(sizes[0] - 0.1) < 0.02 && Math.abs(sizes[1] - 0.5) < 0.02, sizes.join(" "));
 let worst = 0;
-for (const pattern of P.PATTERNS) for (const [size, gap] of [[0.25, 0.75], [0.05, 3], [2, 0.1]]) for (const random of [0, 0.7]) {
+for (const pattern of PATTERN_FLAGS.pattern.options) for (const [size, gap] of [[0.25, 0.75], [0.05, 3], [2, 0.1]]) for (const random of [0, 0.7]) {
   // The best of three: one sample also counts whatever else the machine was doing.
   let best = Infinity;
   for (let i = 0; i < 3; i++) { const t0 = performance.now(); draw({ pattern, size, gap, random, seed: 2 }); best = Math.min(best, performance.now() - t0); }

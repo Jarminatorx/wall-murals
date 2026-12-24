@@ -89,7 +89,7 @@ export const texelSight = (a, look = LOOK_DEFAULTS) => 1 - sightDens(alphaGrade(
 
 export const sightDens = (d, look) => Math.min(1, Math.max(0, d * (look?.sightDensity ?? 1)));
 
-export const sightTintOf = look => Math.min(1, Math.max(0, look?.sightTint ?? 1));
+const sightTintOf = look => Math.min(1, Math.max(0, look?.sightTint ?? 1));
 
 /** How much colour may count at a sharp alpha: zero in a clear hole and in a solid. */
 export const blurPaneW = (a, invert = false) => {

@@ -4,10 +4,11 @@
  */
 
 import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE } from "./core/ids.js";
-import { LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, THICKNESS_MID, COLOUR_GAIN_MAX, COLOUR_GAMMA, SATURATION_MAX } from "./core/look/look.js";
-import { OLD_RIPPLE_WAVES } from "./core/look/motion.js";
+import { LOOK_FLAGS, LOOK_VERSION, MURAL_FLAGS, PATTERN_FLAGS, SWAY_FLAGS, WALL_FLAGS } from "./core/flag-schema.js";
+import { LOOK_DEFAULTS, rippleUnsized } from "./core/look/look.js";
+import { oldRippleSize } from "./core/look/motion.js";
 import { heightFromImageOn } from "./core/look/placement.js";
-import { PATTERNS, PATTERN_DEFAULTS, patternOf } from "./core/pattern.js";
+import { patternOf } from "./core/pattern.js";
 import { swayOffset, phaseOf, swaying } from "./core/sway.js";
 import * as fx from "../kit/fx.js";
 import { pixelsFor, imageState } from "./card-preview.js";
@@ -38,9 +39,7 @@ export const DEFAULT_IMAGE = `modules/${MODULE_ID}/assets/stained-glass.webp`;
 const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
-const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "sightDensity", "sightTint", "colourGain", "colourGamma", "colourLift", "saturation", "tint", "colourInvert", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "source", "pattern", "patternSize", "patternGap", "patternGapY", "patternRandom", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
-const TEXT = new Set(["image", "sight", "fit", "fillColor", "tint", "tile", "pulseShape", "pattern", "source"]);
-const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert", "colourInvert"]);
+const KEYS = Object.keys(MURAL_FLAGS);
 
 /** The kit's placement text keys, mapped onto this module's lang keys. */
 const PLACE_KEYS = { fit: "Fit", tile: "Fx_tile", scale: "Scale", offset: "Offset", rotation: "Rotation", fill: "Fill", opacity: "FillOpacity", linkScale: "LinkScale" };
@@ -81,16 +80,18 @@ function imageControl(value) {
 
 /** A blank box saves as blank and shows the default as its placeholder. */
 const range = (name, value, min, max, step, dflt, unit = "") => kit.ui.range(name, val(value), min, max, step, unit, { placeholder: String(dflt) });
-const lookRange = (key, f, min, max, step, dflt = LOOK_DEFAULTS[key] ?? 0, unit = "") => range(field(key), f[key], min, max, step, dflt, unit);
+/** A slider over all of a flag's range. `f` holds the values. */
+const flagRange = (key, f, step) => { const { min, max, default: dflt } = MURAL_FLAGS[key]; return range(field(key), f[key], min, max, step, dflt); };
 
 /** Shared by the sheet and the preview window. Gain falls back to `brightness`, which older murals saved. */
 export function colourRows(f, name, box, tint) {
-  const w = (k, v, min, max, step, mid, dflt) => kit.ui.range(name(k), val(v), min, max, step, "", { curve: { mid }, placeholder: String(dflt) });
+  // Each of these three multiplies, so 1 sits in the middle.
+  const w = (k, v) => { const { min, max, default: dflt } = LOOK_FLAGS[k]; return kit.ui.range(name(k), val(v), min, max, 0.01, "", { curve: { mid: 1 }, placeholder: String(dflt) }); };
   return `
-    ${kit.ui.row(L("ColourGain"), L("ColourGainHint"), w("colourGain", f.colourGain ?? f.brightness, 0, COLOUR_GAIN_MAX, 0.01, 1, 1))}
-    ${kit.ui.row(L("ColourGamma"), L("ColourGammaHint"), w("colourGamma", f.colourGamma, COLOUR_GAMMA[0], COLOUR_GAMMA[1], 0.01, 1, 1))}
+    ${kit.ui.row(L("ColourGain"), L("ColourGainHint"), w("colourGain", f.colourGain ?? f.brightness))}
+    ${kit.ui.row(L("ColourGamma"), L("ColourGammaHint"), w("colourGamma", f.colourGamma))}
     ${kit.ui.row(L("ColourLift"), L("ColourLiftHint"), kit.ui.range(name("colourLift"), val(f.colourLift), -1, 1, 0.01, "", { placeholder: "0" }))}
-    ${kit.ui.row(L("Saturation"), L("SaturationHint"), w("saturation", f.saturation, 0, SATURATION_MAX, 0.01, 1, 1))}
+    ${kit.ui.row(L("Saturation"), L("SaturationHint"), w("saturation", f.saturation))}
     ${kit.ui.row(L("Tint"), L("TintHint"), tint(val(f.tint) || LOOK_DEFAULTS.tint))}
     ${kit.ui.row(L("ColourInvert"), L("ColourInvertHint"), box("colourInvert"))}`;
 }
@@ -100,7 +101,7 @@ function colourControl(value, key = "fillColor") {
   return `<input type="color" name="${field(key)}" value="${esc(value)}">`;
 }
 
-const SWAY = ["amount", "speed", "gust"];
+const SWAY = Object.keys(SWAY_FLAGS);
 const swayField = k => `flags.${MODULE_ID}.motion.sway.${k}`;
 
 function readValues(form) {
@@ -114,8 +115,8 @@ function readValues(form) {
   for (const k of KEYS) {
     const el = form.querySelector(`[name="${field(k)}"]`);
     if (!el) continue;
-    if (BOOL.has(k)) out[k] = !!el.checked;
-    else if (TEXT.has(k)) out[k] = String(el.value ?? "");
+    if (MURAL_FLAGS[k].kind === "bool") out[k] = !!el.checked;
+    else if (MURAL_FLAGS[k].kind !== "number") out[k] = String(el.value ?? "");
     else out[k] = el.value === "" || el.value === null || el.value === undefined ? null : Number(el.value);
   }
   return out;
@@ -172,9 +173,9 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // A Ripple saved before `blend` 5 has no size: its waves were a third of the wall's height. The sheet shows that
     // size in grid squares and saves it.
     const f = { ...saved };
-    if (Number(f.ripple) > 0 && (f.rippleSize === undefined || f.rippleSize === null || f.rippleSize === "") && (Number(f.blend) || 0) < 5) {
+    if (rippleUnsized(f)) {
       const h = sizeOf?.(doc, { ...f, door: Number(doc.door) > 0 })?.height, g = Number(canvas?.scene?.grid?.distance) || 5;
-      if (h > 0) f.rippleSize = Math.min(10, Math.max(0.1, Math.round(h / g / OLD_RIPPLE_WAVES * 100) / 100));
+      if (h > 0) f.rippleSize = Math.round(oldRippleSize(h / g) * 100) / 100;
     }
     const isDoorWall = () => Number(form.querySelector('select[name="door"]')?.value ?? doc.door) > 0;
     const sw = doc.flags?.[MODULE_ID]?.motion?.sway ?? {};
@@ -192,37 +193,37 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     requestAnimationFrame(() => requestAnimationFrame(() => section.classList.remove("pwm-no-anim")));
     section.dataset.pwmKey = "pwm:main";
     // An older mural's Height From Image box shows as Fit "height"; the hidden heightFromImage field clears it on save.
-    const fitNow = f.heightFromImage === true || f.heightFromImage === "true" ? (f.fit && f.fit !== "stretch" ? f.fit : "height") : (FITS.includes(f.fit) ? f.fit : "stretch");
+    const fitNow = f.heightFromImage === true || f.heightFromImage === "true" ? (f.fit && f.fit !== "stretch" ? f.fit : "height") : (LOOK_FLAGS.fit.options.includes(f.fit) ? f.fit : "stretch");
     section.innerHTML = `
       ${kit.ui.legend(L("Legend"), { toggle: { name: field("enabled"), checked: on, hint: L("EnabledHint") } })}
       <p class="pwm-note pwm-status" hidden></p>
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${sub("pwm:image", L("ImageLegend"), `
-        ${row(L("Source"), L("SourceHint"), `<select name="${field("source")}" class="pwm-source">${["image", "pattern"].map(k => `<option value="${k}" ${(patternOf(f) ? "pattern" : "image") === k ? "selected" : ""}>${esc(L(`Source_${k}`))}</option>`).join("")}</select>`)}
+        ${row(L("Source"), L("SourceHint"), `<select name="${field("source")}" class="pwm-source">${WALL_FLAGS.source.options.map(k => `<option value="${k}" ${(patternOf(f) ? "pattern" : "image") === k ? "selected" : ""}>${esc(L(`Source_${k}`))}</option>`).join("")}</select>`)}
         ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`), { cls: "pwm-image-row pwm-src-image" })}
-        ${row(L("Pattern"), L("PatternHint"), `<select name="${field("pattern")}" class="pwm-pattern">${PATTERNS.map(k => `<option value="${k}" ${(f.pattern ?? PATTERN_DEFAULTS.pattern) === k ? "selected" : ""}>${esc(L(`Pattern_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-src-pattern" })}
-        ${row(L("PatternSize"), L("PatternSizeHint"), range(field("patternSize"), f.patternSize, 0.05, 10, 0.05, PATTERN_DEFAULTS.patternSize, units), { cls: "pwm-src-pattern" })}
-        ${row(L("PatternGap"), L("PatternGapHint"), kit.ui.range(field("patternGap"), val(f.patternGap), 0, 10, 0.01, units, { curve: { mid: 1 }, placeholder: String(PATTERN_DEFAULTS.patternGap) }), { cls: "pwm-src-pattern" })}
-        ${row(L("PatternGapY"), L("PatternGapYHint"), kit.ui.range(field("patternGapY"), val(f.patternGapY ?? f.patternGap), 0, 10, 0.01, units, { curve: { mid: 1 }, placeholder: String(PATTERN_DEFAULTS.patternGapY) }), { cls: "pwm-src-pattern pwm-pattern-gapy" })}
-        ${row(L("PatternRandom"), L("PatternRandomHint"), range(field("patternRandom"), f.patternRandom, 0, 1, 0.01, PATTERN_DEFAULTS.patternRandom), { cls: "pwm-src-pattern" })}
-        ${row(L("PatternSeed"), L("PatternSeedHint"), range(field("patternSeed"), f.patternSeed, 1, 100, 1, PATTERN_DEFAULTS.patternSeed), { cls: "pwm-src-pattern pwm-pattern-seed" })}
+        ${row(L("Pattern"), L("PatternHint"), `<select name="${field("pattern")}" class="pwm-pattern">${PATTERN_FLAGS.pattern.options.map(k => `<option value="${k}" ${(f.pattern ?? PATTERN_FLAGS.pattern.default) === k ? "selected" : ""}>${esc(L(`Pattern_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-src-pattern" })}
+        ${row(L("PatternSize"), L("PatternSizeHint"), range(field("patternSize"), f.patternSize, 0.05, 10, 0.05, PATTERN_FLAGS.patternSize.default, units), { cls: "pwm-src-pattern" })}
+        ${row(L("PatternGap"), L("PatternGapHint"), kit.ui.range(field("patternGap"), val(f.patternGap), 0, 10, 0.01, units, { curve: { mid: 1 }, placeholder: String(PATTERN_FLAGS.patternGap.default) }), { cls: "pwm-src-pattern" })}
+        ${row(L("PatternGapY"), L("PatternGapYHint"), kit.ui.range(field("patternGapY"), val(f.patternGapY ?? f.patternGap), 0, 10, 0.01, units, { curve: { mid: 1 }, placeholder: String(PATTERN_FLAGS.patternGapY.default) }), { cls: "pwm-src-pattern pwm-pattern-gapy" })}
+        ${row(L("PatternRandom"), L("PatternRandomHint"), range(field("patternRandom"), f.patternRandom, 0, 1, 0.01, PATTERN_FLAGS.patternRandom.default), { cls: "pwm-src-pattern" })}
+        ${row(L("PatternSeed"), L("PatternSeedHint"), range(field("patternSeed"), f.patternSeed, 1, 100, 1, PATTERN_FLAGS.patternSeed.default), { cls: "pwm-src-pattern pwm-pattern-seed" })}
       `, { hint: L("ImageSectionHint") })}
       ${sub("pwm:wall", L("WallLegend"), `
-        ${row(L("Thickness"), L("ThicknessHint"), kit.ui.range(field("thickness"), val(f.thickness), 0, 100, 0.1, units, { curve: { mid: THICKNESS_MID }, placeholder: 0 }))}
+        ${row(L("Thickness"), L("ThicknessHint"), kit.ui.range(field("thickness"), val(f.thickness), WALL_FLAGS.thickness.min, WALL_FLAGS.thickness.max, 0.1, units, { curve: { mid: WALL_FLAGS.thickness.mid }, placeholder: 0 }))}
         <input type="hidden" name="${field("heightFromImage")}" value="false">
         ${row(L("Face"), L("FaceHint"), check("face", 'class="pwm-face"'), { cls: "pwm-face-row" })}
-        ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${["wall", "image"].map(k => `<option value="${k}" ${(f.sight ?? "image") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
-        ${row(L("SightDensity"), L("SightDensityHint"), lookRange("sightDensity", f, 0, 2, 0.05, 1), { cls: "pwm-sight-adj" })}
-        ${row(L("SightTint"), L("SightTintHint"), lookRange("sightTint", f, 0, 1, 0.05, 1), { cls: "pwm-sight-adj" })}
-        ${row(L("Frost"), L("FrostHint"), lookRange("frost", f, 0, 1, 0.05))}
+        ${row(L("Sight"), L("SightHint"), `<select name="${field("sight")}" class="pwm-sight">${WALL_FLAGS.sight.options.map(k => `<option value="${k}" ${(f.sight ?? "image") === k ? "selected" : ""}>${esc(L(`Sight_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-sight-row" })}
+        ${row(L("SightDensity"), L("SightDensityHint"), flagRange("sightDensity", f, 0.05), { cls: "pwm-sight-adj" })}
+        ${row(L("SightTint"), L("SightTintHint"), flagRange("sightTint", f, 0.05), { cls: "pwm-sight-adj" })}
+        ${row(L("Frost"), L("FrostHint"), flagRange("frost", f, 0.05))}
       `, { hint: L("WallSectionHint") })}
       ${sub("pwm:colour", L("ColourLegend"), `
         ${colourRows(f, k => field(k), (k, on) => check(k), tint => colourControl(tint, "tint"))}
       `, { hint: L("ColourSectionHint") })}
       ${sub("pwm:alpha", L("AlphaLegend"), `
-        ${row(L("AlphaGain"), L("AlphaGainHint"), lookRange("alphaGain", f, 0, 1, 0.05))}
-        ${row(L("AlphaGamma"), L("AlphaGammaHint"), lookRange("alphaGamma", f, ALPHA_GAMMA[0], ALPHA_GAMMA[1], 0.05))}
-        ${row(L("AlphaLift"), L("AlphaLiftHint"), lookRange("alphaLift", f, 0, 1, 0.05))}
+        ${row(L("AlphaGain"), L("AlphaGainHint"), flagRange("alphaGain", f, 0.05))}
+        ${row(L("AlphaGamma"), L("AlphaGammaHint"), flagRange("alphaGamma", f, 0.05))}
+        ${row(L("AlphaLift"), L("AlphaLiftHint"), flagRange("alphaLift", f, 0.05))}
         ${row(L("AlphaInvert"), L("AlphaInvertHint"), check("alphaInvert"))}
       `, { hint: L("AlphaSectionHint") })}
       ${sub("pwm:placement", L("PlacementLegend"), pv.cardHtml({ side: placementRows(f, fitNow, door), sideGrid: true }), { grid: false })}
@@ -563,7 +564,7 @@ function setFields(form, values) {
 const numOf = (form, k) => { const v = form.querySelector(`[name="${field(k)}"]`)?.value; return v === "" || v === undefined ? LOOK_DEFAULTS[k] : Number(v) || 0; };
 /** Shared by the sheet and the preview window. A door's Fill defaults to 1: the wall round the doorway is solid. */
 export function placementRows(f, fit, door) {
-  return kit.rows.placement(`flags.${MODULE_ID}.mural.`, { ...f, fit }, { fits: [...FITS], defaults: { fillOpacity: door ? 1 : 0 }, text: placeText });
+  return kit.rows.placement(`flags.${MODULE_ID}.mural.`, { ...f, fit }, { fits: [...LOOK_FLAGS.fit.options], defaults: { fillOpacity: door ? 1 : 0 }, text: placeText });
 }
 
 /** The kit's Reset: "" clears the field to its placeholder, undefined leaves the field alone. */

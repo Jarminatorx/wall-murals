@@ -1,10 +1,10 @@
 import { HOLE_ALPHA } from "../look/texel.js";
 
 /** paneMap ramps a neighbour from pane to solid between these alphas; bleedColour takes the second as solid. */
-export const RIM_SOLID = Object.freeze([0.9, 0.98]);
+const RIM_SOLID = Object.freeze([0.9, 0.98]);
 
 /** The widest antialiased edge between a pane and a solid, in texels. */
-export const EDGE_PASSES = 3;
+const EDGE_PASSES = 3;
 
 /**
  * Gives solid texels next to panes the panes' colour, up to `reach` texels in, so a pane keeps its colour up to the

@@ -1,11 +1,15 @@
 import * as fx from "../../../kit/fx.js";
+import { LOOK_FLAGS, readFlag } from "../flag-schema.js";
 import { tileMode, imageQ } from "./placement.js";
 
 /** Murals saved before Ripple had a size keep their old waves: this many to the wall's height. */
-export const OLD_RIPPLE_WAVES = 3;
+const OLD_RIPPLE_WAVES = 3;
+
+/** Their Ripple size, in grid squares, on a wall this many squares high. */
+export const oldRippleSize = squares => readFlag(LOOK_FLAGS.rippleSize, squares / OLD_RIPPLE_WAVES);
 
 /** One copy of the image in grid squares: the `size` fx.js takes. `grid` is px per square. */
-export function fxSizeOf(look, lenPx, heightPx, grid = 100) {
+function fxSizeOf(look, lenPx, heightPx, grid = 100) {
   const g = grid > 0 ? grid : 100;
   return { w: Math.max(1e-3, Math.abs(look.scaleX ?? 1) * lenPx / g), h: Math.max(1e-3, Math.abs(look.scaleY ?? 1) * heightPx / g) };
 }
@@ -23,7 +27,7 @@ export const fxMovingLook = look => fx.fxMoving(look ?? {});
 export function animatedLook(look, t, { lenPx, heightPx, grid = 100 } = {}, { still = false } = {}) {
   if (!fxOn(look) || !(lenPx > 0) || !(heightPx > 0)) return look;
   let L = look;
-  if (L.rippleOld) L = { ...L, rippleSize: Math.min(10, Math.max(0.1, heightPx / (grid > 0 ? grid : 100) / OLD_RIPPLE_WAVES)), rippleOld: false };
+  if (L.rippleOld) L = { ...L, rippleSize: oldRippleSize(heightPx / (grid > 0 ? grid : 100)), rippleOld: false };
   const size = fxSizeOf(L, lenPx, heightPx, grid), tt = still || !Number.isFinite(t) ? 0 : t;
   const out = { ...L };
   if (!still) {

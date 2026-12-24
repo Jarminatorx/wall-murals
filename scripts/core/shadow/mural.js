@@ -1,4 +1,5 @@
-import { lookFrom, LOOK_VERSION } from "../look/look.js";
+import { LOOK_VERSION } from "../flag-schema.js";
+import { lookFrom } from "../look/look.js";
 
 /** A mural from its wall (world px), or null when it has no length or no height to cast. */
 export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, u1 = 1, clipBottom = -Infinity, clipTop = Infinity, solid = false, soft = 0, softA = false, softB = false, softZ = false, ...look }) {

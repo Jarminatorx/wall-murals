@@ -1,5 +1,5 @@
 /** Frost's blur of the view through the glass, in grid squares at Frost 1 (Slow Doors' Frost uses the same). */
-export const FROST_VIEW = 0.32;
+const FROST_VIEW = 0.32;
 
 /** From this Frost up, sight through the image is Limited. */
 export const FROST_LIMITS = 0.6;

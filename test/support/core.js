@@ -1,4 +1,5 @@
 // Every maths module under scripts/core/ in one namespace, for tests that cross several.
+export * from "../../scripts/core/flag-schema.js";
 export * from "../../scripts/core/door-leaves.js";
 export * from "../../scripts/core/ids.js";
 export * from "../../scripts/core/image-copies/panes.js";

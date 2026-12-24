@@ -41,7 +41,7 @@ export function groupTransmission(ms, rig, px, py, sample, opts = {}) {
  * Tags T with `solid`, the share of the light a solid part stopped. The light shader shows that share as dark as a wall,
  * whatever Penumbra's shadow darkness.
  */
-export function withSolid(T, solid) {
+function withSolid(T, solid) {
   T.solid = Math.min(1, Math.max(0, solid || 0));
   return T;
 }
