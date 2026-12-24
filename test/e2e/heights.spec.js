@@ -9,9 +9,6 @@ const wallWith = (moduleId, image, bounds, mural = {}) => ({
   c: [400, 500, 1000, 500], light: 0, flags: { [moduleId]: { mural: { image, sight: "image", ...mural } }, "wall-profile": bounds }
 });
 
-// Finding m8, as in sight.spec.js.
-test.use({ ignoreErrors: [/reading 'distancePixels'/] });
-
 const wallBounds = page => page.evaluate(() => game.modules.get("wall-profile").api.getWallBounds(canvas.walls.placeables[0]));
 
 const setSetting = (page, module, key, value) => page.evaluate(([module, key, value]) => game.settings.set(module, key, value), [module, key, value]);

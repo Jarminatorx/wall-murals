@@ -1,9 +1,6 @@
 import { test, expect } from "foundry-test";
 import { openScene, deleteScenes, halfPicture, visibleTokens, controlToken } from "../support/scene.js";
 
-// Finding m8: Murals reads the grid before Foundry sets it when a scene opens on a blank canvas. Step 2 repairs it, and this line then goes.
-test.use({ ignoreErrors: [/reading 'distancePixels'/] });
-
 test.beforeEach(async ({ gmPage, moduleId }) => {
   const image = await halfPicture(gmPage);
   await openScene(gmPage, {

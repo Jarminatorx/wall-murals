@@ -148,7 +148,8 @@ function clearPieces(id) {
 }
 
 export function applyWall(doc) {
-  if (!doc?.id || !deps) return;
+  // Foundry makes the edges of a scene opened from a blank canvas before it sets the grid; canvasReady then applies every wall.
+  if (!doc?.id || !deps || !canvas.dimensions) return;
   clearPieces(doc.id);
   const f = deps.muralFlags(doc);
   const sets = edgeSets(doc);

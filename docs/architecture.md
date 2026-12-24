@@ -2,12 +2,12 @@
 
 ## Resume here
 
-Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. Steps 0, 0b and 1 are done: the guardrails, the height repair, and the removal of dead features and comment history. `scripts/host/heights.js` is the first file in the new layers, and every height comes from Wall Profile through it. `docs/tuned-numbers.md` holds the reason for each number set by eye. The next step is 2: the confirmed faults.
+Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. Steps 0, 0b, 1 and 2 are done: the guardrails, the height repair, the removal of dead features and comment history, and the confirmed faults. `scripts/host/heights.js` is the first file in the new layers, and every height comes from Wall Profile through it. `docs/tuned-numbers.md` holds the reason for each number set by eye. The next step is 2b: Penumbra's side of the light work, on our fork.
 
 - **Branch:** `main`, on the fork `rune-goblin/wall-murals`. `tests-vitest` was merged into it. A pull request to `Jarminatorx/wall-murals` comes when the work is ready.
 - **Tests:** `npm test` runs 975 tests in about 10 seconds, with none skipped. The soft-shadow comparison needs Penumbra's code at `../penumbra` or `PENUMBRA_PATH`, and fails without it. `npm run test:e2e` takes about 40 seconds.
-- **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `test/e2e/` covers a door, fog, a hidden token and heights on a real Foundry.
-- **Faults the e2e tests hold open:** `door.spec.js` marks the moving door (C1) as an expected failure, which turns red once step 6 repairs it. `sight.spec.js` and `heights.spec.js` ignore the error of m8 until step 2.
+- **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `test/e2e/` covers doors, fog, a hidden token, heights, the view through glass, picture memory and the wall window's status line on a real Foundry.
+- **Faults the e2e tests hold open:** `door.spec.js` marks the moving door (C1) as an expected failure, which turns red once step 6 repairs it.
 - **Reference pictures:** `test/out/baseline-0.77.0/`, on Mark's Mac only, because git ignores it. To make a new set, run `npm test` at `9495d34` and copy the pictures from `test/out/`. `look.png` differs from that set in five panel titles, which named the Glass setting; its pictures match.
 - **CI:** none until the code is in shape. The shaders kill GitHub's Linux runner, even with one browser open. A Mac runner was set up in `4afa630` and cancelled before it ran a test.
 - **Stubbed Foundry:** the nine files in `test/render/module/` run on a stand-in for Foundry, carried over from the old suite. They hold the line while code moves. Each check about Foundry's own behaviour moves to `test/e2e/`, and its stub check goes. New coverage of documents, hooks, sheets or the canvas starts in `test/e2e/`. The stub answers for Wall Profile from its flags; `heights.spec.js` checks heights against the real module.
@@ -136,7 +136,7 @@ Every step keeps `npm test` passing and the pictures in `test/out/` identical to
 | 0 | Done 2026-12-24. Guardrails: the rule checker, and e2e tests for a door, fog and a hidden token | |
 | 0b | Done 2026-12-24. Heights from Wall Profile: walls, tokens, floors, the sheet's fields and Wall Top from the image. `module.json` requires Penumbra | C1 |
 | 1 | Done 2026-12-24. The Glass setting and the other dead switches are gone. `docs/tuned-numbers.md` holds the reasons behind tuned numbers, and version history has left the comments under `scripts/` | M6, conventions, nits |
-| 2 | Confirmed faults fixed, one commit each, each with a test that fails first | M1, M2, M4, m1, m2, m8 |
+| 2 | Done 2026-12-24. Confirmed faults fixed, one commit each, each with a test that fails first | M1, M2, M4, m1, m2, m8 |
 | 2b | Penumbra's side, made on `rune-goblin/penumbra`: the list under "Penumbra's side" in Part 6 | |
 | 2c | Lights and quality come from Penumbra. Murals hands Penumbra its mask and drops its light-shader patch, with an e2e test of both modules on | C3 |
 | 3 | The old sight build goes, after its tests move to the new one | M5, M3 |
@@ -224,7 +224,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 - **m5. Two sheet modules import each other** — Cyclic Dependency `[local]`. `wall-sheet.js:30`; `preview-window.js:24, 34`.
 - **m6. Debug tools sit in the public API** — Interface Segregation `[local]`. `murals.js:1324`.
 - **m7. `muralFrom` takes 16 named values and a look** — Long Parameter List `[local]`. `mural-geometry.js:217`.
-- **m8. The flat sight reads the grid before Foundry sets it** — Sequential Coupling `[local]`. Confirmed in Foundry. A scene that opens on a blank canvas, with its picture already loaded, logs a TypeError for each plain wall with Sight from the image. The pass at `canvasReady` then sets the sight. `murals.js:128`; `mural-sight.js:95, 290`.
+- **m8. The flat sight reads the grid before Foundry sets it** — Sequential Coupling `[local]`. Done in step 2: `applyWall` leaves these walls to the pass at `canvasReady`. A scene that opened on a blank canvas, with its picture already loaded, logged a TypeError for each plain wall with Sight from the image.
 
 ### Nits and conventions
 
