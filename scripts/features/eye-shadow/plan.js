@@ -3,8 +3,8 @@ import { maskLayout } from "../../core/shadow/mask-layout.js";
 import { sceneRect, viewRect, zoom } from "../../host/canvas.js";
 import { isDoor } from "../../murals/doors/pieces.js";
 import { eyeCopy, seenFrom, sightMurals } from "./casters.js";
-import { eyeRigs, eyeSizeAt, leanRig } from "./eyes.js";
-import { usesOldBuild } from "./old-build.js";
+import { eyeRigs, leanRig } from "./eyes.js";
+import { eyeSizeAt, usesOldBuild } from "./old-build.js";
 import { outlineBlur, outlineBlurPx } from "./paint.js";
 
 // minTexel is in world px. The fog's mask over the whole vision uses this; screenMask() lays out the on-screen one.
@@ -48,7 +48,7 @@ function paddedBox(footprints, pad) {
 function itemsFor(er, murals) {
   const rig = leanRig(er);
   return murals.map(({ e, src, texture }) => ({ e, src, texture, mural: seenFrom(e, rig) })).filter(({ mural }) => relevant(mural, rig)).map(({ e, src, texture, mural }) => {
-    const eyeSize = eyeSizeAt(er.token.vision, e.doc);
+    const eyeSize = usesOldBuild() ? eyeSizeAt(er.token.vision, e.doc) : 0;
     return {
       mural, texture, footprint: footprint(mural, rig), wall: e.wall, door: isDoor(e.doc), rig, eyeSize,
       sig: `${e.sig}|${src}|v${rig.x.toFixed(2)},${rig.y.toFixed(2)}|e${eyeSize.toFixed(2)}`

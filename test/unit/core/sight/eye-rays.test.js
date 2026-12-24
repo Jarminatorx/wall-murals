@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pixelReader } from "../../../../scripts/core/image-copies/panes.js";
-import { crossesPane, eyeSees, sightBetween } from "../../../../scripts/core/sight/eye-rays.js";
-import { SOLID_CUT } from "../../../../scripts/core/sight/runs.js";
+import { crossesPane, sightBetween } from "../../../../scripts/core/sight/eye-rays.js";
 import { mural } from "../../../support/shapes.js";
 
 /** Pickets 10 px wide every 20 px, on a wall along x at y 200, 150 px tall. */
@@ -12,19 +11,15 @@ function fence() {
 }
 
 describe("sight between an eye and a point", () => {
-  const beyond = { x: 325, y: 600, z: 30 }, close = [{ ...fence(), eye: { x: 325, y: 196 }, r: 14.7 }];
+  const beyond = { x: 325, y: 600, z: 30 }, close = [{ ...fence(), eye: { x: 325, y: 196 } }];
 
-  it("is blocked from one point behind a picket", () => {
+  it("is blocked by a picket, however close the eye", () => {
     expect(sightBetween(60, beyond, close)).toBeLessThan(0.15);
   });
 
-  it("is what the clearest part of an eye with a size sees", () => {
-    expect(eyeSees(60, beyond, close, SOLID_CUT)).toBeGreaterThan(0.9);
-  });
-
-  it("is that of one point for an eye with no size", () => {
-    const far = [{ ...close[0], eye: { x: 325, y: -200 }, r: 0 }], p = { x: 330, y: 600, z: 30 };
-    expect(eyeSees(60, p, far, 0)).toBe(sightBetween(60, p, far));
+  it("is whole through the gap beside the picket", () => {
+    const eye = { x: 335, y: 196 };
+    expect(sightBetween(60, { x: 335, y: 600, z: 30 }, [{ ...close[0], eye }])).toBeGreaterThan(0.9);
   });
 
   it("is whole on the eye's own side of the wall", () => {

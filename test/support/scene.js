@@ -69,3 +69,11 @@ export const redAt = (page, points) => page.evaluate(points => {
     return pixel[0] / 255;
   });
 }, points);
+
+/** Clear, but for a solid strip up its middle, `share` of its width. */
+export const stripPicture = (page, share) => page.evaluate(share => {
+  const picture = document.createElement("canvas");
+  picture.width = picture.height = 64;
+  picture.getContext("2d").fillRect(32 * (1 - share), 0, 64 * share, 64);
+  return picture.toDataURL("image/png");
+}, share);

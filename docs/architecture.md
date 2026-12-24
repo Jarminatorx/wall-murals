@@ -6,7 +6,7 @@ Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and
 
 - **Branch:** `main`, on the fork `rune-goblin/wall-murals`. `tests-vitest` was merged into it. A pull request to `Jarminatorx/wall-murals` comes when the work is ready.
 - **Penumbra:** Murals needs `readLight`, `provideShade` and `qualityLevel`, which are on `main` of `rune-goblin/penumbra` and in no release. `module.json` asks for 2.0.0 or later, as Mark decided on 2026-12-24. Penumbra 2.0.0 to 2.4.1 meet that minimum and lack these three, so Murals fails on them.
-- **Tests:** `npm test` runs 919 tests in about 10 seconds, with none skipped. The soft-shadow comparison needs Penumbra's code at `../penumbra` or `PENUMBRA_PATH`, and fails without it. `npm run test:e2e` takes about 40 seconds. It uses port 30005 and joins any Foundry already there, another module's included. While another session runs its tests, use `TEST_FOUNDRY_PORT=30205 npm run test:e2e`.
+- **Tests:** `npm test` runs 918 tests in about 10 seconds, with none skipped. The soft-shadow comparison needs Penumbra's code at `../penumbra` or `PENUMBRA_PATH`, and fails without it. `npm run test:e2e` takes about 40 seconds. It uses port 30005 and joins any Foundry already there, another module's included. While another session runs its tests, use `TEST_FOUNDRY_PORT=30205 npm run test:e2e`.
 - **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `test/e2e/` covers doors at rest and in motion, fog, a hidden token, heights, the view through glass, picture memory, the wall window's status line, and lights drawn by Penumbra on a real Foundry.
 - **Reference pictures:** `test/out/baseline-0.77.0/`, on Mark's Mac only, because git ignores it. To make a new set, run `npm test` at `9495d34` and copy the pictures from `test/out/`. `look.png` differs from that set in five panel titles, which named the Glass setting; its pictures match.
 - **CI:** none until the code is in shape. The shaders kill GitHub's Linux runner, even with one browser open. A Mac runner was set up in `4afa630` and cancelled before it ran a test.
@@ -141,7 +141,7 @@ Every step keeps `npm test` passing and the pictures in `test/out/` identical to
 | 2 | Done 2026-12-24. Confirmed faults fixed, one commit each, each with a test that fails first | M1, M2, M4, m1, m2, m8 |
 | 2b | Done 2026-12-24. Penumbra's side, made on `rune-goblin/penumbra`: the list under "Penumbra's side" in Part 6 | |
 | 2c | Done 2026-12-24. Lights and quality come from Penumbra. Murals hands Penumbra its mask and drops its light-shader patch, with an e2e test of both modules on | C1, C3 |
-| 3 | The old sight build goes, after its tests move to the new one | M5, M3 |
+| 3 | The old sight build goes, after its tests move to the new one | M5 |
 | 4 | Done 2026-12-24. `core/`: the maths split by subject, and the flag schema | m7 |
 | 5 | Done 2026-12-24. `host/`: Foundry services, and one file for each other module. `hook-table` moves to step 10, where each hook is registered once | M9, M10 |
 | 6 | Done 2026-12-24. The integrations repaired, one commit each: moving doors, `castsEyeShadow`, and the names no module reads removed | C1, M6 |
@@ -209,15 +209,15 @@ For Jeremy's notes.
 - A door with a pattern and an empty Image field casts an eye shadow, as it casts light.
 - The view through glass follows the Sight chosen in an open wall window before it is saved, as flat sight does.
 - For a mural that turns to face its viewer, the test that hides tokens and door icons turns it to the point the shadow is drawn from. The two differed while the viewer leaned over a wall.
+- A token or door icon is hidden by what a single point sees, as the shadow is drawn. A viewer close to a thin post saw a token round it before. The old sight build still draws from a disc, so there a token can be hidden where the drawing shows a little floor.
+- Heavy Frost on a mural that turns to face its viewer hides the token beyond it. The test used the wall's own line before, and missed the turned picture.
 
 ### Open decisions
 
 | Question | For | Recommendation |
 |---|---|---|
 | Can the old sight build go? | Jar | Yes. The new build is the default, and every picture pays for the old one's textures |
-| Is the eye a point or a disc when Murals decides whether a token is hidden? | Jar | A point, as the new build draws it |
 | How high is a lamp that sits on the floor? Murals says 10 ft by a world setting; Penumbra treats the walls as endless | Jar | Keep the setting. From floor level a picture would cast its lowest row alone |
-| Should Penumbra own the places where Murals wraps Foundry's sight: the wall's edge, the token visibility test, the fog commit and the vision mask's drawing? | Mark and Jar | Murals keeps them. Penumbra's scripts wrap none of the first three, and only mark the vision mask for redrawing |
 | Which licence, and which author name in `module.json`? | Jar | |
 
 ## Part 5: Findings
@@ -238,7 +238,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 
 - **M1. A door's solid Fill reads as see-through** — Once And Only Once `[local]`. Done in step 2: `wallLook` holds the default, and `door.spec.js` checks the shadow against Slow Doors' answer. Casting defaulted Fill to solid on a door; `tintsLight`, which Slow Doors calls, defaulted it to clear.
 - **M2. The glass view picks its own viewer** — Duplicated Rule `[local]`. Done in step 2: the glass view asks `mural-sight.js` for the viewer. With two tokens selected and the first blind, glass used one token's position and the other's eye height.
-- **M3. Drawing and hiding use different eyes** — Inconsistent Rule `[local]`. The new build draws from a point; the token and door tests use an eye up to 2 ft wide. `mural-eye-shadow.js:679, 1503, 1551`.
+- **M3. Drawing and hiding use different eyes** — Inconsistent Rule `[local]`. The new build draws from a point; the token and door tests used an eye up to 2 ft wide. Done after step 8: both use a point, as Mark decided on 2026-12-24. `hiding.spec.js` checks it.
 - **M4. Image textures are never freed** — Resource Leak `[local]`. Done in step 2: as a scene opens, the pictures it does not use are freed, and the eye shadow's `tearDown` frees the meshes and filters it kept. A picture replaced during play stays until the next scene opens.
 - **M5. Two sight builds** — Feature Flag past its purpose `[cross-cutting]`. `mural-eye-shadow.js:609, 731-785`; `mural-render.js:218-292`; `murals.js:373`.
 - **M6. Dropped features stay wired in** — Lava Flow `[local]`. Done in step 1: the Glass setting with its shader branches and render target, Frost's spread of the light, Ripple's bend of the view, the eye as a bulb, the eye shadow's fade at the wall line, and `PANE_RANGE`. Step 6 removed `castsDoorLight`, `glassOf`, `doorLightChanged` and the `@bars` picture, which Slow Doors and Penumbra no longer use. The `maskChanged` hook stays, because the wall window's status line listens to it.
@@ -294,7 +294,7 @@ Murals also copies three conventions: `defineFeature`, `errorOnce`, and the rule
 | Masks | Penumbra's holds darkness. Murals' holds colour and a solid share |
 | Image caches | The prepared copies differ. Penumbra frees the least recently used copies that nothing shows. Murals frees what the new scene does not use |
 | Sway, and a light's motions | Different movements on different documents. Murals' headers still plan a merge into Penumbra; those lines go |
-| Vision | Penumbra draws into `vision.light`. Murals draws into the vision mask and the fog commit. An e2e test covers both at once |
+| Vision | Penumbra draws into `vision.light`. Murals draws into the vision mask and the fog commit. An e2e test covers both at once. Mark decided on 2026-12-24 that Murals keeps its wraps: the wall's edge, `testVisibility`, the fog commit and the vision mask's drawing. Penumbra wraps `refresh`, `refreshVisibility` and light tests, and none of these. Both wrap a light's `initialize` and `destroy`, each for its own mask |
 
 ### Panel kit
 

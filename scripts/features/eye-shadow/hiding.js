@@ -1,13 +1,13 @@
 import { pixelReader } from "../../core/image-copies/panes.js";
 import { errorOnce } from "../../core/report.js";
-import { crossesPane, eyeSees } from "../../core/sight/eye-rays.js";
+import { crossesPane, sightBetween } from "../../core/sight/eye-rays.js";
 import { gridDistance, gridSize, pxPerUnit } from "../../host/canvas.js";
 import { tokenHeight, wallBounds } from "../../host/heights.js";
 import { frostHides } from "../../host/settings.js";
 import { wrapPath } from "../../host/wrap.js";
 import { pixelsFor } from "../../murals/images/copies.js";
 import { seenFrom, sightMurals } from "./casters.js";
-import { active, eyeRigs, eyeSizeAt, leanRig, losReaches } from "./eyes.js";
+import { active, eyeRigs, leanRig, losReaches } from "./eyes.js";
 import { clock, stats } from "./instruments.js";
 import { seenCut } from "./paint.js";
 
@@ -19,19 +19,20 @@ function readableMurals(except = null) {
 
 function panesFor(er, murals) {
   const rig = leanRig(er);
-  return murals.map(({ e, read }) => ({ m: seenFrom(e, rig), read, eye: rig, r: eyeSizeAt(er.token.vision, e.doc) / 2 }));
+  return murals.map(({ e, read }) => ({ m: seenFrom(e, rig), read, eye: rig }));
 }
 
 /**
  * Whether murals block every line from the eyes to the points `pointsFor(eye)` gives. Only eyes whose line of sight reaches
- * `centre` count; with none, Foundry decides. `veiled(eye, point)` says that a line is blocked whatever the pictures let by.
+ * `centre` count; with none, Foundry decides. A line through a mural whose Frost is over `frostLimit` is blocked.
  */
-function hiddenBy(murals, eyes, centre, pointsFor, veiled = () => false) {
+function hiddenBy(murals, eyes, centre, pointsFor, frostLimit = 1) {
   if (!murals.length) return false;
   const reaching = eyes.filter(er => losReaches(er, centre)), cut = seenCut();
   return reaching.length > 0 && reaching.every(er => {
-    const { eye } = er, panes = panesFor(er, murals);
-    return pointsFor(eye).every(p => veiled(eye, p) || eyeSees(eye.z, p, panes, cut) < cut);
+    const { eye } = er, panes = panesFor(er, murals), frosted = panes.filter(({ m }) => m.frostSeen > frostLimit);
+    const veiled = p => frosted.some(({ m, eye: { x, y } }) => crossesPane(m, { x, y, z: eye.z }, p));
+    return pointsFor(eye).every(p => veiled(p) || sightBetween(eye.z, p, panes, cut) < cut);
   });
 }
 
@@ -40,13 +41,10 @@ export function hidesToken(token) {
   const eyes = active() ? eyeRigs() : [];
   if (!eyes.length || eyes.some(er => er.token === token)) return false;
   const { document: doc, center } = token, k = pxPerUnit(), feet = doc.elevation * k, height = tokenHeight(doc) * k, side = doc.width * gridSize() / 3;
-  const murals = readableMurals(), threshold = frostHides();
-  // A line through a mural frosted past the world's threshold doesn't see the token.
-  const frosted = threshold < 1 ? murals.map(({ e }) => e.mural).filter(({ look }) => look.frost > threshold) : [];
-  return hiddenBy(murals, eyes, center, eye => {
+  return hiddenBy(readableMurals(), eyes, center, eye => {
     const dx = center.x - eye.x, dy = center.y - eye.y, d = Math.hypot(dx, dy) || 1;
     return [0, -side, side].flatMap(o => [0.05, 0.5, 1].map(f => ({ x: center.x - dy / d * o, y: center.y + dx / d * o, z: feet + f * height })));
-  }, (eye, p) => frosted.some(m => crossesPane(m, eye, p)));
+  }, frostHides());
 }
 
 /**

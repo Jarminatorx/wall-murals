@@ -2,10 +2,6 @@ import { castBottom, castTop } from "../shadow/mural.js";
 import { transmissionAt } from "../shadow/ray.js";
 import { pointRig } from "../shadow/rig.js";
 
-// Points of the eye's disc, [side, up] in shares of its radius: the middle, six half way out, six at the rim.
-const ring = (share, turn) => Array.from({ length: 6 }, (_, k) => [share * Math.cos((k + turn) * Math.PI / 3), share * Math.sin((k + turn) * Math.PI / 3)]);
-const EYE_POINTS = [[0, 0], ...ring(0.5, 0), ...ring(1, 0.5)];
-
 /** A cheap test before transmissionAt. */
 function crossesInPlan(m, a, b) {
   const da = (a.x - m.ax) * m.nx + (a.y - m.ay) * m.ny, db = (b.x - m.ax) * m.nx + (b.y - m.ay) * m.ny;
@@ -15,15 +11,13 @@ function crossesInPlan(m, a, b) {
 }
 
 /**
- * The share of sight from an eye at height `z` to `p` (world px) through `panes`, [{ m, read, eye, r }], each looked through
- * from its own `eye`. `at` is the point of the eye's disc, whose radius is `r`. A share below `least` is given as it stands
- * then, with the other panes unread.
+ * The share of sight from an eye at height `z` to `p` (world px) through `panes`, [{ m, read, eye }], each looked through
+ * from its own `eye`. A share below `least` is given as it stands then, with the other panes unread.
  */
-export function sightBetween(z, p, panes, least = 0, [side, up] = EYE_POINTS[0]) {
+export function sightBetween(z, p, panes, least = 0) {
   let share = 1;
-  for (const { m, read, eye, r } of panes) {
-    const dx = p.x - eye.x, dy = p.y - eye.y, d = Math.hypot(dx, dy) || 1;
-    const from = { x: eye.x - dy / d * side * r, y: eye.y + dx / d * side * r, z: z + up * r };
+  for (const { m, read, eye } of panes) {
+    const from = { x: eye.x, y: eye.y, z };
     // pointRig needs its lamp above its floor, and the ray reads the same either way round.
     const [lo, hi] = from.z <= p.z ? [from, p] : [p, from];
     if (!crossesInPlan(m, lo, hi)) continue;
@@ -32,16 +26,6 @@ export function sightBetween(z, p, panes, least = 0, [side, up] = EYE_POINTS[0])
     if (share < least) return share;
   }
   return share;
-}
-
-/** What the eye sees of `p` with its clearest point. */
-export function eyeSees(z, p, panes, least) {
-  let best = 0;
-  for (const point of EYE_POINTS) {
-    best = Math.max(best, sightBetween(z, p, panes, least, point));
-    if (best >= 1) break;
-  }
-  return best;
 }
 
 /** Whether the line from `eye` to `p` (world px) crosses the mural within the heights that cast. */

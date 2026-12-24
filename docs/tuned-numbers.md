@@ -183,8 +183,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `EYE_RADIUS` (`features/eye-shadow/eyes.js`) | 1 scene unit | One foot gives a head room to bob. With a point eye, a rail at eye height hides everything beyond it. The size fades with Wall Profile's lean: a full-size eye at every distance turned the shadows of bars into spikes near the wall and eroded them from further off. |
-| `EYE_POINTS` (`core/sight/eye-rays.js`) | 13 points: the middle, six half way out, six at the rim | The clearest point decides whether the eye sees a token. Three heights or five points gave odd shapes that popped as a token moved along a wall, and a token beyond a fence stayed hidden. |
+| `EYE_RADIUS` (`features/eye-shadow/old-build.js`) | 1 scene unit | Old build only. One foot gives a head room to bob. The size fades with Wall Profile's lean: a full-size eye at every distance turned the shadows of bars into spikes near the wall and eroded them from further off. |
 | `MAX_EYES` (`core/shader/eye-shadow.js`) | 4 | Each eye costs a full eye shadow. Four eyes need eight textures in one combining pass. |
 | Tie-break in `PICK_FRAG` (`core/shader/eye-shadow.js`) | 0.5 × the overlay's brightest channel | Where two eyes both see a texel, the first eye used to win and the view kept a far token's tint and lead. The half weight picks the eye that sees the texel clearest. |
 | Token sample points in `hidesToken` (`features/eye-shadow/hiding.js`) | heights 0.05, 0.5 and 1 of the eye's height; the centre and a third of the width either side | A token is hidden when murals block the lines to all nine points, so one visible part shows the token. |

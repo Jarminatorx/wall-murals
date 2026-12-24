@@ -2,12 +2,20 @@
 
 import { INVERT_FRAG } from "../../core/shader/eye-shadow.js";
 import { hiddenBlend } from "../../host/blend-modes.js";
+import { pxPerUnit } from "../../host/canvas.js";
+import { leanFade } from "../../host/heights.js";
 import { sightBuild } from "../../host/settings.js";
-import { eyeSizePx } from "./eyes.js";
 import { stats, switches } from "./instruments.js";
 import { losInto, pickInto, pooled, softOutline, solidItems, takeInto } from "./passes.js";
 
 export const usesOldBuild = () => sightBuild() === "current";
+
+/** Scene units. This build looks from a disc; the new one, and the test that hides tokens, from a point. */
+const EYE_RADIUS = 1;
+const eyeSizePx = () => 2 * EYE_RADIUS * pxPerUnit();
+
+/** The eye's diameter for one mural, in world px. It fades with Wall Profile's lean, to a point out of the lean's range. */
+export const eyeSizeAt = (visionSource, doc) => (visionSource ? eyeSizePx() * leanFade(visionSource, doc.c) : 0);
 
 /** The share of Foundry's vision blur this build takes. */
 const EYE_BLUR_SHARE = 0.5;

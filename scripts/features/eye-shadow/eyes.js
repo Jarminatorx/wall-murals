@@ -1,16 +1,9 @@
 import { MAX_EYES } from "../../core/shader/eye-shadow.js";
 import { pointRig } from "../../core/shadow/rig.js";
 import { pxPerUnit } from "../../host/canvas.js";
-import { floorUnder, leanFade, leanPoint } from "../../host/heights.js";
+import { floorUnder, leanPoint } from "../../host/heights.js";
 import { eyeShadowOn } from "../../host/settings.js";
 import { eyePoint, viewer, viewers } from "../../murals/viewers.js";
-
-/** Scene units. The token test and the old build look from a disc of this radius; the new build draws from a point. */
-const EYE_RADIUS = 1;
-export const eyeSizePx = () => 2 * EYE_RADIUS * pxPerUnit();
-
-/** The eye's diameter for one mural, in world px. It fades with Wall Profile's lean, to a point out of the lean's range. */
-export const eyeSizeAt = (visionSource, doc) => (visionSource ? eyeSizePx() * leanFade(visionSource, doc.c) : 0);
 
 /** Foundry's vision mask; null until Foundry draws it. */
 export const visionMask = () => canvas.masks.vision ?? null;
