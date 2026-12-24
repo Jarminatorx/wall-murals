@@ -4,13 +4,12 @@
  */
 
 import { MODULE_ID } from "./core/ids.js";
-import { savedMural } from "./host/flags.js";
 import { gridSize, viewTransform } from "./host/canvas.js";
 import { sizedTarget, dropTarget, keepBefore } from "./host/gpu.js";
 import { errorOnce } from "./core/report.js";
 import { drawsDoorGlass } from "./host/slow-doors.js";
 import { isDoor } from "./murals/doors/pieces.js";
-import { current } from "./murals/list.js";
+import { current, sightFromImage } from "./murals/list.js";
 import { eyePoint, viewer } from "./murals/viewers.js";
 import { paneTint } from "./core/look/look.js";
 import { castBottom, castTop } from "./core/shadow/mural.js";
@@ -45,7 +44,7 @@ export function panes(eye = eyeNow()) {
     // Sight from the image: only the see-through stretches at eye level. While the eye shadow covers the wall, the whole
     // pane: the eye sees floor through the glass above and below eye level too.
     let spans = [[0, 1]];
-    if (!e.id.includes("#") && savedMural(e.doc)?.sight === "image" && !deps.eyeCovers?.(e.doc)) {
+    if (!e.id.includes("#") && sightFromImage(e.doc) && !deps.eyeCovers?.(e.doc)) {
       if (!sightCache.has(e.wall)) sightCache.set(e.wall, deps.sightOf?.(e.doc) ?? null);
       const s = sightCache.get(e.wall);
       if (s) spans = paneSpans(s.runs);
