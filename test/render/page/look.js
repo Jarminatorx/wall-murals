@@ -46,12 +46,10 @@ export default async function () {
     g.globalCompositeOperation = "destination-out";
     for (let i = 0; i < 30; i++) { g.beginPath(); g.arc(rnd() * w, 20 + rnd() * 40, 2 + rnd() * 4, 0, 6.283); g.fill(); }
   });
-  // The image, and its blurred copies as murals.js builds them (soft edges from a bulb, 0.7.0).
   const texCache = new Map();
   const tex = c => {
     if (texCache.has(c)) return texCache.get(c);
     const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-    // 0.24.0: and its pane map as one more row, as murals.js builds it.
     const pc = document.createElement("canvas"); pc.width = c.width; pc.height = 2 * c.height;
     pc.getContext("2d").drawImage(c, 0, 0);
     pc.getContext("2d").putImageData(new ImageData(G.paneRow(d, c.width, c.height), c.width, c.height), 0, c.height);
@@ -65,14 +63,14 @@ export default async function () {
     return t;
   };
 
-  // 0.24.0: a bars grille (as Slow Doors' bars-grille: dark iron slats, anti-aliased), for Glass.
+  // As Slow Doors' bars-grille.
   const grille = canvasOf(256, 128, (g, w, h) => {
     g.fillStyle = "#2b2b2b";
     for (let y = 10; y < h; y += 26) g.fillRect(0, y, w, 9);
     g.fillRect(6, 0, 8, h); g.fillRect(w / 2 - 4, 0, 8, h); g.fillRect(w - 14, 0, 8, h);
     g.save(); g.translate(w / 2, h / 2); g.rotate(-0.35); g.fillRect(-w, -4, 2 * w, 8); g.restore();
   });
-  // 0.19.0: the glass lab's window (tools/make-glass-lab.py): lead solid, panes glass at alpha 0.55–0.85, a hole.
+  // The glass lab's window (tools/make-glass-lab.py): lead solid, panes glass at alpha 0.55–0.85, a hole.
   const lab = await (async () => { const b = await (await fetch("http://t/assets/test/glass-lab.webp")).blob(), bm = await createImageBitmap(b, { premultiplyAlpha: "none" }); return canvasOf(bm.width, bm.height, g => g.drawImage(bm, 0, 0)); })();
   // ---- Cases (1000 × 1000 world px, 100 px = 5 ft: 20 px a foot) ----
   const ft = 20;
@@ -90,7 +88,7 @@ export default async function () {
     { title: "Same railing, 3 ft deep", img: fence, m: { ax: 400, ay: 300, bx: 700, by: 300, bottom: 0, top: 8 * ft, thickness: 3 * ft }, lamp: { x: 120, y: 60, z: 22 * ft, r: 1000 } },
     ...[[0, "closed"], [40, "swinging (40°)"], [90, "open"]].map(([deg, what]) => {
       const a = deg * Math.PI / 180, L = 100;
-      const pieces = [   // open: the leaves still stand, swung (0.6.0)
+      const pieces = [
         { ax: 400, ay: 520, bx: 400 + L * Math.cos(a), by: 520 + L * Math.sin(a), u0: 0, u1: 0.5 },
         { ax: 600 - L * Math.cos(a), ay: 520 + L * Math.sin(a), bx: 600, by: 520, u0: 0.5, u1: 1 }
       ];
@@ -101,7 +99,7 @@ export default async function () {
     { title: "Window in a solid wall: Fill transparency 0", img: glass, m: { ax: 300, ay: 420, bx: 700, by: 420, bottom: 0, top: 10 * ft, scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillTransparency: 0 }, lamp: { x: 500, y: 300, z: 14 * ft, r: 750 } },
     { title: "Card: 20 × 10 ft wall, Fit, Scale 0.5, Fill", img: glass, card: { length: 20, height: 10, look: { fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillTransparency: 0.7 } } },
     { title: "Card: same wall, Stretch (no Fit)", img: glass, card: { length: 20, height: 10, look: { scaleX: 0.5, scaleY: 0.5, fillColor: "#7090d0", fillTransparency: 0.7 } } },
-    // 0.7.0: soft edges from Penumbra's bulb (Bulb size is a diameter in grid squares; 100 px a square here).
+    // Penumbra's Bulb size is a diameter in grid squares, 100 px each here.
     { title: "Lattice gate closed, Bulb 1", img: lattice, ms: [{ ax: 400, ay: 520, bx: 600, by: 520, bottom: 0, top: 9 * ft }], lamp: { x: 500, y: 330, z: 12 * ft, r: 750, bulb: 50 } },
     { title: "Lattice gate closed, Bulb 2", img: lattice, ms: [{ ax: 400, ay: 520, bx: 600, by: 520, bottom: 0, top: 9 * ft }], lamp: { x: 500, y: 330, z: 12 * ft, r: 750, bulb: 100 } },
     { title: "Lattice gate closed, Bulb 4 (soft)", img: lattice, ms: [{ ax: 400, ay: 520, bx: 600, by: 520, bottom: 0, top: 9 * ft }], lamp: { x: 500, y: 330, z: 12 * ft, r: 750, bulb: 200 } },

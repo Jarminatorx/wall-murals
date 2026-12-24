@@ -1,6 +1,6 @@
 import { test, expect } from "foundry-test";
-import { openScene, deleteScenes, lightAt, plainPicture, setSetting, solidPicture } from "../support/scene.js";
-import { openWallWindow } from "../support/wall-window.js";
+import { openScene, deleteScenes, lightAt, plainPicture, solidPicture } from "../support/scene.js";
+import { closeWindows, openWallWindow, saveAsMade } from "../support/wall-window.js";
 
 const DEFAULT_IMAGE = "modules/wall-murals/assets/stained-glass.webp";
 const WALL = [400, 500, 1000, 500];
@@ -11,16 +11,10 @@ const wallWith = (moduleId, mural, data = {}) => ({ c: WALL, light: 0, flags: { 
 const savedWall = page => page.evaluate(() => canvas.walls.placeables[0].document.toObject());
 const localized = (page, key, data) => page.evaluate(([key, data]) => game.i18n.format(`WALLMURALS.Sheet.${key}`, data), [key, data]);
 
-// Slow Doors, or else Wall Profile, saves each change of the wall window as it is made. With both off, a value stays in the window until Update Wall.
-const saveAsMade = async (page, on) => {
-  await setSetting(page, "slow-doors", "liveWallConfig", on);
-  await setSetting(page, "wall-profile", "applyImmediately", on);
-};
-
 test.beforeEach(({ gmPage }) => saveAsMade(gmPage, false));
 
 test.afterEach(async ({ gmPage }) => {
-  await gmPage.evaluate(() => Promise.all([...foundry.applications.instances.values()].filter(app => app.id === "wm-preview" || app.document?.documentName === "Wall").map(app => app.close())));
+  await closeWindows(gmPage);
   await deleteScenes(gmPage);
   await saveAsMade(gmPage, true);
 });

@@ -31,3 +31,28 @@ test("the API holds what other modules and macros ask for, and the debug tools s
   expect(names).toEqual(["castsEyeShadow", "coversDoorSight", "debug", "drawsDoorSight", "eyeLevel", "motion", "quality", "refresh", "shadowMaskFor", "sightOf", "tintsLight"]);
   expect(debug).toEqual(["diagnose", "eyeDebug", "probeDoor", "saveEyeMask", "timeEyeShadow"]);
 });
+
+test("Game Settings shows the module's settings in short rows", async ({ gmPage, moduleId }) => {
+  const app = await gmPage.evaluate(async () => { const app = game.settings.sheet; await app.render({ force: true }); return app.id; });
+  try {
+    const row = gmPage.locator(`[id="${app}"] .form-group:has([name="${moduleId}.eyeShadow"])`);
+    await expect(row).toHaveClass(/wm-setting/);
+    await expect(row.locator(".wm-setting-short")).toHaveText("What murals hide, in 3D");
+  } finally {
+    await gmPage.evaluate(() => game.settings.sheet.close());
+  }
+});
+
+test("the timing tool reports its four phases and leaves the eye shadow as it was", async ({ gmPage, moduleId }) => {
+  await openScene(gmPage, {
+    tokenVision: true, environment: { globalLight: { enabled: true } },
+    walls: [{ c: [400, 500, 1000, 500], light: 0, flags: { [moduleId]: { mural: { image: IMAGE, sight: "image" } } } }],
+    tokens: [{ name: "viewer", x: 650, y: 750, sight: { enabled: true, range: 1000 } }]
+  });
+  const report = () => gmPage.evaluate(async id => {
+    canvas.tokens.placeables[0].control();
+    const { active, mask, phases, bench } = await game.modules.get(id).api.debug.timeEyeShadow({ seconds: 0.25, bench: 3 });
+    return { active, murals: mask?.murals, phases: phases.map(({ name }) => name), forced: phases[1].redraws > phases[0].redraws, tokens: bench.tokens };
+  }, moduleId);
+  await expect.poll(report).toEqual({ active: true, murals: 1, phases: ["asNow", "everyFrame", "paced", "gpu"], forced: true, tokens: 1 });
+});

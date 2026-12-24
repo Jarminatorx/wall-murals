@@ -1,6 +1,7 @@
 import { test, expect } from "foundry-test";
 import { carriesImage } from "../../scripts/core/door-leaves.js";
-import { openScene, deleteScenes, halfPicture, plainPicture, lightAt, visibleTokens, controlToken } from "../support/scene.js";
+import { openScene, deleteScenes, diagnose, halfPicture, plainPicture, solidPicture, lightAt, setSetting, visibleTokens, controlToken } from "../support/scene.js";
+import { openWallWindow } from "../support/wall-window.js";
 
 const BEHIND_SOLID = { x: 550, y: 300 }, BEHIND_CLEAR = { x: 850, y: 300 };
 const CLOSED = 0, OPEN = 1;
@@ -118,4 +119,105 @@ test("the eye shadow covers a door with a pattern and no Image", async ({ gmPage
   await controlToken(gmPage, "viewer");
   const covered = () => gmPage.evaluate(id => game.modules.get(id).api.coversDoorSight(canvas.walls.placeables[0], canvas.tokens.controlled[0]), moduleId);
   await expect.poll(covered).toBe(true);
+});
+
+test("the wall above a doorway stays solid as the door opens", async ({ gmPage, moduleId }) => {
+  const image = await plainPicture(gmPage, "#00000000");
+  await openScene(gmPage, {
+    walls: [{
+      c: [400, 500, 1000, 500], door: 1, light: 0, animation: { type: "swing", duration: 600 },
+      flags: { [moduleId]: { mural: { image } }, "wall-profile": { bottom: 0, top: 20 }, "slow-doors": { enabled: true, doorTop: 8 } }
+    }],
+    lights: [{ x: 700, y: 600, elevation: 16, config: { dim: 60, bright: 30 } }]
+  });
+  const throughDoorway = { x: 700, y: 450 }, pastLintel = { x: 700, y: 300 };
+  await expect.poll(() => lightAt(gmPage, moduleId, [throughDoorway, pastLintel])).toEqual([1, 0]);
+  const lintels = await gmPage.evaluate(async id => {
+    const { current, refresh } = await import(`/modules/${id}/scripts/murals/list.js`);
+    const { doorPieces, isDoorMoving } = game.modules.get("slow-doors").api, wall = canvas.walls.placeables[0].document, seen = [];
+    await wall.update({ ds: 1 });
+    while (doorPieces(wall).state !== "moving") await new Promise(requestAnimationFrame);
+    while (isDoorMoving(wall.id)) {
+      refresh();
+      seen.push(current().filter(entry => entry.id.endsWith("#above")).map(({ mural }) => [mural.bottom, mural.top]));
+      await new Promise(requestAnimationFrame);
+    }
+    return seen;
+  }, moduleId);
+  expect(lintels.length).toBeGreaterThan(3);
+  for (const lintel of lintels) expect(lintel).toEqual([[160, 400]]);
+  await expect.poll(() => lightAt(gmPage, moduleId, [pastLintel])).toEqual([0]);
+});
+
+test("without Slow Doors, an open door's picture casts from where its leaf swung to", async ({ gmPage, moduleId }) => {
+  const image = await solidPicture(gmPage);
+  await setSetting(gmPage, "slow-doors", "globalDisable", true);
+  try {
+    await openScene(gmPage, {
+      walls: [{ c: [400, 500, 1000, 500], door: 1, ds: OPEN, animation: { type: "swing" }, flags: { [moduleId]: { mural: { image } } } }],
+      lights: [{ x: 700, y: 600, elevation: 10, config: { dim: 60, bright: 30 } }]
+    });
+    await expect.poll(() => lightAt(gmPage, moduleId, [{ x: 350, y: 650 }, { x: 700, y: 400 }])).toEqual([0, 1]);
+  } finally {
+    await setSetting(gmPage, "slow-doors", "globalDisable", false);
+  }
+});
+
+test("a door's own picture stands in for the mural's, and the wall window's button asks for it", async ({ gmPage, moduleId }) => {
+  const texture = `modules/${moduleId}/assets/test/glass-lab.webp`;
+  await openScene(gmPage, { walls: [{ c: [400, 500, 1000, 500], door: 1, animation: { type: "swing", texture } }] });
+  const { sheet, mural } = await openWallWindow(gmPage, moduleId);
+  await sheet.locator(".wm-door-image").evaluate(el => el.click());
+  expect(await mural("image").evaluate(el => el.value)).toBe("@door");
+  await expect(sheet.locator(".wm-mural .wm-legend-toggle")).toBeChecked();
+  await expect.poll(async () => (await diagnose(gmPage, moduleId)).images.filter(({ loaded }) => loaded).map(({ src }) => src.split("|")[0])).toContain(texture);
+  await sheet.evaluate(() => canvas.walls.placeables[0].document.sheet.close());
+});
+
+test("Slow Doors is told which pictures let light through", async ({ gmPage, moduleId }) => {
+  const [painting, window] = [await plainPicture(gmPage, "#402010"), await halfPicture(gmPage)];
+  await openScene(gmPage, { walls: [{ c: [400, 500, 1000, 500], door: 1, flags: { [moduleId]: { mural: { image: painting } } } }] });
+  const seeThrough = murals => gmPage.evaluate(([id, murals]) => {
+    const { tintsLight } = game.modules.get(id).api, wall = canvas.walls.placeables[0].document;
+    return murals.map(mural => tintsLight(wall.clone({ [`flags.${id}.mural`]: mural })));
+  }, [moduleId, murals]);
+  await expect.poll(() => seeThrough([{ image: window }])).toEqual([true]);
+  expect(await seeThrough([
+    { image: painting }, { image: painting, alphaGain: 0.5 }, { image: painting, alphaInvert: true },
+    { image: painting, scaleX: 0.5, fillTransparency: 1 }, { image: painting, scaleX: 0.5, fillTransparency: 0 },
+    { image: window, alphaLift: 1 }, { image: window, enabled: false }, { image: "" }
+  ])).toEqual([false, true, true, true, false, false, false, false]);
+});
+
+test("Slow Doors hears of an edit in the wall window at most ten times a second", async ({ gmPage, moduleId }) => {
+  await openDoorScene(gmPage, moduleId, CLOSED);
+  const { setMural, close } = await openWallWindow(gmPage, moduleId);
+  await gmPage.evaluate(() => { window.told = 0; window.onGlass = Hooks.on("wallMurals.glassChanged", () => window.told++); });
+  const start = Date.now();
+  for (let i = 1; i <= 8; i++) await setMural("alphaGain", String(1 - i / 10));
+  await gmPage.waitForTimeout(150);
+  const told = await gmPage.evaluate(() => { Hooks.off("wallMurals.glassChanged", window.onGlass); return window.told; });
+  expect(told).toBeGreaterThan(0);
+  expect(told).toBeLessThanOrEqual(Math.ceil((Date.now() - start) / 100));
+  await close();
+});
+
+test("the eye shadow answers for a door to the token it draws for, and says when that changes", async ({ gmPage, moduleId }) => {
+  await gmPage.evaluate(() => { window.changed = 0; window.onSight = Hooks.on("wallMurals.doorSightChanged", () => window.changed++); });
+  const changed = () => gmPage.evaluate(() => window.changed);
+  try {
+    await openDoorScene(gmPage, moduleId, CLOSED);
+    const answers = () => gmPage.evaluate(id => {
+      const { coversDoorSight, drawsDoorSight } = game.modules.get(id).api, [wall] = canvas.walls.placeables, named = name => canvas.tokens.placeables.find(token => token.name === name);
+      return [coversDoorSight(wall, named("viewer")), coversDoorSight(wall.id, named("viewer").document), coversDoorSight(wall, named("behind clear")), coversDoorSight(wall), drawsDoorSight(wall)];
+    }, moduleId);
+    await expect.poll(answers).toEqual([true, true, false, false, true]);
+    await expect.poll(changed).toBe(1);
+    await setSetting(gmPage, moduleId, "eyeShadow", false);
+    await expect.poll(answers).toEqual([false, false, false, false, true]);
+    await expect.poll(changed).toBe(2);
+  } finally {
+    await gmPage.evaluate(() => Hooks.off("wallMurals.doorSightChanged", window.onSight));
+    await setSetting(gmPage, moduleId, "eyeShadow", true);
+  }
 });

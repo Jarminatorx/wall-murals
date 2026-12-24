@@ -69,7 +69,7 @@ function draw(source) {
 }
 
 /** A swung leaf stands up to a door's length off the wall line, so the light's radius grows by that much. */
-export function nearDoor(source, doc) {
+function nearDoor(source, doc) {
   if (stateOf(source)?.walls?.has(doc.id)) return true;
   const light = source.data ? readLight(source) : null;
   if (!light || light.direction) return !!light;

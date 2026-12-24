@@ -18,9 +18,6 @@ let painter = null;
 
 export const stats = { draws: 0, kept: 0, paced: 0, deferred: 0, culled: 0 };
 
-/** Tests turn this off to see each change drawn at once. */
-export const pacing = { on: true };
-
 export const stateOf = source => states.get(source) ?? null;
 
 function ownState(source) {
@@ -62,7 +59,7 @@ export function updateMask(source) {
   const layout = casters.length ? layoutFor(casters, rig) : null;
   if (!layout) { setOff(source); return 0; }
   const key = keyOf(casters, rig, layout), now = performance.now(), redraw = st.key !== key || !alive(st.rt);
-  if (redraw && pacing.on && alive(st.rt) && now - st.drawnAt < q.motionMs) {
+  if (redraw && alive(st.rt) && now - st.drawnAt < q.motionMs) {
     stats.paced++;
     return q.motionMs - (now - st.drawnAt);
   }

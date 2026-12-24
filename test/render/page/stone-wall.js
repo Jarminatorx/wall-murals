@@ -6,7 +6,7 @@ export default async function ([steps, thicken]) {
   // As the module does: a copy at Quality 3's size (512 px), no mipmaps.
   const c = document.createElement("canvas"); c.width = 512; c.height = 64;
   const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0, 512, 64);
-  // As murals.js: the image and its thickened copies, stacked (unless THICKEN=0, to compare).
+  // THICKEN=0 draws without the thickened copies, to compare.
   const levels = thicken ? G.dilate(g.getImageData(0, 0, 512, 64).data, 512, 64) : [{ data: g.getImageData(0, 0, 512, 64).data }];
   const atlas = document.createElement("canvas"); atlas.width = 512; atlas.height = 64 * levels.length;
   levels.forEach((l, k) => atlas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(l.data), 512, 64), 0, k * 64));

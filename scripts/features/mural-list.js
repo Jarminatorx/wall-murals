@@ -21,7 +21,7 @@ let tell = null;
 let stopRefreshing = null;
 
 /** The first step of a frame. */
-export function refreshList() {
+function refreshList() {
   if (list.refresh()) tell.rebuilt();
 }
 

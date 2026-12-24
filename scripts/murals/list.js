@@ -48,7 +48,7 @@ export function sightFromImage(doc) {
 }
 
 /** Resolved on every read, so a later change to the door's picture shows. */
-export function doorImageOf(doc, image) {
+function doorImageOf(doc, image) {
   return image === DOOR_IMAGE ? (doc.animation?.texture ?? "").trim() : image;
 }
 

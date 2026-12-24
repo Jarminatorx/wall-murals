@@ -14,8 +14,8 @@ export default async function (cases) {
   // The lab (glass-lab-macro.js): 100 px a square, 5 ft; 20 px a foot. The scene 1500 × 1200.
   const ft = 20, W = 1500, H = 1200, P = 450, S = W / P, PH = Math.round(H / S);
   const plain = [[200, 550], [950, 1300]].map(([a, c]) => ({ ax: a, ay: 500, bx: c, by: 500, bottom: 0, top: 12 * ft }));
-  const lamp = { x: 818, y: 114, z: 19 * ft, dim: 1264, bright: 800 };   // the user's diagnose: the lamp at 380 px (19 ft)
-  const eye = { x: 750, y: 750, z: 14.45 * ft };   // the user's token, raised 10 ft (Token#losHeight 14.45)
+  const lamp = { x: 818, y: 114, z: 19 * ft, dim: 1264, bright: 800 };
+  const eye = { x: 750, y: 750, z: 14.45 * ft };   // a token raised 10 ft
   const list = cases ?? [
     { title: "As set: Gain 1, darkness 0.85", eye },
     { title: "Gamma 0.3", eye, look: { alphaGamma: 0.3 } },

@@ -18,7 +18,7 @@ const parts = { node: null, isolate: null, hold: null };
 let drawn = false;
 
 /** For the fog only: where Frost × density is above the threshold, the shader counts the texel as solid (uFogCut). */
-export function fogLook(mural, threshold) {
+function fogLook(mural, threshold) {
   if (threshold >= 1 || !(mural.frostSeen > threshold)) return mural;
   return { ...mural, look: { ...mural.look, fogFrost: mural.frostSeen, fogThr: threshold } };
 }

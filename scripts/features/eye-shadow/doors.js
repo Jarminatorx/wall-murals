@@ -52,7 +52,7 @@ export function drawsDoorSight(wall) {
 }
 
 /** What other modules were last told: the doors covered, and for whose eyes. */
-export const told = { ids: new Set(), viewers: "", announced: new Set() };
+const told = { ids: new Set(), viewers: "", announced: new Set() };
 
 /** Fires doorSightChanged for each door whose cover changed; Slow Doors refreshes perception on it. `draws`: the eye shadow runs. */
 export function tellDoors(draws) {

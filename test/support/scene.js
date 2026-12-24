@@ -58,17 +58,33 @@ export const visibleTokens = page => page.evaluate(() => canvas.tokens.placeable
 
 export const controlToken = (page, name) => page.evaluate(name => { canvas.tokens.placeables.find(t => t.name === name).control(); }, name);
 
-/** The red the canvas shows at scene points, 0 to 1. */
-export const redAt = (page, points) => page.evaluate(points => {
+/** The [red, green, blue] the canvas shows at scene points, each 0 to 1. */
+export const coloursAt = (page, points) => page.evaluate(points => {
   const { renderer, stage } = canvas.app, { gl } = renderer;
   renderer.render(stage);
   renderer.framebuffer.bind(null);
   return points.map(point => {
     const { x, y } = stage.worldTransform.apply(point), pixel = new Uint8Array(4);
     gl.readPixels(Math.round(x * renderer.resolution), gl.drawingBufferHeight - 1 - Math.round(y * renderer.resolution), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-    return pixel[0] / 255;
+    return [...pixel.slice(0, 3)].map(value => value / 255);
   });
 }, points);
+
+/** The red the canvas shows at scene points, 0 to 1. */
+export const redAt = async (page, points) => (await coloursAt(page, points)).map(([red]) => red);
+
+/** Changes the first wall's mural. */
+export const setMural = (page, moduleId, mural) => page.evaluate(([id, mural]) => canvas.walls.placeables[0].document.update({ [`flags.${id}.mural`]: mural }), [moduleId, mural]);
+
+export const diagnose = (page, moduleId) => page.evaluate(id => game.modules.get(id).api.debug.diagnose(), moduleId);
+
+export const isExplored = (page, x, y) => page.evaluate(point => canvas.fog.isPointExplored(point), { x, y, elevation: 0 });
+
+/** The senses of the first wall's own edge, and of the sight edges that murals added. */
+export const muralEdges = (page, moduleId) => page.evaluate(id => {
+  const { edge } = canvas.scene.walls.contents[0];
+  return { sight: edge.sight, light: edge.light, added: [...canvas.level.edges.values()].filter(({ id: key }) => key.startsWith(`${id}.`)).map(({ sight }) => sight) };
+}, moduleId);
 
 /** Clear, but for a solid strip up its middle, `share` of its width. */
 export const stripPicture = (page, share) => page.evaluate(share => {

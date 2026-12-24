@@ -1,3 +1,13 @@
+import { setSetting } from "./scene.js";
+
+/** Slow Doors, or else Wall Profile, saves each change of the wall window as it is made. With both off, a value stays in the window until Update Wall. */
+export async function saveAsMade(page, on) {
+  await setSetting(page, "slow-doors", "liveWallConfig", on);
+  await setSetting(page, "wall-profile", "applyImmediately", on);
+}
+
+export const closeWindows = page => page.evaluate(() => Promise.all([...foundry.applications.instances.values()].filter(app => app.id === "wm-preview" || app.document?.documentName === "Wall").map(app => app.close())));
+
 /** Opens the first wall's window and returns ways to read and set its fields. */
 export async function openWallWindow(page, moduleId) {
   const id = await page.evaluate(async () => {

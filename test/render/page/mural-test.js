@@ -5,7 +5,6 @@ export default async function (L) {
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);
   const g = L.grid.size, pxPerFt = g / L.grid.distance;
-  // Images as murals.js loads them: the stacked thickened copies and the blurred copies.
   const load = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(src); i.src = "http://t/" + src; });
   const textures = new Map();
   const textureOf = async src => {
@@ -23,13 +22,11 @@ export default async function (L) {
     textures.set(src, { t, aspect: w / h });
     return textures.get(src);
   };
-  // The murals, as murals.js makes them from these flags (closed doors: core's leaves at rest).
   const murals = [];
   for (const w of [...L.stations.map(s => s.wall), L.stone.wall]) {
     const src = w.mural.image === "@door" ? w.door.texture : w.mural.image;
     const { t, aspect } = await textureOf(src);
     const [ax, ay, bx, by] = w.c.map(v => v * g), len = Math.hypot(bx - ax, by - ay);
-    // Height from the image (0.8.0), as murals.js: as tall as the image is for the wall's length.
     const top = w.mural.fit === "height" && !w.door ? w.bottom + len / pxPerFt / aspect : w.top;
     const look = G.placeLook(G.lookFrom(w.mural), len / ((top - w.bottom) * pxPerFt), aspect);
     const pieces = w.door ? G.coreDoorLeaves({ c: [ax, ay, bx, by], ds: 0, animation: w.door }, 1) : [{ segment: [ax, ay, bx, by], u: [0, 1] }];
@@ -46,8 +43,7 @@ export default async function (L) {
   for (const l of lamps) {
     const r = l.dim * pxPerFt;
     let rig = G.pointRig({ x: l.x * g, y: l.y * g, z: l.elevation * pxPerFt, floor: 0, radius: r });
-    if (l.bulb) rig = { ...rig, bulb: Math.min(l.bulb / 2 * g, 0.95 * r) };   // as murals.js reads Penumbra's Bulb size
-    // Turned to face this lamp (0.8.0), as murals.js does per light.
+    if (l.bulb) rig = { ...rig, bulb: Math.min(l.bulb / 2 * g, 0.95 * r) };
     const items = murals.map(x => ({ m: x.face ? G.faceLight(x.m, rig) : x.m, t: x.t })).filter(x => G.relevant(x.m, rig)).map(x => ({ mural: x.m, texture: x.t, footprint: G.footprint(x.m, rig) }));
     const rect = [rig.x - r, rig.y - r, 2 * r, 2 * r], tw = Math.ceil(2 * r / Q), th = tw;
     const rt = PIXI.RenderTexture.create({ width: tw, height: th });
@@ -60,7 +56,7 @@ export default async function (L) {
       const X = Math.floor(x / Q), Y = Math.floor(y / Q);
       if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
       const k = d < l.bright / l.dim ? 1 : 1 - (d - l.bright / l.dim) / (1 - l.bright / l.dim), o = (j * tw + i) * 4;
-      // 0.18.0: any channel changed (Vivid glass passes bright colour, not a dark shadow).
+      // Any channel: coloured glass passes a bright colour, which no brightness test counts as shade.
       if (Math.min(px[o], px[o + 1], px[o + 2]) < 128) shaded++;
       for (let c = 0; c < 3; c++) light[(Y * W + X) * 3 + c] += k * px[o + c] / 255;
     }

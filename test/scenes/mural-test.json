@@ -1,6 +1,6 @@
 {
   "name": "Wall Murals test",
-  "about": "One booth per test case (test/render/page/look.js): a lamp north of a mural, its shadow falling south. Grid 100 px = 5 ft. Bulbs are Penumbra's (soft shadows); without Penumbra the shadows are hard.",
+  "about": "One booth per test case (test/render/page/look.js): a lamp north of a mural, its shadow falling south. Grid 100 px = 5 ft. Bulbs are Penumbra's (soft shadows).",
   "grid": {
     "size": 100,
     "distance": 5,
@@ -113,7 +113,7 @@
     },
     {
       "title": "4 · Window in a solid wall",
-      "about": "20 × 10 ft wall, Fit, Scale 0.5: a window in the middle; Fill grey at Transparency 0 round it. Bulb 1. Sight from the image (0.12.0): the wall blocks sight except through the window at eye level (turn on Token Vision, put a token south of it).",
+      "about": "20 × 10 ft wall, Fit, Scale 0.5: a window in the middle; Fill grey at Transparency 0 round it. Bulb 1. Sight from the image: the wall blocks sight except through the window at eye level (turn on Token Vision, put a token south of it).",
       "label": [
         36.4,
         0.3
@@ -150,7 +150,7 @@
     },
     {
       "title": "5 · Glass: a blue frosted, rippled pane",
-      "about": "As 4, with Glass on (0.13.0): Tint #7090d0 at Strength 0.5, Frost 0.4, Ripple 0.4. The light through it is tinted, softer further out and wobbles; with Token Vision on, a token south of it sees the far side tinted, blurred and bent through the window.",
+      "about": "As 4, with Tint #7090d0, Frost 0.4 and Ripple 0.4. The light through it is tinted, softer further out and wobbles; with Token Vision on, a token south of it sees the far side tinted, blurred and bent through the window.",
       "label": [
         0.4,
         12.3
@@ -174,9 +174,7 @@
           "fillColor": "#000000",
           "fillTransparency": 0,
           "sight": "image",
-          "glassOn": true,
           "tint": "#7090d0",
-          "tintStrength": 0.5,
           "frost": 0.4,
           "ripple": 0.4
         }

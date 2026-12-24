@@ -22,7 +22,7 @@ export function viewers() {
 export const viewer = () => viewers()[0] ?? null;
 
 /** An elevation, in scene units. `token` null: an eye on the viewed level's floor. */
-export const eyeLevelOf = token => (token ? eyeOf(token) : floorOf() + DEFAULT_EYE * gridDistance());
+const eyeLevelOf = token => (token ? eyeOf(token) : floorOf() + DEFAULT_EYE * gridDistance());
 
 export const eyeLevel = () => eyeLevelOf(viewer());
 

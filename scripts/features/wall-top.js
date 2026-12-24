@@ -19,7 +19,7 @@ function imageTopOf(doc, f, onLoad) {
 }
 
 /** The active GM's client saves. The save returns through updateWall with the same top, which ends the loop. */
-export function syncImageTop(doc) {
+function syncImageTop(doc) {
   if (!doc?.id || isGone(doc) || !heightsApply(doc.parent)) return;
   const gm = game.users?.activeGM;
   if (gm ? !gm.isSelf : !game.user?.isGM) return;

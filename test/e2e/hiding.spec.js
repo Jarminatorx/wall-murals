@@ -1,5 +1,5 @@
 import { test, expect } from "foundry-test";
-import { openScene, deleteScenes, plainPicture, solidPicture, stripPicture, visibleTokens, controlToken } from "../support/scene.js";
+import { openScene, deleteScenes, halfPicture, plainPicture, solidPicture, stripPicture, visibleTokens, controlToken } from "../support/scene.js";
 
 const muralWall = (moduleId, c, mural) => ({ c, flags: { [moduleId]: { mural: { sight: "image", ...mural } }, "wall-profile": { bottom: 0, top: 20 } } });
 const DAYLIGHT = { tokenVision: true, environment: { globalLight: { enabled: true } } };
@@ -58,4 +58,16 @@ test("a mural that turns hides tokens from the point its viewer leans to", async
   const leanY = () => gmPage.evaluate(() => game.modules.get("wall-profile").api.leanPoint(canvas.tokens.controlled[0].vision).y);
   await expect.poll(leanY).toBeCloseTo(533, 0);
   await expect.poll(() => visibleTokens(gmPage)).toEqual(["left", "viewer"]);
+});
+
+test("the icon of a door behind the solid part is hidden, and that of the mural's own door is not", async ({ gmPage, moduleId }) => {
+  const image = await halfPicture(gmPage), door = c => ({ c, door: 1, flags: { "wall-profile": { bottom: 0, top: 6 } } });
+  await openScene(gmPage, {
+    ...DAYLIGHT,
+    walls: [{ ...muralWall(moduleId, [400, 500, 1000, 500], { image }), door: 1 }, door([500, 250, 600, 250]), door([800, 250, 900, 250])],
+    tokens: [{ name: "viewer", x: 650, y: 750, sight: { enabled: true, range: 1000 } }]
+  });
+  const icons = () => gmPage.evaluate(() => canvas.walls.placeables.map(({ doorControl }) => doorControl.isVisible));
+  await controlToken(gmPage, "viewer");
+  await expect.poll(icons).toEqual([true, false, true]);
 });

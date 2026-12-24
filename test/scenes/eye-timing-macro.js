@@ -1,12 +1,9 @@
-// Wall Murals: eye shadow timing (0.15.1), for Slow Doors' image bars.
+// Wall Murals: eye shadow timing.
 // Paste into a Script macro. Before running it:
 //   - a wall with a mural and Sight from the image (a window, a grille) on screen, Eye shadows on;
 //   - a token with vision selected (it's the viewer), and a few other tokens on screen;
 //   - your usual window size and frame cap (Settings → Core → Maximum Framerate).
-// Run it, then walk the selected token past the mural with the keyboard for the whole ~20 s.
-// Four 5 s phases: asNow (redrawn only when something changes), everyFrame (redrawn every frame, as a moving
-// door would ask), paced (30 a second, as slowDoors.edgesChanged), gpu (every frame, timed with the GPU: its fps
-// is lowered by the timing itself, read its paintMs). Then a bench of testVisibility per token.
+// Run it, then walk the selected token past the mural with the keyboard for the whole ~20 s. timeEyeShadow describes the phases.
 // The report goes to the console (F12) and to a whisper to you: copy the JSON from either.
 (async () => {
   const api = game.modules.get("wall-murals")?.api;
