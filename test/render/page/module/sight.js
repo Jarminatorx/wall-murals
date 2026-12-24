@@ -1,4 +1,4 @@
-import { start } from "./start.js";
+import { start, addWall } from "./start.js";
 
 export default async function () {
   const { M, out, check, image, walls, wallDoc, mural, at } = await start();
@@ -7,13 +7,9 @@ export default async function () {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const until = async (f, ms = 2000) => { const t0 = performance.now(); while (!f() && performance.now() - t0 < ms) await sleep(20); return f(); };
     foundry.canvas.geometry = { edges: { Edge: class { constructor(a, b, o = {}) { Object.assign(this, { a, b, ...o }); } } } };
-    const edges = new Map(); let refreshed = 0;
-    edges.refresh = () => { refreshed++; };
     const perceived = [];
-    canvas.edges = edges;
+    const { edges } = canvas;
     canvas.perception = { update: o => perceived.push(o) };
-    canvas.tokens = { controlled: [], placeables: [] };
-    canvas.scene.walls = { get: id => walls.find(w => w.document.id === id)?.document, *[Symbol.iterator]() { yield* walls.map(w => w.document); } };
     // A 20 × 10 ft stone wall (400 px at 20 px a foot) with a diamond window in its middle (as the geometry test).
     const wc = document.createElement("canvas"); wc.width = 128; wc.height = 64;
     const wg = wc.getContext("2d");
@@ -21,26 +17,19 @@ export default async function () {
     wg.globalCompositeOperation = "destination-out"; wg.beginPath(); wg.moveTo(64, 0.2 * 64); wg.lineTo(64 + 0.15 * 128, 32); wg.lineTo(64, 0.8 * 64); wg.lineTo(64 - 0.15 * 128, 32); wg.closePath(); wg.fill();
     const win = wc.toDataURL("image/png");
     const sw = wallDoc("s1", [0, 1000, 400, 1000], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } });
-    const own = { id: "s1", a: { x: 0, y: 1000 }, b: { x: 400, y: 1000 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0, object: { document: sw } };
-    edges.set("s1", own);
-    walls.push({ document: sw });
+    sw.light = 0; sw.edge.light = 0;
+    const own = sw.edge;
+    addWall(walls, sw);
     Hooks.callAll("canvasReady");
-    const piecesNow = () => [...edges.values()].filter(e => e._pwmPiece);
+    const piecesNow = () => [...edges.values()].filter(e => e.id.startsWith("penumbra-wall-murals."));
     await until(() => piecesNow().length >= 2);
     const ps = piecesNow().sort((p, q) => p.a.x - q.a.x);
-    check("sight: the wall's own edge lets sight by (this client)", own.sight === 0 && own._pwmSight === 20, JSON.stringify([own.sight, own._pwmSight]));
+    check("sight: the wall's own edge lets sight by (this client)", own.sight === 0, JSON.stringify([own.sight]));
     // No token: eyes at the floor + 0.9 squares (4.5 ft of 10: row 0.55): the diamond is open 0.375–0.625 of the wall.
     check("sight: two blocking pieces either side of the window", ps.length === 2 && ps.every(p => p.sight === 20 && p.light === 0 && p.move === 0 && p.sound === 0) && Math.abs(ps[0].b.x - 150) < 10 && Math.abs(ps[1].a.x - 250) < 10, JSON.stringify(ps.map(p => [p.a.x, p.b.x, p.sight])));
-    await until(() => refreshed > 0 && perceived.some(o => o.initializeVision));   // the refresh comes on the next frame
-    check("sight: vision refreshed (edges, then perception)", refreshed > 0 && perceived.some(o => o.initializeVision));
+    await until(() => perceived.some(o => o.initializeVision));   // the refresh comes on the next frame
+    check("sight: vision refreshed", perceived.some(o => o.initializeVision));
     check("sight: no flags v14 calls obsolete (refreshEdges)", perceived.every(o => !("refreshEdges" in o)));
-    // 0.75.1: with v14's getEdges (it works the intersections out itself) the deprecated refresh isn't called.
-    edges.getEdges = () => [];
-    const r0 = refreshed, p0 = perceived.length;
-    Hooks.callAll("canvasReady");
-    await until(() => perceived.length > p0);
-    check("0.75.1 sight: no CanvasEdges#refresh where getEdges is (v14), vision still refreshed", refreshed === r0 && perceived.length > p0, JSON.stringify([refreshed, r0, perceived.length, p0]));
-    delete edges.getEdges;
     check("sight: the API gives the runs", game.modules.get("penumbra-wall-murals").api.sightOf(sw)?.runs?.map(r => r.kind).join() === "block,open,block");
     // A tall token (eyes over the wall's 10 ft top): no pieces, all seen past.
     const tok = { document: { elevation: 8, width: 1, height: 1, flags: {}, sight: { enabled: true } }, isOwner: true };
@@ -56,56 +45,51 @@ export default async function () {
     // Back to As the wall: the wall's own sight back, no pieces.
     sw.flags["penumbra-wall-murals"].mural.sight = "wall";
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { sight: "wall" } } } });
-    await until(() => own._pwmSight === undefined);
-    check("sight: As the wall again: its own sight back, no pieces", own.sight === 20 && own._pwmSight === undefined && piecesNow().length === 0);
+    await until(() => own.sight === 20);
+    check("sight: As the wall again: its own sight back, no pieces", own.sight === 20 && piecesNow().length === 0);
     // 0.66.0 (found live): Alpha Lift 1, nothing lets light by: the wall's own edge stops light (this client); back at 0.
     perceived.length = 0;
     sw.flags["penumbra-wall-murals"].mural.alphaLift = 1; sw.flags["penumbra-wall-murals"].mural.sight = "image";
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { alphaLift: 1, sight: "image" } } } });
     await until(() => own.light === 20);
     await sleep(80);
-    check("0.67 sight: a mural letting nothing by keeps its wall's own sight (no pieces, no eye shadow)", own.sight === 20 && own._pwmSight === undefined && piecesNow().length === 0 && M.solidSight(sw), JSON.stringify([own.sight, own._pwmSight, piecesNow().length]));
+    check("0.67 sight: a mural letting nothing by keeps its wall's own sight (no pieces, no eye shadow)", own.sight === 20 && piecesNow().length === 0 && M.solidSight(sw), JSON.stringify([own.sight, piecesNow().length]));
     await until(() => perceived.some(o => o.initializeLighting));
-    check("0.66 light: a mural letting no light by stops light on its wall, lighting refreshed", own.light === 20 && own._pwmLight === 0 && perceived.some(o => o.initializeLighting), JSON.stringify([own.light, own._pwmLight, perceived]));
+    check("0.66 light: a mural letting no light by stops light on its wall, lighting refreshed", own.light === 20 && perceived.some(o => o.initializeLighting), JSON.stringify([own.light, perceived]));
     sw.flags["penumbra-wall-murals"].mural.alphaLift = 0;
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { alphaLift: 0 } } } });
-    await until(() => own._pwmLight === undefined);
-    check("0.66 light: the window back (Lift 0): its light put back", own.light === 0 && own._pwmLight === undefined, JSON.stringify([own.light, own._pwmLight]));
+    await until(() => own.light === 0);
+    check("0.66 light: the window back (Lift 0): its light put back", own.light === 0, JSON.stringify([own.light]));
     await until(() => own.sight === 0);
-    check("0.67 sight: the window back: sight from the image again", own.sight === 0 && own._pwmSight === 20, JSON.stringify([own.sight, own._pwmSight]));
+    check("0.67 sight: the window back: sight from the image again", own.sight === 0, JSON.stringify([own.sight]));
     sw.flags["penumbra-wall-murals"].mural.sight = "wall";
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { sight: "wall" } } } });
-    await until(() => own._pwmSight === undefined);
+    await until(() => own.sight === 20);
     // The mural off: the same (a plain wall).
     sw.flags["penumbra-wall-murals"].mural.sight = "image"; sw.flags["penumbra-wall-murals"].mural.enabled = false;
     Hooks.callAll("updateWall", sw, { flags: { "penumbra-wall-murals": { mural: { enabled: false } } } });
     await sleep(120);
     check("sight: mural off, the wall's own sight", own.sight === 20 && piecesNow().length === 0);
-    // 0.13.3: v14 doesn't key a wall's edge by the wall's id (Foundry showed sight doing nothing). Its key is the edge's
-    // own; a Level's collection holds the same edge. Both get the pieces; every copy of the own edge lets sight by.
+    // A wall's one edge stands in the collection of each of its levels, so its pieces do too.
     {
       const sw2 = wallDoc("s2", [0, 1200, 400, 1200], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } });
-      const own2 = { id: "Wall.s2", a: { x: 0, y: 1200 }, b: { x: 400, y: 1200 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0 };
-      const ref2 = { ...own2 };   // the wall's own reference, a separate copy
-      sw2.object = { document: sw2, edge: ref2 }; own2.object = sw2.object;
-      const lvlEdges = new Map(); lvlEdges.set("Wall.s2", own2);
-      canvas.scene.levels = [{ edges: lvlEdges }];
-      edges.set("Wall.s2", own2);
-      walls.push({ document: sw2 });
+      const own2 = sw2.edge, upper = { id: "upper", edges: new Map() };
+      canvas.scene.levels = [canvas.level, upper];
+      addWall(walls, sw2);
       tok.document.elevation = 0; tok.document.flags = {};   // eyes at 4.5 ft: the window's row
       canvas.tokens.controlled = [];
       Hooks.callAll("updateWall", sw2, { flags: { "penumbra-wall-murals": { mural: { sight: "image" } } } });
-      const p2 = E => [...E.values()].filter(e => e._pwmPiece && e.id.includes(".s2."));
+      const p2 = E => [...E.values()].filter(e => e.id.startsWith("penumbra-wall-murals.") && e.id.includes(".s2."));
       await until(() => p2(edges).length >= 2);
-      check("sight (v14 keys): the edge found by its own id, its sight let by", own2.sight === 0 && own2._pwmSight === 20 && ref2.sight === 0, JSON.stringify([own2.sight, ref2.sight]));
-      check("sight (v14 keys): pieces either side of the window, in the Level's collection too", p2(edges).length === 2 && p2(lvlEdges).length === 2 && p2(edges).every(e => p2(lvlEdges).includes(e)));
+      check("sight (v14 keys): the wall's one edge lets sight by", own2.sight === 0, own2.sight);
+      check("sight (v14 keys): pieces either side of the window, in the Level's collection too", p2(edges).length === 2 && p2(upper.edges).length === 2 && p2(edges).every(e => p2(upper.edges).includes(e)));
       sw2.flags["penumbra-wall-murals"].mural.sight = "wall";
       Hooks.callAll("updateWall", sw2, { flags: { "penumbra-wall-murals": { mural: { sight: "wall" } } } });
-      await until(() => own2._pwmSight === undefined);
-      check("sight (v14 keys): As the wall again, every copy back", own2.sight === 20 && ref2.sight === 20 && p2(edges).length === 0 && p2(lvlEdges).length === 0);
+      await until(() => own2.sight === 20);
+      check("sight (v14 keys): As the wall again, its own sight back", own2.sight === 20 && p2(edges).length === 0 && p2(upper.edges).length === 0);
       walls.splice(walls.findIndex(w => w.document === sw2), 1);
-      edges.delete("Wall.s2");
-      canvas.scene.levels = undefined;
+      edges.delete(own2.id);
+      canvas.scene.levels = [canvas.level];
     }
     // A door: not yet (its edges are Slow Doors').
     delete sw.flags["penumbra-wall-murals"].mural.enabled; sw.door = 1;
@@ -121,7 +105,7 @@ export default async function () {
     Hooks.callAll("deleteWall", sw);
     check("sight: a deleted wall's pieces go", piecesNow().length === 0);
     // The sheet: a Sight select in Image; on a door it's locked; the card draws the eye line (green in the window).
-    walls.push({ document: sw });
+    addWall(walls, sw);
     const sf = document.createElement("form");
     sf.innerHTML = `<fieldset><select name="light"><option value="0" selected>None</option></select><select name="door"><option value="0" selected>None</option><option value="1">Door</option></select></fieldset><footer class="form-footer"></footer>`;
     document.body.append(sf);
@@ -177,7 +161,7 @@ export default async function () {
   {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const ghost = wallDoc("ghost", [0, 2000, 300, 2000], { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } });
-    walls.push({ document: ghost });
+    addWall(walls, ghost);
     Hooks.callAll("createWall", ghost);
     M.flush();
     check("ghost: a new wall's mural is listed", M._test.currentMurals().some(e => e.wall === "ghost"));
@@ -201,9 +185,7 @@ export default async function () {
     wg.globalCompositeOperation = "destination-out"; wg.beginPath(); wg.moveTo(64, 0.2 * 64); wg.lineTo(64 + 0.15 * 128, 32); wg.lineTo(64, 0.8 * 64); wg.lineTo(64 - 0.15 * 128, 32); wg.closePath(); wg.fill();
     const mural = { image: wc.toDataURL("image/png"), sight: "image", tint: "#80c0ff" };
     const gw = wallDoc("g1", [0, 1400, 400, 1400], { "penumbra-wall-murals": { mural }, "wall-profile": { bottom: 0, top: 10 } });
-    const own = { id: "g1", a: { x: 0, y: 1400 }, b: { x: 400, y: 1400 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0, object: { document: gw } };
-    edges.set("g1", own);
-    walls.push({ document: gw });
+    addWall(walls, gw);
     const tok = { document: { elevation: 0, width: 1, height: 1, flags: {}, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 200, y: 1600 } }, center: { x: 200, y: 1600 } };
     canvas.tokens.controlled = [tok];
     Hooks.callAll("controlToken", tok, true);
@@ -223,7 +205,7 @@ export default async function () {
     // Frosted (0.7): sight through the window is Limited (shapes, no detail).
     mural.frost = 0.7;
     Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { frost: 0.7 } } } });
-    const lim = () => [...edges.values()].filter(e => e._pwmPiece && e.id.includes(".g1.") && e.sight === 10);
+    const lim = () => [...edges.values()].filter(e => e.id.startsWith("penumbra-wall-murals.") && e.id.includes(".g1.") && e.sight === 10);
     await until(() => lim().length === 1);
     check("glass: frosted, sight through the window is Limited", lim().length === 1 && Math.abs(lim()[0].a.x - 150) < 12, JSON.stringify(lim().map(e => [e.a.x, e.b.x, e.sight])));
     check("glass: frosted, the API says so", api.sightOf(gw)?.frosted === true && api.sightOf(gw).runs.map(x => x.kind).join() === "block,limited,block");
@@ -235,14 +217,14 @@ export default async function () {
     check("glass: no Tint or Frost: no view, the window open, still see-through", api.tintsLight(gw) === true && regs().length === 0 && lim().length === 0);
     // 0.19.0: no image, no mural (no plain pane).
     const pane = wallDoc("p1", [600, 1400, 800, 1400], { "penumbra-wall-murals": { mural: { image: "", tint: "#ff0000" } }, "wall-profile": { bottom: 0, top: 10 } });
-    walls.push({ document: pane });
+    addWall(walls, pane);
     Hooks.callAll("updateWall", pane, { flags: { "penumbra-wall-murals": { mural: { tint: "#ff0000" } } } });
     await sleep(60);
     check("glass: no image is no mural (0.19.0: no plain pane)", !M._test.currentMurals().some(e => e.wall === "p1") && api.tintsLight(pane) === false);
     // 0.13.1: a Slow Doors door with Mural glass: Slow Doors still draws its view until its handshake says otherwise.
     const gdoor = wallDoc("gd", [600, 1600, 800, 1600], { "penumbra-wall-murals": { mural: { image: mural.image, tint: "#ff0000" } }, "wall-profile": { bottom: 0, top: 10 } });
     gdoor.door = 1; gdoor.ds = 0;
-    walls.push({ document: gdoor });
+    addWall(walls, gdoor);
     canvas.tokens.controlled = [{ ...tok, vision: { data: { x: 700, y: 1800 } }, center: { x: 700, y: 1800 } }];
     const sdWas = mods["slow-doors"];
     mods["slow-doors"] = { active: true, api: { doorPieces: () => null } };
@@ -260,14 +242,14 @@ export default async function () {
     check("glass view: no viewer, none", M._test.glassRegions().length === 0);
     walls.splice(walls.findIndex(w => w.document === pane), 1);
     walls.splice(walls.findIndex(w => w.document === gw), 1);
-    edges.delete("g1");
+    edges.delete(gw.edge.id);
     Hooks.callAll("deleteWall", gw);
     // The sheet (0.19.0): Alpha (Invert, Lift, Gain) and Effects (Frost %, Ripple %); Ripple makes the card play.
     const gform = document.createElement("form");
     gform.innerHTML = `<fieldset><select name="light"><option value="20" selected>Normal</option><option value="0">None</option></select></fieldset><footer class="form-footer"></footer>`;
     document.body.append(gform);
     const gdoc = wallDoc("g2", [0, 0, 200, 0], { "penumbra-wall-murals": { mural: { image: "", enabled: false } } });
-    walls.push({ document: gdoc });
+    addWall(walls, gdoc);
     Hooks.callAll("renderWallConfig", { document: gdoc, element: gform, setPosition() {} }, gform);
     const rows = key => [...gform.querySelectorAll(`[data-pwm-key="${key}"] .pwm-grid > .pwm-row`)].map(r => r.textContent.trim().replace(/\s+/g, " ").split(" ")[0].split(".").pop());
     check("sheet: Alpha's rows: Gain, Gamma, Lift, Invert (0.39.0)", rows("pwm:alpha").join() === "AlphaGain,AlphaGamma,AlphaLift,AlphaInvert", rows("pwm:alpha").join());

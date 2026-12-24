@@ -4,6 +4,7 @@
  */
 
 import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE } from "./core/ids.js";
+import { errorOnce } from "./core/report.js";
 import { LOOK_FLAGS, LOOK_VERSION, MURAL_FLAGS, PATTERN_FLAGS, SWAY_FLAGS, WALL_FLAGS } from "./core/flag-schema.js";
 import { LOOK_DEFAULTS, rippleUnsized } from "./core/look/look.js";
 import { oldRippleSize } from "./core/look/motion.js";
@@ -16,6 +17,7 @@ import { kit } from "./panel-kit.js";
 import { pv, PREVIEW_CSS } from "./preview-window.js";
 import { cardEye } from "./mural-sight.js";
 import { muralField as field, swayField, savedMural, savedMotion } from "./host/flags.js";
+import { gridDistance } from "./host/canvas.js";
 import { slowDoorsRuns, barsImageOf, slowDoorsSections } from "./host/slow-doors.js";
 import { wallHeightFields } from "./host/heights.js";
 
@@ -160,19 +162,19 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const form = root.tagName === "FORM" ? root : root.querySelector("form") ?? root;
     const ctl = pv.control(app);
     // v14 keeps the window element across re-renders, so the last render's listeners would pile up on it.
-    try { app._pwmCleanup?.(); } catch { /* a failed cleanup must not stop the new section */ }
+    app._pwmCleanup?.();
     const ac = new AbortController(), sig = { signal: ac.signal };
     const saved = savedMural(doc) ?? {};
     // A Ripple saved before `blend` 5 has no size: its waves were a third of the wall's height. The sheet shows that
     // size in grid squares and saves it.
     const f = { ...saved };
     if (rippleUnsized(f)) {
-      const h = sizeOf?.(doc, { ...f, door: Number(doc.door) > 0 })?.height, g = Number(canvas?.scene?.grid?.distance) || 5;
+      const h = sizeOf?.(doc, { ...f, door: Number(doc.door) > 0 })?.height, g = gridDistance();
       if (h > 0) f.rippleSize = Math.round(oldRippleSize(h / g) * 100) / 100;
     }
     const isDoorWall = () => Number(form.querySelector('select[name="door"]')?.value ?? doc.door) > 0;
     const sw = savedMotion(doc)?.sway ?? {};
-    const units = esc(canvas?.scene?.grid?.units || "ft");
+    const units = esc(canvas.scene.grid.units);
     const door = Number(doc.door) > 0;
     const on = enabledOf(saved);
     injectCSS();
@@ -333,8 +335,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); sync3d(); placeSection(form, section); kit.refit(app); }, sig);
 
     // The mural casts the shadow itself, so the wall must let light through. Turning it off restores the restriction.
-    const SENSE = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
-    const NONE = SENSE.NONE ?? 0, NORMAL = SENSE.NORMAL ?? 20;
+    const { NONE, NORMAL } = CONST.EDGE_SENSE_TYPES;
     const enable = section.querySelector(".pwm-legend-toggle");
     let lightBefore = null;
     const setLight = v => {
@@ -462,7 +463,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       // The shadows use the same clock and per-wall phase, so the card moves in step with them.
       const t = m.on && Number.isFinite(now) ? fx.fxTime({ now, id: doc.id }) : null;
       const sway = t !== null && size.length > 0 ? swayOffset(m.sway, t * 1000, phase) / size.length : 0;
-      const gridUnits = Number(canvas?.scene?.grid?.distance) || 5;
+      const gridUnits = gridDistance();
       const sight = sightOf?.(doc, { ...values, ...editedHeights(), door: isDoorWall() }) ?? null;
       return { opts: { pixels, look, length: size.length, height: size.height, band: size.band, t, sway, gridUnits, sight }, size, moving: m.on, values };
     };
@@ -475,7 +476,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const maskHook = Hooks.on("penumbraWallMurals.maskChanged", () => { if (section.isConnected) statusSoon(); });
     // The eye line follows the selected token's eyes. These hooks fire often, so the card redraws only when they move.
     let eyeWas = null;
-    const eyeKey = () => { try { const c = cardEye(); return `${c.token?.document?.id ?? c.token?.id ?? ""}:${Number(c.eye ?? 0).toFixed(3)}`; } catch { return null; } };
+    const eyeKey = () => { const { token, eye } = cardEye(); return `${token?.document.id ?? ""}:${eye.toFixed(3)}`; };
     const eyeCheck = () => { if (!section.isConnected) return; const k = eyeKey(); if (k !== eyeWas) { eyeWas = k; ctl.changed(); } };
     eyeWas = eyeKey();
     const eyeHooks = ["controlToken", "updateToken", "refreshToken", "canvasLevelChanged"].map(h => [h, Hooks.on(h, () => eyeCheck())]);
@@ -528,17 +529,11 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     app.setPosition?.({ height: "auto" });
     kit.keepScroll(app, root);
   } catch (err) {
-    console.error(`${MODULE_ID} | failed to add the Mural section to the wall sheet`, err);
+    errorOnce("wall-sheet.section", "the wall window has no Mural section: it failed", err);
   }
 }
 
-async function confirmReset() {
-  const D = globalThis.foundry?.applications?.api?.DialogV2;
-  try {
-    if (D?.confirm) return !!(await D.confirm({ window: { title: L("ResetTitle") }, content: `<p>${L("ResetWarning")}</p>`, rejectClose: false, modal: true }));
-  } catch { /* fall through */ }
-  return globalThis.confirm ? globalThis.confirm(L("ResetWarning")) : true;
-}
+const confirmReset = () => foundry.applications.api.DialogV2.confirm({ window: { title: L("ResetTitle") }, content: `<p>${L("ResetWarning")}</p>`, modal: true });
 
 function setFields(form, values) {
   for (const [k, v] of Object.entries(values)) {

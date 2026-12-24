@@ -7,6 +7,9 @@ import { tileMode } from "./core/look/placement.js";
 import { DRAW_VERT, DRAW_FRAG, GROUP_FRAG } from "./core/shader/mask.js";
 import { LIGHT_FRONT } from "./core/shadow/edges.js";
 import { bulbSamples, muralRig } from "./core/shadow/rig.js";
+import { multiplyBlend, addBlend } from "./host/blend-modes.js";
+import { sizedTarget, dropTarget, clearsTo } from "./host/gpu.js";
+import { errorOnce } from "./core/report.js";
 import { MAX_SAMPLES } from "./core/shadow/steps.js";
 
 /** fx.js's warp uniforms when nothing warps (mode −1). */
@@ -23,28 +26,6 @@ function bulbUniforms(rig, texture, lightSamples, open = false, invert = false) 
     uBlurLevels: blur ? Math.min(BLUR_LEVELS, blur.rects.length) : 0,
     uBlurPremult: base && base.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1
   };
-}
-
-/** A blend mode that multiplies the mask by the drawing (dst × src), registered once per renderer. */
-export function multiplyBlend(renderer) {
-  if (renderer._penumbraMuralBlend != null) return renderer._penumbraMuralBlend;
-  const gl = renderer.gl, id = 7272;
-  renderer.state.blendModes[id] = [gl.DST_COLOR, gl.ZERO, gl.DST_ALPHA, gl.ZERO];   // rgb × rgb, alpha × alpha
-  const pm = PIXI.utils?.premultiplyBlendMode;
-  if (pm) { pm[0][id] = id; pm[1][id] = id; }
-  renderer._penumbraMuralBlend = id;
-  return id;
-}
-
-/** A blend mode that adds the drawing, alpha too: a line group's sums. */
-function addBlend(renderer) {
-  if (renderer._penumbraMuralAdd != null) return renderer._penumbraMuralAdd;
-  const gl = renderer.gl, id = 7273;
-  renderer.state.blendModes[id] = [gl.ONE, gl.ONE, gl.ONE, gl.ONE];
-  const pm = PIXI.utils?.premultiplyBlendMode;
-  if (pm) { pm[0][id] = id; pm[1][id] = id; }
-  renderer._penumbraMuralAdd = id;
-  return id;
 }
 
 /**
@@ -82,10 +63,10 @@ export function warmUp(renderer) {
         for (const pr of jobs) gl.deleteProgram(pr);
         for (const sh of jobs.shaders ?? []) gl.deleteShader(sh);
         warm.ms = Math.round(performance.now() - t0);
-      } catch (err) { warm.error = String(err); }
+      } catch (err) { warm.error = String(err); errorOnce("warm-up", "the mural shaders compile at the first draw, which may freeze the page for a moment", err); }
     };
     requestAnimationFrame(poll);
-  } catch (err) { warm.error = String(err); }
+  } catch (err) { warm.error = String(err); errorOnce("warm-up", "the mural shaders compile at the first draw, which may freeze the page for a moment", err); }
   return warm;
 }
 
@@ -103,10 +84,8 @@ export class MuralPainter {
 
   /** The scratch texture where a line group adds up, cleared to nothing stopped. */
   scratchFor(tw, th) {
-    if (!this.scratch || this.scratch.destroyed) this.scratch = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 });
-    else if (this.scratch.width !== tw || this.scratch.height !== th) this.scratch.resize(tw, th);
-    const base = this.scratch.baseTexture;
-    if (base.clear?.setValue) base.clear.setValue([0, 0, 0, 0]); else base.clearColor = [0, 0, 0, 0];
+    this.scratch = sizedTarget(this.scratch, tw, th);
+    clearsTo(this.scratch, [0, 0, 0, 0]);
     this.renderer.render(this.empty, { renderTexture: this.scratch, clear: true });
     return this.scratch;
   }
@@ -125,8 +104,7 @@ export class MuralPainter {
 
   paintNow(rt, layout, rig, items, { maxSteps = MAX_SAMPLES, lightSamples = 1, grey = false, supersample = false, eyeSize = 0, sharp = false, paint = false } = {}) {
     const r = this.renderer;
-    const base = rt.baseTexture;
-    if (base.clear?.setValue) base.clear.setValue([1, 1, 1, 1]); else base.clearColor = [1, 1, 1, 1];
+    clearsTo(rt, [1, 1, 1, 1]);
     r.render(this.empty, { renderTexture: rt, clear: true });
     const blend = multiplyBlend(r);
     const [x, y, w, h] = layout.rect;
@@ -191,5 +169,5 @@ export class MuralPainter {
     }
   }
 
-  destroy() { this.program?.destroy?.(); this.groupProgram?.destroy?.(); this.scratch?.destroy?.(true); }
+  destroy() { this.scratch = dropTarget(this.scratch); }
 }

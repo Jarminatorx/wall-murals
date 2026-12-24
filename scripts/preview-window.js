@@ -6,6 +6,7 @@
 import { MODULE_ID, DOOR_IMAGE } from "./core/ids.js";
 import { LOOK_FLAGS } from "./core/flag-schema.js";
 import { LOOK_DEFAULTS } from "./core/look/look.js";
+import { gridDistance } from "./host/canvas.js";
 import { isMuralsField, swayField } from "./host/flags.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
@@ -123,7 +124,7 @@ const handle = {
     const d = e.draw, size = d?.wall;
     if (!size || !(size.length > 0) || !(size.height > 0)) return false;
     const bh = Math.max(1e-6, d.b1 - d.b0);
-    const step = e.shift ? Number(canvas?.scene?.grid?.distance) || 5 : 0.5;
+    const step = e.shift ? gridDistance() : 0.5;
     const patch = {};
     if (e.x) patch.offsetX = round(ctl.num("offsetX") + e.x * step / size.length);
     if (e.y) patch.offsetY = round(ctl.num("offsetY") + e.y * step / (size.height * bh));
@@ -133,10 +134,8 @@ const handle = {
 
 function panel(ctl) {
   // Colour starts folded once per client; its title line shows the values.
-  try {
-    const all = JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? "{}") ?? {};
-    if (!("pwm:pv:colour" in all)) kit.saveCollapsed("pwm:pv:colour", true);
-  } catch { /* storage blocked: the fold is not remembered */ }
+  const folds = JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? "{}");
+  if (!("pwm:pv:colour" in folds)) kit.saveCollapsed("pwm:pv:colour", true);
   const raw = k => ctl.field(k)?.value ?? "";
   const on = k => !!ctl.field(k)?.checked;
   const door = !!ctl.pwm?.isDoor();
@@ -150,7 +149,7 @@ function panel(ctl) {
   const row = (label, hint, control, cls = "") => kit.ui.row(label, hint, control, { cls });
   const now = Object.fromEntries(["fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", ...FX_SHOWN].map(k => [k, raw(k)]));
   const swayRaw = k => ctl.field(swayField(k))?.value ?? "";
-  const units = esc(globalThis.canvas?.scene?.grid?.units || "ft");
+  const units = esc(canvas.scene.grid.units);
   return `
     ${row(L("Image"), L("ImageHint"), `<div class="pwm-panel-img">${image}${door ? `<button type="button" class="pwm-panel-door" data-tooltip="${esc(L("UseDoorImage"))}">${icon("fa-solid fa-door-closed")}</button>` : ""}</div>`)}
     ${kit.ui.sub("pwm:pv:placement", L("PlacementLegend"), placementRows(now, now.fit || "stretch", door))}

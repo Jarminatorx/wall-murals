@@ -1,4 +1,4 @@
-import { start } from "./start.js";
+import { start, addWall } from "./start.js";
 
 export default async function () {
   const { M, out, check, image, walls, wallDoc, mural, P, lights, make, lamp, at, flushAll } = await start();
@@ -64,7 +64,7 @@ export default async function () {
 
   // A missing image: an error, no mural.
   const bad = wallDoc("w2", [300, 600, 700, 600], { "penumbra-wall-murals": { mural: { image: "http://t/missing.png" } } });
-  walls.push({ document: bad });
+  addWall(walls, bad);
   Hooks.callAll("createWall", bad);
   M.flush();
   await Promise.all([...M._test.images.values()].map(e => e.promise));
@@ -90,7 +90,7 @@ export default async function () {
   // ---- 0.8.0: turning to face the light, height from the image, the cost guard, copy / paste ----
   {
     const card = wallDoc("f1", [1100, 700, 1300, 700], { "penumbra-wall-murals": { mural: { image, blend: 2 } }, "wall-profile": { bottom: 0, top: 10 } });
-    walls.push({ document: card });
+    addWall(walls, card);
     Hooks.callAll("createWall", card);
     const side = make("side", { x: 1700, y: 700, dim: 900, elevation: 15 }, { document: { documentName: "AmbientLight", elevation: 15 } });
     flushAll();
@@ -170,12 +170,14 @@ export default async function () {
     Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
     Hooks.off("penumbraWallMurals.maskChanged", onMask);
 
+    const H = await import("/scripts/host/canvas.js");
     // Culling: an animated mural redraws only the lights whose shadows are on screen.
     const realApp = canvas.app;
+    const stageWas = canvas.stage;
     canvas.stage = { scale: { x: 1 }, pivot: { x: 500, y: 500 } };
     const viewApp = { ...realApp, renderer: { screen: { width: 400, height: 400 } } };
     canvas.app = viewApp;
-    const v = M._test.viewRect();
+    const v = H.viewRect(0.1);
     check("cull: the view in world px", v && Math.abs(v[0] - 260) < 1e-6 && Math.abs(v[2] - 480) < 1e-6, v);
     canvas.app = realApp;
     mural.flags["penumbra-wall-murals"].mural.spin = 20;
@@ -198,7 +200,7 @@ export default async function () {
       check("directional: the mask within the view (snapped), not the whole scene", st?.on && r0[0] >= 256 && r0[0] + r0[2] <= 768 && r0[1] + r0[3] <= 768, String(r0));
       canvas.stage.pivot = { x: 505, y: 495 };   // within one snap step (64 px here)
       Hooks.callAll("canvasPan"); flushAll();
-      check("directional: a small pan keeps the mask", String(M._test.stateOf(dirSrc).layout.rect) === String(r0), `${M._test.stateOf(dirSrc).layout.rect} ${M._test.viewRect(0.15)}`);
+      check("directional: a small pan keeps the mask", String(M._test.stateOf(dirSrc).layout.rect) === String(r0), `${M._test.stateOf(dirSrc).layout.rect} ${H.viewRect(0.15)}`);
       canvas.stage.pivot = { x: 1800, y: 1300 };
       Hooks.callAll("canvasPan"); flushAll();
       check("directional: panned away from the murals, off", !M._test.stateOf(dirSrc).on);
@@ -207,7 +209,7 @@ export default async function () {
       check("directional: back, on again", M._test.stateOf(dirSrc).on && String(M._test.stateOf(dirSrc).layout.rect) === String(r0));
       canvas.app = viewApp;
     }
-    canvas.app = realApp; delete canvas.stage;
+    canvas.app = realApp; canvas.stage = stageWas;
     delete mural.flags["penumbra-wall-murals"].mural.spin;
     Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
 
@@ -235,23 +237,19 @@ export default async function () {
 
   // ---- 0.8.1: levels, by core's own rule ----
   {
-    const onLevel = M._test.onLevel, L1 = { id: "L1" }, L2 = { id: "L2" };
-    check("levels: no levels listed, every level", onLevel({ levels: [] }, L1) && onLevel({}, L2));
-    check("levels: listed levels only (array or Set)", onLevel({ levels: ["L1"] }, L1) && !onLevel({ levels: new Set(["L1"]) }, L2));
-    check("levels: core's own test first", onLevel({ levels: ["L1"], includedInLevel: l => l.id === "L2" }, L2) && !onLevel({ includedInLevel: () => false }, L1));
-    check("levels: no level known, every mural", onLevel({ levels: ["L1"] }, null));
+    const L1 = { id: "L1" }, L2 = { id: "L2" }, levelWas = canvas.level;
     // The lamp on level 1, the main mural on level 2 only: no shadow; back on every level: the shadow.
     // No shadow: the mask off (no murals for this light) or clear there.
     const shade = () => (M._test.stateOf(lamp).on ? at(lamp, 500, 560)[0] : 255);
     const before = shade();
-    lamp.level = L1; mural.levels = ["L2"];
+    lamp.level = L1; mural.levels = new Set(["L2"]);
     Hooks.callAll("updateWall", mural, { levels: mural.levels }); flushAll();
     check("levels: a mural on another level casts nothing for this light", shade() > 245 && before < 60, `${before} → ${shade()}`);
-    mural.levels = ["L1"];
+    mural.levels = new Set(["L1"]);
     Hooks.callAll("updateWall", mural, { levels: mural.levels }); flushAll();
     check("levels: on the light's level, it casts", shade() < 60, shade());
     // A light on every level follows the level viewed.
-    delete lamp.level; mural.levels = ["L2"]; canvas.level = L1;
+    delete lamp.level; mural.levels = new Set(["L2"]); canvas.level = L1;
     Hooks.callAll("updateWall", mural, { levels: mural.levels }); Hooks.callAll("lightingRefresh"); flushAll();
     const onL1 = shade();
     canvas.level = L2; Hooks.callAll("lightingRefresh"); flushAll();
@@ -271,7 +269,7 @@ export default async function () {
       check("levels: on every level (none listed), the scene's lowest floor", M.wallHeights(doc).bottom === 0);
       canvas.scene.levels = wasLv;
     }
-    delete canvas.level; mural.levels = [];
+    canvas.level = levelWas; mural.levels = new Set([]);
     Hooks.callAll("updateWall", mural, { levels: [] }); Hooks.callAll("lightingRefresh"); flushAll();
   }
 

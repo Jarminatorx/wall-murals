@@ -5,6 +5,9 @@
 
 import { MODULE_ID } from "./core/ids.js";
 import { savedMural } from "./host/flags.js";
+import { pxPerUnit, gridSize, viewTransform } from "./host/canvas.js";
+import { sizedTarget, dropTarget, keepBefore } from "./host/gpu.js";
+import { errorOnce } from "./core/report.js";
 import { drawsDoorGlass } from "./host/slow-doors.js";
 import { paneTint } from "./core/look/look.js";
 import { castBottom, castTop } from "./core/shadow/mural.js";
@@ -13,14 +16,14 @@ import { throughRegion, frostViewPx } from "./core/sight/through-glass.js";
 
 let deps = null;
 let node = null;
-export const stats = { frames: 0, regions: 0, blurs: 0, lastError: null };
+export const stats = { frames: 0, regions: 0, blurs: 0 };
 
 /** The viewer's eye (world px, z too), or null with no viewer. */
 export function viewer() {
   const t = deps?.viewer();
   if (!t) return null;
   const v = t.vision?.data, c = t.center ?? { x: t.x, y: t.y };
-  const k = deps?.pxPerUnit?.() ?? 1;
+  const k = pxPerUnit();
   return { x: Number.isFinite(v?.x) ? v.x : c.x, y: Number.isFinite(v?.y) ? v.y : c.y, z: (deps?.eyeLevel?.() ?? 0) * k };
 }
 
@@ -65,18 +68,10 @@ export function regions(eye = viewer(), reach = 4000) {
   return out;
 }
 
-/** The view now: screen = world × (a, d) + (tx, ty). */
-function viewTransform() {
-  const st = canvas?.stage;
-  if (!st?.scale?.x) return null;
-  const a = st.scale.x, d = st.scale.y;
-  return { a, d, tx: st.position.x - (st.pivot?.x ?? 0) * a, ty: st.position.y - (st.pivot?.y ?? 0) * d };
-}
-
 /** The most regions one filter takes: more fill another slot. */
 export const MAX_REGIONS = 8;
 /** The soft edge's width in screen px, close to Foundry's own vision blur. */
-const softPx = () => Math.max(3, 2.5 * (Number(canvas?.blur?.strength) || 4));
+const softPx = () => Math.max(3, 2.5 * canvas.blur.strength);
 
 /*
  * The region filter, in two passes. uMode 0 masks the copy to the regions (convex quads) and tints it. Frost blurs
@@ -180,7 +175,6 @@ void main() {
  * draw a broken first frame.
  */
 function makeNode() {
-  const PIXI = globalThis.PIXI;
   class Grab extends PIXI.Container {
     constructor(owner) { super(); this.owner = owner; }
     render(renderer) {
@@ -207,7 +201,7 @@ function makeNode() {
         }
         rts.bind(target ?? null);
         o.grabbed = true;
-      } catch (err) { stats.lastError = `grab: ${err?.message ?? err}`; o.grabbed = false; }
+      } catch (err) { errorOnce("glass-view.grab", "glass shows no Tint or Frost: the picture behind it could not be copied", err); o.grabbed = false; }
     }
   }
   const regionFilter = mode => new PIXI.Filter(undefined, REGION_FRAG, { uView: new Float32Array(4), uQ: new Float32Array(MAX_REGIONS * 8), uTint: new Float32Array(MAX_REGIONS * 3), uCount: 0, uSoft: 1, uMode: mode,
@@ -223,12 +217,9 @@ function makeNode() {
       this.active = false;
     }
     grabTexture(renderer) {
-      const w = renderer.screen.width, h = renderer.screen.height, res = renderer.resolution;
-      if (!this.rt || this.rt.destroyed || this.rt.width !== w || this.rt.height !== h || this.rt.resolution !== res) {
-        try { this.rt?.destroy(true); } catch { /* gone */ }
-        this.rt = PIXI.RenderTexture.create({ width: w, height: h, resolution: res });
-        for (const S of this.slots) S.sprite.texture = this.rt;
-      }
+      const { width, height } = renderer.screen, had = this.rt;
+      this.rt = sizedTarget(this.rt, width, height, { resolution: renderer.resolution });
+      if (this.rt !== had) for (const S of this.slots) S.sprite.texture = this.rt;
       return this.rt;
     }
     slot(i) {
@@ -246,7 +237,7 @@ function makeNode() {
       return this.slots[i];
     }
     render(renderer) {
-      try { this.update(renderer); } catch (err) { stats.lastError = String(err?.message ?? err); this.active = false; }
+      try { this.update(renderer); } catch (err) { errorOnce("glass-view.update", "glass shows no Tint or Frost: its view failed", err); this.active = false; }
       if (!this.active || !(renderer.context?.webGLVersion >= 2)) return;
       super.render(renderer);
       stats.frames++;
@@ -254,12 +245,12 @@ function makeNode() {
     /** This frame's regions, grouped by Frost into slots of at most MAX_REGIONS each. */
     update(renderer) {
       const eye = viewer(), t = viewTransform();
-      const list = eye && t ? regions(eye, Math.max(canvas.dimensions?.width ?? 4000, canvas.dimensions?.height ?? 4000)) : [];
+      const list = eye ? regions(eye, Math.max(canvas.dimensions.width, canvas.dimensions.height)) : [];
       stats.regions = list.length;
       this.active = list.length > 0;
       if (!this.active) { for (const S of this.slots) S.sprite.visible = false; return; }
       this.grabTexture(renderer);
-      const grid = canvas.dimensions?.size ?? 100;
+      const grid = gridSize();
       const groups = new Map();
       for (const r of list) {
         const key = Math.round(r.frost * 20);
@@ -313,8 +304,8 @@ function makeNode() {
       stats.blurs = this.slots.filter(S => S.sprite.visible && S.sprite.filters?.includes(S.blur)).length;
     }
     destroy(o) {
-      try { this.rt?.destroy(true); } catch { /* gone */ }
-      for (const S of this.slots) { S.region?.destroy?.(); S.renorm?.destroy?.(); S.blur?.destroy?.(); }
+      this.rt = dropTarget(this.rt);
+      for (const S of this.slots) { S.region.destroy(); S.renorm.destroy(); S.blur?.destroy(); }
       this.slots = [];
       super.destroy({ children: true, ...(o ?? {}) });
     }
@@ -324,20 +315,12 @@ function makeNode() {
 
 function attach() {
   detach();
-  if (!globalThis.PIXI || !canvas?.stage) return;
   node = makeNode();
   node.name = `${MODULE_ID}.glassView`;
-  // Just under Foundry's interface, so targets, names and bars stay whole. v14 nests the interface group below the
-  // stage's own children, so use its parent. A sorting parent keeps this order at equal zIndex.
-  const iface = canvas.interface, holder = iface?.parent;
-  if (holder && typeof holder.addChildAt === "function") {
-    node.zIndex = iface.zIndex ?? 0;
-    holder.addChildAt(node, Math.max(0, holder.children.indexOf(iface)));
-    return;
-  }
-  // Under the scene transition overlay.
-  const kids = canvas.stage.children, ia = kids.findIndex(c => c?.constructor?.name === "TransitionContainer");
-  canvas.stage.addChildAt(node, ia >= 0 ? ia : kids.length);
+  // Just under Foundry's interface, so targets, names and bars stay whole. Foundry sorts this group, and the order holds at an equal zIndex.
+  const { interface: ui } = canvas;
+  node.zIndex = ui.zIndex;
+  keepBefore(ui.parent, node, ui);
 }
 function detach() { if (node) { node.parent?.removeChild(node); node.destroy(); node = null; } }
 

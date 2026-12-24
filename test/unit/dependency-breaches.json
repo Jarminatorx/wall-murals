@@ -2,23 +2,9 @@
   "layers": [],
   "coreGlobals": [],
   "features": [],
-  "moduleIds": {
-    "mural-eye-shadow.js": 4,
-    "mural-glass-view.js": 1,
-    "murals.js": 4,
-    "wall-sheet.js": 5
-  },
-  "wraps": {
-    "murals.js": 2
-  },
-  "rawFlags": {
-    "mural-glass-view.js": 1,
-    "mural-motion.js": 4,
-    "mural-sight.js": 1,
-    "murals.js": 6,
-    "preview-window.js": 2,
-    "wall-sheet.js": 6
-  },
+  "moduleIds": {},
+  "wraps": {},
+  "rawFlags": {},
   "panelKit": [
     "mural-render.js -> ../kit/fx.js",
     "murals.js -> ../kit/fx.js",

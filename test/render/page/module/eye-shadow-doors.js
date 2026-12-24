@@ -1,8 +1,8 @@
-import { start, startSight } from "./start.js";
+import { start, startSight, addWall } from "./start.js";
 
 export default async function () {
   const { M, G, out, check, renderer, image, walls, wallDoc, mural, at } = await start();
-  startSight(walls);
+  startSight();
   {
     const ES = M._test.eyeTest;
     const vmask = new PIXI.Container(); vmask.renderDirty = false;
@@ -12,7 +12,7 @@ export default async function () {
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
     const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 20 } });
-    walls.push({ document: ew });
+    addWall(walls, ew);
     // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
     const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
     canvas.tokens.controlled = [viewer];
@@ -34,11 +34,9 @@ export default async function () {
     };
     // 0.14.1: while it runs it's the wall's only sight: its own edge lets sight by, no flat pieces on it.
     {
-      const own = { id: "Wall.e1", a: { x: 1200, y: 1200 }, b: { x: 1600, y: 1200 }, sight: 20, light: 0, move: 20, sound: 20, direction: 0 };
-      ew.object = { document: ew, edge: own }; own.object = ew.object;
-      canvas.edges.set("Wall.e1", own);
+      const own = ew.edge;
       Hooks.callAll("updateWall", ew, { flags: { "penumbra-wall-murals": { mural: { sight: "image" } } } });
-      const ep = () => [...canvas.edges.values()].filter(e => e._pwmPiece && e.id.includes(".e1."));
+      const ep = () => [...canvas.edges.values()].filter(e => e.id.startsWith("penumbra-wall-murals.") && e.id.includes(".e1."));
       await sleep(120); ES.update();
       check("eye shadow: running, the wall's sight is its: own edge lets sight by, no flat pieces", ES.state.active && own.sight === 0 && ep().length === 0, JSON.stringify([ES.state.active, own.sight, ep().length]));
       // It can't run (no vision mask): the flat pieces at eye level are back (the disc covers the eyes' row).
@@ -110,7 +108,6 @@ export default async function () {
       game.settings.set("penumbra-wall-murals", "eyeShadow", false);
       check("tokens: Eye shadows off, as Foundry says", vis.testVisibility(behind.center, { object: behind }) === true);
       game.settings.set("penumbra-wall-murals", "eyeShadow", true);
-      canvas.edges.delete("Wall.e1"); delete ew.object;
       for (const e of ep()) canvas.edges.delete(e.id);
     }
     // 0.15.5: image bars on Slow Doors' doors. A door (x 1700–1900 at y 1200) with Sight from the image and @door
@@ -120,10 +117,9 @@ export default async function () {
       const api = game.modules.get("penumbra-wall-murals").api;
       const bars = { id: "bars", c: [1700, 1200, 1900, 1200], door: 1, ds: 0, light: 0, animation: { texture: disc },
         flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } } };
-      walls.push({ document: bars });
+      addWall(walls, bars);
       const sdWas = mods["slow-doors"];
       mods["slow-doors"] = { active: true, api: { doorPieces: d => (d.id === "bars" ? { state: "closed", open: 0, pieces: [{ segment: [1700, 1200, 1900, 1200], u: [0, 1], bottom: 0, top: 10 }] } : null) } };
-      canvas.scene.walls = { get: id => walls.find(w => w.document.id === id)?.document, *[Symbol.iterator]() { yield* walls.map(w => w.document); } };
       const told = [];
       const onTold = d => told.push(d?.id);
       Hooks.on("penumbraWallMurals.doorSightChanged", onTold);
@@ -259,7 +255,7 @@ export default async function () {
         mods["slow-doors"].api.doorPieces = sdPieces;
         Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();
       }
-      check("image bars: no flat sight pieces of ours on the door", ![...(canvas.edges?.values?.() ?? [])].some(e => e._pwmPiece && String(e.id).includes(".bars.")));
+      check("image bars: no flat sight pieces of ours on the door", ![...canvas.edges.values()].some(e => e.id.startsWith("penumbra-wall-murals.") && String(e.id).includes(".bars.")));
       // The setting off: no longer covered, Slow Doors told (its flat bars back).
       told.length = 0;
       game.settings.set("penumbra-wall-murals", "eyeShadow", false); ES.update();
@@ -327,9 +323,9 @@ export default async function () {
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
     ES.update();
     check("eye shadow: Sight as the wall, none from this mural", !ES.plan()?.items?.some(i => i.mural.ax === 1200));
-    delete canvas.masks;
+    canvas.masks = {};
     ES.update();
-    check("eye shadow: no vision mask (another Foundry), nothing, no error", !ES.state.on && !(await import("/scripts/mural-eye-shadow.js")).stats.error);
+    check("eye shadow: no vision mask yet, nothing, no failure", !ES.state.on && !ES.state.failed);
     walls.splice(walls.findIndex(w => w.document === ew), 1);
     canvas.tokens.controlled = [];
   }

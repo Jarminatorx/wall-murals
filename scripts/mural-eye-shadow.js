@@ -10,9 +10,14 @@ import { transmissionAt } from "./core/shadow/ray.js";
 import { pointRig } from "./core/shadow/rig.js";
 import { MAX_SAMPLES } from "./core/shadow/steps.js";
 import { SIGHT } from "./core/sight/runs.js";
-import { MuralPainter, multiplyBlend } from "./mural-render.js";
+import { MuralPainter } from "./mural-render.js";
 import { viewer, viewers, eyeLevelOf } from "./mural-sight.js";
 import { floorUnder, wallBounds, tokenHeight, leanPoint, leanFade } from "./host/heights.js";
+import { errorOnce, failures } from "./core/report.js";
+import { pxPerUnit, gridSize, gridDistance, zoom, sceneRect, viewRect, viewedWalls } from "./host/canvas.js";
+import { alive, sizedTarget, dropTarget, restoreTargetAfter, clearsTo, keepLast, keepAfter } from "./host/gpu.js";
+import { hiddenBlend, multiplyBlend, scaleBlend } from "./host/blend-modes.js";
+import { eachFrame, beforeScreenRender } from "./host/ticker.js";
 import { eyeShadowOn, sightBuild, frostHides } from "./host/settings.js";
 import { slowDoorsRuns, doorPiecesOf, onDoorEdgesChanged } from "./host/slow-doors.js";
 import { wrapPath } from "./host/wrap.js";
@@ -28,47 +33,43 @@ export const EYE_SCREEN = Object.freeze({ minTexel: 0.25, maxSide: 4096, step: 2
 const VIEW_MARGIN = 0.15, VIEW_SNAP = 256;
 
 function screenMask() {
-  const zoom = canvas?.stage?.scale?.x, gl = canvas?.app?.renderer?.gl;
-  let maxSide = EYE_SCREEN.maxSide;
-  try { const m = gl?.getParameter?.(gl.MAX_TEXTURE_SIZE); if (m > 0) maxSide = Math.min(maxSide, m); } catch { /* the default */ }
-  if (!(zoom > 0)) return { ...EYE_MASK, maxSide: Math.min(EYE_MASK.maxSide, maxSide) };
-  const q = Math.floor(4 * Math.log2(1 / zoom) + 1e-6) / 4;
-  return { minTexel: Math.max(EYE_SCREEN.minTexel, 2 ** q), maxSide, step: EYE_SCREEN.step };
+  const { gl } = canvas.app.renderer;
+  const q = Math.floor(4 * Math.log2(1 / zoom()) + 1e-6) / 4;
+  return { minTexel: Math.max(EYE_SCREEN.minTexel, 2 ** q), maxSide: Math.min(EYE_SCREEN.maxSide, gl.getParameter(gl.MAX_TEXTURE_SIZE)), step: EYE_SCREEN.step };
 }
 
 let deps = null;
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null,
   ort: null, overlay: null,     // what each pane lets by, multiplied into the view
   prt: null, paint: null };       // the mural's own colour, added after the overlay
-export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, doorsAnnounced: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
+export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, doorsAnnounced: 0, prerender: 0, edgeRedraws: 0, reattached: 0 };
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
 const isDoor = doc => Number(doc?.door) > 0;
-const gridDist = () => Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 5;
 
 /** At most four: PICK_FRAG and TAKE_FRAG hold four slots and store the eye in quarters. */
 export const MAX_EYES = 4;
 export function eyeRigs() {
-  if (canvas?.visibility?.tokenVision === false) return [];
+  if (!canvas.visibility.tokenVision) return [];
   return viewers().slice(0, MAX_EYES).map(t => eyeRig(t)).filter(Boolean);
 }
 
 /** A token's eye as a lamp, in world px; null with no viewer or with Token Vision off. */
 export function eyeRig(t = viewer()) {
-  if (!t || canvas?.visibility?.tokenVision === false) return null;
-  const k = deps.pxPerUnit(), d = t.document ?? {};
+  if (!t || !canvas.visibility.tokenVision) return null;
+  const k = pxPerUnit(), d = t.document ?? {};
   // The vision source follows the token as it animates.
   const vd = t.vision?.data;
-  const c = Number.isFinite(vd?.x) && Number.isFinite(vd?.y) ? { x: vd.x, y: vd.y } : t.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * (canvas.dimensions?.size ?? 100) / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * (canvas.dimensions?.size ?? 100) / 2 };
+  const c = Number.isFinite(vd?.x) && Number.isFinite(vd?.y) ? { x: vd.x, y: vd.y } : t.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * (gridSize()) / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * (gridSize()) / 2 };
   // The level's floor: with the floor at a raised token's own elevation, a low window would sink under it.
   const floor = Math.min(floorUnder(t.vision), Number(d.elevation) || 0) * k, z = Math.max(eyeLevelOf(t) * k, floor + 1);
-  const dims = canvas.dimensions ?? {}, reach = Math.hypot(dims.width ?? 4000, dims.height ?? 4000);
+  const reach = Math.hypot(canvas.dimensions.width, canvas.dimensions.height);
   return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z }, token: t };
 }
 
 /** Scene units. The token test and the old build look from a disc of this radius; the rebuild draws from a point. */
 export const EYE_RADIUS = 1;
-const eyeSizePx = () => 2 * EYE_RADIUS * (deps?.pxPerUnit?.() ?? 1);
+const eyeSizePx = () => 2 * EYE_RADIUS * pxPerUnit();
 
 /** The eye's diameter for one mural, in world px. It fades with Wall Profile's lean, to a point out of the lean's range. */
 export const eyeSizeAt = (visionSource, doc) => (visionSource ? eyeSizePx() * leanFade(visionSource, doc.c) : 0);
@@ -123,15 +124,14 @@ function piecesMapped(doc) {
 /** For diagnose: why the eye shadow does or doesn't cover each mural door. */
 export function doorReport() {
   if (!deps) return [];
-  const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
   const token = active() ? eyeRig()?.token ?? null : null;
   const out = [];
-  for (const doc of walls) {
+  for (const doc of viewedWalls()) {
     const f = isDoor(doc) ? deps.muralFlags(doc) : null;
     if (!f) continue;
     const covered = !!token && coversDoorSight(doc.id, token);
     const why = covered ? "covered" : f.sight !== "image" ? "Sight isn't From the image" : !slowDoorsRuns() ? "Slow Doors is off" : !barsPicture(doc, f) ? "no Image on the door's mural"
-      : state.failed ? `eye shadow failed: ${stats.error}` : !active() ? "eye shadow not running (setting, viewer or vision mask)"
+      : state.failed ? "the eye shadow failed (see failures)" : !active() ? "eye shadow not running (setting, viewer or vision mask)"
       : !deps.imageSrc(doc, f) ? "no picture (@door or @bars has none for this door)" : !piecesMapped(doc) ? "a piece Slow Doors gives no picture slice (u) for" : "not cast now (its image loading, or no leaf in the doorway)";
     out.push({ wall: doc.id, image: f.image ?? null, picture: barsPicture(doc, f), covered, viewer: token?.document?.id ?? token?.id ?? null, why });
   }
@@ -140,17 +140,18 @@ export function doorReport() {
 
 /** For the glass view, which frosts only what is seen, so that Frost leaves the shadow's edge sharp. `rect` is world px. */
 export function seenMask() {
-  if (!deps || state.failed || !state.rt || state.rt.destroyed || !state.layout || !active()) return null;
+  if (!deps || state.failed || !alive(state.rt) || !active()) return null;
   return { texture: state.rt, rect: state.layout.rect, cut: SIGHT.limited };
 }
 
 /** For the glass view, which blurs the view without the overlay and lays the overlay back sharp. `rect` is world px. */
 export function overlayMask() {
-  if (!deps || state.failed || !state.ort || state.ort.destroyed || !state.layout || !active() || debugFlags.overlay === false) return null;
-  return { texture: state.ort, rect: state.layout.rect, paint: state.paintOn && state.prt && !state.prt.destroyed ? state.prt : null };
+  if (!deps || state.failed || !alive(state.ort) || !active() || debugFlags.overlay === false) return null;
+  return { texture: state.ort, rect: state.layout.rect, paint: state.paintOn && alive(state.prt) ? state.prt : null };
 }
 
-const visionMask = () => { const v = canvas?.masks?.vision; return v && typeof v.addChild === "function" ? v : null; };
+/** Null until Foundry draws it. */
+const visionMask = () => canvas.masks.vision ?? null;
 
 export function active() {
   return !!deps && eyeShadowOn() && !!visionMask() && eyeRigs().length > 0;
@@ -168,14 +169,11 @@ export function tintsView(doc) {
   return deps.muralFlags(doc)?.sight === "image";
 }
 
-/** The view in world px, with its margin; null when the canvas can't tell. */
+/** The view in world px, with its margin. */
 function viewBound() {
-  const stage = canvas?.stage, screen = canvas?.app?.renderer?.screen, zoom = stage?.scale?.x;
-  if (!(zoom > 0) || !screen?.width || !stage?.pivot) return null;
-  const w = screen.width / zoom * (1 + 2 * VIEW_MARGIN), h = screen.height / zoom * (1 + 2 * VIEW_MARGIN);
-  const x0 = Math.floor((stage.pivot.x - w / 2) / VIEW_SNAP) * VIEW_SNAP, y0 = Math.floor((stage.pivot.y - h / 2) / VIEW_SNAP) * VIEW_SNAP;
-  const x1 = Math.ceil((stage.pivot.x + w / 2) / VIEW_SNAP) * VIEW_SNAP, y1 = Math.ceil((stage.pivot.y + h / 2) / VIEW_SNAP) * VIEW_SNAP;
-  return [x0, y0, x1 - x0, y1 - y0];
+  const [x, y, w, h] = viewRect(VIEW_MARGIN), snap = (v, round) => round(v / VIEW_SNAP) * VIEW_SNAP;
+  const x0 = snap(x, Math.floor), y0 = snap(y, Math.floor);
+  return [x0, y0, snap(x + w, Math.ceil) - x0, snap(y + h, Math.ceil) - y0];
 }
 
 /** `bound` (world px) replaces the view, for the fog's commit. `pending` counts murals whose image is still loading. */
@@ -205,18 +203,14 @@ export function plan({ bound: over = null } = {}) {
     sigs.push(`eye ${[rig.x, rig.y, rig.z, rig.floor].map(v => v.toFixed(2)).join(",")}${ers.length > 1 ? `|los ${losSig(er)}` : ""}`);
   }
   if (!all.length) return pending ? { pending } : null;
-  const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };
-  let bound = [s.x, s.y, s.width, s.height];
-  const v = over ?? viewBound();
-  if (v) {
-    const x0 = Math.max(bound[0], v[0]), y0 = Math.max(bound[1], v[1]);
-    const x1 = Math.min(bound[0] + bound[2], v[0] + v[2]), y1 = Math.min(bound[1] + bound[3], v[1] + v[3]);
-    if (!(x1 > x0 && y1 > y0)) return null;
-    bound = [x0, y0, x1 - x0, y1 - y0];
-  }
+  const s = sceneRect(), v = over ?? viewBound();
+  const x0 = Math.max(s[0], v[0]), y0 = Math.max(s[1], v[1]);
+  const x1 = Math.min(s[0] + s[2], v[0] + v[2]), y1 = Math.min(s[1] + s[3], v[1] + v[3]);
+  if (!(x1 > x0 && y1 > y0)) return null;
+  const bound = [x0, y0, x1 - x0, y1 - y0];
   // The outline's blur reaches past the footprints, and the mask's edge would cut it off.
   const fps = all.map(i => i.footprint);
-  const padPx = over ? 0 : 3.5 * outlineBlurPx() / Math.max(1e-3, canvas.stage?.scale?.x ?? 1);
+  const padPx = over ? 0 : 3.5 * outlineBlurPx() / zoom();
   if (padPx > 0 && !fps.includes(null)) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const f of fps) for (let i = 0; i < f.length; i += 2) { x0 = Math.min(x0, f[i]); x1 = Math.max(x1, f[i]); y0 = Math.min(y0, f[i + 1]); y1 = Math.max(y1, f[i + 1]); }
@@ -281,18 +275,15 @@ const combine = { pick: null, take: null, los: null, pickRt: null, clarity: null
 
 function poolRt(i, k, layout) {
   const e = (eyePool[i] ??= {});
-  let rt = e[k];
-  if (!rt || rt.destroyed) rt = e[k] = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
-  else if (rt.width !== layout.tw || rt.height !== layout.th) rt.resize(layout.tw, layout.th);
-  return rt;
+  e[k] = sizedTarget(e[k], layout.tw, layout.th);
+  return e[k];
 }
 
 /** White where the vision's los polygon reaches; all white with no polygon. */
 function losInto(rt, er, layout, renderer) {
   const g = (combine.los ??= new PIXI.Graphics());
   const [x, y, w, h] = layout.rect, sx = layout.tw / w, sy = layout.th / h;
-  const base = rt.baseTexture;
-  if (base.clear?.setValue) base.clear.setValue([0, 0, 0, 1]); else base.clearColor = [0, 0, 0, 1];
+  clearsTo(rt, [0, 0, 0, 1]);
   g.clear();
   const pts = er.token?.vision?.los?.points;
   g.beginFill(0xffffff, 1);
@@ -315,20 +306,19 @@ function drawQuad(mesh, target, layout, renderer) {
 }
 
 function pickInto(target, masks, los, layout, renderer) {
-  if (!combine.pick || combine.pick.destroyed) combine.pick = quad(PICK_FRAG, { uN: 0, uOut: 0 });
+  combine.pick ??= quad(PICK_FRAG, { uN: 0, uOut: 0 });
   const u = combine.pick.shader.uniforms;
   u.uN = masks.length;
   for (let k = 0; k < 4; k++) { u[`uM${k}`] = masks[k] ?? masks[0]; u[`uL${k}`] = los[k] ?? los[0]; }
   u.uOut = 0;
   drawQuad(combine.pick, target, layout, renderer);
-  if (!combine.pickRt || combine.pickRt.destroyed) combine.pickRt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1, scaleMode: PIXI.SCALE_MODES.NEAREST });
-  else if (combine.pickRt.width !== layout.tw || combine.pickRt.height !== layout.th) combine.pickRt.resize(layout.tw, layout.th);
+  combine.pickRt = sizedTarget(combine.pickRt, layout.tw, layout.th, { scaleMode: PIXI.SCALE_MODES.NEAREST });
   u.uOut = 1;
   drawQuad(combine.pick, combine.pickRt, layout, renderer);
 }
 
 function takeInto(target, values, layout, renderer) {
-  if (!combine.take || combine.take.destroyed) combine.take = quad(TAKE_FRAG, {});
+  combine.take ??= quad(TAKE_FRAG, {});
   const u = combine.take.shader.uniforms;
   u.uPick = combine.pickRt;
   for (let k = 0; k < 4; k++) u[`uV${k}`] = values[k] ?? values[0];
@@ -407,7 +397,7 @@ void main() {
 /** `sigma` is in texels. */
 function softOutline(target, a, b, layout, renderer, sigma) {
   const gx = poolRt(0, "gx", layout), bh = poolRt(0, "bh", layout);
-  if (!soft.gauss || soft.gauss.destroyed) soft.gauss = quad(GAUSS_FRAG, { uT: b, uStep: new Float32Array([0, 0]), uSigma: 1, uFirst: 1 });
+  soft.gauss ??= quad(GAUSS_FRAG, { uT: b, uStep: new Float32Array([0, 0]), uSigma: 1, uFirst: 1 });
   // The taps reach 3 sigma: one a texel while they fit, wider apart past that, with sigma in tap units.
   const stepPx = Math.max(1, 3 * sigma / GAUSS_TAPS), sg = sigma / stepPx;
   const u = soft.gauss.shader.uniforms;
@@ -416,7 +406,7 @@ function softOutline(target, a, b, layout, renderer, sigma) {
   drawQuad(soft.gauss, gx, layout, renderer);
   u.uT = gx; u.uFirst = 0; u.uStep = new Float32Array([0, stepPx / layout.th]);
   drawQuad(soft.gauss, bh, layout, renderer);
-  if (!soft.mesh || soft.mesh.destroyed) soft.mesh = quad(SOFT_FRAG, {});
+  soft.mesh ??= quad(SOFT_FRAG, {});
   soft.mesh.shader.uniforms.uA = a;
   soft.mesh.shader.uniforms.uS = b;
   soft.mesh.shader.uniforms.uB = bh;
@@ -425,20 +415,20 @@ function softOutline(target, a, b, layout, renderer, sigma) {
 
 /** The outline blur's sigma in screen px; 0 while Foundry's blur is off. */
 function outlineBlurPx() {
-  const B = canvas?.blur;
-  if (!B?.enabled || !(Number(B.strength) > 0)) return 0;
+  const B = canvas.blur;
+  if (!B.enabled || !(B.strength > 0)) return 0;
   // As wide as Foundry's AlphaBlurFilter on its vision mask, so the outline meets a plain wall's edge. That filter's blur is
   // in screen px, and its 7-tap kernel over p passes spreads by sigma blur × sqrt(1.076 / p).
   if (newBuild()) {
-    const f = (canvas.masks?.vision?.filters ?? []).find(x => Number(x?.blur) > 0);
-    const px = f ? Number(f.blur) : Number(B.strength) * (canvas.stage?.scale?.x ?? 1);
+    const f = (visionMask()?.filters ?? []).find(x => Number(x?.blur) > 0);
+    const px = f ? Number(f.blur) : Number(B.strength) * zoom();
     return px * (Number(debugFlags.outline) || EYE_OUTLINE_MATCH) * Math.sqrt(1.076 / Math.max(1, Number(B.passes) || 2));
   }
   const passes = Math.max(1, Number(B.passes) || 2);
   return Number(B.strength) * EYE_BLUR_SHARE * Math.sqrt(1.056 / passes);
 }
 /** The same sigma in the mask's texels. */
-const outlineBlur = layout => outlineBlurPx() / Math.max(1e-3, layout.texel * (canvas.stage?.scale?.x ?? 1));
+const outlineBlur = layout => outlineBlurPx() / (layout.texel * zoom());
 
 /** One eye in the rebuild. `n` is the eye's slot in the texture pool. */
 function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0, prt = null) {
@@ -449,18 +439,18 @@ function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0,
   P.paint(pl, layout, rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
   // The view behind shows through by 1 − density, uncoloured; the paint pass adds the mural's own colour by its density.
   if (ort) {
-    if (!soft.decode || soft.decode.destroyed) soft.decode = quad(LIGHT_DECODE_FRAG, {});
+    soft.decode ??= quad(LIGHT_DECODE_FRAG, {});
     soft.decode.shader.uniforms.uL = pl;
     drawQuad(soft.decode, ort, layout, renderer);
   }
   if (prt) {
     const pt = poolRt(n, "pt", layout);
     P.paint(pt, layout, rig, it, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true, paint: true });
-    if (!soft.paint || soft.paint.destroyed) soft.paint = quad(PAINT_DECODE_FRAG, {});
+    soft.paint ??= quad(PAINT_DECODE_FRAG, {});
     soft.paint.shader.uniforms.uL = pt;
     drawQuad(soft.paint, prt, layout, renderer);
   }
-  if (!soft.solid || soft.solid.destroyed) soft.solid = quad(SOLID_FRAG, {});
+  soft.solid ??= quad(SOLID_FRAG, {});
   // The fog's mask stays sharp: Foundry softens what it records.
   const sig = debugFlags.soft !== false && !fogOnly ? outlineBlur(layout) : 0;
   if (sig > 0) {
@@ -491,7 +481,7 @@ function paintEyes(p, layout, ss, out, renderer) {
         const m0 = poolRt(i, "m0", layout), t = poolRt(i, "o", layout), m = poolRt(i, "m", layout), pa = out.prt ? poolRt(i, "pa", layout) : null;
         newEyeInto(P, o, er.rig, items, m0, t, layout, renderer, !!out.fog, i, pa);
         if (pa) A.push(pa);
-        if (!combine.clarity || combine.clarity.destroyed) combine.clarity = quad(CLARITY_FRAG, {});
+        combine.clarity ??= quad(CLARITY_FRAG, {});
         combine.clarity.shader.uniforms.uM = m0; combine.clarity.shader.uniforms.uO = t;
         drawQuad(combine.clarity, m, layout, renderer);
         M.push(m); O.push(t);
@@ -509,14 +499,12 @@ function paintEyes(p, layout, ss, out, renderer) {
     const it = p.eyes[0].items;
     const blur = out.soft && debugFlags.soft !== false ? outlineBlur(layout) : 0;
     if (blur > 0) {
-      try {
-        const A = poolRt(0, "sa", layout), Bs = poolRt(0, "sb", layout);
-        P.paint(A, layout, p.rig, it, { ...o, grey: true });
-        P.paint(Bs, layout, p.rig, solidItems(it), { ...o, grey: true });
-        softOutline(out.rt, A, Bs, layout, renderer, blur);
-        out.softDone = true;
-        stats.blur = blur;
-      } catch (err) { stats.error = String(err); out.softDone = false; P.paint(out.rt, layout, p.rig, it, { ...o, grey: true }); }
+      const A = poolRt(0, "sa", layout), Bs = poolRt(0, "sb", layout);
+      P.paint(A, layout, p.rig, it, { ...o, grey: true });
+      P.paint(Bs, layout, p.rig, solidItems(it), { ...o, grey: true });
+      softOutline(out.rt, A, Bs, layout, renderer, blur);
+      out.softDone = true;
+      stats.blur = blur;
     } else P.paint(out.rt, layout, p.rig, it, { ...o, grey: true });
     if (out.ort) P.paint(out.ort, layout, p.rig, it, { ...o, grey: "overlay" });
     return;
@@ -541,7 +529,7 @@ export function update() {
     // mural-sight.js puts its flat pieces back when the eye shadow stops.
     const tu = timing.on ? performance.now() : 0;
     const act = active();
-    if (act !== state.active) { state.active = act; try { deps.onActiveChange?.(act); } catch (err) { console.error(`${MODULE_ID} | eye shadow`, err); } }
+    if (act !== state.active) { state.active = act; deps.onActiveChange(); }
     let p = act ? plan() : null;
     if (p && !p.items) p = null;   // images still loading
     if (timing.on) timing.plan.push(performance.now() - tu);
@@ -552,7 +540,7 @@ export function update() {
       setDoors(act ? coveredIds() : null, act ? eyeTokens() : null);
       return off();
     }
-    let redraw = p.key !== state.key || !state.rt || state.rt.destroyed;
+    let redraw = p.key !== state.key || !alive(state.rt);
     // The timing probe redraws every frame, or every `every` ms.
     if (timing.on && timing.force) { const now = performance.now(); if (!timing.every || now - timing.last >= timing.every - 1) { redraw = true; timing.last = now; } }
     if (redraw) {
@@ -560,38 +548,27 @@ export function update() {
       const gl = timing.on && timing.sync ? renderer.gl : null;
       if (gl) gl.finish();
       const tp = timing.on ? performance.now() : 0;
-      if (!state.rt || state.rt.destroyed) state.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
-      else if (state.rt.width !== layout.tw || state.rt.height !== layout.th) state.rt.resize(layout.tw, layout.th);
+      for (const k of ["rt", "ort", "prt"]) state[k] = sizedTarget(state[k], layout.tw, layout.th);
       state.painter ??= new MuralPainter(renderer);
-      const prev = renderer.renderTexture?.current ?? null;
       // Four samples a texel only where a texel is coarser than a screen px, at the GPU's size limit.
-      const ss = layout.texel * (canvas.stage?.scale?.x ?? 1) > 1.01;
-      if (!state.ort || state.ort.destroyed) state.ort = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
-      else if (state.ort.width !== layout.tw || state.ort.height !== layout.th) state.ort.resize(layout.tw, layout.th);
-      if (!state.prt || state.prt.destroyed) state.prt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
-      else if (state.prt.width !== layout.tw || state.prt.height !== layout.th) state.prt.resize(layout.tw, layout.th);
-      try {
-        const out = { rt: state.rt, ort: state.ort, prt: state.prt, soft: true };
-        paintEyes(p, layout, ss, out, renderer);
-        state.paintOn = out.paintDone;
-        state.softDone = out.softDone;
-      }
-      finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
+      const ss = layout.texel * zoom() > 1.01, out = { rt: state.rt, ort: state.ort, prt: state.prt, soft: true };
+      restoreTargetAfter(renderer, () => paintEyes(p, layout, ss, out, renderer));
+      state.paintOn = out.paintDone;
+      state.softDone = out.softDone;
       if (gl) gl.finish();
       if (timing.on) timing.paint.push(performance.now() - tp);
       state.key = p.key;
       state.layout = layout;
       stats.draws++;
-      if ("renderDirty" in mask) mask.renderDirty = true;
+      mask.renderDirty = true;
     } else stats.kept++;
     attach(mask);
     state.failed = false;
     setDoors(coveredIds(), eyeTokens());
     if (timing.on) timing.update.push(performance.now() - tu);
   } catch (err) {
-    stats.error = String(err);
     state.failed = true;
-    console.error(`${MODULE_ID} | eye shadow`, err);
+    errorOnce("eye-shadow.update", "murals hide nothing from tokens here: the eye shadow failed", err);
     setDoors(null, null);
     off();
   }
@@ -611,17 +588,17 @@ function setDoors(ids, viewer) {
   doors.viewer = next.size ? viewer : null;
   const fresh = [];
   for (const id of changed) {
-    const doc = canvas?.scene?.walls?.get?.(id) ?? canvas?.walls?.placeables?.find?.(w => w.document?.id === id)?.document ?? { id };
+    const doc = canvas.scene.walls.get(id) ?? { id };
     stats.doorSightChanged++;
-    try { Hooks.callAll("penumbraWallMurals.doorSightChanged", doc); } catch (err) { console.error(`${MODULE_ID} | doorSightChanged hook`, err); }
+    Hooks.callAll("penumbraWallMurals.doorSightChanged", doc);
     if (next.has(id) && !doors.announced.has(id)) { doors.announced.add(id); fresh.push(doc); }
   }
   // A door's first cover after the canvas is drawn also needs what a changed value sends: until Slow Doors reads the door
   // again, it blocks the whole view after a reload.
   if (fresh.length) {
     stats.doorsAnnounced += fresh.length;
-    try { deps.doorsCovered?.(fresh); } catch (err) { console.error(`${MODULE_ID} | doorsCovered`, err); }
-    try { canvas?.perception?.update?.({ initializeVision: true, refreshVision: true }); } catch { /* no canvas */ }
+    deps.doorsCovered(fresh);
+    canvas.perception.update({ initializeVision: true, refreshVision: true });
   }
 }
 
@@ -672,7 +649,7 @@ function sameToken(viewer, t) {
 /** Foundry can rebuild the mask's children at any render, so the hook puts our sprite back as the last child. */
 function hookMask() {
   const mask = visionMask();
-  if (!mask || mask._pwmHooked || typeof mask.render !== "function") return;
+  if (!mask || mask._pwmHooked) return;
   const render = mask.render;
   mask._pwmHooked = render;
   mask.render = function (renderer, ...rest) {
@@ -681,14 +658,14 @@ function hookMask() {
       probe.maskRenders++;
       const sp = state.sprite;
       if (state.on && sp && !sp.destroyed) {
-        if (sp.parent !== this || this.children[this.children.length - 1] !== sp) { this.addChild(sp); stats.reattached++; }
+        if (keepLast(this, sp)) stats.reattached++;
         sp.visible = debugFlags.mask !== false;
         probe.maskWithSprite++;
         // Foundry's AlphaBlurFilter covers the whole vision mask and would blur our sharp edges. The sprite sits out the filtered
         // pass (renderable off keeps its transform current), then draws into the mask's texture unfiltered.
         if (newBuild() && sp.visible && this.renderable && (this.autoRender || this.renderDirty) && this.renderTexture) { sp.renderable = false; after = sp; }
       }
-    } catch (err) { stats.error = String(err); }
+    } catch (err) { errorOnce("eye-shadow.mask", "Foundry's vision mask may lack what murals hide", err); }
     let out;
     try { out = render.call(this, renderer, ...rest); }
     finally { if (after) after.renderable = true; }
@@ -701,7 +678,7 @@ function hookMask() {
         renderer.batch.flush();
         rts.bind(prev, sf, df);
         stats.drawnAfter = (stats.drawnAfter ?? 0) + 1;
-      } catch (err) { stats.error = String(err); }
+      } catch (err) { errorOnce("eye-shadow.mask-draw", "Foundry's vision mask lacks what murals hide", err); }
     }
     return out;
   };
@@ -716,8 +693,8 @@ function probeRow() {
   const row = {
     sd: got ? { state: got.state, open: Math.round((Number(got.open) || 0) * 100) / 100, live: !!got.live, doorway: got.doorway ?? null, pieces: (got.pieces ?? []).map(q => [...(q.segment ?? []).map(r), ...(q.u ?? []), q.bottom ?? null, q.top ?? null]) } : null,
     // a, b, u0, u1, bottom and top (scene units), and "solid" for the wall round the doorway.
-    drawn: leaves.map(m => [r(m.ax), r(m.ay), r(m.bx), r(m.by), Math.round(m.u0 * 100) / 100, Math.round(m.u1 * 100) / 100, Math.round(m.bottom / deps.pxPerUnit() * 10) / 10, Math.round(m.top / deps.pxPerUnit() * 10) / 10, ...(m.solid ? ["solid"] : [])]),
-    eye: (() => { const e = eyeRig(); return e ? [r(e.eye.x), r(e.eye.y), Math.round(e.eye.z / deps.pxPerUnit() * 10) / 10, Math.round(e.rig.floor / deps.pxPerUnit() * 10) / 10] : null; })(),
+    drawn: leaves.map(m => [r(m.ax), r(m.ay), r(m.bx), r(m.by), Math.round(m.u0 * 100) / 100, Math.round(m.u1 * 100) / 100, Math.round(m.bottom / pxPerUnit() * 10) / 10, Math.round(m.top / pxPerUnit() * 10) / 10, ...(m.solid ? ["solid"] : [])]),
+    eye: (() => { const e = eyeRig(); return e ? [r(e.eye.x), r(e.eye.y), Math.round(e.eye.z / pxPerUnit() * 10) / 10, Math.round(e.rig.floor / pxPerUnit() * 10) / 10] : null; })(),
     current: !!p?.key && p.key === state.key,
     covers: coversDoorSight(id, eyeRig()?.token ?? null),
     eyes: eyeRigs().length,
@@ -737,7 +714,7 @@ export async function probeDoor(wallId, { seconds = 6 } = {}) {
   hookMask();
   await new Promise(res => setTimeout(res, seconds * 1000));
   probe.on = false;
-  const out = { wall: wallId, rows: probe.rows, stats: { prerender: stats.prerender, edgeRedraws: stats.edgeRedraws, reattached: stats.reattached, error: stats.error } };
+  const out = { wall: wallId, rows: probe.rows, stats: { prerender: stats.prerender, edgeRedraws: stats.edgeRedraws, reattached: stats.reattached, failures: failures() } };
   console.log(`${MODULE_ID} | door probe ${JSON.stringify(out)}`);
   return out;
 }
@@ -757,25 +734,9 @@ function attach(mask) {
   sp.filters = f;
   sp.blendMode = f ? PIXI.BLEND_MODES.NORMAL : multiplyBlend(renderer);
   sp.visible = debugFlags.mask !== false;
-  if (sp.parent !== mask || mask.children[mask.children.length - 1] !== sp) { mask.addChild(sp); stats.attached++; if ("renderDirty" in mask) mask.renderDirty = true; }
+  if (keepLast(mask, sp)) { stats.attached++; mask.renderDirty = true; }
   attachOverlay(renderer);
   state.on = true;
-}
-
-// The overlay multiplies the finished picture. Foundry's lighting and fog also read its vision mask, so a grey there would
-// darken more than its share; the mask gets only seen or hidden.
-function overlayPlace() {
-  // Last in the environment group: under Foundry's fog and interface, so walls, doors and drawings stay untinted and Foundry's
-  // sight hides whatever the overlay holds behind plain walls.
-  const env = canvas?.environment;
-  if (Array.isArray(env?.children) && typeof env.addChildAt === "function") return { parent: env, at: env.children.length, z: env.sortableChildren ? 1e9 : null, last: true };
-  const iface = canvas?.interface, parent = iface?.parent ?? canvas?.stage;
-  if (!Array.isArray(parent?.children) || typeof parent.addChildAt !== "function") return null;
-  const at = iface?.parent === parent ? parent.getChildIndex(iface) : (() => {
-    const ia = parent.children.findIndex(c => c?.constructor?.name === "TransitionContainer");
-    return ia >= 0 ? ia : parent.children.length;
-  })();
-  return { parent, at, z: Number.isFinite(iface?.zIndex) ? iface.zIndex - 1e-3 : null, last: false };
 }
 
 // api.eyeDebug({ pink: true }) lays what our mask hides in pink over everything; dark without pink is Foundry's.
@@ -784,7 +745,7 @@ varying vec2 vTextureCoord;
 uniform sampler2D uSampler;
 void main() { vec4 c = texture2D(uSampler, vTextureCoord); float h = c.a * (1.0 - c.r); gl_FragColor = vec4(1.0, 0.16, 0.78, 1.0) * h * 0.75; }`;
 function attachPink() {
-  const on = debugFlags.pink === true && state.on && state.rt && !state.rt.destroyed && state.layout;
+  const on = debugFlags.pink === true && state.on && alive(state.rt);
   if (!on) { if (state.pink && !state.pink.destroyed) state.pink.visible = false; return; }
   if (!state.pink || state.pink.destroyed) {
     state.pink = new PIXI.Sprite(state.rt);
@@ -795,13 +756,12 @@ function attachPink() {
   const sp = state.pink, [x, y, w, h] = state.layout.rect;
   if (sp.texture !== state.rt) sp.texture = state.rt;
   sp.position.set(x, y); sp.width = w; sp.height = h; sp.visible = true;
-  const parent = canvas.interface ?? canvas.stage;
-  if (sp.parent !== parent) parent.addChildAt(sp, 0);
+  if (sp.parent !== canvas.interface) canvas.interface.addChildAt(sp, 0);
 }
 
 /** Added right after the overlay: view × overlay + paint. */
 function attachPaintSprite() {
-  const on = !!state.paintOn && state.prt && !state.prt.destroyed && debugFlags.overlay !== false && debugFlags.paint !== false;
+  const on = state.paintOn && alive(state.prt) && debugFlags.overlay !== false && debugFlags.paint !== false;
   if (!on) { if (state.paint && !state.paint.destroyed) state.paint.visible = false; return; }
   if (!state.paint || state.paint.destroyed) {
     state.paint = new PIXI.Sprite(state.prt);
@@ -813,16 +773,10 @@ function attachPaintSprite() {
   a.position.set(x, y);
   a.width = w; a.height = h;
   a.blendMode = PIXI.BLEND_MODES.ADD;
-  a.visible = true;
-  a.zIndex = state.overlay?.zIndex ?? 0;
   const o = state.overlay;
-  if (!o?.parent || !o.visible) { a.visible = false; return; }
-  const want = o.parent.getChildIndex(o) + 1;
-  if (a.parent !== o.parent || o.parent.children[want] !== a) {
-    a.parent?.removeChild(a);
-    o.parent.addChildAt(a, Math.min(o.parent.getChildIndex(o) + 1, o.parent.children.length));
-    stats.paintAttached = (stats.paintAttached ?? 0) + 1;
-  }
+  a.visible = o.visible;
+  a.zIndex = o.zIndex;
+  if (keepAfter(o.parent, a, o)) stats.paintAttached = (stats.paintAttached ?? 0) + 1;
 }
 
 function attachOverlay(renderer) {
@@ -830,9 +784,10 @@ function attachOverlay(renderer) {
   attachPaintSprite();
 }
 
+// The overlay multiplies the finished picture. Foundry's lighting and fog also read its vision mask, so a grey there would
+// darken more than its share; the mask gets only seen or hidden.
 function attachOverlayOnly(renderer) {
   attachPink();
-  if (!state.ort || state.ort.destroyed) return;
   if (!state.overlay || state.overlay.destroyed) {
     state.overlay = new PIXI.Sprite(state.ort);
     state.overlay.name = `${MODULE_ID}.eyeOverlay`;
@@ -844,29 +799,12 @@ function attachOverlayOnly(renderer) {
   o.width = w; o.height = h;
   o.blendMode = multiplyBlend(renderer);
   o.visible = debugFlags.overlay !== false;
-  const place = overlayPlace();
-  if (!place) return;
-  const { parent, z } = place;
-  if (z !== null) o.zIndex = z;
-  if (place.last) {
-    // The paint sprite may follow the overlay.
-    const kids = parent.children, n = kids.length;
-    if (o.parent !== parent || !(kids[n - 1] === o || (kids[n - 1] === state.paint && kids[n - 2] === o))) {
-      if (o.parent) o.parent.removeChild(o);
-      parent.addChild(o);
-      stats.overlayAttached = (stats.overlayAttached ?? 0) + 1;
-    }
-    return;
-  }
-  const before = parent.children[place.at] ?? null;
-  const i = o.parent === parent ? parent.getChildIndex(o) : -1;
-  const next = parent.children[i + 1];
-  if (i < 0 || (before !== null && next !== before && before !== o && !(next === state.paint && parent.children[i + 2] === before))) {
-    if (i >= 0) parent.removeChild(o);
-    const at = before ? parent.getChildIndex(before) : parent.children.length;
-    parent.addChildAt(o, at);
-    stats.overlayAttached = (stats.overlayAttached ?? 0) + 1;
-  }
+  // Last in the environment group: under Foundry's fog and interface, so walls, doors and drawings stay untinted and Foundry's
+  // sight hides whatever the overlay holds behind plain walls. The paint sprite may follow it.
+  o.zIndex = 1e9;
+  const { environment } = canvas, last = environment.children.at(-1);
+  if (last === state.paint && environment.children.at(-2) === o) return;
+  if (keepLast(environment, o)) stats.overlayAttached = (stats.overlayAttached ?? 0) + 1;
 }
 
 // Foundry's vision blur for the old build with several eyes. The sprite is blurred as what it hides (1 − seen), so the
@@ -882,29 +820,16 @@ export const EYE_BLUR_SHARE = 0.5;
 export const EYE_OUTLINE_MATCH = 1;
 
 function eyeFilters(renderer) {
-  const B = canvas?.blur;
-  if (!B?.enabled || typeof canvas.createBlurFilter !== "function" || !(Number(B.strength) > 0)) return null;
-  try {
-    blurState.invert ??= new PIXI.Filter(undefined, INVERT_FRAG);
-    if (!blurState.blur || blurState.blur.destroyed) blurState.blur = canvas.createBlurFilter(B.strength * EYE_BLUR_SHARE);
-    if (!blurState.out) { blurState.out = new PIXI.Filter(); blurState.out.blendMode = hiddenBlend(renderer); }
-    // Foundry resets its blur filters to its own strength as the zoom changes.
-    const want = Number(B.strength) * EYE_BLUR_SHARE;
-    if ("blur" in blurState.blur && blurState.blur.blur !== want) blurState.blur.blur = want;
-    stats.blur = want;
-    return [blurState.invert, blurState.blur, blurState.out];
-  } catch (err) { stats.error = String(err); return null; }
-}
-
-/** dst × (1 − src), for colour and alpha. */
-function hiddenBlend(renderer) {
-  if (renderer._penumbraMuralHidden != null) return renderer._penumbraMuralHidden;
-  const gl = renderer.gl, id = 7275;
-  renderer.state.blendModes[id] = [gl.ZERO, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA];
-  const pm = PIXI.utils?.premultiplyBlendMode;
-  if (pm) { pm[0][id] = id; pm[1][id] = id; }
-  renderer._penumbraMuralHidden = id;
-  return id;
+  const B = canvas.blur;
+  if (!B.enabled || !(B.strength > 0)) return null;
+  blurState.invert ??= new PIXI.Filter(undefined, INVERT_FRAG);
+  blurState.blur ??= canvas.createBlurFilter(B.strength * EYE_BLUR_SHARE);
+  if (!blurState.out) { blurState.out = new PIXI.Filter(); blurState.out.blendMode = hiddenBlend(renderer); }
+  // Foundry resets its blur filters to its own strength as the zoom changes.
+  const want = B.strength * EYE_BLUR_SHARE;
+  if (blurState.blur.blur !== want) blurState.blur.blur = want;
+  stats.blur = want;
+  return [blurState.invert, blurState.blur, blurState.out];
 }
 
 function off() {
@@ -913,7 +838,7 @@ function off() {
   if (state.sprite && !state.sprite.destroyed && state.sprite.visible) {
     state.sprite.visible = false;
     const m = state.sprite.parent;
-    if (m && "renderDirty" in m) m.renderDirty = true;
+    if (m) m.renderDirty = true;
   }
   state.on = false;
   state.key = null;
@@ -932,17 +857,6 @@ precision mediump float;
 varying vec2 vUv; uniform sampler2D uMask; uniform float uCut;
 void main() { float g = texture2D(uMask, vUv).r; gl_FragColor = vec4(smoothstep(uCut - 0.03, uCut + 0.03, g)); }`;
 
-/** dst × src alpha, for colour and alpha. */
-function scaleBlend(renderer) {
-  if (renderer._penumbraMuralScale != null) return renderer._penumbraMuralScale;
-  const gl = renderer.gl, id = 7274;
-  renderer.state.blendModes[id] = [gl.ZERO, gl.SRC_ALPHA, gl.ZERO, gl.SRC_ALPHA];
-  const pm = PIXI.utils?.premultiplyBlendMode;
-  if (pm) { pm[0][id] = id; pm[1][id] = id; }
-  renderer._penumbraMuralScale = id;
-  return id;
-}
-
 const fog = { node: null, filter: null, drawn: false, rt: null, layout: null, key: null };
 
 /** For the fog only: where Frost × density is above the threshold, the shader counts the texel as solid (uFogCut). */
@@ -959,25 +873,16 @@ function frostedForFog(p, thr) {
 }
 
 function fogMask() {
-  const vision = canvas?.visibility?.vision;
-  let bound = null;
-  try {
-    const b = vision?.getLocalBounds?.();
-    if (b && b.width > 0 && b.height > 0) bound = [b.x, b.y, b.width, b.height];
-  } catch { /* the scene then */ }
-  const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };
-  bound ??= [s.x, s.y, s.width, s.height];
+  const { x, y, width, height } = canvas.visibility.vision.getLocalBounds();
+  const bound = width > 0 && height > 0 ? [x, y, width, height] : sceneRect();
   const p0 = plan({ bound });
   if (!p0?.items) return p0;   // null, or { pending }
   const p = frostedForFog(p0, frostHides());
-  if (p.key !== fog.key || !fog.rt || fog.rt.destroyed) {
+  if (p.key !== fog.key || !alive(fog.rt)) {
     const { layout } = p, renderer = canvas.app.renderer;
-    if (!fog.rt || fog.rt.destroyed) fog.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
-    else if (fog.rt.width !== layout.tw || fog.rt.height !== layout.th) fog.rt.resize(layout.tw, layout.th);
+    fog.rt = sizedTarget(fog.rt, layout.tw, layout.th);
     state.painter ??= new MuralPainter(renderer);
-    const prev = renderer.renderTexture?.current ?? null;
-    try { paintEyes(p, layout, true, { rt: fog.rt, fog: true }, renderer); }
-    finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
+    restoreTargetAfter(renderer, () => paintEyes(p, layout, true, { rt: fog.rt, fog: true }, renderer));
     fog.key = p.key;
     fog.layout = layout;
     stats.fogDraws++;
@@ -1004,40 +909,36 @@ function fogNode() {
 
 /** Calls Foundry's commit exactly once on every path: libWrapper unregisters a wrapper that skips it. */
 function commitWithEye(wrapped, ...args) {
-  const vision = canvas?.visibility?.vision;
-  let node = null, before, set = false;
+  const { vision } = canvas.visibility, before = vision.filters;
+  let node = null;
+  const restore = () => {
+    if (node) vision.removeChild(node);
+    vision.filters = before;
+  };
   try {
-    const p = debugFlags.fog !== false && active() && typeof vision?.addChild === "function" ? fogMask() : null;
-    const F = PIXI.AlphaFilter ?? PIXI.filters?.AlphaFilter;
+    const p = debugFlags.fog && active() ? fogMask() : null;
     // While a mural's image loads, the vision fades out so this commit records nothing; Foundry commits again as vision changes.
-    if (p?.pending && !p.items && F) {
-      fog.hold ??= new F(0);
-      before = vision.filters;
+    if (p?.pending && !p.items) {
+      fog.hold ??= new PIXI.AlphaFilter(0);
       vision.filters = [...(before ?? []), fog.hold];
-      set = true;
       stats.fogHeld++;
-    } else if (p?.items && F) {
+    } else if (p?.items) {
       node = fogNode();
-      fog.filter ??= new F(1);
-      before = vision.filters;
+      fog.filter ??= new PIXI.AlphaFilter(1);
       vision.filters = [...(before ?? []), fog.filter];
-      set = true;
       vision.addChild(node);
       fog.drawn = false;
       stats.fogCommits++;
     }
   } catch (err) {
-    stats.error = String(err);
-    try { node?.parent?.removeChild(node); if (set) vision.filters = before ?? null; } catch { /* as it is */ }
-    node = null; set = false;
+    errorOnce("eye-shadow.fog", "fog of war records floor a mural hides", err);
+    restore();
+    node = null;
   }
   try { return wrapped(...args); }
   finally {
-    try {
-      node?.parent?.removeChild(node);
-      if (set) vision.filters = before ?? null;
-      if (node && fog.drawn) stats.fogApplied++;
-    } catch (err) { stats.error = String(err); }
+    restore();
+    if (node && fog.drawn) stats.fogApplied++;
   }
 }
 
@@ -1082,8 +983,8 @@ export function hidesToken(token) {
   if (!deps || !active() || !token) return false;
   const ers = eyeRigs();
   if (!ers.length || ers.some(er => er.token === token)) return false;
-  const k = deps.pxPerUnit(), d = token.document ?? {};
-  const size = canvas.dimensions?.size ?? 100;
+  const k = pxPerUnit(), d = token.document ?? {};
+  const size = gridSize();
   const c = token.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * size / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * size / 2 };
   const h = tokenHeight(d) * k;
   const z0 = (Number(d.elevation) || 0) * k;
@@ -1122,9 +1023,8 @@ export function hidesToken(token) {
 }
 
 function losReaches(er, pt) {
-  const los = er.token?.vision?.los;
-  if (!los || typeof los.contains !== "function") return true;
-  try { return los.contains(pt.x, pt.y); } catch { return true; }
+  const los = er.token.vision?.los;
+  return !los || los.contains(pt.x, pt.y);
 }
 
 /**
@@ -1136,8 +1036,8 @@ export function hidesDoor(control, point) {
   if (!deps || !active() || !wall || !point) return false;
   const ers = eyeRigs();
   if (!ers.length) return false;
-  const k = deps.pxPerUnit(), own = wallBounds(wall), bottom = own.bottom * k;
-  const top = Number.isFinite(own.top) ? own.top * k : bottom + 2 * gridDist() * k;
+  const k = pxPerUnit(), own = wallBounds(wall), bottom = own.bottom * k;
+  const top = Number.isFinite(own.top) ? own.top * k : bottom + 2 * gridDistance() * k;
   const murals = [];
   for (const { e, src } of sightMurals()) {
     if ((e.wall ?? e.doc?.id) === wall.id) continue;
@@ -1162,32 +1062,31 @@ function tearDown() {
   off();
   state.sprite?.parent?.removeChild(state.sprite);
   state.sprite?.destroy();
-  blurState.invert?.destroy?.(); blurState.out?.destroy?.(); blurState.invert = blurState.out = blurState.blur = null;
-  state.rt?.destroy(true);
+  blurState.invert?.destroy(); blurState.out?.destroy(); blurState.invert = blurState.out = blurState.blur = null;
   state.overlay?.parent?.removeChild(state.overlay);
   state.overlay?.destroy();
-  state.ort?.destroy(true);
-  state.overlay = state.ort = null;
-  state.paint?.parent?.removeChild(state.paint); state.paint?.destroy(); state.prt?.destroy(true); state.paint = state.prt = null; state.paintOn = false;
+  state.overlay = null;
+  state.paint?.parent?.removeChild(state.paint); state.paint?.destroy(); state.paint = null; state.paintOn = false;
+  for (const k of ["rt", "ort", "prt"]) state[k] = dropTarget(state[k]);
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;
-  fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;
-  for (const e of eyePool) for (const rt of Object.values(e)) rt?.destroy?.(true);
+  fog.rt = dropTarget(fog.rt); fog.key = fog.layout = null;
+  for (const e of eyePool) for (const rt of Object.values(e)) dropTarget(rt);
   eyePool.length = 0;
-  combine.pick?.destroy(); combine.take?.destroy(); combine.los?.destroy(); combine.pickRt?.destroy(true);
+  combine.pick?.destroy(); combine.take?.destroy(); combine.los?.destroy(); dropTarget(combine.pickRt);
   combine.clarity?.destroy();
   combine.pick = combine.take = combine.los = combine.pickRt = combine.clarity = null;
   for (const k of Object.keys(soft)) { soft[k]?.destroy(); soft[k] = null; }
   state.pink?.destroy(); state.pink = null;
   fog.hold = fog.filter = null;
   doors.ids = new Set(); doors.viewer = null; doors.announced = new Set();
-  state.sprite = state.rt = state.painter = null;
-  if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);
-  state.ticker = null;
-  if (state.prerender) canvas?.app?.renderer?.off?.("prerender", state.prerender);
-  const vm = canvas?.masks?.vision;
+  state.sprite = state.painter = null;
+  state.ticker?.();
+  state.prerender?.();
+  state.ticker = state.prerender = null;
+  const vm = visionMask();
   if (vm?._pwmHooked) { vm.render = vm._pwmHooked; delete vm._pwmHooked; }
-  state.prerender = null; state.failed = false;
+  state.failed = false;
   state.active = false;
 }
 
@@ -1196,25 +1095,23 @@ const debugFlags = { mask: true, overlay: true, soft: true, fog: true, outline: 
 export function eyeDebug(opts = {}) {
   for (const k of Object.keys(debugFlags)) if (k in opts) debugFlags[k] = k === "outline" ? Math.max(0, Number(opts[k]) || 0) : k === "pink" ? opts[k] === true : opts[k] !== false;
   state.key = null;   // forces a redraw
-  try { canvas.perception?.update?.({ refreshVision: true, initializeVision: true }); } catch { /* next frame */ }
+  canvas.perception.update({ refreshVision: true, initializeVision: true });
   const size = t => t ? { w: t.width, h: t.height, res: t.resolution ?? t.baseTexture?.resolution } : null;
-  const v = canvas?.masks?.vision, B = canvas?.blur, r = canvas?.app?.renderer;
-  let fogTex = null;
-  try { fogTex = size(canvas.fog?.sprite?.texture) ?? size(canvas.fog?._fogTexture) ?? canvas.fog?.textureConfiguration ?? null; } catch { /* unknown */ }
+  const v = visionMask(), B = canvas.blur, r = canvas.app.renderer;
   return {
     flags: { ...debugFlags },
-    blur: B ? { enabled: !!B.enabled, strength: B.strength, passes: B.passes, kernels: B.kernels } : null,
+    blur: { enabled: B.enabled, strength: B.strength, passes: B.passes, kernels: B.kernels },
     visionMask: v ? { rt: size(v.renderTexture), resolution: v.resolution, filters: (v.filters ?? []).map(f => f?.constructor?.name) } : null,
-    screen: r ? { w: r.screen?.width, h: r.screen?.height, res: r.resolution } : null,
-    zoom: canvas?.stage?.scale?.x,
+    screen: { w: r.screen.width, h: r.screen.height, res: r.resolution },
+    zoom: zoom(),
     ours: state.layout ? { rect: state.layout.rect.map(Math.round), tw: state.layout.tw, th: state.layout.th, texel: state.layout.texel, softDone: !!state.softDone, sigma: Math.round(outlineBlur(state.layout) * 100) / 100 } : null,
-    fog: fogTex, stats: { ...stats }
+    fog: size(canvas.fog.sprite?.texture), stats: { ...stats }
   };
 }
 export async function saveEyeMask() {
-  const r = canvas?.app?.renderer;
-  if (!r || !state.rt || state.rt.destroyed) return "No eye shadow drawn now (select a token that sees a mural).";
-  const a = r.extract.canvas(state.rt), b = state.ort && !state.ort.destroyed ? r.extract.canvas(state.ort) : null;
+  const r = canvas.app.renderer;
+  if (!alive(state.rt)) return "No eye shadow drawn now (select a token that sees a mural).";
+  const a = r.extract.canvas(state.rt), b = alive(state.ort) ? r.extract.canvas(state.ort) : null;
   const c = document.createElement("canvas");
   c.width = a.width; c.height = a.height + (b ? b.height : 0);
   const g = c.getContext("2d");
@@ -1230,21 +1127,9 @@ export async function saveEyeMask() {
 export function installEyeShadow(d) {
   deps = d;
   Hooks.on("canvasReady", () => {
-    const ticker = canvas?.app?.ticker;
-    if (!ticker || state.ticker) return;
-    state.ticker = update;
-    ticker.add(update, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1);
-    // Once more just before the canvas renders to the screen, after the frame's edge changes and Foundry's vision rebuild.
-    const renderer = canvas?.app?.renderer;
-    if (renderer?.on && !state.prerender) {
-      let busy = false;
-      state.prerender = () => {
-        if (busy || renderer.objectRenderer?.renderingToScreen === false) return;
-        busy = true;
-        try { stats.prerender++; update(); if (probe.on) probeRow(); } finally { busy = false; }
-      };
-      renderer.on("prerender", state.prerender);
-    }
+    state.ticker ??= eachFrame("eyeShadow", update);
+    // Once more after the frame's edge changes and Foundry's vision rebuild.
+    state.prerender ??= beforeScreenRender(() => { stats.prerender++; update(); if (probe.on) probeRow(); });
     hookMask();
   });
   // Redraw before the sight sweep and vision redraw that follow, or a moving door shows its old pieces. The hook in murals.js
@@ -1267,7 +1152,7 @@ export function installEyeShadow(d) {
       if (obj?.document?.documentName === "Token" && hidesToken(obj)) { stats.tokensHidden++; hidden = true; }
       // A DoorControl has a wall and no document of its own.
       else if (obj?.wall?.document && obj.document?.documentName !== "Token" && hidesDoor(obj, point)) { stats.doorsHidden++; hidden = true; }
-    } catch (err) { stats.error = String(err); }
+    } catch (err) { errorOnce("eye-shadow.hides", "a token or door icon in a mural's shadow may stay visible", err); }
     if (T && obj?.document?.documentName === "Token") { T.tokenCalls++; T.ours += performance.now() - t1; }
     return hidden ? false : seen;
   }, "tokens and door icons in a mural's shadow stay visible");
@@ -1282,11 +1167,8 @@ function summary(list) {
 }
 
 function onScreenTokens() {
-  const all = canvas?.tokens?.placeables ?? [];
-  const screen = canvas?.app?.renderer?.screen, stage = canvas?.stage, zoom = stage?.scale?.x;
-  if (!screen || !(zoom > 0)) return all;
-  const w = screen.width / zoom, h = screen.height / zoom, x0 = stage.pivot.x - w / 2, y0 = stage.pivot.y - h / 2;
-  return all.filter(t => { const c = t.center; return c && c.x >= x0 && c.x <= x0 + w && c.y >= y0 && c.y <= y0 + h; });
+  const [x, y, w, h] = viewRect();
+  return canvas.tokens.placeables.filter(({ center: c }) => c.x >= x && c.x <= x + w && c.y >= y && c.y <= y + h);
 }
 
 /**
@@ -1295,7 +1177,7 @@ function onScreenTokens() {
  * Then a bench runs Foundry's testVisibility and hidesToken `bench` times on each token on screen.
  */
 export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50, onPhase } = {}) {
-  if (!deps || !canvas?.ready) return null;
+  if (!canvas.ready) return null;
   const app = canvas.app, ticker = app.ticker, renderer = app.renderer;
   const phase = async (name, force, ev, sync) => {
     onPhase?.(name);
@@ -1313,14 +1195,10 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
       redraws: timing.paint.length, paintMs: summary(timing.paint),
       testVisibility: { perFrame: r(T.calls / n), tokenCallsPerFrame: r(T.tokenCalls / n), foundryMsPerFrame: r(T.foundry / n), oursMsPerFrame: r(T.ours / n) } };
   };
-  const out = { version: game.modules?.get?.(MODULE_ID)?.version ?? null, at: new Date().toISOString() };
-  try {
-    const gl = renderer.gl, dbg = gl?.getExtension?.("WEBGL_debug_renderer_info");
-    out.gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl?.getParameter?.(gl.RENDERER) ?? null;
-  } catch { out.gpu = null; }
-  const setting = (m, k) => { try { return game.settings.get(m, k); } catch { return undefined; } };
-  out.screen = { width: renderer.screen?.width, height: renderer.screen?.height, resolution: renderer.resolution, canvasPx: [renderer.view?.width, renderer.view?.height], zoom: canvas.stage?.scale?.x };
-  out.settings = { maxFPS: setting("core", "maxFPS"), performanceMode: setting("core", "performanceMode"), eyeShadow: eyeShadowOn() };
+  const { gl } = renderer, info = gl.getExtension("WEBGL_debug_renderer_info");
+  const out = { version: game.modules.get(MODULE_ID).version, at: new Date().toISOString(), gpu: gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) };
+  out.screen = { width: renderer.screen.width, height: renderer.screen.height, resolution: renderer.resolution, canvasPx: [renderer.view.width, renderer.view.height], zoom: zoom() };
+  out.settings = { maxFPS: game.settings.get("core", "maxFPS"), performanceMode: game.settings.get("core", "performanceMode"), eyeShadow: eyeShadowOn() };
   out.active = active();
   const p0 = plan(), p = p0?.items ? p0 : null;
   out.mask = p ? { murals: p.items.length, texels: [p.layout.tw, p.layout.th], rect: p.layout.rect.map(Math.round) } : null;
@@ -1336,7 +1214,7 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
   for (const t of toks) {
     const c = t.center;
     let a = performance.now();
-    for (let i = 0; i < bench; i++) vis?.testVisibility?.(c, { tolerance: 0, object: t });
+    for (let i = 0; i < bench; i++) vis.testVisibility(c, { tolerance: 0, object: t });
     fo.push((performance.now() - a) / bench);
     a = performance.now();
     for (let i = 0; i < bench; i++) hidesToken(t);

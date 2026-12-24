@@ -1,8 +1,8 @@
-import { start, startSight } from "./start.js";
+import { start, startSight, addWall } from "./start.js";
 
 export default async function () {
   const { M, out, check, renderer, image, walls, wallDoc, mural, at } = await start();
-  startSight(walls);
+  startSight();
   {
     const ES = M._test.eyeTest;
     const vmask = new PIXI.Container(); vmask.renderDirty = false;
@@ -12,7 +12,7 @@ export default async function () {
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
     const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 20 } });
-    walls.push({ document: ew });
+    addWall(walls, ew);
     // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
     const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
     canvas.tokens.controlled = [viewer];
@@ -38,9 +38,10 @@ export default async function () {
       viewer.document.elevation = 5;
       const r = ES.eyeRig().rig;
       check("eye shadow: a raised token's floor is the level's, its eyes raised", r.floor === 0 && Math.abs(r.z - (5 + 10.8) * 20) < 1e-6, JSON.stringify([r.floor, r.z]));
+      const levelWas = canvas.level;
       canvas.level = { elevation: { bottom: 2 } };
       check("eye shadow: the viewed level's floor", ES.eyeRig().rig.floor === 40, ES.eyeRig().rig.floor);
-      delete canvas.level;
+      canvas.level = levelWas;
       viewer.vision.los = { level: { elevation: { base: 3, bottom: 1 } } };
       check("eye shadow: the floor of the level the viewer's sight is on", ES.eyeRig().rig.floor === 60, ES.eyeRig().rig.floor);
       delete viewer.vision.los;
@@ -60,14 +61,14 @@ export default async function () {
     // hides: the floor behind it is its own lowest level's (0), not the viewed level's.
     {
       const L = [{ id: "A", elevation: { bottom: 0, top: 20 } }, { id: "B", elevation: { bottom: 20, top: 40 } }];
-      const wasLv = canvas.scene.levels; canvas.scene.levels = L; canvas.level = L[1];
+      const wasLv = canvas.scene.levels, levelWas = canvas.level; canvas.scene.levels = L; canvas.level = L[1];
       viewer.document.elevation = 25;
       ES.update();
       const it = ES.plan()?.items?.find(i => i.mural.ax === 1200);
       // 0.21.1 (the user's decision 11-28, as EWH and Slow Doors): the ground is the token's own level (20 ft), for every
       // mural: a wall standing below the viewer's floor hides nothing of it (0.15.12 used the wall's own floor, 0).
       check("levels: viewed from Level 2, the ground is the token's level (20 ft): a wall below it isn't drawn", ES.eyeRig().rig.floor === 400 && (!it || it.rig.floor === 400), JSON.stringify([it?.rig?.floor, ES.eyeRig().rig.floor]));
-      canvas.scene.levels = wasLv; delete canvas.level; viewer.document.elevation = 0; ES.update();
+      canvas.scene.levels = wasLv; canvas.level = levelWas; viewer.document.elevation = 0; ES.update();
     }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.
     const d0 = ES.state.key, n0 = M._test.eyeTest.state.key && (await import("/scripts/mural-eye-shadow.js")).stats.draws;

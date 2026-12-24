@@ -32,3 +32,23 @@ test("fog of war records the floor seen through the clear part and none behind t
   await expect.poll(() => explored(850, 300)).toBe(true);
   expect(await explored(550, 300)).toBe(false);
 });
+
+test("with Eye shadows off, a short sight edge stands where the picture is solid, and As the wall takes it away", async ({ gmPage, moduleId }) => {
+  await gmPage.evaluate(id => game.settings.set(id, "eyeShadow", false), moduleId);
+  try {
+    await controlToken(gmPage, "viewer");
+    await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "viewer"]);
+
+    const edges = () => gmPage.evaluate(id => {
+      const wall = canvas.scene.walls.contents[0];
+      return { own: wall.edge.sight, pieces: canvas.scene.levels.map(level => [...level.edges.values()].filter(edge => edge.id.startsWith(`${id}.`)).map(edge => edge.sight)) };
+    }, moduleId);
+    await expect.poll(edges).toEqual({ own: 0, pieces: [[20]] });
+
+    await gmPage.evaluate(id => canvas.scene.walls.contents[0].update({ [`flags.${id}.mural.sight`]: "wall" }), moduleId);
+    await expect.poll(edges).toEqual({ own: 20, pieces: [[]] });
+    await expect.poll(() => visibleTokens(gmPage)).toEqual(["viewer"]);
+  } finally {
+    await gmPage.evaluate(id => game.settings.set(id, "eyeShadow", true), moduleId);
+  }
+});

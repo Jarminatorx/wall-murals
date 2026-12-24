@@ -30,6 +30,10 @@ import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, v
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
+import { pxPerUnit, gridSize, sceneRect, viewRect, viewedWalls, wallDocOf, lightSources } from "./host/canvas.js";
+import { sizedTarget, dropTarget, alive, restoreTargetAfter } from "./host/gpu.js";
+import { eachFrame } from "./host/ticker.js";
+import { errorOnce, failures } from "./core/report.js";
 import { savedMural, flagsChanged } from "./host/flags.js";
 import { registerSettings, muralHeight, floorLampHeight, eyeShadowOn, sightBuild } from "./host/settings.js";
 import { readLight, qualityLevel, onQualityChanged, shadeLights } from "./host/penumbra.js";
@@ -62,7 +66,6 @@ const DRAW_BUDGET_MS = 4;
 /* -------------------------------------------- */
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-const pxPerUnit = () => { const d = canvas.dimensions; return d.distancePixels ?? (d.size / (d.distance || 1)); };
 /** Unsaved values from an open wall sheet, by wall id. */
 const previews = new Map();
 
@@ -87,7 +90,7 @@ function cardSizeOf(doc, values = {}) {
   const { bottom, top: ownTop } = boundsWith(doc, values);
   const finiteTop = Number.isFinite(ownTop);
   const top = finiteTop ? ownTop : bottom + muralHeight();
-  const out = { length, height: Math.max(0, top - bottom), units: canvas?.scene?.grid?.units ?? "", endless: finiteTop ? null : "wall", band: null };
+  const out = { length, height: Math.max(0, top - bottom), units: canvas.scene.grid.units, endless: finiteTop ? null : "wall", band: null };
   if (values.door !== false && isDoor(doc)) {
     const d = doorOf(doc, { bottom, top });
     if (d.rawDoorway && d.rawDoorway.top !== undefined && d.rawDoorway.top !== null && !Number.isFinite(Number(d.rawDoorway.top))) out.endless = "door";
@@ -138,7 +141,7 @@ function sightPreview(doc, values) {
 
 /** The wall's sight runs at this client's eye level, or null on a door or a wall with Sight as the wall. */
 function sightOf(wall) {
-  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
+  const doc = wallDocOf(wall);
   const f = muralFlags(doc);
   if (f?.sight !== "image" || isDoor(doc)) return null;
   return sightFor(doc, f, pixelsFor(imageSrc(doc, f)), wallHeights(doc));
@@ -150,10 +153,10 @@ function sightOf(wall) {
  */
 const glassTold = new Map();
 function glassChangedFor(test, paced = false) {
-  const walls = sceneWalls();
-  for (const doc of walls) {
+  if (!canvas.ready) return;
+  for (const doc of viewedWalls()) {
     if (!(Number(doc?.door) > 0) || !test(doc)) continue;
-    const tell = () => { glassTold.delete(doc.id); for (const h of ["glassChanged", "doorLightChanged"]) { try { Hooks.callAll(`penumbraWallMurals.${h}`, doc); } catch (err) { console.error(`${MODULE_ID} | ${h} hook`, err); } } };
+    const tell = () => { glassTold.delete(doc.id); for (const h of ["glassChanged", "doorLightChanged"]) Hooks.callAll(`penumbraWallMurals.${h}`, doc); };
     if (!paced) { tell(); continue; }
     if (!glassTold.has(doc.id)) glassTold.set(doc.id, setTimeout(tell, 100));
   }
@@ -188,8 +191,6 @@ function syncImageTop(doc) {
   saveWallTop(doc, top);
 }
 
-const sceneWalls = () => canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
-
 const murals = { list: [], dirty: true, level: null };
 const images = new Map();   // "src|max" -> { src, max, texture, pixels, promise, error }
 
@@ -212,7 +213,7 @@ function dropImage(id) {
 
 /** Runs as a scene opens, so a picture two scenes share is prepared once. */
 function dropUnusedImages() {
-  const used = new Set(sceneWalls().map(doc => imageSrc(doc)));
+  const used = new Set(viewedWalls().map(doc => imageSrc(doc)));
   for (const [id, e] of images) if (!used.has(e.src)) dropImage(id);
 }
 
@@ -266,7 +267,7 @@ function imageFor(src, max = quality().image) {
           opy.forEach((l, k) => oc.getContext("2d").putImageData(new ImageData(l.data, l.w, l.h), olay.rects[k][0], olay.rects[k][1]));
           e.texture[inv ? "penumbraOpenInv" : "penumbraOpen"] = { texture: PIXI.Texture.from(oc, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP }), ...olay };
         }
-      } catch (err) { e.error = String(err); console.error(`${MODULE_ID} | image ${src}`, err); }
+      } catch (err) { e.error = String(err); errorOnce(`image.${src}`, `the image ${src} cannot be read, so its murals cast nothing`, err); }
       e.loadMs = Math.round(tLoaded - e.asked); e.prepMs = Math.round(performance.now() - tLoaded);
       murals.dirty = true;
       queueAll();
@@ -300,14 +301,14 @@ function currentMurals() {
   if (!murals.dirty) return murals.list;
   murals.dirty = false;
   const k = pxPerUnit(), out = [];
-  const walls = sceneWalls();
+  const walls = viewedWalls();
   // An end two mural walls share stays hard: two soft ends overlapping make a dark seam.
   const endKey = (x, y) => `${Math.round(x)},${Math.round(y)}`, ends = new Map();
   for (const doc of walls) {
     if (deletedWalls.has(doc?.id) || doc?.object?.destroyed || !Array.isArray(doc?.c) || doc.c.length < 4 || !muralFlags(doc)) continue;
     for (const [x, y] of [[doc.c[0], doc.c[1]], [doc.c[2], doc.c[3]]]) ends.set(endKey(x, y), (ends.get(endKey(x, y)) ?? 0) + 1);
   }
-  const soft = EDGE_SOFT * (canvas.dimensions?.size ?? 100);
+  const soft = EDGE_SOFT * (gridSize());
   for (const doc of walls) {
     if (deletedWalls.has(doc?.id) || doc?.object?.destroyed) continue;
     const f = muralFlags(doc);
@@ -340,7 +341,7 @@ function currentMurals() {
       const fades = door ? {} : { start: ends.get(endKey(doc.c[0], doc.c[1])) === 1, end: ends.get(endKey(doc.c[2], doc.c[3])) === 1, topAndBottom: true };
       const m = muralFrom({ line: p.segment, bottom: pb * k, top: pt * k, clip: { bottom: band.bottom * k, top: band.top * k }, slice: p.u, thickness, soft: { width: soft, ...fades }, look });
       if (!m) return;
-      const fxArgs = { lenPx: doorLen, heightPx: (band.top - band.bottom) * k, grid: canvas.dimensions?.size ?? 100 };
+      const fxArgs = { lenPx: doorLen, heightPx: (band.top - band.bottom) * k, grid: gridSize() };
       const look0 = m.look;
       if (fxOn(look0)) m.look = animatedLook(look0, fx.fxTime({ id: doc.id }), fxArgs);
       add({
@@ -375,7 +376,6 @@ const isDoor = doc => Number(doc?.door) > 0;
 const wallLook = (doc, f) => lookFrom(isDoor(doc) && (f.fillOpacity ?? "") === "" ? { ...f, fillOpacity: 1 } : f);
 /** Each door's last doorway from Slow Doors, for a moving answer that leaves it out. */
 const lastDoorway = new Map();
-const OPEN_STATE = () => CONST.WALL_DOOR_STATES?.OPEN ?? 1;
 function doorPieces(doc, heights) {
   return doorOf(doc, heights).pieces;
 }
@@ -394,13 +394,13 @@ function doorOf(doc, heights) {
     else if (isMoving(got)) { raw = lastDoorway.get(doc.id) ?? null; if (raw) stats.doorwayKept++; }
     return { pieces, doorway: bandOf(raw, heights), rawDoorway: raw };
   }
-  const raised = heights ? coreDoorHeights(doc, heights.bottom, heights.top, OPEN_STATE()) : null;
-  return { pieces: coreDoorLeaves(doc, OPEN_STATE()).filter(carriesImage).map(p => (raised ? { ...p, ...raised } : p)), doorway: null };
+  const raised = heights ? coreDoorHeights(doc, heights.bottom, heights.top, CONST.WALL_DOOR_STATES.OPEN) : null;
+  return { pieces: coreDoorLeaves(doc, CONST.WALL_DOOR_STATES.OPEN).filter(carriesImage).map(p => (raised ? { ...p, ...raised } : p)), doorway: null };
 }
 
 /** Tests the door's state: core's open leaves still count as pieces, though drawing clips them away. */
 function doorOpenClear(doc) {
-  return isDoor(doc) && doc?.ds === OPEN_STATE();
+  return isDoor(doc) && doc?.ds === CONST.WALL_DOOR_STATES.OPEN;
 }
 
 /** Core reports no door movement, so a door counts as moving for this long after its state changes (ms). */
@@ -454,26 +454,8 @@ export function rigFor(source) {
 
 let painter = null;
 
-/** Core's rule for the walls a light sees: its own level, else the viewed one. */
-function lightLevel(source) {
-  return source?.level ?? canvas?.level ?? null;
-}
-
-/** Core's own test, or the same rule by hand where it is missing: a wall that lists no levels is on every level. */
-export function onLevel(doc, level) {
-  if (!level || !doc) return true;
-  try {
-    if (typeof doc.includedInLevel === "function") {
-      const r = doc.includedInLevel(level);
-      if (typeof r === "boolean") return r;
-    }
-    const ids = doc.levels;
-    const list = ids instanceof Set ? [...ids] : Array.isArray(ids) ? ids : ids && typeof ids[Symbol.iterator] === "function" ? [...ids] : [];
-    if (!list.length) return true;
-    const id = level.id ?? level._id ?? level;
-    return list.some(x => (x?.id ?? x) === id);
-  } catch { return true; }
-}
+/** Core's rule: a light sees the walls on its own level, else on the viewed one. */
+const lightLevel = source => source.level ?? canvas.level;
 
 const muralFor = (e, rig) => (e.face ? faceLight(e.mural, rig) : e.mural);
 
@@ -483,14 +465,13 @@ function updateMask(source) {
   st.directional = rig?.kind === "directional";
   const level = lightLevel(source);
   // A wall whose mural blocks all light stops it itself (mural-sight.js); a mask too makes the shadow thicker and blurrier.
-  const list = rig ? currentMurals().filter(e => onLevel(e.doc, level) && !(Number(e.doc?.door) > 0 ? false : blocksLight(e.doc))).map(e => ({ e, m: muralFor(e, rig) })).filter(x => relevant(x.m, rig)) : [];
+  const list = rig ? currentMurals().filter(e => e.doc.includedInLevel(level) && !(Number(e.doc?.door) > 0 ? false : blocksLight(e.doc))).map(e => ({ e, m: muralFor(e, rig) })).filter(x => relevant(x.m, rig)) : [];
   if (!list.length) return setOff(source);
   const q = quality();
   let bound, maxSide;
   // One mask over a big scene is coarse, so a directional light's covers the view, snapped so small pans keep it.
   if (rig.kind === "directional") {
-    const s = canvas.dimensions.sceneRect;
-    bound = viewBound(viewRect(0.15), [s.x, s.y, s.width, s.height]);
+    bound = viewBound(viewRect(0.15), sceneRect());
     maxSide = q.viewSide;
   } else {
     bound = [rig.x - rig.radius, rig.y - rig.radius, 2 * rig.radius, 2 * rig.radius];
@@ -504,14 +485,13 @@ function updateMask(source) {
   // A changing mask redraws at most once per motionMs, always at full Quality; a trailing draw catches the last change.
   const key = base;
   const now = performance.now();
-  if (pacing.on && st.key && st.key !== key && st.rt && !st.rt.destroyed && now - (st.drawnAt ?? -Infinity) < q.motionMs) {
+  if (pacing.on && st.key && st.key !== key && alive(st.rt) && now - (st.drawnAt ?? -Infinity) < q.motionMs) {
     stats.paced++;
     drawLater(source, st, q.motionMs - (now - st.drawnAt));
     return;
   }
-  if (st.key !== key || !st.rt || st.rt.destroyed) {
-    if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
-    else if (st.rt.width !== layout.tw || st.rt.height !== layout.th) st.rt.resize(layout.tw, layout.th);
+  if (st.key !== key || !alive(st.rt)) {
+    st.rt = sizedTarget(st.rt, layout.tw, layout.th);
     painter ??= new MuralPainter(canvas.app.renderer);
     painter.paint(st.rt, layout, rig, items, { maxSteps: q.maxSteps, lightSamples: q.lightSamples });
     st.key = key;
@@ -536,17 +516,17 @@ function updateMask(source) {
  */
 function shadowMaskFor(source) {
   const st = source?.[KEY];
-  if (!st?.on || !st.rt || st.rt.destroyed || !st.layout) return null;
+  if (!st?.on || !alive(st.rt)) return null;
   return { texture: st.rt, rect: Float32Array.from(st.layout.rect), format: "penumbra-mural-v1", glow: st.glow };
 }
 const shadeChanged = shadeLights(MODULE_ID, shadowMaskFor);
 function maskChanged(source) {
-  try { Hooks.callAll("penumbraWallMurals.maskChanged", source); } catch (err) { console.error(`${MODULE_ID} | maskChanged hook`, err); }
+  Hooks.callAll("penumbraWallMurals.maskChanged", source);
 }
 
 function castersOf(id) {
   let n = 0;
-  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on && src[KEY].walls?.has(id)) n++;
+  for (const src of lightSources()) if (src?.[KEY]?.on && src[KEY].walls?.has(id)) n++;
   return n;
 }
 
@@ -571,8 +551,7 @@ function setOff(source) {
 function release(source) {
   const st = source?.[KEY];
   if (!st) return;
-  st.rt?.destroy(true);
-  st.rt = null; st.on = false; st.key = null;
+  st.rt = dropTarget(st.rt); st.on = false; st.key = null;
   clearTimeout(st.later); st.later = null;
   pending.delete(source);
 }
@@ -583,17 +562,17 @@ function release(source) {
 
 const pending = new Set();
 const stats = { draws: 0, kept: 0, paced: 0, deferred: 0, swayTicks: 0, culled: 0, doorwayKept: 0 };
-let tickerOn = false;
+let stopDrawing = null;
 
 function queue(source) {
   pending.add(source);
-  const ticker = canvas?.app?.ticker;
-  // LOW + 2 draws the masks before the eye shadow and Penumbra draw, both at LOW + 1.
-  if (!tickerOn && ticker) { ticker.add(flush, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 2); tickerOn = true; }
+  stopDrawing ??= eachFrame("masks", flush);
 }
 
+/** Without a canvas nothing is queued; canvasReady queues every light. */
 function queueAll() {
-  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) queue(src);
+  if (!canvas.ready) return;
+  for (const src of lightSources()) queue(src);
   updateSway();
 }
 
@@ -601,12 +580,13 @@ function queueAll() {
 /*  Sway                                        */
 /* -------------------------------------------- */
 
+/** `ticker` stops the motion while it runs. */
 const run = { ticker: null, last: 0 };
 let swayAgain = 0;
 
 function swayTick() {
   const now = performance.now();
-  if (now - run.last < (quality().motionMs ?? 33)) return;
+  if (now - run.last < quality().motionMs) return;
   run.last = now;
   const moving = currentMurals().filter(e => e.sway || e.anim);
   if (!moving.length) { stopSway(); return; }
@@ -614,54 +594,41 @@ function swayTick() {
   for (const e of moving) lean(e, t);
   stats.swayTicks++;
   // A light whose mural shadows are off screen keeps its last mask until the view reaches it.
-  const view = viewRect();
-  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+  const view = viewRect(0.1);
+  for (const src of lightSources()) {
     const st = src?.[KEY];
     if (!st?.swaying) continue;
-    if (view && st.layout && !overlaps(st.layout.rect, view)) { stats.culled++; continue; }
+    if (st.layout && !overlaps(st.layout.rect, view)) { stats.culled++; continue; }
     queue(src);
   }
 }
 
-/** The view in world px, with `margin` as a share of its size on each side; null without a stage. */
-function viewRect(margin = 0.1) {
-  const stage = canvas?.stage, screen = canvas?.app?.renderer?.screen, zoom = stage?.scale?.x;
-  if (!(zoom > 0) || !screen?.width || !stage.pivot) return null;
-  const w = screen.width / zoom, h = screen.height / zoom;
-  return [stage.pivot.x - w * (0.5 + margin), stage.pivot.y - h * (0.5 + margin), w * (1 + 2 * margin), h * (1 + 2 * margin)];
-}
 const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 function stopSway() {
-  if (run.ticker) globalThis.canvas?.app?.ticker?.remove?.(run.ticker);
+  run.ticker?.();
   run.ticker = null;
 }
 export function updateSway() {
-  if (!canvas?.dimensions) return;
+  if (!canvas.ready) return;
   if (currentMurals().some(e => e.sway || e.anim)) {
-    if (!run.ticker && canvas?.app?.ticker) { run.ticker = swayTick; canvas.app.ticker.add(run.ticker); }
+    run.ticker ??= eachFrame("motion", swayTick);
   } else stopSway();
 }
 
 /** Runs on the ticker, because render textures must be drawn outside Foundry's own render. */
 export function flush() {
   if (!pending.size) return;
-  const renderer = canvas?.app?.renderer;
-  if (!renderer) return;
   const list = [...pending];
   pending.clear();
-  const prev = renderer.renderTexture?.current ?? null;
-  try {
+  restoreTargetAfter(canvas.app.renderer, () => {
     const t0 = performance.now();
     for (let i = 0; i < list.length; i++) {
       if (i > 0 && performance.now() - t0 > DRAW_BUDGET_MS) { for (const s of list.slice(i)) pending.add(s); stats.deferred += list.length - i; break; }
       const src = list[i];
       if (src.destroyed) continue;
-      try { updateMask(src); } catch (err) { console.error(`${MODULE_ID} | mask failed for ${src.sourceId}`, err); setOff(src); }
+      try { updateMask(src); } catch (err) { errorOnce(`mask.${src.sourceId}`, `the light ${src.sourceId} has no mural shadows: its mask failed`, err); setOff(src); }
     }
-  } finally {
-    const ok = prev && !prev.destroyed && prev.baseTexture && !prev.baseTexture.destroyed;
-    try { renderer.renderTexture.bind(ok ? prev : null); } catch { renderer.renderTexture.bind(null); }
-  }
+  });
 }
 
 /* -------------------------------------------- */
@@ -720,7 +687,7 @@ const seeThroughCache = new Map();
  * False while the image loads; glassChanged then asks for another read. `wall`: a document, a placeable or an id.
  */
 export function tintsLight(wall) {
-  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
+  const doc = wallDocOf(wall);
   const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
   if (!src) return false;
   const look = wallLook(doc, f);
@@ -742,7 +709,7 @@ export function tintsLight(wall) {
  * full brightness. strength: 0 grey to 1 a single colour. transmission: the brightest channel. diffusion: Frost.
  */
 export function glassOf(wall) {
-  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
+  const doc = wallDocOf(wall);
   const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
   if (!src) return null;
   const e = imageFor(src), px = e.pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
@@ -765,20 +732,20 @@ export function glassOf(wall) {
  * The doorLightChanged hook says the answer may have changed.
  */
 export function castsDoorLight(wall) {
-  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
+  const doc = wallDocOf(wall);
   if (!isDoor(doc) || !muralFlags(doc)) return false;
   return currentMurals().some(e => e.wall === doc.id && !e.mural.solid);
 }
 
 /** Slow Doors reads this live: while true, murals draw the view through the door, and it stays solid in Slow Doors' flat view. */
 export function drawsDoorSight(wall) {
-  const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
+  const doc = wallDocOf(wall);
   if (!isDoor(doc)) return false;
   return muralFlags(doc)?.sight === "image";
 }
 
 function diagnose(source) {
-  source ??= canvas.lighting?.controlled?.[0]?.lightSource ?? [...(canvas.effects?.lightSources?.values?.() ?? [])].find(s => s?.[KEY]?.on);
+  source ??= canvas.lighting.controlled[0]?.lightSource ?? [...lightSources()].find(s => s?.[KEY]?.on);
   if (source && !source.data && "lightSource" in source) source = source.lightSource;
   const st = source?.[KEY];
   const out = {
@@ -788,7 +755,7 @@ function diagnose(source) {
     light: source ? { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null } : null,
     quality: { level: qualityLevel(), ...quality() },
     swaying: currentMurals().filter(e => e.sway).map(e => e.id),
-    stats: { ...stats }, sight: { eye: eyeLevel(), ...sightStats }, glassView: { ...glassStats }, eyeShadow: { on: eyeTest.state.on, ...eyeStats, doors: doorReport() }
+    stats: { ...stats }, failures: failures(), sight: { eye: eyeLevel(), ...sightStats }, glassView: { ...glassStats }, eyeShadow: { on: eyeTest.state.on, ...eyeStats, doors: doorReport() }
   };
   console.log(`${MODULE_ID} | diagnose ${JSON.stringify(out)}`);
   return out;
@@ -805,28 +772,27 @@ Hooks.once("init", () => {
   });
   logVersion();
   followLightSources();
-  try { kit.installStyles(); } catch (err) { console.error(`${MODULE_ID} | panel kit styles`, err); }
+  kit.installStyles();
   // currentMurals starts the images loading.
-  Hooks.on("canvasReady", () => { deletedWalls.clear(); dropUnusedImages(); murals.dirty = true; currentMurals(); queueAll(); warmUp(canvas.app?.renderer); });
+  Hooks.on("canvasReady", () => { deletedWalls.clear(); dropUnusedImages(); murals.dirty = true; currentMurals(); queueAll(); warmUp(canvas.app.renderer); });
   // The first image takes about a second to prepare, so a sheet opened on a wall with no mural starts the default one,
   // at the light's size and at sight's.
   Hooks.on("renderWallConfig", app => {
     const doc = app?.document ?? app?.object;
     if (muralFlags(doc)) return;
-    const go = () => { try { imageFor(DEFAULT_IMAGE); imageFor(DEFAULT_IMAGE, EYE_IMAGE); } catch { /* not yet */ } };
-    if (typeof requestIdleCallback === "function") requestIdleCallback(go, { timeout: 1500 }); else setTimeout(go, 200);
+    requestIdleCallback(() => { imageFor(DEFAULT_IMAGE); imageFor(DEFAULT_IMAGE, EYE_IMAGE); }, { timeout: 1500 });
   });
   // Swaying lights skipped off screen catch up at once, and a directional light's mask follows the view.
   Hooks.on("canvasPan", () => {
     if (run.ticker) run.last = 0;
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.directional) queue(src);
+    for (const src of lightSources()) if (src?.[KEY]?.directional) queue(src);
   });
   Hooks.on("canvasTearDown", () => {
     stopSway();
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) release(src);
+    for (const src of lightSources()) release(src);
     pending.clear();
-    canvas?.app?.ticker?.remove(flush, null);
-    tickerOn = false;
+    stopDrawing?.();
+    stopDrawing = null;
     painter?.destroy(); painter = null;
     murals.list = []; murals.dirty = true;
   });
@@ -843,37 +809,36 @@ Hooks.once("init", () => {
     if (changes.c || flagsChanged(changes) || heightsChanged(changes)) syncImageTop(doc);
   });
   Hooks.on("createWall", doc => syncImageTop(doc));
-  Hooks.on("canvasReady", () => { for (const w of canvas?.walls?.placeables ?? []) syncImageTop(w.document); });
+  Hooks.on("canvasReady", () => { for (const doc of viewedWalls()) syncImageTop(doc); });
   onDoorEdgesChanged(doc => {
     if (!doc || !muralFlags(doc)) return;
     murals.dirty = true;
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
+    for (const src of lightSources()) if (nearDoor(src, doc)) queue(src);
     // An open door casts nothing, which stops the motion ticker; start it again once the door has pieces.
     updateSway();
     clearTimeout(swayAgain); swayAgain = setTimeout(updateSway, 150);
   });
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, doorOpenClear, doorMoving, srcOf: (doc, values) => imageSrc(doc, { ...savedMural(doc), ...values, enabled: true }) }));
-  Hooks.on("renderSettingsConfig", (app, element) => {
-    try { kit.settings.compact(element instanceof HTMLElement ? element : element?.[0] ?? app?.element, { module: MODULE_ID }); }
-    catch (err) { console.error(`${MODULE_ID} | settings layout`, err); }
+  Hooks.on("renderSettingsConfig", (_app, element) => {
+    kit.settings.compact(element, { module: MODULE_ID });
   });
   const reheight = () => { murals.dirty = true; queueAll(); sightAll(); };
   onDefaultWallHeightChanged(reheight);
   Hooks.on("updateScene", (scene, changes) => { if (scene === canvas.scene && heightsChanged(changes)) reheight(); });
-  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, eyeCovers, blocksLight, solidSight });
-  installGlassView({ currentMurals, pxPerUnit, sightOf, viewer, eyeLevel, eyeCovers, eyeTints, eyeSeenMask, eyeOverlayMask });
-  installEyeShadow({ solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); } });
+  installSight({ muralFlags, imageSrc, wallHeights, eyeCovers, blocksLight, solidSight });
+  installGlassView({ currentMurals, sightOf, viewer, eyeLevel, eyeCovers, eyeTints, eyeSeenMask, eyeOverlayMask });
+  installEyeShadow({ solidSight, currentMurals, muralFlags, imageSrc, imageFor, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); } });
   onQualityChanged(() => { murals.dirty = true; queueAll(); });
   // A save has already written the flags.
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));
   Hooks.on("lightingRefresh", () => {
     // A light with no level of its own sees the viewed level's murals.
-    const lv = canvas?.level?.id ?? null;
+    const lv = canvas.level.id;
     if (lv !== murals.level) { murals.level = lv; queueAll(); }
   });
   // Slow Doors and Wall Profile read coversDoorSight in every sight sweep.
   const mod = game.modules.get(MODULE_ID);
-  if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
+  mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
 });
 
-export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };
+export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };

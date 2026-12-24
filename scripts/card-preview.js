@@ -9,6 +9,7 @@ import { animatedLook } from "./core/look/motion.js";
 import { imageUv, imageRead, placeLook, tileMode } from "./core/look/placement.js";
 import { gradeTexel, texelTransmission, fillTransmission, alphaGrade } from "./core/look/texel.js";
 import { isPatternSrc } from "./core/pattern.js";
+import { errorOnce } from "./core/report.js";
 import { drawScaled, patternCanvas } from "./host/picture.js";
 
 /** Px, the longest side. */
@@ -45,7 +46,7 @@ export function pixelsFor(src, onLoad) {
           const c = drawScaled(img, Math.max(1, Math.round(img.width * s)), Math.max(1, Math.round(img.height * s)));
           const g = c.getContext("2d", { willReadFrequently: true });
           pixelCache.set(src, { data: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height });
-        } catch (err) { pixelCache.set(src, { error: String(err) }); }
+        } catch (err) { pixelCache.set(src, { error: String(err) }); errorOnce(`pixels.${src}`, `the image ${src} cannot be read, so its card and its sight are missing`, err); }
         resolve();
       };
       img.onerror = () => { pixelCache.set(src, { error: "failed to load" }); resolve(); };

@@ -9,8 +9,8 @@ export default async function () {
 
   const W = 200, H = 160;
   const renderer = new PIXI.Renderer({ width: W, height: H, backgroundColor: 0x000000, preserveDrawingBuffer: true, antialias: false });
-  const stage = new PIXI.Container(), rendered = new PIXI.Container(), environment = new PIXI.Container(), after = new PIXI.Container();
-  stage.addChild(rendered); rendered.addChild(environment, after);
+  const stage = new PIXI.Container(), rendered = new PIXI.Container(), environment = new PIXI.Container(), after = new PIXI.Container(), ui = new PIXI.Container();
+  stage.addChild(rendered); rendered.addChild(environment, after, ui);
   // The scene (world px = screen px at scale 1): red grows left → right, green top → bottom; a sharp white bar at
   // x 100–104 (for the blur), all of it opaque.
   const sc = document.createElement("canvas"); sc.width = W; sc.height = H;
@@ -27,11 +27,11 @@ export default async function () {
   let look = G.lookFrom({ tint: "#ff8000" });
   const entry = () => ({ id: "w", wall: "w", doc: { flags: {} }, mural: { ax: 20, ay: 80, bx: 180, by: 80, bottom: 0, top: 100, solid: false, look } });
   let tokens = [{ vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } }];
-  window.canvas = { stage, environment, dimensions: { size: 100, width: W, height: H }, get tokens() { return { controlled: tokens, placeables: [] }; } };
-  V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 50 });
+  window.canvas = { stage, environment, interface: ui, blur: { enabled: true, strength: 4 }, dimensions: { size: 100, distancePixels: 1, width: W, height: H }, get tokens() { return { controlled: tokens, placeables: [] }; } };
+  V.installGlassView({ currentMurals: () => [entry()], sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 50 });
   Hooks.callAll("canvasReady");
   const node = V._test.node;
-  check("view: the overlay sits on the stage after everything (as Slow Doors' glass)", node && node.parent === stage && stage.children.at(-1) === node);
+  check("view: the overlay sits just under the interface", node.parent === rendered && rendered.children.at(-2) === node && rendered.children.at(-1) === ui);
 
   const gl = renderer.gl;
   const readScreen = () => { const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return (x, y) => { const o = ((H - 1 - y) * W + x) * 4; return [px[o], px[o + 1], px[o + 2]]; }; };
@@ -136,11 +136,11 @@ export default async function () {
   check("view: no Tint, Frost or Ripple (0.19.0), nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
   // Eyes over the glass (eye level 150 on a 0–100 pane): nothing.
   look = G.lookFrom({ tint: "#ff8000" });
-  V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 150 });
+  V.installGlassView({ currentMurals: () => [entry()], sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 150 });
   renderer.render(stage);
   // 0.72.0: eyes over the glass see through it down onto the floor near it: one region, short of the far floor.
   check("0.72 view: eyes over the glass, a region (through it onto the floor near it)", V.stats.regions === 1, V.stats.regions);
-  V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 150, eyeCovers: () => false });
+  V.installGlassView({ currentMurals: () => [entry()], sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 150, eyeCovers: () => false });
   // 6. (0.25.0, the user: Frost should not blur the eye shadow) With the eye shadow's mask: right of x 100 hidden. The
   // copy isn't drawn there (its own edge stays), and the blur near it averages only what's seen (no white bar in it).
   {
@@ -148,7 +148,7 @@ export default async function () {
     const mg = mc.getContext("2d"); mg.fillStyle = "#000"; mg.fillRect(0, 0, W, H); mg.fillStyle = "#fff"; mg.fillRect(0, 0, 100, H);
     const seen = PIXI.Texture.from(mc);
     look = G.lookFrom({ frost: 0.25 });
-    V.installGlassView({ currentMurals: () => [entry()], pxPerUnit: () => 1, sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 50, eyeSeenMask: () => ({ texture: seen, rect: [0, 0, W, H], cut: 0.15 }) });
+    V.installGlassView({ currentMurals: () => [entry()], sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 50, eyeSeenMask: () => ({ texture: seen, rect: [0, 0, W, H], cut: 0.15 }) });
     renderer.render(stage);
     at = readScreen();
     check("0.25 view: where the eye shadow hides, Frost leaves the picture as it is", near(at(140, 40), sceneAt(140, 40)) && near(at(102, 40), [255, 255, 255]), `${at(140, 40)} ${at(102, 40)}`);

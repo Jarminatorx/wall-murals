@@ -1,23 +1,47 @@
+// As WallDocument has them: one edge for the wall, which each of its levels' collections holds under the edge's id, and the level test.
+export function wallDocument(data) {
+  const [x0, y0, x1, y1] = data.c, open = data.door > 0 && data.ds === 1;
+  const edge = { id: `wall.${data.id}`, a: { x: x0, y: y0 }, b: { x: x1, y: y1 }, sight: open ? 0 : 20, light: open ? 0 : data.light ?? 20, move: 20, sound: 20, direction: 0 };
+  return Object.assign(data, { edge, includedInLevel(level) { return !this.levels?.size || this.levels.has(level.id); } });
+}
+export function addWall(walls, doc) {
+  if (!doc.edge) wallDocument(doc);
+  walls.push({ document: doc });
+  for (const level of canvas.scene.levels) if (doc.includedInLevel(level)) level.edges?.set(doc.edge.id, doc.edge);
+}
+
 // The module started on a scene with one mural (w1) and one lamp, its first mask drawn.
 export async function start() {
   const out = { checks: [], shots: {} };
   const check = (name, ok, detail = "") => out.checks.push({ name, ok: !!ok, detail: String(detail) });
-  const renderer = new PIXI.Renderer({ width: 64, height: 64 });
+  // The screen shows the whole scene and its padding at zoom 1.
+  const renderer = new PIXI.Renderer({ width: 2400, height: 1900 });
   // An image: opaque except a transparent left quarter.
   const c = document.createElement("canvas"); c.width = 64; c.height = 32;
   const g2 = c.getContext("2d"); g2.fillStyle = "#402010"; g2.fillRect(16, 0, 48, 32);
   const image = c.toDataURL("image/png");
 
   const walls = [];
+  const stage = new PIXI.Container(), environment = new PIXI.Container(), ui = new PIXI.Container();
+  stage.pivot.set(1000, 750);
+  stage.position.set(1200, 950);
+  stage.addChild(environment, ui);
   window.canvas = {
-    dimensions: { size: 100, distance: 5, distancePixels: 20, sceneRect: { x: 0, y: 0, width: 2000, height: 1500 }, rect: { x: -200, y: -200, width: 2400, height: 1900 } },
+    ready: true, stage, environment, interface: ui, masks: {}, visibility: { tokenVision: true }, blur: { enabled: false, strength: 0 },
+    lighting: { controlled: [] }, fog: { sprite: null }, tokens: { controlled: [], placeables: [] }, perception: { update: () => {} },
+    dimensions: { width: 2400, height: 1900, size: 100, distance: 5, distancePixels: 20, sceneRect: { x: 0, y: 0, width: 2000, height: 1500 }, rect: { x: -200, y: -200, width: 2400, height: 1900 } },
     app: { renderer, ticker: new PIXI.Ticker() },
     effects: { lightSources: new Map() },
     walls: { placeables: walls },
-    level: null,
+    level: { id: "viewed", elevation: { bottom: 0, top: 20 }, edges: new Map() },
+    get edges() { return this.level.edges; },
     colors: { background: { rgb: [0.447, 0.447, 0.447] }, ambientDarkness: { rgb: [0.188, 0.188, 0.188] }, ambientDaylight: { rgb: [0.933, 0.933, 0.933] } },
-    scene: { grid: { distance: 5, units: "ft" } }
+    scene: {
+      grid: { distance: 5, units: "ft" },
+      walls: { get: id => walls.find(w => w.document.id === id)?.document, *[Symbol.iterator]() { yield* walls.map(w => w.document); } }
+    }
   };
+  canvas.scene.levels = [canvas.level];
   const M = await import("/scripts/murals.js");
   const G = await import("/test/support/core.js");
   Hooks.callAll("init");
@@ -25,9 +49,9 @@ export async function start() {
   // Each change drawn at once (the cost guard's pacing is tested on its own below).
   M._test.pacing.on = false;
 
-  const wallDoc = (id, c, flags) => ({ id, c, light: 20, flags });
+  const wallDoc = (id, c, flags) => wallDocument({ id, c, light: 20, flags });
   const mural = wallDoc("w1", [300, 500, 700, 500], { "penumbra-wall-murals": { mural: { image, thickness: 0 } }, "wall-profile": { bottom: 0, top: 10 } });
-  walls.push({ document: mural });
+  addWall(walls, mural);
   Hooks.callAll("canvasReady");
 
   const P = window.__PointLightSource;
@@ -56,13 +80,10 @@ export async function start() {
   return { M, G, out, check, renderer, image, walls, wallDoc, mural, P, lights, make, lamp, at, flushAll };
 }
 
-// v14-like edges, perception and tokens, for the sections about sight.
-export function startSight(walls) {
-  const edges = new Map(), perceived = [];
+// Records what the module asks of perception, for the sections about sight.
+export function startSight() {
+  const perceived = [];
   foundry.canvas.geometry = { edges: { Edge: class { constructor(a, b, o = {}) { Object.assign(this, { a, b, ...o }); } } } };
-  canvas.edges = edges;
   canvas.perception = { update: o => perceived.push(o) };
-  canvas.tokens = { controlled: [], placeables: [] };
-  canvas.scene.walls = { get: id => walls.find(w => w.document.id === id)?.document, *[Symbol.iterator]() { yield* walls.map(w => w.document); } };
-  return { edges, perceived };
+  return { edges: canvas.edges, perceived };
 }

@@ -54,7 +54,7 @@ window.libWrapper = { register(id, path, fn) {
   const keys = path.split("."), method = keys.pop(), owner = keys.reduce((o, k) => o[k], globalThis), original = owner[method];
   owner[method] = function (...args) { return fn.call(this, original.bind(this), ...args); };
 } };
-window.CONST = { EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 } };
+window.CONST = { WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1, LOCKED: 2 }, EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 } };
 window.foundry = { utils: { hasProperty: (o, p) => p.split(".").reduce((x, k) => (x == null ? undefined : x[k]), o) !== undefined } };
 class FakeShader {
   static _createFragmentShader() { return "#version 300 es\nprecision mediump float;\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() {\n  fragColor = vec4(1.0);\n}"; }
@@ -80,13 +80,14 @@ class PointLightSource {
   _updateCommonUniforms(shader) { shader.uniforms.brightness = 1; }
   destroy() { this.destroyed = true; }
 }
-foundry.canvas = { sources: { PointLightSource }, groups: { CanvasVisibility: class { testVisibility(point, options = {}) { return true; } } },
+foundry.canvas = { sources: { PointLightSource }, groups: { CanvasVisibility: class { tokenVision = true; testVisibility(point, options = {}) { return true; } } },
   perception: { FogManager: class { commit() { return window.__fogCommit?.(); } } } };
+foundry.documents = { WallDocument: class { initializeEdge() {} } };
 window.CONFIG = { Canvas: { fogManager: foundry.canvas.perception.FogManager } };
 window.__PointLightSource = PointLightSource;
 // A small ApplicationV2 (0.17.0: the preview window): a frame with a title and a content section, the subclass's
 // _renderHTML / _replaceHTML / _onRender / _onPosition / _onClose called as v13+ does.
-foundry.applications = { api: { ApplicationV2: class {
+foundry.applications = { api: { DialogV2: { confirm: async () => true }, ApplicationV2: class {
   constructor(options = {}) {
     const D = this.constructor.DEFAULT_OPTIONS ?? {};
     this.options = { ...D, ...options };

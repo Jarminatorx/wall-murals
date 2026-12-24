@@ -1,8 +1,8 @@
-import { start, startSight } from "./start.js";
+import { start, startSight, addWall } from "./start.js";
 
 export default async function () {
   const { M, G, out, check, renderer, image, walls, wallDoc, mural, lamp, at } = await start();
-  startSight(walls);
+  startSight();
   {
     const ES = M._test.eyeTest;
     const vmask = new PIXI.Container(); vmask.renderDirty = false;
@@ -12,7 +12,7 @@ export default async function () {
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
     const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 20 } });
-    walls.push({ document: ew });
+    addWall(walls, ew);
     // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
     const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
     canvas.tokens.controlled = [viewer];
@@ -102,6 +102,7 @@ export default async function () {
     // 0.15.16 (the user: the edge "a tiny bit blurry and eroded" beside a wall's): on screen, a texel of about one
     // screen px whatever the zoom (quarter-octave steps), and the floor behind the disc still hidden.
     {
+      const stageWas = canvas.stage;
       canvas.stage = { scale: { x: 1.12 }, pivot: { x: 1400, y: 950 } };
       ES.update();
       const L = ES.state.layout;
@@ -109,7 +110,7 @@ export default async function () {
       check("eye shadow: at that texel, the floor behind the disc hidden, beside it seen", shade(1400, 900) < 20 && shade(1580, 900) > 240, `${shade(1400, 900)} ${shade(1580, 900)}`);
       canvas.stage.scale.x = 0.5; ES.update();
       check("eye shadow: zoomed out to 0.5, 2 world px (still one screen px)", ES.state.layout.texel === 2, ES.state.layout.texel);
-      delete canvas.stage; ES.update();
+      canvas.stage = stageWas; ES.update();
     }
     // 0.15.19 (the user: a mural wall "bulging out" past the walls it joins, and fatter round a hole): no fade of the
     // eye shadow's own onto the viewer's side or past its ends; it starts on the wall's line (Foundry's blur softens it).
@@ -214,7 +215,7 @@ export default async function () {
         check("0.50 step 1: back to current, the sprite shows again", ES.state.sprite.visible);
         check("0.77 paint: none with the old build", !ES.state.paint?.visible && !ES.overlayMask()?.paint);
       }
-      delete canvas.blur; delete canvas.createBlurFilter;
+      canvas.blur = { enabled: false, strength: 0 }; delete canvas.createBlurFilter;
       ES.update();
       check("blur: without Foundry's blur, multiplied in as before", !sp.filters && sp.blendMode >= 7000);
     }
@@ -228,7 +229,7 @@ export default async function () {
       const old = new PIXI.Graphics().beginFill(0xffffff).drawRect(1350, 850, 100, 100).endFill();   // explored before, behind the disc
       renderer.render(old, { renderTexture: explored, clear: true });
       const was = canvas.visibility;
-      canvas.visibility = { vision };
+      canvas.visibility = { vision, tokenVision: true };
       window.__fogCommit = () => renderer.render(vision, { renderTexture: explored, clear: false });
       const c0 = ES2.stats.fogApplied;
       new foundry.canvas.perception.FogManager().commit();
@@ -323,7 +324,7 @@ export default async function () {
         calls = 0;
         const add = vision.addChild; vision.addChild = () => { throw new Error("boom"); };
         new foundry.canvas.perception.FogManager().commit();
-        vision.addChild = add; ES2.stats.error = null;
+        vision.addChild = add;
         check("fog: our setup failing, Foundry's commit still called once, the vision as it was", calls === 1 && !vision.filters && vision.children.length === 1, calls);
         let thrown = 0; window.__fogCommit = () => { calls++; throw new Error("theirs"); };
         calls = 0;
