@@ -33,6 +33,8 @@ import * as fx from "../kit/fx.js";
 import { patternOf, patternTileOf } from "./pattern.js";
 
 export const MODULE_ID = "penumbra-wall-murals";
+/** The door's own pictures, as a mural's image: its Door Animation texture, and Slow Doors' Bars Image. */
+export const DOOR_IMAGE = "@door", BARS_IMAGE = "@bars";
 
 /** The most samples along a ray through a thick mural (the shader's loop bound). */
 export const MAX_SAMPLES = 24;
@@ -250,15 +252,6 @@ export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, 
  *   about the wall's middle; negative mirrors), offsetX / offsetY (a share of the wall): where the image sits;
  * - fillColor, fillOpacity: the rest of the wall (no repeat), like Slow Doors' glass (fillTransmission).
  */
-/**
- * Glass (0.24.0, the user: Slow Doors does no glass any more; "Bars are Glass or Gaps are Glass", for bars, a fence or
- * any picture): which part of the image is glass. "none": the image as it is (its alpha the density, its part-see-through
- * panes coloured: stained glass). "bars": what the image draws (its alpha) is glass: see-through, in Tint, frosted and
- * rippled; the gaps clear. "gaps": what it draws is solid; the gaps between are glass, in Tint, frosted and rippled.
- */
-export const GLASS_PARTS = Object.freeze(["none", "bars", "gaps"]);
-// 0.46.0 (the user): Glass dropped for now, to come back as a way to fill the gaps: always None (the flag kept).
-export const glassPartsOf = () => "none";
 /** Thickness (0.24.0): a curved slider 0–100 (scene units), this at its middle. */
 export const THICKNESS_MID = 5;
 /** 0.39.0: the colour grade's ranges (Gain 0–10, Gamma 0.1–5, both 1 at the slider's middle; Saturation 0–4). */
@@ -341,14 +334,6 @@ export const OLD_RIPPLE_WAVES = 3;
 export const paneTint = look => [look?.tintR ?? 1, look?.tintG ?? 1, look?.tintB ?? 1];
 
 /**
- * Frost (0.12.0): frosted glass diffuses the light through it. Light leaving a point of the pane spreads in a cone,
- * so what the mural casts (its colours, its lead lines, its edges) blurs by FROST_TAN × Frost × the distance from the
- * wall to where it lands: crisp at the wall's foot, softer further out. Set in world terms (shared rule 2), read from
- * the same blurred copies as a bulb's softening (no Quality in it).
- */
-export const FROST_TAN = 0.5;
-
-/**
  * Soft edges (0.13.3, the user: the mural's edge at the wall was "hard and crunchy", and a thin strip of light
  * showed between its sides and the soft shadows of the walls beside it). Squares on the floor:
  * - its free ends, top and bottom fade out past the hard edge over this width (outward, so the mural stays full
@@ -407,7 +392,7 @@ export function lookFrom(o = {}) {
     // Ripple: on every mural (0.19.0).
     ...(() => { const t = [o.tintR, o.tintG, o.tintB].every(Number.isFinite) ? [o.tintR, o.tintG, o.tintB] : rgbOf(o.tint || LOOK_DEFAULTS.tint); return { tintR: t[0], tintG: t[1], tintB: t[2] }; })(),
     glow: n(o.glow, LOOK_DEFAULTS.glow, 0, 2),
-    frost: n(o.frost, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9), glassParts: glassPartsOf(o),
+    frost: n(o.frost, 0, 0, 1), ripplePhase: n(o.ripplePhase, 0, -1e9, 1e9),
     fillR: fill[0], fillG: fill[1], fillB: fill[2], fillOpacity: n(o.fillOpacity, 0, 0, 1),
     blend: LOOK_VERSION, read: true,
     // 0.37.0: a pattern is a tile repeated over the wall: its size in scene units (placeLook), Tile repeat, no Fit.
@@ -596,7 +581,6 @@ export function directionalRig({ toLight, altitude, floor = 0 }) {
   return { kind: "directional", dx: Math.cos(t) * Math.cos(a), dy: Math.sin(t) * Math.cos(a), dz: Math.sin(a), floor };
 }
 
-/** Does this light's light cross this mural at all? */
 /** Does this light's light cross this mural at all (from any point of its bulb)? */
 export function relevant(m, rig) {
   rig = muralRig(m, rig);
@@ -667,13 +651,8 @@ export function hueOf(c) {
 }
 
 export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
-  const { d, k } = alphaGrade(a, look), t = paneTint(look), mode = look.glassParts ?? "none";
+  const { d, k } = alphaGrade(a, look), t = paneTint(look);
   const cl = x => Math.min(1, Math.max(0, x)), P = cl(pane);
-  if (mode === "bars") {
-    const T = t.map(c => cl(1 - d * (1 - c)));
-    return { T, sight: 1, over: T, glass: d };
-  }
-  if (mode === "gaps") return { T: t.map(c => cl((1 - d) * c)), sight: 1 - d, over: t.map(c => cl(c * (1 - P * d))), glass: 1 };
   // 0.63.0 (the user's Nuke mockup: Alpha Gain 0.1 keeps the same colours, only more see-through, and the bars still
   // read darker): Gain fades the whole texel towards clear, colour too. The texel at Gain 1 (dF, kF), then mixed
   // towards clear by f = d ÷ dF (Gain, where Lift is 0): T = 1 − f × (1 − T at Gain 1). A solid: 1 − d, as before.
@@ -697,7 +676,7 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   // 0.77.0 (the user: sight as a painted sheet): the rebuild's view past the mural = what's behind × seen + paint:
   // seen = 1 − the density (uncoloured), paint = the colour itself (not its hue) × the density × Tint × Sight tint.
   const seen = fadeS(1 - dSF), paint = [r, g, b].map((c, i) => cl(fS * dSF * kS * c * t[i]));
-  return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), glass: 1, seen, paint };
+  return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), seen, paint };
 }
 
 /** How much sight gets by a texel (0.19.0): 1 − its density, whatever its colour (the eye shadow, sight runs). 0.24.0: all of it through glass bars. */
@@ -712,7 +691,6 @@ export const sightTintOf = look => Math.min(1, Math.max(0, look?.sightTint ?? 1)
  * neighbours alike: stained glass), 0 along the soft rim where the image steps from a hole to a solid (its alpha
  * spans most of 0–1 within a texel round it: an anti-aliased edge, not glass), between in between.
  */
-export const PANE_RANGE = Object.freeze([0.3, 0.6]);   // before 0.52.0 (any alpha step a rim); kept for reference
 /** 0.52.0: a texel round counts as solid for the rim from RIM_SOLID[0] to fully at RIM_SOLID[1] (alpha). */
 export const RIM_SOLID = Object.freeze([0.9, 0.98]);
 /** 0.61.0: how many texels wide an antialiased edge between a pane and a solid can be taken as edge (bleedColour). */
@@ -927,7 +905,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   const tw = Math.abs(dv) > 1e-9 ? Math.min(1, Math.max(0, -d0 / dv)) : 0.5, vLen = Math.hypot(...V);
   // The softening on the wall: a bulb's gap between its points' rays, or Frost's spread over the way from the wall
   // to this floor point (0.12.0), whichever is wider.
-  const gap = Math.max(bulbGap(rig, n, tw, vLen), frostWidth(m.look, tw * vLen));
+  const gap = bulbGap(rig, n, tw, vLen);
   // Soft edges (0.13.3): EDGE_SOFT on the floor is this much on the wall (a lamp: less nearer the floor point).
   const es = m.soft > 0 ? m.soft * (rig.kind === "point" ? Math.max(0, 1 - tw) : 1) : 0;
   const [wA, sA] = edgeSoft(m.softA, es, gap), [wB, sB] = edgeSoft(m.softB, es, gap), [wZ, sZ] = edgeSoft(m.softZ, es, gap);
@@ -991,7 +969,7 @@ export const edgeFade = (m, dist, front) => (m.soft > 0 ? (front ? Math.min(1, M
  * staircase; the eye shadow's all of it (`m.softFront`), onto the viewer's side, to hide the seam.
  */
 export const LIGHT_FRONT = 0.25;
-export const softFront = m => (m.softFront > 0 ? m.softFront : m.soft * LIGHT_FRONT);
+export const softFront = m => m.soft * LIGHT_FRONT;
 
 /** An edge's softening: [width, how far its middle sits outside the edge]. Free and wider than the gap: outward. */
 export const edgeSoft = (free, es, gap) => (free && es > gap ? [es, (es - gap) / 2] : [gap, 0]);
@@ -1069,11 +1047,6 @@ export function bulbGap(rig, n, t, vLen) {
   return 2 * t * (rig.kind === "point" ? rig.bulb : vLen * rig.bulb) / Math.sqrt(n);
 }
 
-/** Frost's softening on the wall (px) for light landing `dist` px from where it crossed it (0.12.0). */
-/** 0.68.0 (the user: Frost should blur what's seen through the wall, never the light): Frost no longer spreads the light. */
-export const FROST_LIGHT = false;
-export const frostWidth = (look, dist) => (FROST_LIGHT && look?.frost > 0 ? FROST_TAN * look.frost * dist : 0);
-
 /** Which blurred copy fills that gap (0 = the image): the gap in image texels, as a power of 2. */
 export function gapLod(m, look, gap, texW, texH) {
   if (!(gap > 0)) return 0;
@@ -1116,10 +1089,6 @@ export function footprint(m, rig) {
   // longer and taller (a lamp: spread over its reach; directional: over the shadow's length).
   {
     let pad = 0;
-    if (m?.look?.frost > 0) {
-      const reach = rig.kind === "point" ? rig.radius : (castTop(m) - rig.floor) / Math.max(rig.dz ?? 1, 0.05);
-      pad = frostWidth(m.look, reach) / 2;
-    }
     // Soft edges (0.13.3): a free edge fades out past itself by up to EDGE_SOFT's width.
     if (m?.soft > 0 && (m.softA || m.softB || m.softZ)) pad += m.soft;
     if (pad > 0) m = { ...m, ax: m.ax - m.ex * pad, ay: m.ay - m.ey * pad, bx: m.bx + m.ex * pad, by: m.by + m.ey * pad, len: m.len + 2 * pad, castBottom: castBottom(m) - pad, bottom: m.bottom - pad, castTop: castTop(m) + pad, top: m.top + pad };

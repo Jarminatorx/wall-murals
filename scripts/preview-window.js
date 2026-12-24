@@ -17,19 +17,18 @@
  * turns 15° a notch (5° without Snap).
  */
 
-import { MODULE_ID, LOOK_DEFAULTS, ALPHA_GAMMA } from "./mural-geometry.js";
+import { MODULE_ID, DOOR_IMAGE, LOOK_DEFAULTS, ALPHA_GAMMA } from "./mural-geometry.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
 import * as fx from "../kit/fx.js";
 import { localize as L, fieldName, esc, val, placementRows, menuDefaultOf, motionRows, FX_SHOWN, colourRows } from "./wall-sheet.js";
 
 /** The card's box: as tall as a wall this high (scene units), whatever the wall's own top (0.10.2). */
-export const CARD_BOX_HEIGHT = 20;
+const CARD_BOX_HEIGHT = 20;
 /** The sheet's card (kit card options): drawn this wide and high, with this frame round the wall (as since 0.10.2). */
 const CARD = Object.freeze({ width: 260, height: 320, frame: 6 });
 const COLLAPSE_KEY = `${MODULE_ID}.panel.collapsed`;
-export const VIEW_DEFAULTS = Object.freeze({ mode: "lit", eye: true, outside: true, snap: true });
-export const { FULL_MAX, DRAFT_MAX } = kit.preview;
+export const { DRAFT_MAX } = kit.preview;
 
 const F = k => fieldName(k);   // read at call time (wall-sheet.js imports this module too)
 const round = v => Math.round(v * 1000) / 1000;
@@ -201,7 +200,7 @@ function panel(ctl) {
 
 /** The panel's own button: the door's image (Scale's link is the kit's since 0.23.0). */
 function panelWired(el, ctl) {
-  el.querySelector(".pwm-panel-door")?.addEventListener("click", ev => { ev.preventDefault(); ctl.setRaw(F("image"), "@door", "input"); ctl.setRaw(F("image"), "@door", "change"); });
+  el.querySelector(".pwm-panel-door")?.addEventListener("click", ev => { ev.preventDefault(); ctl.setRaw(F("image"), DOOR_IMAGE, "input"); ctl.setRaw(F("image"), DOOR_IMAGE, "change"); });
   // Drift and Direction dim while Tile is off, as in the sheet (0.38.0: a pattern always tiles).
   const tile = el.querySelector(`[name="${F("tile")}"]`);
   el._pwmFollowTile = kit.followSelect(el, el, () => ({ value: isPattern(ctl) ? "repeat" : (tile?.value ?? "off") }));
@@ -265,8 +264,6 @@ export const pv = kit.preview.define({
 export const previewTarget = () => pv.target();
 /** The window, if it exists (tests). */
 export const previewWindow = () => pv.window();
-/** Open the window on a wall sheet's controller. */
-export const openPreview = ctl => pv.open(ctl);
 
 /**
  * The panel's own CSS (the kit has the window, the card, the toolbar, the panel's frame and, since 1.9.0, Placement's

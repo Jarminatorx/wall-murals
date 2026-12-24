@@ -233,13 +233,6 @@ export default async function () {
     Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { frost: 0, tint: "#ffffff" } } } });
     await until(() => lim().length === 0 && regs().length === 0);
     check("glass: no Tint or Frost: no view, the window open, still see-through", api.tintsLight(gw) === true && regs().length === 0 && lim().length === 0);
-    // 0.46.0: Glass dropped (the user): glassParts null whatever the flag says.
-    mural.glassParts = "bars";
-    Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { glassParts: "bars" } } } });
-    check("0.46: glassParts null even with an old Bars flag", api.glassParts(gw) === null && (api.glassOf(gw) ?? {}).glassParts === null);
-    mural.glassParts = "none";
-    Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural: { glassParts: "none" } } } });
-    check("0.24: glassParts null for a wall with no mural", api.glassParts("nope") === null);
     // 0.19.0: no image, no mural (no plain pane).
     const pane = wallDoc("p1", [600, 1400, 800, 1400], { "penumbra-wall-murals": { mural: { image: "", tint: "#ff0000" } }, "wall-profile": { bottom: 0, top: 10 } });
     walls.push({ document: pane });

@@ -561,7 +561,7 @@ for (const alt of [45, 30, 60]) {
   check("frost: 0 leaves a crisp edge near and far", near0 < 3 && far0 < 3, `${near0} ${far0}`);
   // 0.68.0 (the user: Frost blurs what's seen through the wall, never the light): the light stays crisp with Frost.
   check("0.68 frost: Frost 1 leaves the light's edge as crisp as Frost 0, near and far", nearF < 3 && farF < 3, `${nearF} ${farF}`);
-  check("frost: in the look (0–1), default 0; no spread of the light (0.68.0)", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1 && G.frostWidth(G.lookFrom({ frost: 1 }), 100) === 0);
+  check("frost: in the look (0–1), default 0", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1);
 }
 
 // ---- Effects (0.19.0, as Glass 0.13.0): Tint on the panes, Ripple ----------------------------------
@@ -648,7 +648,6 @@ for (const alt of [45, 30, 60]) {
   check("soft: on the light's side at the line, full (as just behind it)", T(soft, 200, 0.01) < 0.02, T(soft, 200, 0.01));
   // 0.15.0: a light's fade reaches only a quarter of the soft width in front (3 px of 12): no "cap" past the line.
   check("soft: on the light's side, half lit 1.5 px out, lit from a quarter of the width", Math.abs(T(soft, 200, 1.5) - 0.5) < 0.02 && T(soft, 200, 3.5) === 1 && T(hard, 200, 1.5) === 1, [T(soft, 200, 1.5), T(soft, 200, 3.5)].join());
-  check("soft: the eye shadow's fade (softFront) reaches the whole width", Math.abs(G.transmissionAt({ ...soft, softFront: 12 }, lamp, 200, 3, black)[0] - 0.25) < 0.02);
   check("soft: the footprint holds the light's side of the line", G.insideConvex(G.footprint(soft, lamp), 200, 5));
   // The shadow's far edge (the wall's top): z ramps out too. Top 100 over a lamp at 300: the far edge at y = −50.
   check("soft: past the top's edge, partly shaded", T(soft, 200, -53) > 0.1 && T(soft, 200, -53) < 0.9 && T(hard, 200, -53) === 1, T(soft, 200, -53));
@@ -742,7 +741,6 @@ for (const alt of [45, 30, 60]) {
 {
   const near3 = (a, b, e = 1e-6) => a.every((v, i) => Math.abs(v - b[i]) < e);
   const blue = G.lookFrom({ tint: "#4080ff" }), t = G.paneTint(blue);
-  const bars = G.lookFrom({ tint: "#4080ff", glassParts: "bars" }), gaps = G.lookFrom({ tint: "#4080ff", glassParts: "gaps" });
   const solid = [0.2, 0.2, 0.2, 1, 1], hole = [0, 0, 0, 0, 1], half = [0.2, 0.2, 0.2, 0.5, 1];
   // None: the colour on a rim (pane 0) doesn't count; the overlay doesn't dim there.
   const rim = [0.1, 0.1, 0.1, 0.5, 0], pane = [0.1, 0.1, 0.1, 0.5, 1];

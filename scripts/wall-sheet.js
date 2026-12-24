@@ -4,8 +4,8 @@
  * One panel-kit section (kit/kit.js, prefix "pwm"), as Slow Doors' panel: its legend carries the on/off box (after
  * the word "Mural", 0.12.0; flag `enabled`) and collapses it; inside, four collapsible sub-heads, each remembered per client:
  * - Image: Image (empty = no mural), Thickness (0.24.0: a curved slider, 0–100), Turn to face each light, Sight
- *   (0.12.0: as the wall, or from the image; the card shows the eye line and what sight does along the wall), Glass
- *   (0.24.0: None / Bars are glass / Gaps are glass), Frost (0.24.0: moved up from Effects);
+ *   (0.12.0: as the wall, or from the image; the card shows the eye line and what sight does along the wall),
+ *   Frost (0.24.0: moved up from Effects);
  * - Colour (0.19.0, the colour grade): Brightness, Saturation, Contrast, Vivid, Tint, Glow;
  * - Alpha (0.19.0, the alpha grade): Invert (bars ↔ gaps), Lift, Gain, Gamma: how dense each pixel is, for light and sight;
  * - Placement: the card and, beside it, the panel kit's Placement rows (0.23.0, kit 1.9.0: kit.rows.placement, the same
@@ -22,7 +22,7 @@
  * shadow, so the wall must let light by); off puts back what it was. Either stays the user's to change.
  */
 
-import { MODULE_ID, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, OLD_RIPPLE_WAVES, heightFromImageOn, GLASS_PARTS, glassPartsOf, THICKNESS_MID, COLOUR_GAIN_MAX, COLOUR_GAMMA, SATURATION_MAX } from "./mural-geometry.js";
+import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, OLD_RIPPLE_WAVES, heightFromImageOn, THICKNESS_MID, COLOUR_GAIN_MAX, COLOUR_GAMMA, SATURATION_MAX } from "./mural-geometry.js";
 import * as fx from "../kit/fx.js";
 import { pixelsFor, imageState } from "./card-preview.js";
 import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
@@ -42,8 +42,8 @@ const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
  * from Image is on for it. Read live, never kept. "" when there's none.
  */
 export function doorImageOf(doc, img) {
-  if (img === "@door") return String(doc?.animation?.texture ?? "").trim();
-  if (img !== "@bars") return img;
+  if (img === DOOR_IMAGE) return String(doc?.animation?.texture ?? "").trim();
+  if (img !== BARS_IMAGE) return img;
   try {
     const sd = game.modules?.get?.("slow-doors");
     if (!sd || sd.active === false || typeof sd.api?.doorPieces !== "function") return "";
@@ -57,8 +57,8 @@ const field = k => `flags.${MODULE_ID}.mural.${k}`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const val = v => (v === null || v === undefined ? "" : v);
 /** The fields, in the order they're read back for the preview. */
-const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "sightDensity", "sightTint", "colourGain", "colourGamma", "colourLift", "saturation", "tint", "colourInvert", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "glassParts", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "source", "pattern", "patternSize", "patternGap", "patternGapY", "patternRandom", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
-const TEXT = new Set(["image", "sight", "glassParts", "fit", "fillColor", "tint", "tile", "pulseShape", "pattern", "source"]);
+const KEYS = ["enabled", "image", "sight", "blend", "thickness", "heightFromImage", "face", "sightDensity", "sightTint", "colourGain", "colourGamma", "colourLift", "saturation", "tint", "colourInvert", "glow", "alphaInvert", "alphaLift", "alphaGain", "alphaGamma", "frost", "fit", "tile", "scaleX", "scaleY", "offsetX", "offsetY", "rotation", "fillColor", "fillOpacity", "source", "pattern", "patternSize", "patternGap", "patternGapY", "patternRandom", "patternSeed", ...fx.FX_KEYS.filter(k => k !== "tile")];
+const TEXT = new Set(["image", "sight", "fit", "fillColor", "tint", "tile", "pulseShape", "pattern", "source"]);
 const BOOL = new Set(["enabled", "heightFromImage", "face", "alphaInvert", "colourInvert"]);
 
 /**
@@ -339,7 +339,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     // The fallback browse button (no <file-picker> element).
     // A door: one click puts "@door" in the Image field (the door's own image, whatever it's changed to later).
     // 0.15.7: and "@bars", Slow Doors' Bars Image for the door (set once there; both modules read the same picture).
-    for (const [sel, token] of [[".pwm-door-image", "@door"], [".pwm-bars-image", "@bars"]]) form.querySelector(sel)?.addEventListener("click", ev => {
+    for (const [sel, token] of [[".pwm-door-image", DOOR_IMAGE], [".pwm-bars-image", BARS_IMAGE]]) form.querySelector(sel)?.addEventListener("click", ev => {
       ev.preventDefault();
       const input = form.querySelector(`[name="${field("image")}"]`);
       input.value = token;
@@ -468,8 +468,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       let msg = "", warn = true, icon = "fa-circle-info";
       if (!v.enabled) { msg = L("StatusOff"); warn = false; }
       else if (!img && !patternOf(v)) msg = L("StatusNoImage");
-      else if (img === "@door" && !src) msg = L("StatusNoDoorImage");
-      else if (img === "@bars" && !src) msg = L("StatusNoBarsImage");
+      else if (img === DOOR_IMAGE && !src) msg = L("StatusNoDoorImage");
+      else if (img === BARS_IMAGE && !src) msg = L("StatusNoBarsImage");
       else if (src && imageState(src) === "error") msg = L("StatusImageError");
       else if (blocks) msg = L("LightNote");
       // 0.45.0 (the user: at Gain 0 this warned "casts no shadow" while the panes still coloured the light and the

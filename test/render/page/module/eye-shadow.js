@@ -211,7 +211,7 @@ export default async function () {
         }
         rt2.destroy(true);
         game.settings.set("penumbra-wall-murals", "eyeBuild", "current"); ES.update();
-        check("0.50 step 1: back to current, the sprite shows again", ES.state.sprite.visible && !ES.state.noMask);
+        check("0.50 step 1: back to current, the sprite shows again", ES.state.sprite.visible);
         check("0.77 paint: none with the old build", !ES.state.paint?.visible && !ES.overlayMask()?.paint);
       }
       delete canvas.blur; delete canvas.createBlurFilter;

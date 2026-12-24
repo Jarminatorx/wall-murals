@@ -119,13 +119,12 @@ export default async function () {
     { title: "Glass lab: Lift 0.6 (the hole fills in)", img: lab, m: { ax: 350, ay: 420, bx: 650, by: 420, bottom: 1 * ft, top: 11 * ft, alphaLift: 0.6 }, lamp: { x: 500, y: 250, z: 14 * ft, r: 900 } },
     { title: "Card: the glass lab (Image colours)", img: lab, card: { length: 15, height: 10, mode: "image", look: {} } },
     { title: "Card preview: tiled glass, 30 × 10 ft", img: glass, card: { length: 30, height: 10, look: { repeat: true, scaleX: 0.25, scaleY: 0.5, offsetX: 0.1, saturation: 0.5 } } },
-    // 0.24.0: Glass. The grille as it is, at Gain 0 (no dark outline left), Bars are glass, Gaps are glass.
-    { title: "Grille, Glass None", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
+    { title: "Grille", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
     { title: "Grille, Gain 0: clear, no outline", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, alphaGain: 0 }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
-    { title: "Grille, Bars are glass (Tint blue)", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, glassParts: "bars", tint: "#5090ff" }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
-    { title: "Grille, Gaps are glass (Tint amber)", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, glassParts: "gaps", tint: "#ffb040" }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
-    { title: "Grille, Gaps are glass, Frost 0.6", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, glassParts: "gaps", tint: "#ffb040", frost: 0.6 }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
-    { title: "Grille, Bars are glass: what the eye sees", img: grille, grey: true, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, glassParts: "bars" }, lamp: { x: 500, y: 280, z: 5 * ft, r: 900 } }
+    { title: "Grille, Tint blue", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, tint: "#5090ff" }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
+    { title: "Grille, Tint amber", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, tint: "#ffb040" }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
+    { title: "Grille, Tint amber, Frost 0.6", img: grille, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft, tint: "#ffb040", frost: 0.6 }, lamp: { x: 500, y: 280, z: 13 * ft, r: 900 } },
+    { title: "Grille: what the eye sees", img: grille, grey: true, m: { ax: 330, ay: 420, bx: 670, by: 420, bottom: 0, top: 9 * ft }, lamp: { x: 500, y: 280, z: 5 * ft, r: 900 } }
   ];
   const P = 300, S = 1000 / P;   // panel px, world px per panel px
   const sheet = document.createElement("canvas");
