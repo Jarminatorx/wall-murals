@@ -11,6 +11,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
 
@@ -30,4 +35,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
 
       # Unit and render tiers. e2e needs a licensed Foundry and a test world, so it runs locally only.
-      - run: npm test
+      # One browser a runner: SwiftShader draws on the CPU, and four at once took the runner down.
+      - run: npm test -- --shard=${{ matrix.shard }}/4 --maxWorkers=1
