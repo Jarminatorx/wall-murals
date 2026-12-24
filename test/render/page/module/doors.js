@@ -66,10 +66,10 @@ export default async function () {
     door.flags["penumbra-wall-murals"].mural.spin = 30;
     Hooks.callAll("updateWall", door, { flags: { "penumbra-wall-murals": { mural: { spin: 30 } } } }); M.flush();
     M._test.run.last = 0; M._test.swayTick();
-    const stopped = !M._test.run.ticker;
+    const stopped = !M._test.run.stop;
     answer = { state: "moving", open: 0.5, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1] }] };
     Hooks.callAll("wallProfile.edgesChanged"); M.flush();
-    check("0.39 door: motions run again once the door has pieces (no knob touched)", stopped && !!M._test.run.ticker, `stopped ${stopped} ticker ${!!M._test.run.ticker}`);
+    check("0.39 door: motions run again once the door has pieces (no knob touched)", stopped && !!M._test.run.stop, `stopped ${stopped} ticker ${!!M._test.run.stop}`);
     door.flags["penumbra-wall-murals"].mural.spin = keep;
     Hooks.callAll("updateWall", door, { flags: { "penumbra-wall-murals": { mural: { spin: keep } } } }); M.flush();
     answer = { state: "moving", open: 1, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1], bottom: 8.5, top: 16.5 }] };

@@ -13,7 +13,7 @@ export default async function () {
   await api.motion.start(mural, "sway", { amount: 2, period: 1, gust: 0 });
   check("sway: started (flag with epoch)", mural.flags["penumbra-wall-murals"].motion.sway.amount === 2 && mural.flags["penumbra-wall-murals"].motion.sway.epoch > 0);
   M.flush();
-  check("sway: ticker on", !!M._test.run.ticker);
+  check("sway: ticker on", !!M._test.run.stop);
   const e0 = M._test.currentMurals().find(e => e.id === "w1");
   const draws0 = M._test.stats.draws;
   let leans = new Set();
@@ -27,7 +27,7 @@ export default async function () {
   check("sway: lights out of reach untouched", !M._test.stateOf(far)?.swaying);
   await api.motion.stop(mural, "sway");
   M.flush();
-  check("sway: stopped, ticker off", !M._test.run.ticker && !M._test.currentMurals().find(e => e.id === "w1").sway);
+  check("sway: stopped, ticker off", !M._test.run.stop && !M._test.currentMurals().find(e => e.id === "w1").sway);
 
   // ---- 0.10.2: Spin / Drift animate; the sheet's Motion; a door's card stands to Door Top ----
   {

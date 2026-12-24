@@ -40,6 +40,9 @@ export function muralFlags(doc) {
   return f && f.enabled !== false && (patternOf(f) || f.image?.trim()) ? f : null;
 }
 
+/** Sight on this wall comes from its mural's picture; elsewhere from the wall. */
+export const sightFromImage = doc => muralFlags(doc)?.sight === "image";
+
 /** Resolved on every read, so a later change to the door's picture shows. */
 export function doorImageOf(doc, image) {
   if (image === DOOR_IMAGE) return (doc.animation?.texture ?? "").trim();

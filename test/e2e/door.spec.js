@@ -81,7 +81,7 @@ test("the wall window's sight line takes the wall beside a door's picture as sol
   await openScene(gmPage, { walls: [door] });
   const kinds = () => gmPage.evaluate(async id => {
     const module = path => import(`/modules/${id}/scripts/${path}.js`);
-    const [{ sightFor }, { pixelsFor }, { wallHeights }] = await Promise.all(["mural-sight", "murals/images/copies", "murals/heights"].map(module));
+    const [{ sightFor }, { pixelsFor }, { wallHeights }] = await Promise.all(["murals/sight-line", "murals/images/copies", "murals/heights"].map(module));
     const wall = canvas.walls.placeables[0].document, { mural } = wall.flags[id];
     return sightFor(wall, mural, pixelsFor(mural.image), wallHeights(wall))?.runs.map(run => run.kind);
   }, moduleId);
