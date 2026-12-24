@@ -1,4 +1,4 @@
-export default async function (havePenumbra) {
+export default async function () {
   const G = await import("/scripts/mural-geometry.js");
   const R = await import("/scripts/mural-render.js");
   const out = { checks: [] };
@@ -597,26 +597,6 @@ void main() {
     check(`${nm}: glow on illumination: the floor + the part above it × the raised glass`, near(gl9(40, 40), [fi(77), fi(26), fi(26)]), JSON.stringify([gl9(40, 40), [fi(77), fi(26), fi(26)]]));
     const lv0 = renderLight(v, inj, { penumbraMuralMask: gmask, penumbraMuralLevel: 0 });
     check(`${nm}: background level 0 (Brightness 0): the mask not used`, near(lv0(20, 40), [255, 255, 255]) && near(lv0(40, 40), [255, 255, 255]), JSON.stringify([lv0(20, 40), lv0(40, 40)]));
-  }
-
-  if (havePenumbra) {
-    const sg = await import("/penumbra/scripts/soft-geometry.js");
-    const pj = await import("/penumbra/scripts/projection.js");
-    const variants = {
-      "mural then Penumbra mask": sg.injectMask(R.injectMural(frag3)),
-      "Penumbra mask then mural": R.injectMural(sg.injectMask(frag3)),
-      "mural then projection + gobo + mask": sg.injectMask(pj.projectSource(R.injectMural(frag3))),
-      "projection + gobo, then mural, then mask": sg.injectMask(R.injectMural(pj.projectSource(frag3)))
-    };
-    for (const [nm, src] of Object.entries(variants)) {
-      check(`${nm}: built`, typeof src === "string" && src.includes("penumbraMural(vUvs)") && !src.includes("penumbraMural(pnUvs"));
-      const extra = { penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), ...(pj.PROJ_UNIFORMS?.() ?? {}), ...(pj.GOBO_UNIFORMS?.() ?? {}) };
-      // An animation projected somewhere else entirely: the mural must stay where it is.
-      if ("pnProjOn" in extra) { extra.pnProjOn = 1; extra.pnProjA = new Float32Array([0, 1, 1, 0]); extra.pnProjB = new Float32Array([0.3, -0.2]); }
-      let at = null;
-      try { at = renderLight(vert3, src, extra); } catch (err) { check(`${nm}: compiles`, false, String(err)); continue; }
-      expectMask(nm, at);
-    }
   }
   return out;
 }

@@ -3,7 +3,6 @@
 // separate faces, glass colours, footprints always holding the shadow.
 import * as G from "../../scripts/mural-geometry.js";
 import * as FX from "../../kit/fx.js";
-import { test } from "vitest";
 import { check } from "../support/checks.js";
 
 const near = (a, b, tol = 1e-3) => Math.abs(a - b) <= tol;
@@ -352,21 +351,18 @@ for (const alt of [45, 30, 60]) {
   const nearW = edgeWidth(10), farW = edgeWidth(90);
   check("contact hardening: the side edge near the wall is sharper than the far edge", nearW < farW, `${nearW} ${farW}`);
   // Penumbra's own Soft Shadows maths for the same wall (a 100 px top) and bulb: the same light, within a little.
-  // Needs Penumbra's code at ../penumbra (or PENUMBRA_PATH); skipped (said so) without it.
+  // Needs Penumbra's code at ../penumbra or PENUMBRA_PATH.
   const pRoot = process.env.PENUMBRA_PATH ? new URL(`file://${process.env.PENUMBRA_PATH.replace(/\/?$/, "/")}`) : new URL("../../../penumbra/", import.meta.url);
-  const P = await import(new URL("scripts/soft-geometry.js", pRoot).href).catch(() => null);
-  if (!P) test.skip("matches Penumbra's Soft Shadows (scripts/soft-geometry.js not found)", () => {});
-  else {
+  const P = await import(new URL("scripts/core/soft-shadows/geometry.js", pRoot).href);
   const light = { x: 200, y: -200, r: 40, z: 300, floor: 0 };
   let worst = 0, sum = 0, n = 0;
   for (let y = 20; y <= 320; y += 10) for (const x of [-60, 0, 60, 200, 340, 400, 460]) {
-    const theirs = 1 - Math.min(1, P.segmentOcclusion(x, y, light, 0, 0, 400, 0, 100, 100));
+    const theirs = 1 - Math.min(1, P.segmentOcclusion(x, y, light, { ax: 0, ay: 0, bx: 400, by: 0, topA: 100, topB: 100 }));
     const ours = T(soft, x, y, 16);
     worst = Math.max(worst, Math.abs(ours - theirs)); sum += Math.abs(ours - theirs); n++;
   }
   check("matches Penumbra's Soft Shadows (same wall, same bulb): mean within 0.03", sum / n < 0.03, `mean ${(sum / n).toFixed(4)} worst ${worst.toFixed(3)}`);
   check("matches Penumbra's Soft Shadows: never far off", worst < 0.2, worst.toFixed(3));
-  }
   // Against a fine average over the bulb (1600 points): 16 points are close.
   let fineErr = 0;
   for (const [x, y] of [[200, 140], [200, 160], [410, 100], [395, 130], [-5, 90]]) {
@@ -393,10 +389,10 @@ for (const alt of [45, 30, 60]) {
   check("bulb gap: none without a bulb or with one point", G.bulbGap(hard, 16, 0.5, 300) === 0 && G.bulbGap(soft, 1, 0.5, 300) === 0 && G.gapLod(m, m.look, 0, 256, 256) === 0);
   // As Penumbra caps it: a lamp's bulb no wider than just under its distance from the mural.
   check("bulb capped by the lamp's distance from the mural", Math.abs(G.muralRig(m, { ...hard, bulb: 500 }).bulb - 0.999 * 200) < 1e-6 && G.muralRig(m, soft).bulb === 40);
-  if (P) {
+  {
     const big = { ...hard, bulb: 500 }, light = { x: 200, y: -200, r: 500, z: 300, floor: 0 };
     let s2 = 0, k = 0;
-    for (let y = 20; y <= 320; y += 20) for (const x of [0, 200, 400]) { s2 += Math.abs(T(big, x, y, 16) - (1 - Math.min(1, P.segmentOcclusion(x, y, light, 0, 0, 400, 0, 100, 100)))); k++; }
+    for (let y = 20; y <= 320; y += 20) for (const x of [0, 200, 400]) { s2 += Math.abs(T(big, x, y, 16) - (1 - Math.min(1, P.segmentOcclusion(x, y, light, { ax: 0, ay: 0, bx: 400, by: 0, topA: 100, topB: 100 })))); k++; }
     check("a bulb bigger than the gap: still Penumbra's light (mean within 0.04)", s2 / k < 0.04, (s2 / k).toFixed(4));
   }
   check("steps per bulb point: fewer with many points", G.stepsPerSample(24, 16) === 6 && G.stepsPerSample(24, 1) === 24 && G.stepsPerSample(6, 16) === 3);
