@@ -1,5 +1,6 @@
 export default async function () {
   const G = await import("/test/support/core.js");
+  const { mural } = await import("/test/support/shapes.js");
   const R = await import("/scripts/mural-render.js");
   const C = await import("/scripts/card-preview.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
@@ -142,7 +143,7 @@ export default async function () {
       sg.fillStyle = "#eee"; sg.font = "14px sans-serif"; sg.fillText(cs.title, px + 8, py - 8);
       continue;
     }
-    const ms = (cs.ms ?? [cs.m]).map(x => G.muralFrom(x)), m = ms[0];
+    const ms = (cs.ms ?? [cs.m]).map(x => mural(x)), m = ms[0];
     const rig0 = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
     const rig = cs.lamp?.bulb ? { ...rig0, bulb: cs.lamp.bulb } : cs.dir?.size ? { ...rig0, bulb: Math.tan(cs.dir.size * Math.PI / 180) } : rig0;
     const layout = { rect: [0, 0, 1000, 1000], tw: P, th: P, texel: S };

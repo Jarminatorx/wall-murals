@@ -1,13 +1,13 @@
 import { describe } from "vitest";
 import { check } from "../../../support/checks.js";
 import * as G from "../../../support/core.js";
-import { near, smooth, wall } from "../../../support/shapes.js";
+import { mural, near, smooth, wall } from "../../../support/shapes.js";
 
 describe("door pieces, each with its slice of the image", () => {
   // A closed double door: two leaves side by side carrying [0, 0.5] and [0.5, 1] cast exactly what one whole wall does.
   const whole = wall({ thickness: 0 });
-  const left = G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100, u0: 0, u1: 0.5 });
-  const right = G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, u0: 0.5, u1: 1 });
+  const left = mural({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100, u0: 0, u1: 0.5 });
+  const right = mural({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 100, u0: 0.5, u1: 1 });
   const rig = G.directionalRig({ toLight: 250, altitude: 40, floor: 0 });
   let worst = 0;
   for (let k = 0; k < 80; k++) {
@@ -18,14 +18,14 @@ describe("door pieces, each with its slice of the image", () => {
   }
   check("pieces: two leaves = the whole door (one continuous image)", worst < 1e-9, worst);
   // A leaf swung open 90° about end a still carries its slice (the image turns with it).
-  const swung = G.muralFrom({ ax: 0, ay: 0, bx: 0, by: 200, bottom: 0, top: 100, u0: 0, u1: 0.5 });
+  const swung = mural({ ax: 0, ay: 0, bx: 0, by: 200, bottom: 0, top: 100, u0: 0, u1: 0.5 });
   check("pieces: a swung leaf casts its own slice", G.transmissionAt(swung, G.directionalRig({ toLight: 180, altitude: 45, floor: 0 }), 50, 100, (u, v) => [0, 0, 0, u < 0.5 ? 1 : 0])[0] < 1e-3);
-  check("pieces: a slice half as wide crosses half the texels", near(G.texelsCrossed(left, G.lookFrom({}), 0.5, 100, 0, 64, 64) * 2, G.texelsCrossed(G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100 }), G.lookFrom({}), 0.5, 100, 0, 64, 64), 1e-9));
+  check("pieces: a slice half as wide crosses half the texels", near(G.texelsCrossed(left, G.lookFrom({}), 0.5, 100, 0, 64, 64) * 2, G.texelsCrossed(mural({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 100 }), G.lookFrom({}), 0.5, 100, 0, 64, 64), 1e-9));
 });
 
 describe("a leaf that rises into the lintel or sinks into the floor", () => {
   // Wall 0–100, the leaf risen to 40–140; its image's top half (v < 0.5, the leaf's 90–140) is opaque.
-  const leaf = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 40, top: 140, clipBottom: 0, clipTop: 100 });
+  const leaf = mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 40, top: 140, clipBottom: 0, clipTop: 100 });
   const topHalf = (u, v) => [0, 0, 0, v < 0.5 ? 1 : 0];
   const rig = G.directionalRig({ toLight: 270, altitude: 45, floor: 0 });   // floor y = height crossed
   const T = y => G.transmissionAt(leaf, rig, 200, y, topHalf)[0];
@@ -33,9 +33,9 @@ describe("a leaf that rises into the lintel or sinks into the floor", () => {
   check("risen leaf: its clear lower part lets light through", T(70) > 0.999);
   check("risen leaf: nothing above the wall's top casts", T(120) > 0.999 && T(135) > 0.999);
   check("risen leaf: footprint stops at the wall's top", G.footprint(leaf, rig).filter((v, i) => i % 2).every(y => y <= 103));
-  const sunk = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: -60, top: 40, clipBottom: 0, clipTop: 100 });
+  const sunk = mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: -60, top: 40, clipBottom: 0, clipTop: 100 });
   check("sunk leaf: the part above the floor casts with its image", near(G.transmissionAt(sunk, rig, 200, 20, (u, v) => [0, 0, 0, v < 0.3 ? 1 : 0])[0], 0, 1e-3) && G.transmissionAt(sunk, rig, 200, 35, (u, v) => [0, 0, 0, v > 0.5 ? 1 : 0])[0] > 0.999);
-  check("a leaf wholly in the lintel: nothing", G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 110, top: 200, clipBottom: 0, clipTop: 100 }) === null);
+  check("a leaf wholly in the lintel: nothing", mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 110, top: 200, clipBottom: 0, clipTop: 100 }) === null);
 });
 
 describe("pieces on one wall line", () => {
@@ -43,8 +43,8 @@ describe("pieces on one wall line", () => {
   const solidAll = () => [0, 0, 0, 1];
   const lamp = G.pointRig({ x: 200, y: -200, z: 600, floor: 0, radius: 3000 });
   const pieces = [
-    G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, fillOpacity: 1 }),
-    G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 200, top: 400, fillOpacity: 1, solid: true })
+    mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, fillOpacity: 1 }),
+    mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 200, top: 400, fillOpacity: 1, solid: true })
   ];
   const product = (ms, rig, x, y, s = solidAll) => ms.reduce((t, m) => t * G.transmissionAt(m, rig, x, y, s, { lightSamples: 16 })[0], 1);
   const summed = (ms, rig, x, y, s = solidAll) => G.groupTransmission(ms, rig, x, y, s, { lightSamples: 16 })[0];
@@ -61,10 +61,10 @@ describe("pieces on one wall line", () => {
   check("seam: Fill's share adds (1 well inside the wall's shadow, never past 1)", sol(250) > 0.99 && sol(100) <= 1, [sol(100), sol(250)].map(v => v.toFixed(2)).join());
   // A double door's closed leaves of glass: the same light as one pane of it.
   const glass = () => [1, 0.6, 0.2, 0.4];
-  const whole = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200 });
+  const whole = mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200 });
   const leaves = [
-    G.muralFrom({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 200, u0: 0, u1: 0.5 }),
-    G.muralFrom({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, u0: 0.5, u1: 1 })
+    mural({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 200, u0: 0, u1: 0.5 }),
+    mural({ ax: 200, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, u0: 0.5, u1: 1 })
   ];
   const rig = { ...lamp, bulb: 40 };
   let diff = 0, diffMul = 0;
@@ -75,17 +75,17 @@ describe("pieces on one wall line", () => {
   }
   check("seam: glass leaves cast as one pane across the middle", diff < 0.01, `${diff.toFixed(4)} (multiplied: ${diffMul.toFixed(3)})`);
   // A swung leaf stands off the wall line: not in the group (it multiplies, as any other mural).
-  check("seam: a swung leaf is no part of the line", G.lineGroups([G.muralFrom({ ax: 0, ay: 0, bx: 0, by: 200, bottom: 0, top: 200 }), pieces[1]]).length === 0);
+  check("seam: a swung leaf is no part of the line", G.lineGroups([mural({ ax: 0, ay: 0, bx: 0, by: 200, bottom: 0, top: 200 }), pieces[1]]).length === 0);
   // A reversed piece on the same line (b → a) still counts; a parallel one beside it doesn't.
-  check("seam: the same line either way round", G.lineGroups([pieces[0], G.muralFrom({ ax: 400, ay: 0, bx: 0, by: 0, bottom: 200, top: 400 })]).length === 1);
-  check("seam: a parallel wall a little off isn't", G.lineGroups([pieces[0], G.muralFrom({ ax: 0, ay: 3, bx: 400, by: 3, bottom: 200, top: 400 })]).length === 0);
+  check("seam: the same line either way round", G.lineGroups([pieces[0], mural({ ax: 400, ay: 0, bx: 0, by: 0, bottom: 200, top: 400 })]).length === 1);
+  check("seam: a parallel wall a little off isn't", G.lineGroups([pieces[0], mural({ ax: 0, ay: 3, bx: 400, by: 3, bottom: 200, top: 400 })]).length === 0);
   // Hard light: solid across the seam either way.
   check("seam: hard light, dark across the seam", peak(summed, 0) < 1e-6 && peak(product, 0) < 1e-6);
 });
 
 describe("facing the light", () => {
   // An east–west card 200 px long; a lamp due east, level with it: edge on, it casts nothing; turned, a full shadow.
-  const card = G.muralFrom({ ax: 100, ay: 0, bx: 300, by: 0, bottom: 0, top: 150 });
+  const card = mural({ ax: 100, ay: 0, bx: 300, by: 0, bottom: 0, top: 150 });
   const east = G.pointRig({ x: 700, y: 0, z: 200, floor: 0, radius: 2000 });
   const faced = G.faceLight(card, east);
   check("face: turned square to the light, about its middle, the same length", near(faced.ex, 0) && near(Math.abs(faced.ey), 1) && near((faced.ax + faced.bx) / 2, 200) && near(Math.hypot(faced.bx - faced.ax, faced.by - faced.ay), 200));

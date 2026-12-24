@@ -1,7 +1,7 @@
 import { describe } from "vitest";
 import { check } from "../../../support/checks.js";
 import * as G from "../../../support/core.js";
-import { near, solid, grey, smooth, wall } from "../../../support/shapes.js";
+import { grey, mural, near, smooth, solid, wall } from "../../../support/shapes.js";
 
 describe("a directional light", () => {
   for (const alt of [45, 30, 60]) {
@@ -23,16 +23,16 @@ describe("a lamp", () => {
   check("lamp above: lit past the end", G.transmissionAt(m, rig, 200, end * 1.03, solid)[0] > 0.999);
   const low = G.pointRig({ x: 200, y: -D, z: 60, floor: 0, radius: 2000 });
   check("lamp below the top: shadow goes on", G.transmissionAt(m, low, 200, 1500, solid)[0] < 1e-3);
-  check("lamp below the bottom: not relevant", !G.relevant(G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 80, top: 150 }), low));
+  check("lamp below the bottom: not relevant", !G.relevant(mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 80, top: 150 }), low));
   check("lamp far away: not relevant", !G.relevant(m, G.pointRig({ x: 200, y: -3000, z: 300, floor: 0, radius: 500 })));
   // A hanging mural: light passes under it near the wall.
-  const hang = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 50, top: 100 });
+  const hang = mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 50, top: 100 });
   check("hanging: lit right behind", G.transmissionAt(hang, rig, 200, 5, solid)[0] > 0.999);
   check("hanging: shadowed further out", G.transmissionAt(hang, rig, 200, 100, solid)[0] < 1e-3);
 });
 
 describe("a thin mural", () => {
-  const m = G.muralFrom({ ax: 50, ay: 30, bx: 330, by: 170, bottom: 10, top: 140 });
+  const m = mural({ ax: 50, ay: 30, bx: 330, by: 170, bottom: 10, top: 140 });
   const rigs = [G.pointRig({ x: 120, y: -150, z: 220, floor: 0, radius: 3000 }), G.directionalRig({ toLight: 250, altitude: 40, floor: 0 })];
   let worst = 0;
   for (const rig of rigs) {
@@ -83,7 +83,7 @@ describe("a thick mural", () => {
   // (v 0.45–0.55, z 135–165). The front face throws it to y 29.8–44, the back face to 58.7–76: one continuous
   // shadow between, no ghost copies or gaps.
   const rail = (u, v) => [0, 0, 0, v >= 0.45 && v <= 0.55 ? 1 : 0];
-  const m1 = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 300, thickness: 20 });
+  const m1 = mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 300, thickness: 20 });
   const lamp = G.pointRig({ x: 200, y: -100, z: 440, floor: 0, radius: 3000 });
   let gaps = 0, spill = 0;
   for (let y = 32; y <= 73; y += 0.5) if (G.transmissionAt(m1, lamp, 200, y, rail, { texW: 64, texH: 64 })[0] > 0.05) gaps++;
@@ -103,7 +103,7 @@ describe("Frost", () => {
   const lampN = G.pointRig({ x: 200, y: -300, z: 300, floor: 0, radius: 6000 });
   // How wide the red-to-white edge is on the floor at row y: the stretch where green is between 0.2 and 0.9.
   const blurOf = (frost, y) => {
-    const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 4000, frost });
+    const m = mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 4000, frost });
     // A box-blurred image to read, as the module's blurred copies (enough to see a soft edge).
     const blur = (u, v, k) => { const w = Math.pow(2, k) / 64; const t = Math.min(1, Math.max(0, (0.5 - u) / w + 0.5)); return [1, 0.1, 0.1, 0.5 * t]; };
     let n = 0;

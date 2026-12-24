@@ -2,7 +2,7 @@ import { describe } from "vitest";
 import * as FX from "../../../../kit/fx.js";
 import { check } from "../../../support/checks.js";
 import * as G from "../../../support/core.js";
-import { near } from "../../../support/shapes.js";
+import { mural, near } from "../../../support/shapes.js";
 
 describe("Tint and Ripple", () => {
   const clear = () => [0, 0, 0, 0], whitePane = () => [1, 1, 1, 0.5];
@@ -15,7 +15,7 @@ describe("Tint and Ripple", () => {
   // Thick glass deepens at a slant (Beer–Lambert through Thickness): a pale green pane, 1 ft thick, a lamp straight
   // in front vs. one far along the wall.
   const paleRead = () => [0.25, 1, 0.25, 0.3];
-  const thick = G.muralFrom({ ax: 0, ay: 0, bx: 2000, by: 0, bottom: 0, top: 400, thickness: 20 });
+  const thick = mural({ ax: 0, ay: 0, bx: 2000, by: 0, bottom: 0, top: 400, thickness: 20 });
   const front = G.transmissionAt(thick, G.pointRig({ x: 1000, y: -200, z: 300, floor: 0, radius: 9000 }), 1000, 100, paleRead);
   const slant = G.transmissionAt(thick, G.pointRig({ x: 100, y: -30, z: 300, floor: 0, radius: 9000 }), 1500, 30, paleRead);
   check("glass: thick glass is deeper at a slant (light crossing more glass)", slant[0] < front[0] - 0.02 && slant[1] < front[1] && near(front[1], 0.7, 0.01), `${front.map(v => v.toFixed(2))} ${slant.map(v => v.toFixed(2))}`);

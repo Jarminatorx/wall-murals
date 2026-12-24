@@ -2,7 +2,7 @@ import { describe } from "vitest";
 import { motionsOf } from "../../../scripts/mural-motion.js";
 import { check } from "../../support/checks.js";
 import * as G from "../../support/core.js";
-import { near } from "../../support/shapes.js";
+import { mural, near } from "../../support/shapes.js";
 
 describe("sway", () => {
   let worst = 0, seen = new Set();
@@ -17,6 +17,6 @@ describe("sway", () => {
   check("sway: faster with a higher speed (a quarter swing in 0.5 s at speed 0.5)", near(G.swayOffset({ amount: 1, speed: 0.5, gust: 0, epoch: 0 }, 500), 1, 1e-9));
   const L = G.lookFrom({});
   check("sway: the foot stays, the top leans", JSON.stringify(G.imageUv(L, 0.5, 1, 0.1)) === "[0.5,1]" && near(G.imageUv(L, 0.5, 0, 0.1)[0], 0.4));
-  const m1 = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 300, thickness: 20 });
+  const m1 = mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 300, thickness: 20 });
   check("steps: capped by Quality", G.steps(m1, L, 1, 400, 4000, 512, 512, 6) === 6);
 });

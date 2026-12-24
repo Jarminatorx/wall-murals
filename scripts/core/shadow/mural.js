@@ -1,25 +1,25 @@
 import { LOOK_VERSION } from "../flag-schema.js";
 import { lookFrom } from "../look/look.js";
 
-/** A mural from its wall (world px), or null when it has no length or no height to cast. */
-export function muralFrom({ ax, ay, bx, by, bottom, top, thickness = 0, u0 = 0, u1 = 1, clipBottom = -Infinity, clipTop = Infinity, solid = false, soft = 0, softA = false, softB = false, softZ = false, ...look }) {
+/**
+ * A mural in world px, or null when it has no length or no height to cast. `slice` is the part of the image a door piece
+ * carries, from one end of `line` to the other. A door leaf that rises into the lintel or sinks into the floor casts only
+ * within `clip`, and its image stays fixed to it. `soft` is a width on the floor and the edges that fade outward: the
+ * line's `start` and `end`, and `topAndBottom`. `solid` marks the wall round a doorway, which is all Fill.
+ */
+export function muralFrom({ line: [ax, ay, bx, by], bottom, top, clip = {}, slice = [0, 1], thickness = 0, soft = {}, solid = false, look = {} }) {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
-  // A door leaf rising into the lintel or sinking into the floor casts only within the clip; its image stays fixed to it.
-  const lo = Math.max(bottom, clipBottom), hi = Math.min(top, clipTop);
+  const lo = Math.max(bottom, clip.bottom ?? -Infinity), hi = Math.min(top, clip.top ?? Infinity);
   if (!(len > 1e-6) || !(top > bottom) || !(hi > lo)) return null;
   const ex = dx / len, ey = dy / len;
-  const L = lookFrom({ blend: LOOK_VERSION, ...look });
   return {
     ax, ay, bx, by, len, ex, ey, nx: -ey, ny: ex,
-    half: Math.max(0, Number(thickness) || 0) / 2,
+    half: Math.max(0, thickness) / 2,
     bottom, top, castBottom: lo, castTop: hi,
-    // The slice of the image a door piece carries, from its end a to its end b.
-    u0: Number.isFinite(u0) ? u0 : 0, u1: Number.isFinite(u1) ? u1 : 1,
-    look: L,
-    // The wall round a doorway: all Fill.
-    solid: !!solid,
-    // `soft` is a width on the floor in px; the flags mark the edges that fade outward (EDGE_SOFT).
-    soft: Math.max(0, Number(soft) || 0), softA: !!softA, softB: !!softB, softZ: !!softZ
+    u0: slice[0], u1: slice[1],
+    look: lookFrom({ blend: LOOK_VERSION, ...look }),
+    solid,
+    soft: Math.max(0, soft.width ?? 0), softA: !!soft.start, softB: !!soft.end, softZ: !!soft.topAndBottom
   };
 }
 

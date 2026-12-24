@@ -62,9 +62,10 @@ export default async function () {
       // the fence, in front of a picket: from one point blocked, from the eye's clearest part seen.
       {
         const G = await import("/test/support/core.js");
+        const { mural: muralOf } = await import("/test/support/shapes.js");
         const W = 64, px = { data: new Uint8ClampedArray(W * 8 * 4), w: W, h: 8 };
         for (let y = 0; y < 8; y++) for (let x = 0; x < W; x++) if (x % 2 === 0) px.data[(y * W + x) * 4 + 3] = 255;
-        const m = G.muralFrom({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });
+        const m = muralOf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });
         const r = ES.eyeSizeAt({ data: { x: 325, y: 196 } }, { c: [0, 200, 640, 200] }) / 2;
         const list = [{ m, read: G.pixelReader(px), eye: { x: 325, y: 196 }, r }];
         const p = { x: 325, y: 600, z: 30 };

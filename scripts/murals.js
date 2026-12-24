@@ -361,15 +361,15 @@ function currentMurals() {
     const band = door?.doorway ?? { bottom, top };
     // A door's leaves share one image, so Fit and Cover measure the whole door.
     const look = placeLook(wallLook(doc, f), doorLen / Math.max(1e-6, (band.top - band.bottom) * k), (texture.width || 1) / imgH, { w: doorLen / k, h: band.top - band.bottom });
+    const thickness = (num(f.thickness) ?? 0) * k;
     const mine = [], add = e => mine.push(e);
     pieces.forEach((p, i) => {
       // A rising or sinking leaf has heights of its own.
       const pb = num(p.bottom) ?? band.bottom, pt = num(p.top) ?? band.top;
-      const [ax, ay, bx, by] = p.segment;
       // A piece casts only within the doorway: a rising leaf goes into the wall above, a sinking one into the floor.
       // Only a plain wall's edges fade; a door's pieces meet, so theirs stay hard.
-      const sf = door ? {} : { softA: ends.get(endKey(doc.c[0], doc.c[1])) === 1, softB: ends.get(endKey(doc.c[2], doc.c[3])) === 1, softZ: true };
-      const m = muralFrom({ ...look, ...sf, soft, ax, ay, bx, by, bottom: pb * k, top: pt * k, clipBottom: band.bottom * k, clipTop: band.top * k, thickness: (num(f.thickness) ?? 0) * k, u0: p.u[0], u1: p.u[1] });
+      const fades = door ? {} : { start: ends.get(endKey(doc.c[0], doc.c[1])) === 1, end: ends.get(endKey(doc.c[2], doc.c[3])) === 1, topAndBottom: true };
+      const m = muralFrom({ line: p.segment, bottom: pb * k, top: pt * k, clip: { bottom: band.bottom * k, top: band.top * k }, slice: p.u, thickness, soft: { width: soft, ...fades }, look });
       if (!m) return;
       const fxArgs = { lenPx: doorLen, heightPx: (band.top - band.bottom) * k, grid: canvas.dimensions?.size ?? 100 };
       const look0 = m.look;
@@ -388,7 +388,7 @@ function currentMurals() {
     // The wall below and above the doorway casts as Fill.
     if (door?.doorway) for (const [lo, hi, tag] of [[bottom, band.bottom, "below"], [band.top, top, "above"]]) {
       if (!(hi - lo > 1e-6)) continue;
-      const m = muralFrom({ ...look, soft, ax: doc.c[0], ay: doc.c[1], bx: doc.c[2], by: doc.c[3], bottom: lo * k, top: hi * k, thickness: (num(f.thickness) ?? 0) * k, solid: true });
+      const m = muralFrom({ line: doc.c, bottom: lo * k, top: hi * k, thickness, soft: { width: soft }, solid: true, look });
       if (!m) continue;
       add({ id: `${doc.id}#${tag}`, wall: doc.id, doc, mural: m, texture, doorLen, sway: null, phase: 0, face: false,
         base: `${doc.id}#${tag}:${doc.c.join(",")}:${lo},${hi}:${m.half}:${look.fillR},${look.fillG},${look.fillB},${look.fillOpacity}` });

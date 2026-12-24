@@ -1,10 +1,11 @@
 import { describe } from "vitest";
 import { check } from "../../../support/checks.js";
 import * as G from "../../../support/core.js";
+import { mural } from "../../../support/shapes.js";
 
 describe("soft edges from the light's bulb", async () => {
   const solidAll = () => [0, 0, 0, 1];
-  const m = G.muralFrom({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100 });
+  const m = mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 100 });
   const hard = G.pointRig({ x: 200, y: -200, z: 300, floor: 0, radius: 2000 });
   const soft = { ...hard, bulb: 40 };
   const T = (rig, x, y, n = 16) => G.transmissionAt(m, rig, x, y, solidAll, { lightSamples: n })[0];

@@ -1,6 +1,7 @@
 import { describe } from "vitest";
 import { check } from "../../../support/checks.js";
 import * as G from "../../../support/core.js";
+import { mural } from "../../../support/shapes.js";
 
 describe("the widened copies", () => {
   // One opaque red texel in a clear 16 × 4 image: level 2 widens it to 4 texels, keeping its colour.
@@ -19,7 +20,7 @@ describe("the widened copies", () => {
   for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x += 4) posts.set([0, 0, 0, 255], (y * W2 + x) * 4);
   const PL = G.dilate(posts, W2, H2);
   const nearest = lvl => (u, v) => { const x = Math.min(W2 - 1, Math.floor(u * W2)), y = Math.min(H2 - 1, Math.floor(v * H2)), o = (y * W2 + x) * 4; return [0, 0, 0, PL[lvl].data[o + 3] / 255]; };
-  const fence = G.muralFrom({ ax: 0, ay: 0, bx: 1200, by: 0, bottom: 0, top: 100, thickness: 30 });
+  const fence = mural({ ax: 0, ay: 0, bx: 1200, by: 0, bottom: 0, top: 100, thickness: 30 });
   const rig = G.pointRig({ x: -300, y: -20, z: 160, floor: 0, radius: 4000 });
   let plainLit = 0, thickLit = 0, n = 0;
   for (let x = 1210; x < 1500; x += 3) for (const y of [2, 6, 10]) {

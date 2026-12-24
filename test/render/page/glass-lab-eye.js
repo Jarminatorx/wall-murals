@@ -1,5 +1,6 @@
 export default async function (cases) {
   const G = await import("/test/support/core.js");
+  const { mural: muralOf } = await import("/test/support/shapes.js");
   const R = await import("/scripts/mural-render.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);
@@ -35,8 +36,8 @@ export default async function (cases) {
   const sg = sheet.getContext("2d"); sg.fillStyle = "#1b1b1b"; sg.fillRect(0, 0, sheet.width, sheet.height);
   const out = [];
   for (const [k, cs] of list.entries()) {
-    const win = G.muralFrom({ ax: 550, ay: 500, bx: 950, by: 500, bottom: 1 * ft, top: 11 * ft, ...(cs.look ?? {}) });
-    const walls = plain.map(m => ({ mural: G.muralFrom(m), texture: solidT }));
+    const win = muralOf({ ax: 550, ay: 500, bx: 950, by: 500, bottom: 1 * ft, top: 11 * ft, ...(cs.look ?? {}) });
+    const walls = plain.map(m => ({ mural: muralOf(m), texture: solidT }));
     const lightRig = { ...G.pointRig({ x: lamp.x, y: lamp.y, z: lamp.z, floor: 0, radius: lamp.dim }), bulb: 15 };
     const L = run(lightRig, [{ mural: win, texture: labT }, ...walls], false);
     const eyeRig = G.pointRig({ x: cs.eye.x, y: cs.eye.y, z: cs.eye.z, floor: 0, radius: 3000 });

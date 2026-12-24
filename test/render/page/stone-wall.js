@@ -1,5 +1,6 @@
 export default async function ([steps, thicken]) {
   const G = await import("/test/support/core.js");
+  const { mural } = await import("/test/support/shapes.js");
   const R = await import("/scripts/mural-render.js");
   const img = new Image(); img.src = "http://t/assets/broken-stone-wall.webp"; await img.decode();
   // As the module does: a copy at Quality 3's size (512 px), no mipmaps.
@@ -24,7 +25,7 @@ export default async function ([steps, thicken]) {
   const sg = sheet.getContext("2d");
   sg.fillStyle = "#1b1b1b"; sg.fillRect(0, 0, sheet.width, sheet.height);
   for (const [k, cs] of cases.entries()) {
-    const m = G.muralFrom(wall);   // stone: solid (alpha 1), so it casts a plain shadow
+    const m = mural(wall);   // stone: solid (alpha 1), so it casts a plain shadow
     const rig = cs.lamp ? G.pointRig({ x: cs.lamp.x, y: cs.lamp.y, z: cs.lamp.z, floor: 0, radius: cs.lamp.r }) : G.directionalRig({ ...cs.dir, floor: 0 });
     const rt = PIXI.RenderTexture.create({ width: PW, height: PH });
     painter.paint(rt, { rect: [0, 0, W, H], tw: PW, th: PH, texel: S }, rig, [{ mural: m, texture: tex, footprint: G.footprint(m, rig) }], { maxSteps: steps });

@@ -1,5 +1,6 @@
 export default async function (L) {
   const G = await import("/test/support/core.js");
+  const { mural } = await import("/test/support/shapes.js");
   const R = await import("/scripts/mural-render.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);
@@ -33,7 +34,7 @@ export default async function (L) {
     const look = G.placeLook(G.lookFrom(w.mural), len / ((top - w.bottom) * pxPerFt), aspect);
     const pieces = w.door ? G.coreDoorLeaves({ c: [ax, ay, bx, by], ds: 0, animation: w.door }, 1) : [{ segment: [ax, ay, bx, by], u: [0, 1] }];
     for (const p of pieces) {
-      const m = G.muralFrom({ ...look, ax: p.segment[0], ay: p.segment[1], bx: p.segment[2], by: p.segment[3], bottom: w.bottom * pxPerFt, top: top * pxPerFt, thickness: (w.mural.thickness ?? 0) * pxPerFt, u0: p.u[0], u1: p.u[1] });
+      const m = mural({ ...look, ax: p.segment[0], ay: p.segment[1], bx: p.segment[2], by: p.segment[3], bottom: w.bottom * pxPerFt, top: top * pxPerFt, thickness: (w.mural.thickness ?? 0) * pxPerFt, u0: p.u[0], u1: p.u[1] });
       if (m) murals.push({ m, t, face: !!w.mural.face && !w.door });
     }
   }
