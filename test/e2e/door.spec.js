@@ -1,4 +1,5 @@
 import { test, expect } from "foundry-test";
+import { carriesImage } from "../../scripts/core/door-leaves.js";
 import { openScene, deleteScenes, halfPicture, plainPicture, lightAt, visibleTokens, controlToken } from "../support/scene.js";
 
 const BEHIND_SOLID = { x: 550, y: 300 }, BEHIND_CLEAR = { x: 850, y: 300 };
@@ -70,8 +71,10 @@ test("each frame of a moving door draws its picture's shadow where the door stan
   expect(moving.length).toBeGreaterThan(3);
   const endsOf = ([ax, ay, bx, by]) => [ax, ay, bx, by];
   for (const { sd, drawn, current } of moving) {
-    expect(current).toBe(true);
-    expect(drawn.map(endsOf)).toEqual(sd.pieces.map(endsOf));
+    // At the end of its slide a leaf is too thin a sliver to carry the picture, and nothing is drawn.
+    const leaves = sd.pieces.filter(([, , , , ...u]) => carriesImage({ u: u.slice(0, 2) }));
+    expect(current).toBe(leaves.length > 0);
+    expect(drawn.map(endsOf)).toEqual(leaves.map(endsOf));
   }
 });
 
