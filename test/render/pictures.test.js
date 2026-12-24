@@ -23,7 +23,7 @@ test("glass lab: what a token south of the window sees", async () => {
 test("test scene: every image is in the module and every lamp casts", async () => {
   const layout = JSON.parse(fs.readFileSync(path.join(root, "test/scenes/mural-test.json"), "utf8"));
   const walls = [...layout.stations.map(s => s.wall), layout.stone.wall];
-  const images = walls.map(w => (w.mural.image === "@door" ? w.door.texture : w.mural.image).replace("modules/penumbra-wall-murals/", ""));
+  const images = walls.map(w => (w.mural.image === "@door" ? w.door.texture : w.mural.image).replace("modules/wall-murals/", ""));
   expect(images.filter(f => !fs.existsSync(path.join(root, f)))).toEqual([]);
   const { url, report } = await runPage("mural-test.js", { arg: layout });
   writePicture("mural-test", url);

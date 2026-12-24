@@ -47,7 +47,7 @@ function statusOf(doc, form, values) {
 
 /** The line under the section's title. `show` updates it now, `showSoon` once the lights have settled. */
 export function statusLine({ app, doc, form, section, read, signal }) {
-  const line = section.querySelector(".pwm-status");
+  const line = section.querySelector(".wm-status");
   let timer = 0;
   const showIn = ms => {
     clearTimeout(timer);
@@ -57,7 +57,7 @@ export function statusLine({ app, doc, form, section, read, signal }) {
     const { tone, words, again } = statusOf(doc, form, read()), opens = line.hidden;
     line.hidden = false;
     line.innerHTML = `<i class="fa-solid ${ICONS[tone]}"></i>${kit.escapeHtml(words)}`;
-    line.classList.toggle("pwm-warn", tone === "warning");
+    line.classList.toggle("wm-warn", tone === "warning");
     if (opens) kit.refit(app);
     if (again) showIn(again);
   }

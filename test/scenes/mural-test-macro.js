@@ -1,15 +1,15 @@
-// Penumbra – Wall Murals test scene. Paste into a Script macro and run it as GM.
-// Builds the scene from modules/penumbra-wall-murals/test/scenes/mural-test.json (laid out like the module's
+// Wall Murals test scene. Paste into a Script macro and run it as GM.
+// Builds the scene from modules/wall-murals/test/scenes/mural-test.json (laid out like the module's
 // headless picture test, test/render/page/look.js): twelve booths, each a lamp north of a mural with its shadow falling
 // south, a label on each; a 64 ft broken stone wall; a directional light (hidden: show it to try it).
-// Images: modules/penumbra-wall-murals/assets/test/. Wants Wall Height (heights) and Penumbra (bulbs: soft
+// Images: modules/wall-murals/assets/test/. Wants Wall Height (heights) and Penumbra (bulbs: soft
 // shadows; the directional light). Without Penumbra the shadows are hard and there's no directional light.
 // Run it again for a fresh copy.
 (async () => {
-  const MOD = "penumbra-wall-murals";
+  const MOD = "wall-murals";
   const base = `modules/${MOD}/test/scenes/`;
   if (!game.user.isGM) return ui.notifications.warn("Wall Murals test: GM only.");
-  if (!game.modules.get(MOD)?.active) return ui.notifications.error("Wall Murals test: turn on Penumbra – Wall Murals first.");
+  if (!game.modules.get(MOD)?.active) return ui.notifications.error("Wall Murals test: turn on Wall Murals first.");
   const L = await (await fetch(base + "mural-test.json")).json();
   const g = L.grid.size, [cols, rows] = L.squares, ft = L.grid.distance;
   const penumbra = game.modules.get("penumbra")?.active ? game.modules.get("penumbra").api : null;

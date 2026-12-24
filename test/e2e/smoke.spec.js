@@ -1,7 +1,7 @@
 import { test, expect } from "foundry-test";
 import { openScene, deleteScenes } from "../support/scene.js";
 
-const IMAGE = "modules/penumbra-wall-murals/assets/stained-glass.webp";
+const IMAGE = "modules/wall-murals/assets/stained-glass.webp";
 
 test.afterEach(({ gmPage }) => deleteScenes(gmPage));
 
@@ -19,7 +19,7 @@ test("a mural casts for a lamp and its section opens in the wall window", async 
     const source = canvas.lighting.get(lightId)?.lightSource;
     return !!source && !!game.modules.get(id).api.shadowMaskFor(source);
   }, { id: moduleId, lightId });
-  await expect(gmPage.locator(`[id="${sheetId}"] fieldset.pwm-mural`)).toBeVisible();
+  await expect(gmPage.locator(`[id="${sheetId}"] fieldset.wm-mural`)).toBeVisible();
   expect(await gmPage.evaluate(id => game.modules.get(id).api.debug.diagnose().failures, moduleId)).toEqual([]);
 });
 

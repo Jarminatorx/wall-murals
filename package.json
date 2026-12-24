@@ -1,7 +1,7 @@
 {
-  "name": "penumbra-wall-murals",
+  "name": "wall-murals",
   "version": "0.77.0",
-  "description": "Penumbra – Wall Murals (Foundry VTT module): the panel kit, and test dependencies",
+  "description": "Wall Murals (Foundry VTT module): the panel kit, and test dependencies",
   "scripts": {
     "test": "vitest run",
     "test:e2e": "playwright test"

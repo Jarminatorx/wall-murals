@@ -12,7 +12,7 @@ describe("sway", () => {
   check("sway: amount 0 is still", G.swayOffset({ amount: 0, speed: 1 / 3 }, 1234) === 0 && !G.swaying({ amount: 0 }) && !G.swaying(null) && G.swaying({ amount: 0.5 }));
   check("sway: steady swing at gust 0 is a sine of its speed", near(G.swayOffset({ amount: 1, speed: 0.25, gust: 0, epoch: 0 }, 1000), 1, 1e-9));
   check("sway: phase puts neighbours out of step", G.phaseOf("a") !== G.phaseOf("b") && G.phaseOf("a") === G.phaseOf("a"));
-  check("sway: motionsOf as Penumbra's (defaults filled)", JSON.stringify(motionsOf({ flags: { "penumbra-wall-murals": { motion: { sway: { amount: 3 } } } } })) === JSON.stringify({ sway: { amount: 3, speed: 0.25, gust: 0.5 } }));
+  check("sway: motionsOf as Penumbra's (defaults filled)", JSON.stringify(motionsOf({ flags: { "wall-murals": { motion: { sway: { amount: 3 } } } } })) === JSON.stringify({ sway: { amount: 3, speed: 0.25, gust: 0.5 } }));
   check("sway: faster with a higher speed (a quarter swing in 0.5 s at speed 0.5)", near(G.swayOffset({ amount: 1, speed: 0.5, gust: 0, epoch: 0 }, 500), 1, 1e-9));
   const L = G.lookFrom({});
   check("sway: the foot stays, the top leans", JSON.stringify(G.imageUv(L, 0.5, 1, 0.1)) === "[0.5,1]" && near(G.imageUv(L, 0.5, 0, 0.1)[0], 0.4));

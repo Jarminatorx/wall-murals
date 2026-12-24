@@ -1,4 +1,4 @@
-// Penumbra – Wall Murals glass lab (0.19.0, the user's test; 0.20.0: Sight from the image). Paste into a Script macro and run it as GM.
+// Wall Murals glass lab (0.19.0, the user's test; 0.20.0: Sight from the image). Paste into a Script macro and run it as GM.
 // One Penumbra light and three short walls across the room. The middle one carries the glass lab's window
 // (assets/test/glass-lab.webp): black lead at alpha 1 (solid), multicoloured panes at light-grey alphas (glass), one
 // clear hole, one white pane.
@@ -10,9 +10,9 @@
 //   Gamma (0.20.0: under 1 the panes thin towards clear, lead and the hole stay).
 // Wants Wall Height (heights) and Penumbra (the light's bulb). Run it again for a fresh copy.
 (async () => {
-  const MOD = "penumbra-wall-murals";
+  const MOD = "wall-murals";
   if (!game.user.isGM) return ui.notifications.warn("Glass lab: GM only.");
-  if (!game.modules.get(MOD)?.active) return ui.notifications.error("Glass lab: turn on Penumbra – Wall Murals first.");
+  if (!game.modules.get(MOD)?.active) return ui.notifications.error("Glass lab: turn on Wall Murals first.");
   const g = 100, ft = 5, cols = 15, rows = 12;
   const scene = await Scene.create({
     name: "Murals – Glass lab", width: cols * g, height: rows * g, padding: 0,

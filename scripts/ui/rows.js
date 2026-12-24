@@ -23,8 +23,8 @@ export const tickRow = (values, key) =>
 
 export function imageRow({ image }, onDoor) {
   const hint = onDoor ? `${text("ImageHint")} ${text("DoorImageHint")}` : text("ImageHint");
-  const doorButton = onDoor ? `<button type="button" class="pwm-door-image" data-tooltip="${escapeAttr(text("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button>` : "";
-  return kit.ui.row(text("Image"), hint, `<div class="pwm-ctl"><file-picker name="${muralField("image")}" type="image" value="${escapeAttr(image)}"></file-picker>${doorButton}</div>`);
+  const doorButton = onDoor ? `<button type="button" class="wm-door-image" data-tooltip="${escapeAttr(text("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button>` : "";
+  return kit.ui.row(text("Image"), hint, `<div class="wm-ctl"><file-picker name="${muralField("image")}" type="image" value="${escapeAttr(image)}"></file-picker>${doorButton}</div>`);
 }
 
 // These three multiply, so 1 sits in the middle.

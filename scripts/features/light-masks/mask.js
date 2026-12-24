@@ -120,4 +120,4 @@ export function shadeLights() {
 }
 
 const shadeChanged = source => shade.changed(source);
-const maskChanged = source => Hooks.callAll("penumbraWallMurals.maskChanged", source);
+const maskChanged = source => Hooks.callAll("wallMurals.maskChanged", source);

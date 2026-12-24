@@ -11,7 +11,7 @@ export default async function () {
     const dc = document.createElement("canvas"); dc.width = 128; dc.height = 128;
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
-    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image" } }, "wall-profile": { bottom: 0, top: 20 } });
+    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "wall-murals": { mural: { image: disc, sight: "image" } }, "wall-profile": { bottom: 0, top: 20 } });
     addWall(walls, ew);
     // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
     const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
@@ -39,21 +39,21 @@ export default async function () {
     // Behind the solid disc a token is hidden; at Alpha Gain 0.9, 10 % passes, above the solid cut, and it is seen.
     {
       const behind = { document: { id: "b60", x: 1350, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1400, y: 900 } };
-      const set = g => { ew.flags["penumbra-wall-murals"].mural.alphaGain = g; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update(); };
+      const set = g => { ew.flags["wall-murals"].mural.alphaGain = g; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update(); };
       set(1); const n1 = ES.hidesToken(behind);
       set(0.9); const n9 = ES.hidesToken(behind);
-      delete ew.flags["penumbra-wall-murals"].mural.alphaGain;
+      delete ew.flags["wall-murals"].mural.alphaGain;
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update();
       check("tokens: behind the disc hidden, and seen once it lets 10 % by", n1 === true && n9 === false, JSON.stringify([n1, n9]));
     }
     // 0.71.0 (the user): past the Frost threshold (0.5 by default) a token seen through the mural can't be seen.
     {
       const beside = { document: { id: "f71", x: 1530, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1580, y: 900 } };
-      const setF = f => { if (f === undefined) delete ew.flags["penumbra-wall-murals"].mural.frost; else ew.flags["penumbra-wall-murals"].mural.frost = f; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update(); };
+      const setF = f => { if (f === undefined) delete ew.flags["wall-murals"].mural.frost; else ew.flags["wall-murals"].mural.frost = f; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update(); };
       setF(0.2); const f3 = ES.hidesToken(beside);
       setF(0.8); const f8 = ES.hidesToken(beside);
-      game.settings.set("penumbra-wall-murals", "frostHides", 1); const f8off = ES.hidesToken(beside);
-      game.settings.set("penumbra-wall-murals", "frostHides", 0.3); setF(undefined);
+      game.settings.set("wall-murals", "frostHides", 1); const f8off = ES.hidesToken(beside);
+      game.settings.set("wall-murals", "frostHides", 0.3); setF(undefined);
       check("0.71 frost: seen through Frost 0.2; hidden through Frost 0.8 (threshold 0.3, 0.72.0); threshold 1: never", f3 === false && f8 === true && f8off === false, JSON.stringify([f3, f8, f8off]));
     }
     // 0.29.0: several eyes. A second controlled token off to the side (its line to the floor behind the disc passes
@@ -113,7 +113,7 @@ export default async function () {
     // 0.15.19 (the user: a mural wall "bulging out" past the walls it joins, and fatter round a hole): no fade of the
     // eye shadow's own onto the viewer's side or past its ends; it starts on the wall's line (Foundry's blur softens it).
     {
-      const mf = ew.flags["penumbra-wall-murals"].mural;
+      const mf = ew.flags["wall-murals"].mural;
       Object.assign(mf, { scaleX: 0.5, scaleY: 0.5, fillOpacity: 1 });
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       check("eye shadow: a solid stretch hides right behind the wall's line", shade(1250, 1194) < 30, shade(1250, 1194));
@@ -144,7 +144,7 @@ export default async function () {
       check("0.49 blur: the disc's edge (inside the mural) kept sharp", row.filter(g => g > 40 && g < 215).length <= 2 && row.some(g => g < 20) && row.some(g => g > 240), row.join(","));
       // The mural's outline is soft as Foundry's own wall edge: solid all over, its shadow's far end ramps.
       {
-        const mf = ew.flags["penumbra-wall-murals"].mural;
+        const mf = ew.flags["wall-murals"].mural;
         // 0.67.0: 99 % solid (a mural letting nothing by at all is a plain wall now, no eye shadow of its own).
         mf.fillOpacity = 1; mf.alphaLift = 0.99;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
@@ -240,7 +240,7 @@ export default async function () {
         check("fog: behind the disc not explored, beside it explored, the mask applied once", hid.every(([x, y]) => en(x, y) < 30) && en(1220, 900) > 225 && en(1580, 900) > 225 && ES.stats.fogApplied === c1 + 1, JSON.stringify([hid.map(([x, y]) => en(x, y)), en(1220, 900), en(1580, 900), ES.stats.fogApplied - c1]));
         // 0.73.0 (the user): past the Frost threshold (0.3), Frost × density above it explores nothing behind.
         {
-          const mf = ew.flags["penumbra-wall-murals"].mural;
+          const mf = ew.flags["wall-murals"].mural;
           const run = (lift, frost) => {
             mf.alphaLift = lift; mf.frost = frost;
             Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
@@ -273,27 +273,27 @@ export default async function () {
       }
       // Fog records what the eye shadow shows: a part that lets 3 % by hides, however many commits add up, and one at 10 % shows.
       for (const [gain, hidden] of [[0.97, true], [0.9, false]]) {
-        ew.flags["penumbra-wall-murals"].mural.alphaGain = gain;
+        ew.flags["wall-murals"].mural.alphaGain = gain;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
         renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
         for (let i = 0; i < 12; i++) new foundry.canvas.perception.FogManager().commit();
         const px2 = renderer.extract.pixels(explored), e2 = (x, y) => px2[(y * 2000 + x) * 4];
         const behind = [[1400, 800], [1400, 1000], [1300, 800], [1450, 700]].map(([x, y]) => [shade(x, y), e2(x, y)]);
         check(`fog: 12 commits at Gain ${gain} leave the floor behind the disc ${hidden ? "unexplored" : "explored"}, as the eye shadow has it`, behind.filter(([seen, fogged]) => (hidden ? seen < 20 && fogged < 30 : seen > 235 && fogged > 225)).length >= 2 && behind.every(([seen, fogged]) => (seen > 128) === (fogged > 128)) && e2(1580, 900) > 225, JSON.stringify(behind));
-        delete ew.flags["penumbra-wall-murals"].mural.alphaGain;
+        delete ew.flags["wall-murals"].mural.alphaGain;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       }
       // No eye shadow drawing: the commit as Foundry has it.
-      game.settings.set("penumbra-wall-murals", "eyeShadow", false);
+      game.settings.set("wall-murals", "eyeShadow", false);
       const ap = ES.stats.fogApplied;
       new foundry.canvas.perception.FogManager().commit();
       check("fog: without the eye shadow, Foundry's own commit", ES.stats.fogApplied === ap && vision.children.length === 1);
-      game.settings.set("penumbra-wall-murals", "eyeShadow", true);
+      game.settings.set("wall-murals", "eyeShadow", true);
       // 0.17.2 (EWH's report: libWrapper unregistered the wrapper): Foundry's commit is called once on every path.
       {
         let calls = 0;
         window.__fogCommit = () => { calls++; renderer.render(vision, { renderTexture: explored, clear: false }); };
-        const mf = ew.flags["penumbra-wall-murals"].mural, img0 = mf.image;
+        const mf = ew.flags["wall-murals"].mural, img0 = mf.image;
         // The light's copy loaded, the eye shadow's own copy (EYE_IMAGE px) still loading: a pending mural.
         window.__quality = 1;   // the light's copy 256 px, the eye's 512: two copies
         const slow = img0 + "#slow";

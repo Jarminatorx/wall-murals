@@ -16,7 +16,7 @@ const reset = () => withWords({ id: "reset", icon: "fa-solid fa-arrow-rotate-lef
 
 /** The wall window's card, and the one preview window that follows whichever wall window was used last. */
 export const preview = kit.preview.define({
-  id: "pwm-preview",
+  id: "wm-preview",
   storeKey: `${MODULE_ID}.preview`,
   icon: "fa-solid fa-image",
   size: { width: 820, height: 520 },

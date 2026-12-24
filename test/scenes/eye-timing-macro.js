@@ -1,4 +1,4 @@
-// Penumbra – Wall Murals: eye shadow timing (0.15.1), for Slow Doors' image bars.
+// Wall Murals: eye shadow timing (0.15.1), for Slow Doors' image bars.
 // Paste into a Script macro. Before running it:
 //   - a wall with a mural and Sight from the image (a window, a grille) on screen, Eye shadows on;
 //   - a token with vision selected (it's the viewer), and a few other tokens on screen;
@@ -9,8 +9,8 @@
 // is lowered by the timing itself, read its paintMs). Then a bench of testVisibility per token.
 // The report goes to the console (F12) and to a whisper to you: copy the JSON from either.
 (async () => {
-  const api = game.modules.get("penumbra-wall-murals")?.api;
-  if (!api?.debug?.timeEyeShadow) return ui.notifications.error("Eye shadow timing: needs Penumbra – Wall Murals 2.0.0 or later, turned on.");
+  const api = game.modules.get("wall-murals")?.api;
+  if (!api?.debug?.timeEyeShadow) return ui.notifications.error("Eye shadow timing: needs Wall Murals 2.0.0 or later, turned on.");
   const seconds = 5;
   ui.notifications.info(`Eye shadow timing: ${seconds * 4} s. Walk your token past the mural now.`);
   const r = await api.debug.timeEyeShadow({ seconds, onPhase: n => ui.notifications.info(`Eye shadow timing: ${n}…`) });

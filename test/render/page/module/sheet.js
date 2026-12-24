@@ -1,6 +1,6 @@
 import { start } from "./start.js";
 
-const FLAG = "flags.penumbra-wall-murals.mural.";
+const FLAG = "flags.wall-murals.mural.";
 
 // What the wall window's card and the preview window draw. test/e2e/sheet.spec.js covers what the fields do.
 export default async function () {
@@ -11,7 +11,7 @@ export default async function () {
   const form = document.createElement("form");
   form.innerHTML = `<div class="form-group"><select name="light"><option value="0">None</option><option value="20" selected>Normal</option></select></div><footer class="form-footer"><button type="submit">Save</button></footer>`;
   document.body.append(form);
-  mural.flags["penumbra-wall-murals"].mural.sight = "image";
+  mural.flags["wall-murals"].mural.sight = "image";
   const app = { document: mural, setPosition() {} };
   Hooks.callAll("renderWallConfig", app, form);
   const field = key => form.querySelector(`[name="${FLAG}${key}"]`);
@@ -30,31 +30,31 @@ export default async function () {
   const isBlack = rgb => rgb.every(v => v < 4);
 
   // The image's left quarter is clear and the rest solid. The wall is 20 × 10 ft, in a box 20 ft high.
-  const card = form.querySelector(".pwm-pv-card-canvas");
+  const card = form.querySelector(".wm-pv-card-canvas");
   check("card: a fixed box, a 20 ft wall's size", card.width === 260 && card.height === 260, `${card.width}x${card.height}`);
-  check("card: its size", form.querySelector(".pwm-pv-card-size").textContent === "20 × 10 ft", form.querySelector(".pwm-pv-card-size").textContent);
+  check("card: its size", form.querySelector(".wm-pv-card-size").textContent === "20 × 10 ft", form.querySelector(".wm-pv-card-size").textContent);
   check("card: the clear quarter shows the checkerboard", isChecker(pixel(card, 20, 190)), pixel(card, 20, 190));
   check("card: the solid part stops the light, and nothing stands above the wall", isBlack(pixel(card, 150, 190)) && isBlack(pixel(card, 150, 60)), pixel(card, 150, 190));
 
-  form.querySelector('[data-pwm-pv="popout"]').click();
+  form.querySelector('[data-wm-pv="popout"]').click();
   await wait(30);
   await frames();
-  const shown = preview.window(), win = document.querySelector(".pwm-preview-app"), canvas = win.querySelector(".pwm-pv-canvas");
+  const shown = preview.window(), win = document.querySelector(".wm-preview-app"), canvas = win.querySelector(".wm-pv-canvas");
   const { stage } = shown;
   const redraw = async () => { await frames(); stage.draw(); };
   await redraw();
   const { axis, inner } = preview.control(app).card.last;
   check("card: the turning point is the image's middle", Math.abs(axis.x - (inner.x + inner.w / 2)) < 1 && Math.abs(axis.y - (inner.y + inner.h / 2)) < 1, JSON.stringify(axis));
-  check("window: Colour starts folded", win.querySelector('[data-pwm-key="pwm:pv:colour"]').classList.contains("pwm-collapsed"));
+  check("window: Colour starts folded", win.querySelector('[data-wm-key="wm:pv:colour"]').classList.contains("wm-collapsed"));
 
   // Without Foundry's theme and language file, labels show as their keys.
   win.style.visibility = "hidden";
-  form.querySelector('[data-pwm-key="pwm:placement"]').scrollIntoView();
-  await window.shootElement('[data-pwm-key="pwm:placement"]', "sheet-placement");
+  form.querySelector('[data-wm-key="wm:placement"]').scrollIntoView();
+  await window.shootElement('[data-wm-key="wm:placement"]', "sheet-placement");
   win.style.visibility = "";
   form.style.visibility = "hidden";
   await frames();
-  await window.shootElement(".pwm-preview-app", "preview-window");
+  await window.shootElement(".wm-preview-app", "preview-window");
   form.style.visibility = "";
 
   const onWall = (u, v) => { const { x, y, w, h } = stage.last.inner; return pixel(canvas, Math.floor(x + u * w), Math.floor(y + v * h)); };
@@ -64,7 +64,7 @@ export default async function () {
   check("card and window: mirrored, the clear quarter moves right", isChecker(pixel(card, 230, 190)) && !isChecker(pixel(card, 20, 190)) && isChecker(onWall(0.9, 0.5)) && !isChecker(onWall(0.1, 0.5)));
   await set({ scaleX: "" });
 
-  const press = id => win.querySelector(`[data-pwm-pv="${id}"]`).click();
+  const press = id => win.querySelector(`[data-wm-pv="${id}"]`).click();
   press("view:mode:image");
   await redraw();
   check("window: Image colours shows the picture's own colour", onWall(0.6, 0.5).every((v, i) => Math.abs(v - [64, 32, 16][i]) <= 3), onWall(0.6, 0.5));
@@ -98,8 +98,8 @@ export default async function () {
   await frames();
   check("drag: the full card once it ends", !stage.dragging && canvas.width > kit.preview.DRAFT_MAX && !stage.guides, canvas.width);
 
-  const svg = win.querySelector(".pwm-pv-dims"), words = [...svg.querySelectorAll("text")].map(el => el.textContent);
-  check("marks: the length, the height and the eye line, each labelled", words.length === 3 && words[0] === "20 ft" && words[1] === "10 ft" && words[2].startsWith("PENUMBRA_MURALS.Sheet.EyeLine"), words.join("|"));
+  const svg = win.querySelector(".wm-pv-dims"), words = [...svg.querySelectorAll("text")].map(el => el.textContent);
+  check("marks: the length, the height and the eye line, each labelled", words.length === 3 && words[0] === "20 ft" && words[1] === "10 ft" && words[2].startsWith("WALLMURALS.Sheet.EyeLine"), words.join("|"));
   const marked = document.createElement("canvas");
   marked.width = Math.round(canvas.clientWidth);
   marked.height = Math.round(canvas.clientHeight);

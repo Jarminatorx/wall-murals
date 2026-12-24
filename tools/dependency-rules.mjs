@@ -6,7 +6,7 @@ import { analyze } from "eslint-scope";
 
 const LAYERS = ["core", "host", "murals", "features", "ui", "root"];
 
-const MODULE = "penumbra-wall-murals";
+const MODULE = "wall-murals";
 const MODULE_NAMES = new Set(["MODULE_ID", "moduleId"]);
 const MODULE_HOMES = {
   "penumbra": "host/penumbra.js",
@@ -42,7 +42,7 @@ const RUNTIME_GLOBALS = new Set([
   "setTimeout", "undefined"
 ]);
 
-const FLAG_PATH = /flags\??\.(?:-=)?(?:penumbra-wall-murals|\$\{(?:MODULE_ID|moduleId)\})/g;
+const FLAG_PATH = /flags\??\.(?:-=)?(?:wall-murals|\$\{(?:MODULE_ID|moduleId)\})/g;
 const HOOK_CALLS = new Set(["on", "once", "off"]);
 const FLAG_CALLS = new Set(["getFlag", "setFlag", "unsetFlag"]);
 // Longest first, so "enhanced-wall-height" is not read as "wall-height".

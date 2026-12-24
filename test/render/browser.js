@@ -20,7 +20,7 @@ function serve(route, html, routes) {
   if (pathname === "/") return route.fulfill({ body: html, contentType: "text/html" });
   if (pathname === "/pixi.js") return route.fulfill({ path: pixiFile, contentType: "text/javascript" });
   if (routes[pathname]) return routes[pathname](route);
-  const file = path.join(root, pathname.replace("/modules/penumbra-wall-murals/", "/"));
+  const file = path.join(root, pathname.replace("/modules/wall-murals/", "/"));
   if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: "" });
   return route.fulfill({ path: file, contentType: TYPES[path.extname(file)] ?? "text/javascript" });
 }

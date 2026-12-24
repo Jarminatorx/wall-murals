@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const A = "modules/penumbra-wall-murals/assets/";
+const A = "modules/wall-murals/assets/";
 const img = k => `${A}test/${k}.webp`;
 const STAINED = {};   // 0.19.0: the image's own alpha makes it glass
 const booth = (col, row) => [col * 12, row * 12];
@@ -63,7 +63,7 @@ const stone = {
 };
 
 const layout = {
-  name: "Penumbra – Wall Murals test",
+  name: "Wall Murals test",
   about: "One booth per test case (test/render/page/look.js): a lamp north of a mural, its shadow falling south. Grid 100 px = 5 ft. Bulbs are Penumbra's (soft shadows); without Penumbra the shadows are hard.",
   grid: { size: 100, distance: 5, units: "ft" },
   squares: [48, 48],

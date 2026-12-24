@@ -85,8 +85,8 @@ function build(app, form) {
   const doc = app.document, closing = new AbortController(), { signal } = closing;
   open.set(app, closing);
   const section = document.createElement("fieldset"), card = preview.control(app), read = () => readForm(form, doc);
-  section.className = "pwm-section pwm-mural";
-  section.dataset.pwmKey = "pwm:main";
+  section.className = "wm-section wm-mural";
+  section.dataset.wmKey = "wm:main";
   section.innerHTML = sectionHtml(doc);
   openWithoutFade(section);
   keepPlaced(form, section, signal);
@@ -114,7 +114,7 @@ function build(app, form) {
     status.showSoon();
   }, signal);
   // An image may finish loading after the status has looked.
-  onHook("penumbraWallMurals.maskChanged", status.showSoon, signal);
+  onHook("wallMurals.maskChanged", status.showSoon, signal);
   status.show();
   status.showSoon();
   kit.refit(app);
@@ -122,7 +122,7 @@ function build(app, form) {
 }
 
 function addSection(app, form) {
-  if (!game.user.isGM || form.querySelector("fieldset.pwm-mural")) return;
+  if (!game.user.isGM || form.querySelector("fieldset.wm-mural")) return;
   open.get(app)?.abort();
   try { build(app, form); }
   catch (err) { errorOnce("wall-section", "the wall window has no Mural section: it failed", err); }

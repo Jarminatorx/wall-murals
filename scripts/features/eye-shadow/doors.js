@@ -62,7 +62,7 @@ export function tellDoors(draws) {
   Object.assign(told, { ids, viewers });
   for (const id of changed) {
     stats.doorSightChanged++;
-    Hooks.callAll("penumbraWallMurals.doorSightChanged", canvas.scene.walls.get(id) ?? { id });
+    Hooks.callAll("wallMurals.doorSightChanged", canvas.scene.walls.get(id) ?? { id });
   }
   announceFirstCover(changed.filter(id => ids.has(id) && !told.announced.has(id)));
 }

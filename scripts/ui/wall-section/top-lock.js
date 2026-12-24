@@ -15,14 +15,14 @@ function lock(row) {
   // What another module disabled stays disabled afterwards.
   const controls = [...row.querySelectorAll(CONTROLS)].filter(control => !control.disabled), note = document.createElement("p");
   for (const control of controls) control.disabled = true;
-  row.classList.add("pwm-top-locked");
+  row.classList.add("wm-top-locked");
   row.title = text("TopLocked");
-  note.className = "pwm-top-note hint";
+  note.className = "wm-top-note hint";
   note.textContent = text("TopLocked");
   row.after(note);
   return () => {
     for (const control of controls) control.disabled = false;
-    row.classList.remove("pwm-top-locked");
+    row.classList.remove("wm-top-locked");
     row.title = "";
     note.remove();
   };

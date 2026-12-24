@@ -11,7 +11,7 @@ export default async function () {
     const dc = document.createElement("canvas"); dc.width = 128; dc.height = 128;
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
-    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image" } }, "wall-profile": { bottom: 0, top: 20 } });
+    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "wall-murals": { mural: { image: disc, sight: "image" } }, "wall-profile": { bottom: 0, top: 20 } });
     addWall(walls, ew);
     // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
     const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
@@ -35,8 +35,8 @@ export default async function () {
     // 0.14.1: while it runs it's the wall's only sight: its own edge lets sight by, no flat pieces on it.
     {
       const own = ew.edge;
-      Hooks.callAll("updateWall", ew, { flags: { "penumbra-wall-murals": { mural: { sight: "image" } } } });
-      const ep = () => [...canvas.edges.values()].filter(e => e.id.startsWith("penumbra-wall-murals.") && e.id.includes(".e1."));
+      Hooks.callAll("updateWall", ew, { flags: { "wall-murals": { mural: { sight: "image" } } } });
+      const ep = () => [...canvas.edges.values()].filter(e => e.id.startsWith("wall-murals.") && e.id.includes(".e1."));
       await sleep(120); ES.update();
       check("eye shadow: running, the wall's sight is its: own edge lets sight by, no flat pieces", ES.state.active && own.sight === 0 && ep().length === 0, JSON.stringify([ES.state.active, own.sight, ep().length]));
       // It can't run (no vision mask): the flat pieces at eye level are back (the disc covers the eyes' row).
@@ -84,23 +84,23 @@ export default async function () {
         console.log("timing (swiftshader, not a GPU): " + JSON.stringify({ gpu: ph.gpu.paintMs, hidesToken: rep.bench.hidesTokenMsPerToken, mask: rep.mask }));
         Object.assign(canvas, { ready: was.ready, visibility: was.visibility }); canvas.tokens.placeables = was.placeables;
       }
-      game.settings.set("penumbra-wall-murals", "eyeShadow", false);
+      game.settings.set("wall-murals", "eyeShadow", false);
       check("tokens: Eye shadows off, as Foundry says", vis.testVisibility(behind.center, { object: behind }) === true);
-      game.settings.set("penumbra-wall-murals", "eyeShadow", true);
+      game.settings.set("wall-murals", "eyeShadow", true);
       for (const e of ep()) canvas.edges.delete(e.id);
     }
     // 0.15.5: image bars on Slow Doors' doors. A door (x 1700–1900 at y 1200) with Sight from the image and @door
     // (its own picture: the disc), Slow Doors' doorPieces giving its leaf: the eye shadow draws it, and tells Slow Doors.
     {
-      const api = game.modules.get("penumbra-wall-murals").api;
+      const api = game.modules.get("wall-murals").api;
       const bars = { id: "bars", c: [1700, 1200, 1900, 1200], door: 1, ds: 0, light: 0, animation: { texture: disc },
-        flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "image" } }, "wall-profile": { bottom: 0, top: 10 } } };
+        flags: { "wall-murals": { mural: { image: "@door", sight: "image" } }, "wall-profile": { bottom: 0, top: 10 } } };
       addWall(walls, bars);
       const sdWas = mods["slow-doors"];
       mods["slow-doors"] = { active: true, api: { isDoorMoving: () => false, doorPieces: d => (d.id === "bars" ? { state: "closed", open: 0, pieces: [{ segment: [1700, 1200, 1900, 1200], u: [0, 1], bottom: 0, top: 10 }] } : null) } };
       const told = [];
       const onTold = d => told.push(d?.id);
-      Hooks.on("penumbraWallMurals.doorSightChanged", onTold);
+      Hooks.on("wallMurals.doorSightChanged", onTold);
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush();
       ES.update();
       check("image bars: the door's leaf in the eye shadow", ES.told.ids.has("bars") && ES.plan()?.items?.some(i => i.door && i.wall === "bars"), JSON.stringify([...ES.told.ids]));
@@ -113,31 +113,31 @@ export default async function () {
       // what a value change tells (glassChanged), once per canvas.
       {
         const gl = []; const onG = d => gl.push(d?.id);
-        Hooks.on("penumbraWallMurals.glassChanged", onG);
+        Hooks.on("wallMurals.glassChanged", onG);
         ES.told.announced.delete("bars"); ES.told.ids.delete("bars");
         const a0 = ES.stats.doorsAnnounced;
         ES.update(); ES.update();
         check("image bars: a door's first cover tells glassChanged once", ES.stats.doorsAnnounced === a0 + 1 && gl.filter(x => x === "bars").length === 1, JSON.stringify([ES.stats.doorsAnnounced - a0, gl]));
-        Hooks.off("penumbraWallMurals.glassChanged", onG);
+        Hooks.off("wallMurals.glassChanged", onG);
       }
       // 0.15.19 (Slow Doors): drawsDoorSight: the door's mural on with Sight from the image, whatever its Glass.
       check("drawsDoorSight: on, Sight from the image", api.drawsDoorSight("bars") === true && api.drawsDoorSight(bars) === true && api.drawsDoorSight("d1") === false);
-      bars.flags["penumbra-wall-murals"].mural.sight = "wall";
+      bars.flags["wall-murals"].mural.sight = "wall";
       check("drawsDoorSight: Sight as the wall, false", api.drawsDoorSight("bars") === false);
-      bars.flags["penumbra-wall-murals"].mural.sight = "image"; bars.flags["penumbra-wall-murals"].mural.enabled = false;
+      bars.flags["wall-murals"].mural.sight = "image"; bars.flags["wall-murals"].mural.enabled = false;
       check("drawsDoorSight: the mural off, false", api.drawsDoorSight("bars") === false);
-      delete bars.flags["penumbra-wall-murals"].mural.enabled;
+      delete bars.flags["wall-murals"].mural.enabled;
       // 0.16.1 (Slow Doors 1.47.28: no Bars Image any more): the 3D bars switch on any door with Slow Doors: the mural
       // on, Sight from the image, a picture of its own (empty: the door's own image).
       {
         const f3 = document.createElement("form");
         f3.innerHTML = `<fieldset><select name="light"><option value="20" selected>Normal</option><option value="0">None</option></select><select name="door"><option value="1" selected>Door</option></select></fieldset><footer class="form-footer"></footer>`;
         document.body.append(f3);
-        const d3 = { id: "b3", door: 1, c: [0, 0, 200, 0], animation: { texture: disc }, flags: { "penumbra-wall-murals": { mural: { image: "", enabled: false } } } };
+        const d3 = { id: "b3", door: 1, c: [0, 0, 200, 0], animation: { texture: disc }, flags: { "wall-murals": { mural: { image: "", enabled: false } } } };
         Hooks.callAll("renderWallConfig", { document: d3, element: f3, setPosition() {} }, f3);
-        const q = k => f3.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
+        const q = k => f3.querySelector(`[name="flags.wall-murals.mural.${k}"]`);
         // 0.24.0 (the user): no 3D bars box; the Mural box, Sight and Image do it.
-        check("0.24: no 3D bars box on a door", !f3.querySelector(".pwm-bars3d"));
+        check("0.24: no 3D bars box on a door", !f3.querySelector(".wm-bars3d"));
         q("image").value = "@door"; q("image").dispatchEvent(new Event("change", { bubbles: true }));
         check("0.24: an image on a door turns the mural on", q("enabled").checked === true);
         Hooks.callAll("closeWallConfig", { document: d3 });
@@ -211,10 +211,10 @@ export default async function () {
           Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
           check("lintel: at rest, the wall above the doorway (8–11 ft) is in the eye shadow, and its shadow hides the floor beyond", !!lintel() && Math.round(lintel().bottom) === 160 && Math.round(lintel().top) === 220 && shade(1800, 980) < 60, `${lintel()?.bottom} ${lintel()?.top} ${shade(1800, 980)}`);
           // Only a part that lets less than the solid cut by hides; at Fill Opacity 0.9 the overlay shows the floor through it at 10 %.
-          bars.flags["penumbra-wall-murals"].mural.fillOpacity = 0.9;
+          bars.flags["wall-murals"].mural.fillOpacity = 0.9;
           Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
           check("lintel: Fill Opacity 0.9 shows the floor beyond at 10 %", shade(1800, 980) > 235 && Math.abs(oshade(1800, 980) - 25.5) < 6, `${shade(1800, 980)} ${oshade(1800, 980)}`);
-          delete bars.flags["penumbra-wall-murals"].mural.fillOpacity;
+          delete bars.flags["wall-murals"].mural.fillOpacity;
           Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
           swing = 0.4; withDoorway = false;
           Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
@@ -231,12 +231,12 @@ export default async function () {
         mods["slow-doors"].api.doorPieces = sdPieces;
         Hooks.callAll("wallProfile.edgesChanged"); M.flush(); ES.update();
       }
-      check("image bars: no flat sight pieces of ours on the door", ![...canvas.edges.values()].some(e => e.id.startsWith("penumbra-wall-murals.") && String(e.id).includes(".bars.")));
+      check("image bars: no flat sight pieces of ours on the door", ![...canvas.edges.values()].some(e => e.id.startsWith("wall-murals.") && String(e.id).includes(".bars.")));
       // The setting off: no longer covered, Slow Doors told (its flat bars back).
       told.length = 0;
-      game.settings.set("penumbra-wall-murals", "eyeShadow", false); ES.update();
+      game.settings.set("wall-murals", "eyeShadow", false); ES.update();
       check("image bars: Eye shadows off, false and Slow Doors told", api.coversDoorSight("bars", viewer) === false && told.includes("bars"));
-      game.settings.set("penumbra-wall-murals", "eyeShadow", true); ES.update();
+      game.settings.set("wall-murals", "eyeShadow", true); ES.update();
       // Another viewer's eyes: told again; the old viewer no longer covered.
       told.length = 0;
       const second = { document: { ...viewer.document, id: "second", documentName: "Token" }, isOwner: true, vision: { data: { x: 1800, y: 1450 } }, center: { x: 1800, y: 1450 } };
@@ -244,7 +244,7 @@ export default async function () {
       check("image bars: another token's eyes: it alone, Slow Doors told", api.coversDoorSight("bars", second) === true && api.coversDoorSight("bars", viewer) === false && told.includes("bars"));
       canvas.tokens.controlled = [viewer]; ES.update();
       // 0.16.1 (Slow Doors 1.47.28): any picture of the mural's own is the door's bars.
-      bars.flags["penumbra-wall-murals"].mural.image = disc;
+      bars.flags["wall-murals"].mural.image = disc;
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
       check("image bars: a picture of its own (not @door) covers too", api.coversDoorSight("bars", viewer) === true && ES.told.ids.has("bars"));
       // Slow Doors 1.47.27 drops every piece while covered: a piece it gives no picture slice (u) for means not covered.
@@ -261,28 +261,28 @@ export default async function () {
       check("image bars: diagnose says it's covered and for whom", rep?.covered === true && rep.why === "covered", JSON.stringify(rep));
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
       // The mural off.
-      bars.flags["penumbra-wall-murals"].mural.image = "@door"; bars.flags["penumbra-wall-murals"].mural.enabled = false;
+      bars.flags["wall-murals"].mural.image = "@door"; bars.flags["wall-murals"].mural.enabled = false;
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
       check("image bars: the mural off, not covered", api.coversDoorSight("bars", viewer) === false);
       // Without Slow Doors: none (a core door's edge is Foundry's).
-      delete bars.flags["penumbra-wall-murals"].mural.enabled;
+      delete bars.flags["wall-murals"].mural.enabled;
       mods["slow-doors"] = sdWas;
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
       check("image bars: without Slow Doors, none", !ES.told.ids.has("bars"));
-      Hooks.off("penumbraWallMurals.doorSightChanged", onTold);
+      Hooks.off("wallMurals.doorSightChanged", onTold);
       walls.splice(walls.findIndex(w => w.document === bars), 1);
       Hooks.callAll("deleteWall", bars); M.flush(); ES.update();
     }
     // Off: the setting, no viewer, or Sight as the wall: nothing drawn into the vision mask.
-    game.settings.set("penumbra-wall-murals", "eyeShadow", false);
+    game.settings.set("wall-murals", "eyeShadow", false);
     ES.update();
     check("eye shadow: the setting off, none", !ES.state.on && ES.state.sprite.visible === false);
-    game.settings.set("penumbra-wall-murals", "eyeShadow", true);
+    game.settings.set("wall-murals", "eyeShadow", true);
     canvas.tokens.controlled = [];
     ES.update();
     check("eye shadow: no viewer (a GM, nothing selected), none", !ES.state.on);
     canvas.tokens.controlled = [viewer];
-    ew.flags["penumbra-wall-murals"].mural.sight = "wall";
+    ew.flags["wall-murals"].mural.sight = "wall";
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
     ES.update();
     check("eye shadow: Sight as the wall, none from this mural", !ES.plan()?.items?.some(i => i.mural.ax === 1200));

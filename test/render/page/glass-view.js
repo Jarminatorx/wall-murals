@@ -32,7 +32,7 @@ export default async function () {
   const eyeShadow = { covers: () => false, tintsView: () => false, seenMask: () => null, overlayMask: () => null };
   V.glassView(eyeShadow).hooks.canvasReady();
   const node = rendered.children.at(-2);
-  check("view: the overlay sits just under the interface", node.name === "penumbra-wall-murals.glassView" && rendered.children.at(-1) === ui);
+  check("view: the overlay sits just under the interface", node.name === "wall-murals.glassView" && rendered.children.at(-1) === ui);
 
   const gl = renderer.gl;
   const readScreen = () => { const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return (x, y) => { const o = ((H - 1 - y) * W + x) * 4; return [px[o], px[o + 1], px[o + 2]]; }; };

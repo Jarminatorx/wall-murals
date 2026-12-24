@@ -35,5 +35,5 @@ export function drawsDoorGlass() {
 export const slowDoorsSections = form => ({
   heights: form.querySelector("fieldset.sd-height"),
   wallTop: form.querySelector('[data-sd-height-row="wallTop"]'),
-  door: form.querySelector("fieldset.sd-section:not(.pwm-section), fieldset.slow-doors-config-fieldset")
+  door: form.querySelector("fieldset.sd-section:not(.wm-section), fieldset.slow-doors-config-fieldset")
 });

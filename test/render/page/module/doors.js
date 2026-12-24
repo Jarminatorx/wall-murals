@@ -7,7 +7,7 @@ export default async function () {
 
   // ---- Doors (0.5.0) ----
   const door = { id: "d1", c: [300, 600, 500, 600], door: 1, ds: 0, light: 0, animation: { texture: image },
-    flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "wall" } }, "wall-profile": { bottom: 0, top: 8 } } };
+    flags: { "wall-murals": { mural: { image: "@door", sight: "wall" } }, "wall-profile": { bottom: 0, top: 8 } } };
   addWall(walls, door);
   window.CONST.WALL_DOOR_STATES = { CLOSED: 0, OPEN: 1, LOCKED: 2 };
   Hooks.callAll("createWall", door);
@@ -62,16 +62,16 @@ export default async function () {
   // 0.39.0 (the user: motions froze after a door moved): a spinning door mural, open with nothing casting (the
   // motion ticker stops), then shut again: its motions start again by themselves.
   {
-    const keep = door.flags["penumbra-wall-murals"].mural.spin;
-    door.flags["penumbra-wall-murals"].mural.spin = 30;
-    Hooks.callAll("updateWall", door, { flags: { "penumbra-wall-murals": { mural: { spin: 30 } } } }); M.flush();
+    const keep = door.flags["wall-murals"].mural.spin;
+    door.flags["wall-murals"].mural.spin = 30;
+    Hooks.callAll("updateWall", door, { flags: { "wall-murals": { mural: { spin: 30 } } } }); M.flush();
     M.run.last = 0; M.tick();
     const stopped = !M.run.stop;
     answer = { state: "moving", open: 0.5, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1] }] };
     Hooks.callAll("wallProfile.edgesChanged"); M.flush();
     check("0.39 door: motions run again once the door has pieces (no knob touched)", stopped && !!M.run.stop, `stopped ${stopped} ticker ${!!M.run.stop}`);
-    door.flags["penumbra-wall-murals"].mural.spin = keep;
-    Hooks.callAll("updateWall", door, { flags: { "penumbra-wall-murals": { mural: { spin: keep } } } }); M.flush();
+    door.flags["wall-murals"].mural.spin = keep;
+    Hooks.callAll("updateWall", door, { flags: { "wall-murals": { mural: { spin: keep } } } }); M.flush();
     answer = { state: "moving", open: 1, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1], bottom: 8.5, top: 16.5 }] };
     Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   }
@@ -99,10 +99,10 @@ export default async function () {
   const swingG = M.currentMurals().filter(e => e.wall === "d1");
   check("seam: a swinging leaf is in no group (it stands off the line)", swingG.every(e => !e.group), JSON.stringify(swingG.map(e => e.group ?? null)));
   // A Fill set on the door is used for the wall round it.
-  door.flags["penumbra-wall-murals"].mural.fillOpacity = 0.4;
+  door.flags["wall-murals"].mural.fillOpacity = 0.4;
   Hooks.callAll("updateWall", door, { flags: door.flags }); M.flush();
   check("doorway: the door's own Fill for the wall round it", M.currentMurals().find(e => e.id === "d1#above")?.mural.look.fillOpacity === 0.4);
-  delete door.flags["penumbra-wall-murals"].mural.fillOpacity;
+  delete door.flags["wall-murals"].mural.fillOpacity;
   answer = { state: "open", open: 1, live: false, pieces: [{ segment: [500, 600, 500, 600.01], u: [1, 1] }] };
   Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   check("Slow Doors: a leaf slid into the wall (empty u) casts nothing", doorMurals().length === 0);
@@ -115,7 +115,7 @@ export default async function () {
   delete mods["slow-doors"];
   // Slow Doors' glass takeover. 0.19.0 (no Glass box): the mural lets light through somewhere (its picture after the
   // alpha grade, or a see-through Fill round it).
-  const tints = (mural, img = image) => M.tintsLight({ id: "t", animation: { texture: img }, flags: { "penumbra-wall-murals": { mural: { image: "@door", ...mural } } } });
+  const tints = (mural, img = image) => M.tintsLight({ id: "t", animation: { texture: img }, flags: { "wall-murals": { mural: { image: "@door", ...mural } } } });
   const sc2 = document.createElement("canvas"); sc2.width = 8; sc2.height = 8;
   { const g = sc2.getContext("2d"); g.fillStyle = "#402010"; g.fillRect(0, 0, 8, 8); }
   const solidImg = sc2.toDataURL("image/png");
@@ -127,19 +127,19 @@ export default async function () {
   check("tintsLight: Invert makes the painting clear", tints({ alphaInvert: true }, solidImg) === true);
   check("tintsLight: Lift 1 makes the holes solid", tints({ alphaLift: 1 }) === false);
   check("tintsLight: the painting framed by a see-through Fill does", tints({ scaleX: 0.5 }, solidImg) === true && tints({ scaleX: 0.5, fillOpacity: 1 }, solidImg) === false);
-  check("tintsLight: the mural off, no", M.tintsLight({ id: "t", flags: { "penumbra-wall-murals": { mural: { image: "x.png", enabled: false } } } }) === false);
-  check("tintsLight: no image, no", M.tintsLight({ id: "t", flags: { "penumbra-wall-murals": { mural: { image: "" } } } }) === false);
+  check("tintsLight: the mural off, no", M.tintsLight({ id: "t", flags: { "wall-murals": { mural: { image: "x.png", enabled: false } } } }) === false);
+  check("tintsLight: no image, no", M.tintsLight({ id: "t", flags: { "wall-murals": { mural: { image: "" } } } }) === false);
   // The sheet on a door: the door-image button.
   const dform = document.createElement("form");
   dform.innerHTML = `<footer class="form-footer"></footer>`;
   document.body.append(dform);
-  const dapp = { document: { ...door, flags: { "penumbra-wall-murals": { mural: { image: "" } } } } };
+  const dapp = { document: { ...door, flags: { "wall-murals": { mural: { image: "" } } } } };
   Hooks.callAll("renderWallConfig", dapp, dform);
-  dform.querySelector(".pwm-door-image")?.click();
-  check("sheet: picking an image for a wall with none turns its mural on", dform.querySelector(".pwm-legend-toggle")?.checked === true);
-  check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "@door");
-  check("sheet on a door: Turn to face each light locked", dform.querySelector('[name="flags.penumbra-wall-murals.mural.face"]').disabled === true);
-  check("sheet on a door: Fill Opacity shows 1 (solid by default; the plain field's placeholder here)", (el => Number(el?.value || el?.placeholder) === 1)(dform.querySelector('[name="flags.penumbra-wall-murals.mural.fillOpacity"]')));
+  dform.querySelector(".wm-door-image")?.click();
+  check("sheet: picking an image for a wall with none turns its mural on", dform.querySelector(".wm-legend-toggle")?.checked === true);
+  check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.wall-murals.mural.image"]').value === "@door");
+  check("sheet on a door: Turn to face each light locked", dform.querySelector('[name="flags.wall-murals.mural.face"]').disabled === true);
+  check("sheet on a door: Fill Opacity shows 1 (solid by default; the plain field's placeholder here)", (el => Number(el?.value || el?.placeholder) === 1)(dform.querySelector('[name="flags.wall-murals.mural.fillOpacity"]')));
   Hooks.callAll("closeWallConfig", dapp);
   // 0.13.1: an edit just before closing: its preview (due next frame) doesn't land after the close and stick.
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -150,13 +150,13 @@ export default async function () {
     // glassChanged: Slow Doors is told when the preview of a door's mural changes.
     let glass = 0;
     const onGlass = d => { if (d?.id === "d1") glass++; };
-    Hooks.on("penumbraWallMurals.glassChanged", onGlass);
+    Hooks.on("wallMurals.glassChanged", onGlass);
     previewOnCanvas("d1", { image, alphaGain: 1 }); previewOnCanvas("d1", { image, alphaGain: 0.5 });
     await new Promise(r => setTimeout(r, 150));
     check("glassChanged: a door's preview tells Slow Doors (once per 100 ms)", glass === 1, glass);
     previewOnCanvas("d1", null);
-    Hooks.off("penumbraWallMurals.glassChanged", onGlass);
-    check("tintsLight: takes the placeable too", game.modules.get("penumbra-wall-murals").api.tintsLight({ document: { id: "x", door: 1, flags: { "penumbra-wall-murals": { mural: { image } } } } }) === true);
+    Hooks.off("wallMurals.glassChanged", onGlass);
+    check("tintsLight: takes the placeable too", game.modules.get("wall-murals").api.tintsLight({ document: { id: "x", door: 1, flags: { "wall-murals": { mural: { image } } } } }) === true);
     flushAll();
   }
   return out;

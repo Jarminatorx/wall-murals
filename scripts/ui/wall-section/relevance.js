@@ -30,7 +30,7 @@ export function idleKeys(values) {
 
 export function showRelevance(section, values) {
   const idle = new Set(idleKeys(values));
-  for (const key of RULED_KEYS) rowOf(section, key).classList.toggle("pwm-na", idle.has(key));
+  for (const key of RULED_KEYS) rowOf(section, key).classList.toggle("wm-na", idle.has(key));
   for (const key of ["fit", "tile"]) rowOf(section, key).title = idle.has(key) ? text("PatternTiles") : "";
   for (const key of FILL_KEYS) for (const control of rowOf(section, key).querySelectorAll("input, color-picker")) control.disabled = idle.has(key);
 }
@@ -47,10 +47,10 @@ export function lockForDoor(section, { door, image, source }) {
   if (door && height.selected) fit.value = "stretch";
   const face = rowOf(section, "face");
   fieldOf(section, "face").disabled = door;
-  face.classList.toggle("pwm-na", door);
+  face.classList.toggle("wm-na", door);
   explain(face, door && text("FaceDoorLocked"));
   // On a door, sight needs Slow Doors' pieces and a picture. The choice takes effect once both exist.
   const sight = rowOf(section, "sight"), works = slowDoorsRuns() && (source === "pattern" || !!image.trim());
-  sight.classList.toggle("pwm-na", door && !works);
+  sight.classList.toggle("wm-na", door && !works);
   explain(sight, door && text(works ? "SightDoor" : "SightDoorOff"));
 }

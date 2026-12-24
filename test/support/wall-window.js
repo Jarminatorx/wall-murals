@@ -15,7 +15,7 @@ export async function openWallWindow(page, moduleId) {
   return {
     sheet, field, mural, setField,
     setMural: (key, value) => setField(`flags.${moduleId}.mural.${key}`, value),
-    row: key => mural(key).locator("xpath=ancestor-or-self::*[contains(concat(' ', @class, ' '), ' pwm-row ')][1]"),
+    row: key => mural(key).locator("xpath=ancestor-or-self::*[contains(concat(' ', @class, ' '), ' wm-row ')][1]"),
     save: () => page.evaluate(() => canvas.walls.placeables[0].document.sheet.submit()),
     close: () => page.evaluate(() => canvas.walls.placeables[0].document.sheet.close())
   };

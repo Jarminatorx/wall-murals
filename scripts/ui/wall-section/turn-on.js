@@ -39,7 +39,7 @@ export function wireTurnOn({ form, section, card }) {
     if (tick.checked && !hasImage()) card.set({ image: DEFAULT_IMAGE });
     followLight(tick.checked);
   });
-  section.querySelector(".pwm-door-image")?.addEventListener("click", () => card.set({ image: DOOR_IMAGE }));
+  section.querySelector(".wm-door-image")?.addEventListener("click", () => card.set({ image: DOOR_IMAGE }));
   section.addEventListener("change", () => {
     const has = hasImage(), first = has && !had;
     had = has;

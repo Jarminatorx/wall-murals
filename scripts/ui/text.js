@@ -1,4 +1,4 @@
-const ROOT = "PENUMBRA_MURALS.Sheet";
+const ROOT = "WALLMURALS.Sheet";
 
 export const text = key => game.i18n.localize(`${ROOT}.${key}`);
 export const format = (key, data) => game.i18n.format(`${ROOT}.${key}`, data);

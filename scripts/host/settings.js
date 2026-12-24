@@ -17,7 +17,7 @@ export const floorLampHeight = setting("floorLampHeight");
 /** In the order Game Settings lists them. `redraw` runs when a setting the murals' shapes depend on changes. */
 export function registerSettings({ redraw }) {
   const register = (key, label, options) => game.settings.register(MODULE_ID, key, {
-    name: `PENUMBRA_MURALS.${label}.Name`, hint: `PENUMBRA_MURALS.${label}.Hint`, config: true, ...options
+    name: `WALLMURALS.${label}.Name`, hint: `WALLMURALS.${label}.Hint`, config: true, ...options
   });
   register("defaultHeight", "DefaultHeight", { scope: "world", type: Number, default: 20, range: { min: 1, max: 100, step: 1 }, onChange: redraw });
   register("eyeShadow", "EyeShadow", { scope: "client", type: Boolean, default: true });

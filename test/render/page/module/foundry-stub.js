@@ -37,7 +37,7 @@ const penumbra = {
   },
   provideShade: (id, shadeOf) => { window.__shadeOf = shadeOf; return { changed: () => {}, withdraw: () => {} }; }
 };
-const mods = { "penumbra-wall-murals": {}, penumbra: { active: true, api: penumbra }, "wall-profile": { active: true, api: wallProfile } };
+const mods = { "wall-murals": {}, penumbra: { active: true, api: penumbra }, "wall-profile": { active: true, api: wallProfile } };
 window.game = {
   settings: { register: (m, k, o) => { settings[k] = o.default; }, get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; } },
   i18n: { localize: k => k, format: k => k },

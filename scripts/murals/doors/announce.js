@@ -6,7 +6,7 @@ const paced = new Map();   // wall id → the timer of its next word
 
 function tell(doc) {
   paced.delete(doc.id);
-  Hooks.callAll("penumbraWallMurals.glassChanged", doc);
+  Hooks.callAll("wallMurals.glassChanged", doc);
 }
 
 /** Tells Slow Doors to read tintsLight again for the doors `test` accepts, where no updateWall follows: an image loaded, or a sheet previews. */

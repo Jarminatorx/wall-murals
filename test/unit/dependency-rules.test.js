@@ -24,13 +24,13 @@ describe("the rule checker", () => {
       "murals.js": 'import "./ui/card.js"; import "./features/eye-shadow/index.js";',
       "ui/card.js": 'import "../../node_modules/panel-kit/kit.js"; import "../../node_modules/panel-kit/fx.js"; import "../features/eye-shadow/index.js";',
       "features/eye-shadow/index.js": 'import "./fog.js"; import "../../murals/list.js"; const load = () => import("../../host/canvas.js");',
-      "features/eye-shadow/fog.js": 'import "../../host/slow-doors.js"; const format = "penumbra-mural-v1", hook = "penumbraWallMurals.maskChanged";',
+      "features/eye-shadow/fog.js": 'import "../../host/slow-doors.js"; const format = "penumbra-mural-v1", hook = "wallMurals.maskChanged";',
       "core/sway.js": 'import "../../node_modules/panel-kit/fx.js"; import "./look.js";',
       "host/penumbra.js": 'game.modules.get("penumbra"); game.settings.get("penumbra", "general.quality");',
       "host/heights.js": 'game.modules.get("wall-profile");',
       "host/slow-doors.js": 'game.modules.get("slow-doors");',
       "host/hook-table.js": 'Hooks.once("init", () => {});',
-      "murals/doors.js": 'Hooks.callAll("penumbraWallMurals.glassChanged");',
+      "murals/doors.js": 'Hooks.callAll("wallMurals.glassChanged");',
       "host/wrap.js": 'libWrapper.register(); game.modules.get("lib-wrapper");',
       "host/flags.js": 'export const read = (doc, key) => doc.flags?.[MODULE_ID]?.[key];'
     })).toEqual(clean);
@@ -70,10 +70,10 @@ describe("the rule checker", () => {
     expect(breaches({
       "ui/card.js": [
         "const a = doc.flags[MODULE_ID]?.mural;",
-        'const b = doc?.flags?.["penumbra-wall-murals"];',
+        'const b = doc?.flags?.["wall-murals"];',
         "doc.update({ flags: { [MODULE_ID]: { mural: null } } });",
-        'doc.getFlag(MODULE_ID, "mural"); doc.setFlag("penumbra-wall-murals", "mural", {});',
-        'const c = `flags.${moduleId}.motion` + "flags.-=penumbra-wall-murals";'
+        'doc.getFlag(MODULE_ID, "mural"); doc.setFlag("wall-murals", "mural", {});',
+        'const c = `flags.${moduleId}.motion` + "flags.-=wall-murals";'
       ].join("\n")
     }).rawFlags).toEqual({ "ui/card.js": 7 });
   });

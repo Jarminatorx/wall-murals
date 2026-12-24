@@ -260,7 +260,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | Name | Value | Reason |
 |---|---|---|
 | `DEFAULT_IMAGE` (`ui/wall-section/turn-on.js`) | `stained-glass.webp` | Turning the mural on with an empty Image slot fills it with this picture, so the first click shows a mural. The alternative was a "No image yet" warning. |
-| `pwm-no-anim` (`ui/wall-section/layout.js`) | two animation frames | Foundry redraws the sheet on each door click. The kit's 120 ms opacity fade then ran from full to grey and the greyed rows flashed. The section starts without transitions. |
+| `wm-no-anim` (`ui/wall-section/layout.js`) | two animation frames | Foundry redraws the sheet on each door click. The kit's 120 ms opacity fade then ran from full to grey and the greyed rows flashed. The section starts without transitions. |
 | Mural section's place (`ui/wall-section/layout.js`) | after the last of the wall's own sections | Slow Doors reorders the sheet's sections and keeps its own section, hidden, at Door Type None. Following the last section keeps Mural at the bottom through both. |
 | Rows that do not apply | greyed in place | Hiding them moved the other rows about. |
 | `StatusDoorMoving` (`ui/wall-section/status.js`) | look again after 500 ms | "No light casts it" was wrong while a door moved, and an empty status line made the rows below jump. |

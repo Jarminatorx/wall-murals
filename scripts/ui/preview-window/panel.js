@@ -7,23 +7,23 @@ import { alphaRows, colourRows, imageRow, motionRows, placementRows } from "../r
 import { text } from "../text.js";
 import { rounded } from "./figures.js";
 
-const COLOUR_GROUP = "pwm:pv:colour";
-const ALPHA_GROUP = "pwm:pv:alpha";
+const COLOUR_GROUP = "wm:pv:colour";
+const ALPHA_GROUP = "wm:pv:alpha";
 
 export function panel(ctl) {
   const values = ctl.values(), { door } = values;
   const group = (key, title, rows, options) => kit.ui.sub(key, text(title), rows, options);
   return `
     ${imageRow(values, door)}
-    ${group("pwm:pv:placement", "PlacementLegend", placementRows(values, door))}
-    ${group("pwm:pv:motion", "MotionLegend", motionRows(values, values.motion.sway))}
+    ${group("wm:pv:placement", "PlacementLegend", placementRows(values, door))}
+    ${group("wm:pv:motion", "MotionLegend", motionRows(values, values.motion.sway))}
     ${group(COLOUR_GROUP, "ColourLegend", colourRows(values), { note: " " })}
     ${group(ALPHA_GROUP, "AlphaLegend", alphaRows(values), { note: " " })}
-    <p class="pwm-panel-note">${kit.escapeHtml(text("PreviewNote"))}</p>`;
+    <p class="wm-panel-note">${kit.escapeHtml(text("PreviewNote"))}</p>`;
 }
 
 export function panelWired(root, ctl) {
-  root.querySelector(".pwm-door-image")?.addEventListener("click", () => ctl.set({ image: DOOR_IMAGE }));
+  root.querySelector(".wm-door-image")?.addEventListener("click", () => ctl.set({ image: DOOR_IMAGE }));
 }
 
 const colourNote = v => [
@@ -43,6 +43,6 @@ const alphaNote = v => [
 export function panelRefresh(root, ctl) {
   const values = ctl.values();
   for (const [key, parts] of [[COLOUR_GROUP, colourNote(values)], [ALPHA_GROUP, alphaNote(values)]]) {
-    root.querySelector(`[data-pwm-key="${key}"] .pwm-sub-note`).textContent = parts.filter(Boolean).join(" · ");
+    root.querySelector(`[data-wm-key="${key}"] .wm-sub-note`).textContent = parts.filter(Boolean).join(" · ");
   }
 }

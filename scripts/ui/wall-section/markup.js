@@ -43,11 +43,11 @@ export function sectionHtml(doc) {
   const group = (key, title, rows, options) => kit.ui.sub(key, text(title), rows, options);
   return `
     ${kit.ui.legend(text("Legend"), { toggle: { name: muralField("enabled"), checked: isOn(saved), hint: text("EnabledHint") } })}
-    <p class="pwm-note pwm-status" hidden></p>
-    ${group("pwm:image", "ImageLegend", imageRows(values, onDoor), { hint: text("ImageSectionHint") })}
-    ${group("pwm:wall", "WallLegend", wallRows(values), { hint: text("WallSectionHint") })}
-    ${group("pwm:colour", "ColourLegend", colourRows(values), { hint: text("ColourSectionHint") })}
-    ${group("pwm:alpha", "AlphaLegend", alphaRows(values), { hint: text("AlphaSectionHint") })}
-    ${group("pwm:placement", "PlacementLegend", preview.cardHtml({ side: placementRows(values, onDoor), sideGrid: true }), { grid: false })}
-    ${group("pwm:motion", "MotionLegend", motionRows(values, savedMotion(doc)?.sway))}`;
+    <p class="wm-note wm-status" hidden></p>
+    ${group("wm:image", "ImageLegend", imageRows(values, onDoor), { hint: text("ImageSectionHint") })}
+    ${group("wm:wall", "WallLegend", wallRows(values), { hint: text("WallSectionHint") })}
+    ${group("wm:colour", "ColourLegend", colourRows(values), { hint: text("ColourSectionHint") })}
+    ${group("wm:alpha", "AlphaLegend", alphaRows(values), { hint: text("AlphaSectionHint") })}
+    ${group("wm:placement", "PlacementLegend", preview.cardHtml({ side: placementRows(values, onDoor), sideGrid: true }), { grid: false })}
+    ${group("wm:motion", "MotionLegend", motionRows(values, savedMotion(doc)?.sway))}`;
 }

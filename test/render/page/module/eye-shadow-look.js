@@ -11,7 +11,7 @@ export default async function () {
     const dc = document.createElement("canvas"); dc.width = 128; dc.height = 128;
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
-    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image" } }, "wall-profile": { bottom: 0, top: 20 } });
+    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "wall-murals": { mural: { image: disc, sight: "image" } }, "wall-profile": { bottom: 0, top: 20 } });
     addWall(walls, ew);
     // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
     const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
@@ -75,7 +75,7 @@ export default async function () {
     check("eye shadow: the viewer moves, drawn again", st.draws === n0 + 1 && ES.state.key !== d0);
     // 0.19.0: the disc thinned by Gain (0x30 of sight by) and tinted: the floor behind is only dimmed, by the density.
     viewer.vision.data.x = 1400; viewer.center.x = 1400;
-    ew.flags["penumbra-wall-murals"].mural.alphaGain = 1 - 0x30 / 255; ew.flags["penumbra-wall-murals"].mural.tint = "#ffe0e0";
+    ew.flags["wall-murals"].mural.alphaGain = 1 - 0x30 / 255; ew.flags["wall-murals"].mural.tint = "#ffe0e0";
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
     ES.update();
     // 0.20.0: Foundry's mask says seen (above Limited); the overlay holds how much: 1 − the density (a solid disc: no colour).
@@ -99,14 +99,14 @@ export default async function () {
     }
     // 0.14.4: Frost scatters the view beyond the glass, not the image on it: the eye shadow stays as it is.
     for (const fr of [0.05, 0.3, 0.75]) {
-      ew.flags["penumbra-wall-murals"].mural.frost = fr;
+      ew.flags["wall-murals"].mural.frost = fr;
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       check(`eye shadow: Frost ${fr} doesn't wear it away`, Math.abs(oshade(1400, 600) - 0x30) < 14 && shade(1400, 600) > 235 && oshade(1220, 900) > 240, `${oshade(1400, 600)} ${shade(1400, 600)} ${oshade(1220, 900)}`);
     }
     // 0.21.0 (the user: Invert worked for light, not for sight): ticked, the disc (alpha 1) is clear and the clear
     // image round it solid, in Foundry's mask and the overlay alike.
     {
-      const mf = ew.flags["penumbra-wall-murals"].mural;
+      const mf = ew.flags["wall-murals"].mural;
       Object.assign(mf, { frost: 0, alphaGain: 1, tint: "#ffffff", alphaInvert: true });
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       window.__invertProbe = { disc: [shade(1400, 900), oshade(1400, 900)], beside: [shade(1220, 900), oshade(1220, 900)], key: ES.state.key };
@@ -126,13 +126,13 @@ export default async function () {
       check("glass view: with the eye shadow, the whole pane (no untinted hole past the eye-level spans)", er.length === 1 && Math.abs(xs[0] - 1200) < 1 && Math.abs(xs[1] - 1600) < 1, JSON.stringify(er.map(r => r.points.slice(0, 4).map(Math.round))));
       check("glass view (0.20.0): with the eye shadow, Frost only: the overlay has the tint", er.length === 1 && er[0].tint.slice(0, 3).every(c => c === 1), JSON.stringify(er[0]?.tint));
     }
-    delete ew.flags["penumbra-wall-murals"].mural.frost;
+    delete ew.flags["wall-murals"].mural.frost;
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
     {
       const er = M.glassRegions().filter(r => r.id === "e1");
       check("glass view (0.20.0): with the eye shadow and no Frost or Ripple, none (the overlay tints the pane once)", er.length === 0, JSON.stringify(er.map(r => r.tint)));
     }
-    delete ew.flags["penumbra-wall-murals"].mural.alphaGain; delete ew.flags["penumbra-wall-murals"].mural.tint;
+    delete ew.flags["wall-murals"].mural.alphaGain; delete ew.flags["wall-murals"].mural.tint;
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
   }
   return out;

@@ -5,7 +5,7 @@ import { wallHeightFields } from "../../host/heights.js";
 const named = (root, name) => root.querySelector(`[name="${name}"]`);
 
 export const fieldOf = (root, key) => named(root, muralField(key));
-export const rowOf = (root, key) => fieldOf(root, key).closest(".pwm-row");
+export const rowOf = (root, key) => fieldOf(root, key).closest(".wm-row");
 export const lightField = form => named(form, "light");
 export const doorField = form => named(form, "door");
 
