@@ -127,3 +127,22 @@ test("flat sight follows a change of the viewer's token height", async ({ gmPage
     await setSetting(gmPage, moduleId, "eyeShadow", true);
   }
 });
+
+test("a viewer leans over a low mural that tokens can walk through, as over a low wall", async ({ gmPage, moduleId }) => {
+  const image = await solidPicture(gmPage);
+  await openScene(gmPage, {
+    tokenVision: true,
+    environment: { globalLight: { enabled: true } },
+    walls: [{ ...wallWith(moduleId, image, { bottom: 0, top: 2 }), move: 0 }],
+    tokens: [{ name: "viewer", x: 650, y: 520, sight: { enabled: true, range: 1000 } }]
+  });
+  await controlToken(gmPage, "viewer");
+  const lean = () => gmPage.evaluate(() => {
+    const { center, vision } = canvas.tokens.controlled[0];
+    return center.y - game.modules.get("wall-profile").api.leanPoint(vision).y;
+  });
+  await expect.poll(lean, { timeout: 3000 }).toBeGreaterThan(20);
+
+  await gmPage.evaluate(id => canvas.walls.placeables[0].document.update({ sight: 0, [`flags.${id}.mural.sight`]: "wall" }), moduleId);
+  await expect.poll(lean).toBe(0);
+});

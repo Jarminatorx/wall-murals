@@ -14,7 +14,7 @@ import { MuralPainter } from "./mural-render.js";
 import { viewer, viewers, eyeLevelOf } from "./mural-sight.js";
 import { floorUnder, wallBounds, tokenHeight, leanPoint, leanFade } from "./host/heights.js";
 import { errorOnce, failures } from "./core/report.js";
-import { pxPerUnit, gridSize, gridDistance, zoom, sceneRect, viewRect, viewedWalls } from "./host/canvas.js";
+import { pxPerUnit, gridSize, gridDistance, zoom, sceneRect, viewRect, viewedWalls, wallDocOf } from "./host/canvas.js";
 import { alive, sizedTarget, dropTarget, restoreTargetAfter, clearsTo, keepLast, keepAfter } from "./host/gpu.js";
 import { hiddenBlend, multiplyBlend, scaleBlend } from "./host/blend-modes.js";
 import { eachFrame, beforeScreenRender } from "./host/ticker.js";
@@ -162,11 +162,19 @@ export function covers(doc) {
   return !isDoor(doc) && active();
 }
 
+/**
+ * For Wall Profile, which leans the eye over such a wall as over a plain one. A door is Slow Doors' to answer for. True while
+ * the image loads: Wall Profile keeps the answer until the next sight sweep.
+ */
+export function castsEyeShadow(wall) {
+  const doc = wallDocOf(wall);
+  return !!deps && !!doc && !state.failed && covers(doc) && deps.muralFlags(doc)?.sight === "image";
+}
+
 /** The glass view leaves its Tint out where the overlay already tints, or the view would tint twice. */
 export function tintsView(doc) {
   if (!deps || state.failed || !doc || !active()) return false;
-  if (isDoor(doc)) return coveredIds().has(doc.id);
-  return deps.muralFlags(doc)?.sight === "image";
+  return isDoor(doc) ? coveredIds().has(doc.id) : castsEyeShadow(doc);
 }
 
 /** The view in world px, with its margin. */

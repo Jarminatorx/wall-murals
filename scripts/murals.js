@@ -29,7 +29,7 @@ import { motionsOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, viewer, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, redrawForDoors, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
+import { installEyeShadow, redrawForDoors, eyeDebug, saveEyeMask, timeEyeShadow, castsEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
 import { pxPerUnit, gridSize, sceneRect, viewRect, viewedWalls, wallDocOf, lightSources } from "./host/canvas.js";
 import { sizedTarget, dropTarget, alive, restoreTargetAfter } from "./host/gpu.js";
 import { eachFrame } from "./host/ticker.js";
@@ -837,9 +837,9 @@ Hooks.once("init", () => {
     const lv = canvas.level.id;
     if (lv !== murals.level) { murals.level = lv; queueAll(); }
   });
-  // Slow Doors and Wall Profile read coversDoorSight in every sight sweep.
+  // Slow Doors and Wall Profile read coversDoorSight, and Wall Profile castsEyeShadow, in every sight sweep.
   const mod = game.modules.get(MODULE_ID);
-  mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
+  mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, castsEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
 });
 
 export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };
