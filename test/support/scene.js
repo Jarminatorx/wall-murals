@@ -31,6 +31,16 @@ export const solidPicture = (page, share = 1) => page.evaluate(share => {
   return picture.toDataURL("image/png");
 }, share);
 
+/** One flat colour, "#rrggbb" or "#rrggbbaa". */
+export const plainPicture = (page, colour) => page.evaluate(colour => {
+  const picture = document.createElement("canvas");
+  picture.width = picture.height = 64;
+  const context = picture.getContext("2d");
+  context.fillStyle = colour;
+  context.fillRect(0, 0, 64, 64);
+  return picture.toDataURL("image/png");
+}, colour);
+
 /** The share of a light's red, 0 to 1, that its mural mask lets reach each floor point, 1 beyond the mask; null while it has no mask. */
 export const lightAt = (page, moduleId, points) => page.evaluate(({ id, points }) => {
   const mask = game.modules.get(id).api.shadowMaskFor(canvas.lighting.placeables[0].lightSource);

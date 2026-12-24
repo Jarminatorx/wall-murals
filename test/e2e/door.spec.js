@@ -1,5 +1,5 @@
 import { test, expect } from "foundry-test";
-import { openScene, deleteScenes, halfPicture, lightAt, visibleTokens, controlToken } from "../support/scene.js";
+import { openScene, deleteScenes, halfPicture, plainPicture, lightAt, visibleTokens, controlToken } from "../support/scene.js";
 
 const BEHIND_SOLID = { x: 550, y: 300 }, BEHIND_CLEAR = { x: 850, y: 300 };
 const CLOSED = 0, OPEN = 1;
@@ -32,6 +32,20 @@ test("a door that stands open lets light and sight through its doorway", async (
   await openDoorScene(gmPage, moduleId, OPEN);
   await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND_SOLID, BEHIND_CLEAR])).toEqual([1, 1]);
   await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "behind solid", "viewer"]);
+});
+
+test("Slow Doors reads a solid picture smaller than its door as solid, as the shadow draws it", async ({ gmPage, moduleId }) => {
+  const image = await plainPicture(gmPage, "#000000");
+  const door = mural => ({ c: [400, 500, 1000, 500], door: 1, flags: { [moduleId]: { mural: { image, scaleX: 0.5, ...mural } } } });
+  await openScene(gmPage, { walls: [door({})], lights: [{ x: 700, y: 600, elevation: 10, config: { dim: 60, bright: 30 } }] });
+  const seeThrough = () => gmPage.evaluate(id => game.modules.get(id).api.tintsLight(canvas.walls.placeables[0]), moduleId);
+  const besidePicture = { x: 450, y: 480 };
+  await expect.poll(() => lightAt(gmPage, moduleId, [besidePicture])).toEqual([0]);
+  expect(await seeThrough()).toBe(false);
+
+  await gmPage.evaluate(id => canvas.walls.placeables[0].document.update({ [`flags.${id}.mural.fillOpacity`]: 0 }), moduleId);
+  await expect.poll(() => lightAt(gmPage, moduleId, [besidePicture])).toEqual([1]);
+  expect(await seeThrough()).toBe(true);
 });
 
 test("light and sight follow a door as it opens", async ({ gmPage, moduleId }) => {

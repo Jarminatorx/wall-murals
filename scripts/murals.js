@@ -344,10 +344,8 @@ function currentMurals() {
     const pieces = door ? door.pieces : [{ segment: doc.c, u: [0, 1] }];
     // A door's image is on its leaves, which fill the doorway.
     const band = door?.doorway ?? { bottom, top };
-    // Fill on a door defaults to solid, so the wall round the doorway stops light.
-    const ff = door && (f.fillOpacity === undefined || f.fillOpacity === null || f.fillOpacity === "") ? { ...f, fillOpacity: 1 } : f;
     // A door's leaves share one image, so Fit and Cover measure the whole door.
-    const look = placeLook(lookFrom(ff), doorLen / Math.max(1e-6, (band.top - band.bottom) * k), (texture.width || 1) / imgH, { w: doorLen / k, h: band.top - band.bottom });
+    const look = placeLook(wallLook(doc, f), doorLen / Math.max(1e-6, (band.top - band.bottom) * k), (texture.width || 1) / imgH, { w: doorLen / k, h: band.top - band.bottom });
     const mine = [], add = e => mine.push(e);
     pieces.forEach((p, i) => {
       // A rising or sinking leaf has heights of its own.
@@ -389,6 +387,8 @@ function currentMurals() {
 }
 
 const isDoor = doc => Number(doc?.door) > 0;
+/** Fill on a door defaults to solid, so the wall round the doorway stops light. */
+const wallLook = (doc, f) => lookFrom(isDoor(doc) && (f.fillOpacity ?? "") === "" ? { ...f, fillOpacity: 1 } : f);
 /** Each door's last doorway from Slow Doors, for a moving answer that leaves it out. */
 const lastDoorway = new Map();
 const OPEN_STATE = () => CONST.WALL_DOOR_STATES?.OPEN ?? 1;
@@ -917,7 +917,7 @@ const blocksCache = new Map();
 export function blocksLight(doc, onLoad) {
   const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
   if (!src) return false;
-  const look = lookFrom(f);
+  const look = wallLook(doc, f);
   const framed = !(look.tile ? look.tile !== "off" : look.repeat) && (look.fit !== "stretch" || Math.abs(look.scaleX) < 0.999 || Math.abs(look.scaleY) < 0.999 || Math.abs(look.offsetX) > 1e-3 || Math.abs(look.offsetY) > 1e-3 || Math.abs(look.rotation) > 1e-3);
   if (framed && (look.fillOpacity ?? 0) < 0.999) return false;
   const e = imageFor(src), px = e.pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
@@ -941,7 +941,7 @@ export function tintsLight(wall) {
   const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
   const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
   if (!src) return false;
-  const look = lookFrom(f);
+  const look = wallLook(doc, f);
   const framed = !(look.tile ? look.tile !== "off" : look.repeat) && (look.fit !== "stretch" || Math.abs(look.scaleX) < 0.999 || Math.abs(look.scaleY) < 0.999 || Math.abs(look.offsetX) > 1e-3 || Math.abs(look.offsetY) > 1e-3 || Math.abs(look.rotation) > 1e-3);
   if (framed && look.fillOpacity < SEE_THROUGH) return true;
   const px = imageFor(src).pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
@@ -965,7 +965,7 @@ export function glassOf(wall) {
   if (!src) return null;
   const e = imageFor(src), px = e.pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
   if (!px) return null;
-  const look = lookFrom(f), N = 48, mean = [0, 0, 0];
+  const look = wallLook(doc, f), N = 48, mean = [0, 0, 0];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = Math.min(px.w - 1, Math.floor((i + 0.5) / N * px.w)), y = Math.min(px.h - 1, Math.floor((j + 0.5) / N * px.h)), o = (y * px.w + x) * 4;
     const T = texelTransmission(gradeTexel([px.data[o] / 255, px.data[o + 1] / 255, px.data[o + 2] / 255, px.data[o + 3] / 255], look), look);
