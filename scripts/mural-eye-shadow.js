@@ -1,7 +1,7 @@
 // Draws what a mural hides from the viewing token as a shadow cast from its eyes, for this client only.
 // While it runs it is a mural's only sight: mural-sight.js puts no flat pieces on the wall, since they would hide a second wedge.
 
-import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE } from "./core/ids.js";
+import { MODULE_ID, DOOR_IMAGE } from "./core/ids.js";
 import { pixelReader } from "./core/image-copies/panes.js";
 import { relevant, footprint } from "./core/shadow/footprint.js";
 import { maskLayout } from "./core/shadow/mask-layout.js";
@@ -107,7 +107,7 @@ function barsDoor(doc, f) {
 
 function barsPicture(doc, f) {
   const img = String(f?.image ?? "").trim();
-  if (img === DOOR_IMAGE || img === BARS_IMAGE) return img;
+  if (img === DOOR_IMAGE) return img;
   return img ? "image" : null;
 }
 
@@ -132,7 +132,7 @@ export function doorReport() {
     const covered = !!token && coversDoorSight(doc.id, token);
     const why = covered ? "covered" : f.sight !== "image" ? "Sight isn't From the image" : !slowDoorsRuns() ? "Slow Doors is off" : !barsPicture(doc, f) ? "no Image on the door's mural"
       : state.failed ? "the eye shadow failed (see failures)" : !active() ? "eye shadow not running (setting, viewer or vision mask)"
-      : !deps.imageSrc(doc, f) ? "no picture (@door or @bars has none for this door)" : !piecesMapped(doc) ? "a piece Slow Doors gives no picture slice (u) for" : "not cast now (its image loading, or no leaf in the doorway)";
+      : !deps.imageSrc(doc, f) ? "no picture (this door has no picture of its own)" : !piecesMapped(doc) ? "a piece Slow Doors gives no picture slice (u) for" : "not cast now (its image loading, or no leaf in the doorway)";
     out.push({ wall: doc.id, image: f.image ?? null, picture: barsPicture(doc, f), covered, viewer: token?.document?.id ?? token?.id ?? null, why });
   }
   return out;

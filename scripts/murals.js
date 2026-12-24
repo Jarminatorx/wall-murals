@@ -5,14 +5,14 @@
 
 import * as fx from "../kit/fx.js";
 import { coreDoorLeaves, coreDoorHeights, carriesImage } from "./core/door-leaves.js";
-import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE } from "./core/ids.js";
+import { MODULE_ID } from "./core/ids.js";
 import { bleedColour, paneRow } from "./core/image-copies/panes.js";
 import { blurPyramid, openPyramid, pyramidLayout } from "./core/image-copies/pyramids.js";
 import { LEVELS, dilate } from "./core/image-copies/widened.js";
-import { LOOK_DEFAULTS, lookFrom } from "./core/look/look.js";
+import { lookFrom } from "./core/look/look.js";
 import { fxOn, fxMovingLook, animatedLook } from "./core/look/motion.js";
 import { heightFromImage, heightFromImageOn, placeLook } from "./core/look/placement.js";
-import { texelTransmission, gradeTexel, alphaGrade } from "./core/look/texel.js";
+import { alphaGrade } from "./core/look/texel.js";
 import { isPatternSrc, patternOf, patternSrc } from "./core/pattern.js";
 import { segDist } from "./core/segment.js";
 import { EDGE_SOFT } from "./core/shadow/edges.js";
@@ -157,7 +157,7 @@ function glassChangedFor(test, paced = false) {
   if (!canvas.ready) return;
   for (const doc of viewedWalls()) {
     if (!(Number(doc?.door) > 0) || !test(doc)) continue;
-    const tell = () => { glassTold.delete(doc.id); for (const h of ["glassChanged", "doorLightChanged"]) Hooks.callAll(`penumbraWallMurals.${h}`, doc); };
+    const tell = () => { glassTold.delete(doc.id); Hooks.callAll("penumbraWallMurals.glassChanged", doc); };
     if (!paced) { tell(); continue; }
     if (!glassTold.has(doc.id)) glassTold.set(doc.id, setTimeout(tell, 100));
   }
@@ -423,13 +423,10 @@ function bandOf(b, heights) {
   return bottom <= heights.bottom + 1e-6 && top >= heights.top - 1e-6 ? null : { bottom, top };
 }
 
-/** "@door" and "@bars" name the door's own pictures. */
 export function imageSrc(doc, f = muralFlags(doc)) {
   const ps = patternOf(f);
   if (ps) return patternSrc(ps);
-  const img = String(f?.image ?? "").trim();
-  if (img === DOOR_IMAGE || img === BARS_IMAGE) return doorImageOf(doc, img) || null;
-  return img || null;
+  return doorImageOf(doc, String(f?.image ?? "").trim()) || null;
 }
 
 /* -------------------------------------------- */
@@ -705,39 +702,6 @@ export function tintsLight(wall) {
   return seeThroughCache.get(key);
 }
 
-/**
- * The mural as one sheet of glass, averaged over its image; null while the image loads. color: the light let through, at
- * full brightness. strength: 0 grey to 1 a single colour. transmission: the brightest channel. diffusion: Frost.
- */
-export function glassOf(wall) {
-  const doc = wallDocOf(wall);
-  const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
-  if (!src) return null;
-  const e = imageFor(src), px = e.pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
-  if (!px) return null;
-  const look = wallLook(doc, f), N = 48, mean = [0, 0, 0];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = Math.min(px.w - 1, Math.floor((i + 0.5) / N * px.w)), y = Math.min(px.h - 1, Math.floor((j + 0.5) / N * px.h)), o = (y * px.w + x) * 4;
-    const T = texelTransmission(gradeTexel([px.data[o] / 255, px.data[o + 1] / 255, px.data[o + 2] / 255, px.data[o + 3] / 255], look), look);
-    for (let c = 0; c < 3; c++) mean[c] += T[c] / (N * N);
-  }
-  const hi = Math.max(...mean), lo = Math.min(...mean);
-  const hex = hi > 1e-6 ? `#${mean.map(v => Math.round(v / hi * 255).toString(16).padStart(2, "0")).join("")}` : "#000000";
-  const tint = f.tint || LOOK_DEFAULTS.tint;
-  return { color: hex, strength: hi > 1e-6 ? 1 - lo / hi : 0, transmission: hi, mean, diffusion: look.frost,
-    glass: tintsLight(doc), tint, tintStrength: /^#?f{6}$/i.test(tint) ? 0 : 1, frost: look.frost, ripple: look.ripple };
-}
-
-/**
- * Offered to Slow Doors, whose current version does not call it: whether murals cast this door's shadow now.
- * The doorLightChanged hook says the answer may have changed.
- */
-export function castsDoorLight(wall) {
-  const doc = wallDocOf(wall);
-  if (!isDoor(doc) || !muralFlags(doc)) return false;
-  return currentMurals().some(e => e.wall === doc.id && !e.mural.solid);
-}
-
 /** Slow Doors reads this live: while true, murals draw the view through the door, and it stays solid in Slow Doors' flat view. */
 export function drawsDoorSight(wall) {
   const doc = wallDocOf(wall);
@@ -839,7 +803,7 @@ Hooks.once("init", () => {
   });
   // Slow Doors and Wall Profile read coversDoorSight, and Wall Profile castsEyeShadow, in every sight sweep.
   const mod = game.modules.get(MODULE_ID);
-  mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, castsEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
+  mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, castsEyeShadow, coversDoorSight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
 });
 
 export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };

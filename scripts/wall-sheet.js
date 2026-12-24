@@ -18,7 +18,7 @@ import { pv, PREVIEW_CSS } from "./preview-window.js";
 import { cardEye } from "./mural-sight.js";
 import { muralField as field, swayField, savedMural, savedMotion } from "./host/flags.js";
 import { gridDistance } from "./host/canvas.js";
-import { slowDoorsRuns, barsImageOf, slowDoorsSections } from "./host/slow-doors.js";
+import { slowDoorsRuns, slowDoorsSections } from "./host/slow-doors.js";
 import { wallHeightFields } from "./host/heights.js";
 
 export { kit };
@@ -28,7 +28,7 @@ const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
 /** Resolved on every read, so a later change to the door's picture shows. */
 export function doorImageOf(doc, img) {
   if (img === DOOR_IMAGE) return String(doc?.animation?.texture ?? "").trim();
-  return img === BARS_IMAGE ? barsImageOf(doc) : img;
+  return img === BARS_IMAGE ? "" : img;
 }
 
 export const DEFAULT_IMAGE = `modules/${MODULE_ID}/assets/stained-glass.webp`;
@@ -195,7 +195,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       <input type="hidden" name="${field("blend")}" value="${LOOK_VERSION}">
       ${sub("pwm:image", L("ImageLegend"), `
         ${row(L("Source"), L("SourceHint"), `<select name="${field("source")}" class="pwm-source">${WALL_FLAGS.source.options.map(k => `<option value="${k}" ${(patternOf(f) ? "pattern" : "image") === k ? "selected" : ""}>${esc(L(`Source_${k}`))}</option>`).join("")}</select>`)}
-        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button><button type="button" class="pwm-bars-image" data-tooltip="${esc(L("UseBarsImage"))}"><i class="fa-solid fa-bars-staggered"></i></button>` : ""}`), { cls: "pwm-image-row pwm-src-image" })}
+        ${row(L("Image"), door ? `${L("ImageHint")} ${L("DoorImageHint")}` : L("ImageHint"), ctlBox(`${imageControl(val(f.image))}${door ? `<button type="button" class="pwm-door-image" data-tooltip="${esc(L("UseDoorImage"))}"><i class="fa-solid fa-door-closed"></i></button>` : ""}`), { cls: "pwm-image-row pwm-src-image" })}
         ${row(L("Pattern"), L("PatternHint"), `<select name="${field("pattern")}" class="pwm-pattern">${PATTERN_FLAGS.pattern.options.map(k => `<option value="${k}" ${(f.pattern ?? PATTERN_FLAGS.pattern.default) === k ? "selected" : ""}>${esc(L(`Pattern_${k}`))}</option>`).join("")}</select>`, { cls: "pwm-src-pattern" })}
         ${row(L("PatternSize"), L("PatternSizeHint"), range(field("patternSize"), f.patternSize, 0.05, 10, 0.05, PATTERN_FLAGS.patternSize.default, units), { cls: "pwm-src-pattern" })}
         ${row(L("PatternGap"), L("PatternGapHint"), kit.ui.range(field("patternGap"), val(f.patternGap), 0, 10, 0.01, units, { curve: { mid: 1 }, placeholder: String(PATTERN_FLAGS.patternGap.default) }), { cls: "pwm-src-pattern" })}
@@ -283,10 +283,10 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       enabled: () => game.user?.isGM, defaultOf: menuDefaultOf
     });
 
-    for (const [sel, token] of [[".pwm-door-image", DOOR_IMAGE], [".pwm-bars-image", BARS_IMAGE]]) form.querySelector(sel)?.addEventListener("click", ev => {
+    form.querySelector(".pwm-door-image")?.addEventListener("click", ev => {
       ev.preventDefault();
       const input = form.querySelector(`[name="${field("image")}"]`);
-      input.value = token;
+      input.value = DOOR_IMAGE;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
@@ -330,9 +330,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
     lockFace();
     lockSight();
-    const sync3d = () => { const bb = section.querySelector(".pwm-bars-image"); if (bb) bb.hidden = !barsImageOf(doc); };
-    sync3d();
-    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); sync3d(); placeSection(form, section); kit.refit(app); }, sig);
+    form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); placeSection(form, section); kit.refit(app); }, sig);
 
     // The mural casts the shadow itself, so the wall must let light through. Turning it off restores the restriction.
     const { NONE, NORMAL } = CONST.EDGE_SENSE_TYPES;

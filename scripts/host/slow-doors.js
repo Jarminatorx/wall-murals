@@ -25,9 +25,6 @@ export function isDoorMoving(wallDoc) {
 
 export const isMoving = door => !!door && (!!door.live || door.state === "moving");
 
-/** A front view of the bars across the whole doorway, which only Slow Doors before 1.47.28 supplies; else "". */
-export const barsImageOf = wallDoc => String(doorPiecesOf(wallDoc)?.barsImage ?? "").trim();
-
 /** Whether Slow Doors draws the view through its own doors' glass; murals tinting it too would tint it twice. */
 export function drawsDoorGlass() {
   const api = slowDoors();

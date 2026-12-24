@@ -63,7 +63,7 @@ export default async function () {
     check("0.26 canvas: another Fit leaves Wall Top alone", ups.length === 2, ups.length);
   }
 
-  // ---- 0.10.0: the card follows the wall's heights at once; a warning for a wall with no top; glassOf ----
+  // ---- 0.10.0: the card follows the wall's heights at once; a warning for a wall with no top ----
   {
     const fw = document.createElement("form");
     fw.innerHTML = `<fieldset><input type="number" name="flags.wall-profile.top" value="10"></fieldset><footer class="form-footer"></footer>`;
@@ -114,22 +114,6 @@ export default async function () {
       check("Reset: Offset, Scale and Rotation back", fv("offsetX") === "" && fv("scaleX") === "" && Number(fv("rotation")) === 0);
       Hooks.callAll("closeWallConfig", { document: sdoc });
     }
-    const near = (a, b, t = 1e-3) => Math.abs(a - b) <= t;
-    // glassOf: the light through the mural as one glass. The mock image: its left quarter clear, the rest #402010.
-    const gdoc = (c, img = image) => ({ id: "g", flags: { "penumbra-wall-murals": { mural: { image: img, ...c } } } });
-    const shade = M.glassOf(gdoc({}));
-    check("glassOf: a solid picture with a clear quarter: grey, a quarter through", shade && near(shade.transmission, 0.25, 0.03) && shade.strength < 0.02 && shade.color === "#ffffff" && shade.glass === true, JSON.stringify(shade));
-    // 0.19.0: stained glass is a part-alpha picture: an amber pane at alpha 0.5.
-    const pc = document.createElement("canvas"); pc.width = 8; pc.height = 8;
-    { const g = pc.getContext("2d"); g.fillStyle = "rgba(255,128,32,0.5)"; g.fillRect(0, 0, 8, 8); }
-    const paneImg = pc.toDataURL("image/png");
-    M.glassOf(gdoc({}, paneImg));
-    await new Promise(r => setTimeout(r, 300));
-    const amber = M.glassOf(gdoc({}, paneImg));
-    check("glassOf 0.76: stained glass: its colour, warm, half through", amber && amber.mean[0] > amber.mean[2] && amber.strength > 0.3 && amber.color.startsWith("#ff") && near(amber.transmission, 0.5, 0.03), JSON.stringify(amber));
-    check("glassOf: Gain 0: clear, uncoloured where solid", (g => g && g.strength < 1e-6 && near(g.transmission, 1))(M.glassOf(gdoc({ alphaGain: 0 }))));
-    check("glassOf: Tint: tintStrength 1, the colour given", (g => g && g.tint === "#80c0ff" && g.tintStrength === 1)(M.glassOf(gdoc({ tint: "#80c0ff" }, paneImg))) && M.glassOf(gdoc({}, paneImg)).tintStrength === 0);
-    check("glassOf: no mural, null", M.glassOf({ id: "n", flags: {} }) === null);
   }
   return out;
 }

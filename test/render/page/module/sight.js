@@ -191,10 +191,8 @@ export default async function () {
     Hooks.callAll("controlToken", tok, true);
     M._test.markDirty?.(); Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural } } });
     const api = game.modules.get("penumbra-wall-murals").api;
-    await until(() => !!api.glassOf(gw));
+    await until(() => api.tintsLight(gw));
     check("glass: tintsLight: the window lets light through", api.tintsLight(gw) === true);
-    const g2 = api.glassOf(gw) ?? {};
-    check("glass: glassOf gives the Tint and Frost", g2.glass === true && g2.tint === "#80c0ff" && g2.tintStrength === 1 && g2.frost === 0, JSON.stringify({ ...g2, mean: undefined }));
     // The view through it: one region, over the window's see-through span only (x ≈ 150–250 at eye level), beyond it.
     const regs = () => M._test.glassRegions().filter(r => r.id === "g1");
     await until(() => regs().length === 1);
