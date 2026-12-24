@@ -86,6 +86,8 @@ Run `npm ci` after cloning: Wall Murals loads the panel kit from `node_modules/p
 
 - `npm test` runs the unit tests and the render tests (PIXI in Chromium; `npx playwright install chromium` once). One comparison reads Penumbra's code from `../penumbra` or `PENUMBRA_PATH`.
 - `npm run test:e2e` runs `test/e2e` against a headless Foundry v14 through `foundry-test`. It needs a licensed Foundry and the shared test world, built once per machine with `npx foundry-test create-world`. Set `TEST_WORLD` to use another world.
+- `node tools/release.mjs` builds the release zip.
+- To release, set the version in `module.json` and `package.json`, and give it a section in `CHANGELOG.md`. Run both test commands, push, and press **Run workflow** on the Release Pipeline action. GitHub runs the unit tests alone, since its runner can't draw the shaders.
 - `docs/architecture.md` describes the code, and `docs/tuned-numbers.md` the numbers set by eye.
 
 ## Licence
