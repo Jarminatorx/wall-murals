@@ -8,7 +8,7 @@ import { bleedColour, fxOn, fxMovingLook, animatedLook, texelTransmission, grade
 import { MuralPainter, injectMural, MURAL_UNIFORMS, warmUp, warm, firstPaint } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf, DEFAULT_IMAGE } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
-import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
+import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, viewer, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
@@ -1081,7 +1081,7 @@ Hooks.once("init", () => {
   onDefaultWallHeightChanged(reheight);
   Hooks.on("updateScene", (scene, changes) => { if (scene === canvas.scene && heightsChanged(changes)) reheight(); });
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, wrap, eyeCovers, blocksLight, solidSight });
-  installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints, eyeSeenMask, eyeOverlayMask });
+  installGlassView({ currentMurals, pxPerUnit, sightOf, viewer, eyeLevel, eyeCovers, eyeTints, eyeSeenMask, eyeOverlayMask });
   installEyeShadow({ frostHides: () => { try { return Number(setting("frostHides")); } catch { return 0.3; } }, solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);

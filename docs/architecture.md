@@ -174,6 +174,8 @@ For Jeremy's notes.
 
 - A closed door whose solid picture is smaller than the door, with Fill left at its default, blocks sight and light in Slow Doors as it does in the shadow. Set Fill below 95% to let them round the picture.
 
+- With several tokens selected, the view through glass starts from the first that has sight.
+
 ### Open decisions
 
 | Question | For | Recommendation |
@@ -201,7 +203,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 ### Major
 
 - **M1. A door's solid Fill reads as see-through** — Once And Only Once `[local]`. Done in step 2: `wallLook` holds the default, and `door.spec.js` checks the shadow against Slow Doors' answer. Casting defaulted Fill to solid on a door; `tintsLight`, which Slow Doors calls, defaulted it to clear.
-- **M2. The glass view picks its own viewer** — Duplicated Rule `[local]`. Confirmed. With two tokens selected and the first blind, glass uses one token's position and the other's eye height. `mural-glass-view.js:43`; `mural-sight.js:47`.
+- **M2. The glass view picks its own viewer** — Duplicated Rule `[local]`. Done in step 2: the glass view asks `mural-sight.js` for the viewer. With two tokens selected and the first blind, glass used one token's position and the other's eye height.
 - **M3. Drawing and hiding use different eyes** — Inconsistent Rule `[local]`. The new build draws from a point; the token and door tests use an eye up to 2 ft wide. `mural-eye-shadow.js:679, 1503, 1551`.
 - **M4. Image textures are never freed** — Resource Leak `[local]`. Confirmed: 20 before canvas teardown, 20 after. `murals.js:312, 1256`. The eye shadow's `tearDown` also keeps `combine.clarity`, the `soft` meshes, `state.pink` and the fog filters.
 - **M5. Two sight builds** — Feature Flag past its purpose `[cross-cutting]`. `mural-eye-shadow.js:609, 731-785`; `mural-render.js:218-292`; `murals.js:373`.

@@ -9,11 +9,9 @@ let deps = null;
 let node = null;
 export const stats = { frames: 0, regions: 0, blurs: 0, lastError: null };
 
-/** The viewer's eye (world px, z too) or null: the controlled token, else a player's first token with sight. */
+/** The viewer's eye (world px, z too), or null with no viewer. */
 export function viewer() {
-  const tokens = canvas?.tokens;
-  let t = tokens?.controlled?.[0] ?? null;
-  if (!t && !game.user?.isGM) t = tokens?.placeables?.find(p => p.isOwner && p.document?.sight?.enabled) ?? null;
+  const t = deps?.viewer();
   if (!t) return null;
   const v = t.vision?.data, c = t.center ?? { x: t.x, y: t.y };
   const k = deps?.pxPerUnit?.() ?? 1;
