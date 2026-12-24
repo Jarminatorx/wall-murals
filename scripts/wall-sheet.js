@@ -407,7 +407,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
       else if (src && imageState(src) === "error") msg = L("StatusImageError");
       else if (blocks) msg = L("LightNote");
       // Zero Gain and Lift clear the whole mural, which may be deliberate: a note is enough.
-      else if ((v.alphaGain ?? 1) <= 0 && (v.alphaLift ?? 0) <= 0 && (v.repeat || fo <= 0)) { msg = L("StatusClear"); warn = false; }
+      else if ((v.alphaGain ?? 1) <= 0 && (v.alphaLift ?? 0) <= 0 && (tileNow() !== "off" || fo <= 0)) { msg = L("StatusClear"); warn = false; }
       else if (n === 0 && doorOpenClear?.(doc)) { msg = L("StatusDoorOpen"); warn = false; }
       // A moving door has no settled answer yet. Keeping a line here stops the rows below from jumping.
       else if (n === 0 && doorMoving?.(doc)) { msg = L("StatusDoorMoving"); warn = false; setTimeout(() => { if (!closed) showStatus(); }, 500); }

@@ -218,7 +218,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 ### Minor
 
 - **m1. A pattern needs an image it never uses** — Broken Invariant `[local]`. Done in step 2: a mural is on with a picture or a pattern.
-- **m2. The status check reads a renamed field** — Stale Code `[local]`. `wall-sheet.js:476` reads `v.repeat`; the field is `tile`. A tiled mural with Fill above 0 therefore never shows the "clear" note.
+- **m2. The status check reads a renamed field** — Stale Code `[local]`. Done in step 2. The status line read `repeat`; the field is `tile`. A tiled mural with Fill above 0 never showed the "clear" note.
 - **m3. A token's height change is missed** — Incomplete Condition `[local]`. Done in step 0b: every token update compares the eye level.
 - **m4. Bare strings and numbers carry meaning** — Primitive Obsession `[cross-cutting]`. `wall-sheet.js:44`; `mural-render.js:725`; `murals.js:462`.
 - **m5. Two sheet modules import each other** — Cyclic Dependency `[local]`. `wall-sheet.js:30`; `preview-window.js:24, 34`.
