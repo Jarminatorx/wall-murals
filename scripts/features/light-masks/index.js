@@ -10,11 +10,9 @@ import { restoreTargetAfter } from "../../host/gpu.js";
 import { readLight } from "../../host/penumbra.js";
 import { eachFrame } from "../../host/ticker.js";
 import { wrapPath } from "../../host/wrap.js";
-import { warmUp } from "../../murals/painter.js";
-import { dropPainter, release, setOff, stateOf, stats, updateMask } from "./mask.js";
+import { firstPaint, warm, warmUp } from "../../murals/painter.js";
+import { dropPainter, release, setOff, shadeLights, shadowMaskFor, stateOf, stats, updateMask } from "./mask.js";
 import { rigFor } from "./rig.js";
-
-export { shadowMaskFor, stateOf, stats } from "./mask.js";
 
 /** Mask drawing per frame (ms); the lights left over draw next frame, from their latest state. */
 const DRAW_BUDGET_MS = 4;
@@ -100,8 +98,15 @@ export function castersOf(id) {
   return [...lightSources()].filter(source => stateOf(source)?.on && stateOf(source).walls.has(id)).length;
 }
 
-/** For diagnose. */
-export function lightReport(source) {
+/** A light source from a source or its placeable; for none, the selected light's, else the first that casts a mural. */
+function reportedLight(light) {
+  light ??= canvas.lighting.controlled[0] ?? [...lightSources()].find(source => stateOf(source)?.on);
+  return light && !light.data && "lightSource" in light ? light.lightSource : light;
+}
+
+function lightReport(light) {
+  const source = reportedLight(light);
+  if (!source) return null;
   const st = stateOf(source);
   return { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null };
 }
@@ -121,7 +126,7 @@ function tearDown() {
   dropPainter();
 }
 
-export function installLightMasks() {
+function wrapLights() {
   const light = "foundry.canvas.sources.PointLightSource.prototype";
   wrapPath(`${light}.initialize`, function (wrapped, ...args) {
     const out = wrapped(...args);
@@ -132,19 +137,29 @@ export function installLightMasks() {
     drop(this);
     return wrapped(...args);
   }, "the masks of deleted lights stay in memory");
-  Hooks.on("canvasReady", () => {
-    queueAll();
-    warmUp(canvas.app.renderer);
-  });
-  Hooks.on("canvasTearDown", tearDown);
-  // A directional light's mask follows the view.
-  Hooks.on("canvasPan", () => {
-    for (const source of lightSources()) if (stateOf(source)?.directional) queue(source);
-  });
-  Hooks.on("lightingRefresh", () => {
-    // A light with no level of its own sees the viewed level's murals.
-    if (canvas.level.id === viewedLevel) return;
-    viewedLevel = canvas.level.id;
-    queueAll();
-  });
 }
+
+export const lightMasks = {
+  id: "lightMasks",
+  init: wrapLights,
+  hooks: {
+    setup: shadeLights,
+    canvasReady() {
+      queueAll();
+      warmUp(canvas.app.renderer);
+    },
+    canvasTearDown: tearDown,
+    // A directional light's mask follows the view.
+    canvasPan() {
+      for (const source of lightSources()) if (stateOf(source)?.directional) queue(source);
+    },
+    lightingRefresh() {
+      // A light with no level of its own sees the viewed level's murals.
+      if (canvas.level.id === viewedLevel) return;
+      viewedLevel = canvas.level.id;
+      queueAll();
+    }
+  },
+  api: { shadowMaskFor },
+  report: light => ({ light: lightReport(light), firstDraw: { warm: { ...warm }, firstPaintMs: firstPaint.ms }, stats: { ...stats } })
+};

@@ -9,7 +9,7 @@ const SMALL_MAX = 192;
 /** Each step of a slider drag draws a new pattern. */
 const UNUSED_PATTERNS_KEPT = 6;
 
-const copies = new Map();   // "src|max" → { src, max, texture, pixels, error, promise, loadMs, prepMs }
+export const copies = new Map();   // "src|max" → { src, max, texture, pixels, error, promise, loadMs, prepMs }
 const small = new Map();    // src → { data, w, h } | { error } | Promise
 const sizes = new Map();    // src → its own { w, h }
 const listeners = [];
@@ -119,5 +119,3 @@ export function dropOldPatterns(used) {
 
 /** For diagnose. */
 export const imageReport = () => [...copies].map(([src, copy]) => ({ src, loaded: !!copy.texture, error: copy.error, loadMs: copy.loadMs ?? null, prepMs: copy.prepMs ?? null }));
-
-export const _test = { copies };

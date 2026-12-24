@@ -19,7 +19,7 @@ test("a scene's pictures leave the GPU once another scene opens", async ({ gmPag
   await showPicture("#00ff0080");
   await showPicture("#0000ff80");
   expect(await canvasTextures()).toBe(withOne);
-  const held = await gmPage.evaluate(id => game.modules.get(id).api.diagnose().images.map(i => i.src), moduleId);
+  const held = await gmPage.evaluate(id => game.modules.get(id).api.debug.diagnose().images.map(i => i.src), moduleId);
   expect(held.some(src => src.startsWith(old))).toBe(false);
 });
 
@@ -62,10 +62,10 @@ test("a scene with more patterns than are kept for a slider holds every one it s
     tokens: [{ name: "viewer", x: 650, y: 750, sight: { enabled: true, range: 1000 } }]
   });
   await controlToken(gmPage, "viewer");
-  const loaded = () => gmPage.evaluate(id => game.modules.get(id).api.diagnose().images.filter(i => i.loaded).length, moduleId);
+  const loaded = () => gmPage.evaluate(id => game.modules.get(id).api.debug.diagnose().images.filter(i => i.loaded).length, moduleId);
   // One copy for the light and one for the eye.
   await expect.poll(loaded).toBe(2 * WALLS);
-  const drawn = () => gmPage.evaluate(id => game.modules.get(id).api.diagnose().stats.draws, moduleId);
+  const drawn = () => gmPage.evaluate(id => game.modules.get(id).api.debug.diagnose().stats.draws, moduleId);
   const before = await drawn();
   await gmPage.waitForTimeout(500);
   expect(await drawn()).toBe(before);

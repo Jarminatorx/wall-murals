@@ -18,6 +18,7 @@ const MODULE_HOMES = {
 };
 const WRAP_HOME = "host/wrap.js";
 const FLAG_HOME = "host/flags.js";
+const HOOK_HOME = "host/hook-table.js";
 const KIT = "../node_modules/panel-kit/";
 const KIT_MATHS = `${KIT}fx.js`;
 
@@ -29,7 +30,8 @@ export const RULES = {
   wraps: `5. libWrapper appears only in ${WRAP_HOME}.`,
   rawFlags: `6. Raw flag paths appear only in ${FLAG_HOME}.`,
   panelKit: "7. The panel kit is imported only under ui/. core/ may import its fx.js, which is pure.",
-  cycles: "8. No import cycles."
+  cycles: "8. No import cycles.",
+  hooks: `9. Only ${HOOK_HOME} listens to a hook.`
 };
 
 // Present in Node and in browsers alike, so a file that uses them still loads in a unit test.
@@ -41,6 +43,7 @@ const RUNTIME_GLOBALS = new Set([
 ]);
 
 const FLAG_PATH = /flags\??\.(?:-=)?(?:penumbra-wall-murals|\$\{(?:MODULE_ID|moduleId)\})/g;
+const HOOK_CALLS = new Set(["on", "once", "off"]);
 const FLAG_CALLS = new Set(["getFlag", "setFlag", "unsetFlag"]);
 // Longest first, so "enhanced-wall-height" is not read as "wall-height".
 const MODULE_IDS = new RegExp(`(?<![\\w-])(?:${Object.keys(MODULE_HOMES).sort((a, b) => b.length - a.length).join("|")})(?![\\w-])`, "g");
@@ -90,6 +93,8 @@ function flagSites(node) {
   }
 }
 
+const isHookCall = ({ type, callee }) => type === "CallExpression" && callee.type === "MemberExpression" && callee.object.name === "Hooks" && HOOK_CALLS.has(callee.property.name);
+
 function importSource(node) {
   if (node.type === "ImportDeclaration" || node.type === "ExportAllDeclaration" || node.type === "ExportNamedDeclaration") return node.source?.value;
   if (node.type === "ImportExpression" && node.source.type === "Literal") return node.source.value;
@@ -98,7 +103,7 @@ function importSource(node) {
 
 function scan(source) {
   const ast = parse(source, { ecmaVersion: "latest", sourceType: "module", ranges: true });
-  const found = { imports: new Set(), flags: 0, wraps: 0, moduleIds: [] }, importPaths = new Set();
+  const found = { imports: new Set(), flags: 0, wraps: 0, hooks: 0, moduleIds: [] }, importPaths = new Set();
   for (const node of nodesOf(ast)) {
     const from = importSource(node);
     if (from) {
@@ -108,6 +113,7 @@ function scan(source) {
     }
     if (importPaths.has(node)) continue;
     found.flags += flagSites(node);
+    found.hooks += isHookCall(node) ? 1 : 0;
     found.wraps += node.type === "Identifier" && node.name === "libWrapper" ? 1 : 0;
     found.moduleIds.push(...[...textOf(node).matchAll(MODULE_IDS)].map(([id]) => id));
   }
@@ -158,13 +164,14 @@ function recordSites(breaches, file, found) {
   const strays = found.moduleIds.filter(id => MODULE_HOMES[id] !== file).length;
   if (strays) breaches.moduleIds[file] = strays;
   if (found.wraps && file !== WRAP_HOME) breaches.wraps[file] = found.wraps;
+  if (found.hooks && file !== HOOK_HOME) breaches.hooks[file] = found.hooks;
   if (found.flags && file !== FLAG_HOME) breaches.rawFlags[file] = found.flags;
 }
 
 /** The breaches of each rule in `sources`, a map from a path under the module's source root to the file's text. */
 export function findBreaches(sources) {
   const known = new Set(Object.keys(sources));
-  const breaches = { layers: [], coreGlobals: [], features: [], moduleIds: {}, wraps: {}, rawFlags: {}, panelKit: [], cycles: [] };
+  const breaches = { layers: [], coreGlobals: [], features: [], moduleIds: {}, wraps: {}, rawFlags: {}, panelKit: [], cycles: [], hooks: {} };
   const graph = new Map();
 
   for (const file of [...known].sort()) {

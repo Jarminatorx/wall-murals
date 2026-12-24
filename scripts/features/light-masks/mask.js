@@ -4,7 +4,7 @@ import { maskLayout, viewBound } from "../../core/shadow/mask-layout.js";
 import { faceLight } from "../../core/shadow/mural.js";
 import { sceneRect, viewRect } from "../../host/canvas.js";
 import { alive, dropTarget, sizedTarget } from "../../host/gpu.js";
-import { qualityLevel, shadeLights } from "../../host/penumbra.js";
+import { provideShade, qualityLevel } from "../../host/penumbra.js";
 import { isDoor } from "../../murals/doors/pieces.js";
 import { current } from "../../murals/list.js";
 import { moves } from "../../murals/motion.js";
@@ -113,5 +113,11 @@ export function shadowMaskFor(source) {
   return { texture: st.rt, rect: Float32Array.from(st.layout.rect), format: "penumbra-mural-v1", glow: st.glow };
 }
 
-const shadeChanged = shadeLights(MODULE_ID, shadowMaskFor);
+let shade = null;
+
+export function shadeLights() {
+  shade = provideShade(MODULE_ID, shadowMaskFor);
+}
+
+const shadeChanged = source => shade.changed(source);
 const maskChanged = source => Hooks.callAll("penumbraWallMurals.maskChanged", source);

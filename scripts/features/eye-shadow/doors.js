@@ -45,6 +45,12 @@ export function coversDoorSight(wall, viewer) {
   return !!doc && !!viewer && runs() && isEye(viewer) && coveredDoors().has(doc.id);
 }
 
+/** For Slow Doors, which reads it live: while true, murals draw the view through the door, and it stays solid in Slow Doors' flat view. */
+export function drawsDoorSight(wall) {
+  const doc = wallDocOf(wall);
+  return isDoor(doc) && sightFromImage(doc);
+}
+
 /** What other modules were last told: the doors covered, and for whose eyes. */
 export const told = { ids: new Set(), viewers: "", announced: new Set() };
 

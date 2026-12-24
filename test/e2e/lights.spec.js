@@ -26,7 +26,7 @@ test("a mural casts in parallel for a directional light", async ({ gmPage, modul
   await openScene(gmPage, { ...DARK, walls: [await muralWall(gmPage, moduleId)], lights: [{ x: 700, y: 900, config: { dim: 40, bright: 20 } }] });
   await gmPage.evaluate(() => game.modules.get("penumbra").api.directional.makeDirectional(canvas.scene.lights.contents[0], { altitude: 40 }));
   await expect.poll(async () => (await readLamp(gmPage))?.type).toBe("directional");
-  const rig = () => gmPage.evaluate(id => game.modules.get(id).api.diagnose(canvas.lighting.placeables[0].lightSource).light?.rig.kind, moduleId);
+  const rig = () => gmPage.evaluate(id => game.modules.get(id).api.debug.diagnose(canvas.lighting.placeables[0].lightSource).light?.rig.kind, moduleId);
   await expect.poll(rig).toBe("directional");
   await expect.poll(async () => {
     const { toLight } = (await readLamp(gmPage)).direction, turn = toLight * Math.PI / 180;
@@ -42,7 +42,7 @@ test("a mural stands on the floor its spotlight shines on", async ({ gmPage, mod
   await expect.poll(async () => (await readLamp(gmPage))?.type).toBe("spot");
   const { z, floor } = await readLamp(gmPage);
   const rig = () => gmPage.evaluate(id => {
-    const { z, floor } = game.modules.get(id).api.diagnose(canvas.lighting.placeables[0].lightSource).light.rig;
+    const { z, floor } = game.modules.get(id).api.debug.diagnose(canvas.lighting.placeables[0].lightSource).light.rig;
     return [z / canvas.dimensions.distancePixels, floor / canvas.dimensions.distancePixels];
   }, moduleId);
   await expect.poll(rig).toEqual([z, floor]);
@@ -56,7 +56,7 @@ test.describe("Penumbra's Quality", () => {
 
   test("sets how fine a mural's shadow is", async ({ gmPage, moduleId }) => {
     await openScene(gmPage, { ...DARK, walls: [await muralWall(gmPage, moduleId)], lights: [{ x: 700, y: 600, elevation: 10, config: { dim: 40, bright: 20 } }] });
-    const texel = () => gmPage.evaluate(id => game.modules.get(id).api.diagnose(canvas.lighting.placeables[0].lightSource).light?.texel, moduleId);
+    const texel = () => gmPage.evaluate(id => game.modules.get(id).api.debug.diagnose(canvas.lighting.placeables[0].lightSource).light?.texel, moduleId);
     await setQuality(gmPage, "1");
     await expect.poll(texel).toBeGreaterThanOrEqual(4);
     await setQuality(gmPage, "5");

@@ -4,7 +4,7 @@ export default async function () {
   const { M, out, check, renderer, image, walls, wallDoc, mural, at } = await start();
   startSight();
   {
-    const ES = M._test.eyeTest;
+    const ES = M.eyeShadow;
     const vmask = new PIXI.Container(); vmask.renderDirty = false;
     canvas.masks = { vision: vmask };
     // A 20 × 20 ft wall (x 1200–1600 at y 1200), clear but for a dark disc in its middle (radius a quarter of it).
@@ -189,7 +189,7 @@ export default async function () {
           vmask.render(renderer);
           check("vision mask: rendered with our sprite in it, last, even after its children were rebuilt", vmask.children.at(-1) === ES.state.sprite);
           // The probe for Slow Doors: a row per change, frame by frame.
-          const pr = api.probeDoor("bars", { seconds: 0.3 });
+          const pr = api.debug.probeDoor("bars", { seconds: 0.3 });
           for (const o of [0.6, 0.7]) { open = o; Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container()); await new Promise(r => setTimeout(r, 30)); }
           const rep2 = await pr;
           check("probe: rows with what Slow Doors said, what was drawn, current, covers, sprite", rep2.rows.length >= 2 && rep2.rows.every(r => r.current && r.covers && r.sprite && r.drawn.length === 1) && rep2.rows.at(-1).drawn[0][4] === 0.7, JSON.stringify(rep2.rows.slice(-2)));
@@ -256,8 +256,8 @@ export default async function () {
         mods["slow-doors"].api.doorPieces = sdp;
         Hooks.callAll("wallProfile.edgesChanged"); M.flush(); ES.update();
       }
-      const rep = api.diagnose().eyeShadow.doors.find(r => r.wall === "bars");
-      check("diagnose: doors is an array of { wall, image, picture, covered, viewer, why }", Array.isArray(api.diagnose().eyeShadow.doors) && rep && ["wall", "image", "picture", "covered", "viewer", "why"].every(k => k in rep));
+      const rep = api.debug.diagnose().eyeShadow.doors.find(r => r.wall === "bars");
+      check("diagnose: doors is an array of { wall, image, picture, covered, viewer, why }", Array.isArray(api.debug.diagnose().eyeShadow.doors) && rep && ["wall", "image", "picture", "covered", "viewer", "why"].every(k => k in rep));
       check("image bars: diagnose says it's covered and for whom", rep?.covered === true && rep.why === "covered", JSON.stringify(rep));
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
       // The mural off.

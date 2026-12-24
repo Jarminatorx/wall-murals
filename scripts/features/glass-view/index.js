@@ -5,9 +5,7 @@
 
 import { MODULE_ID } from "../../core/ids.js";
 import { keepBefore } from "../../host/gpu.js";
-import { GlassView } from "./view.js";
-
-export { stats } from "./view.js";
+import { GlassView, stats } from "./view.js";
 
 let view = null;
 
@@ -28,7 +26,11 @@ function detach() {
 }
 
 /** `eyeShadow` says what it draws of the view itself: { covers, tintsView, seenMask, overlayMask }. */
-export function installGlassView(eyeShadow) {
-  Hooks.on("canvasReady", () => attach(eyeShadow));
-  Hooks.on("canvasTearDown", detach);
-}
+export const glassView = eyeShadow => ({
+  id: "glassView",
+  hooks: {
+    canvasReady: () => attach(eyeShadow),
+    canvasTearDown: detach
+  },
+  report: () => ({ glassView: { ...stats } })
+});

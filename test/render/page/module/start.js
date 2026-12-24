@@ -44,21 +44,23 @@ export async function start() {
     }
   };
   canvas.scene.levels = [canvas.level];
-  const module = await import("/scripts/murals.js");
-  const [{ imageSrc }, { wallHeights }, { tintsLight, solidSight }] = await Promise.all(["list", "heights", "see-through"].map(name => import(`/scripts/murals/${name}.js`)));
+  await import("/scripts/murals.js");
+  const load = path => import(`/scripts/${path}.js`);
+  const [list, { wallHeights }, { tintsLight, solidSight }, { copies: images }, { refreshList }] = await Promise.all(["murals/list", "murals/heights", "murals/see-through", "murals/images/copies", "features/mural-list"].map(load));
+  const [{ flush, nearDoor }, { pacing, stateOf, stats }, { tick, run }, { syncImageTop }, { regions }, { rigFor }] = await Promise.all(["features/light-masks/index", "features/light-masks/mask", "features/motion", "features/wall-top", "features/glass-view/panes", "features/light-masks/rig"].map(load));
+  const eyeShadow = await eyeShadowParts();
   // The sections step the module by hand. Each step here starts as a frame does, with the list of murals brought up to date.
-  const inFrame = step => (...args) => { module.refreshList(); return step(...args); };
-  const { regions } = await import("/scripts/features/glass-view/panes.js"), eyeShadow = await eyeShadowParts();
-  const { currentMurals } = module._test;
+  const inFrame = step => (...args) => { refreshList(); return step(...args); };
   const M = {
-    ...module, imageSrc, wallHeights, tintsLight, solidSight, flush: inFrame(module.flush),
-    _test: { ...module._test, currentMurals: inFrame(currentMurals), glassRegions: inFrame(() => regions(eyeShadow)), eyeTest: { ...eyeShadow, update: inFrame(eyeShadow.update) } }
+    imageSrc: list.imageSrc, previewMural: list.previewMural, wallHeights, tintsLight, solidSight, rigFor, images, nearDoor, pacing, stateOf, stats, tick, run, syncImageTop,
+    flush: inFrame(flush), currentMurals: inFrame(list.current), glassRegions: inFrame(() => regions(eyeShadow)),
+    eyeShadow: { ...eyeShadow, update: inFrame(eyeShadow.update) }
   };
   const G = await import("/test/support/core.js");
   Hooks.callAll("init");
   Hooks.callAll("setup");
   // Each change drawn at once (the cost guard's pacing is tested on its own below).
-  M._test.pacing.on = false;
+  M.pacing.on = false;
 
   const wallDoc = (id, c, flags) => wallDocument({ id, c, light: 20, flags });
   const mural = wallDoc("w1", [300, 500, 700, 500], { "penumbra-wall-murals": { mural: { image, sight: "wall", thickness: 0 } }, "wall-profile": { bottom: 0, top: 10 } });
@@ -77,11 +79,11 @@ export async function start() {
   };
   const lamp = make("lamp", { x: 500, y: 300, dim: 800, elevation: 15 }, { document: { documentName: "AmbientLight", elevation: 15 } });
   // Wait for the image, then draw what's queued.
-  await Promise.all([...M._test.images.values()].map(e => e.promise));
+  await Promise.all([...M.images.values()].map(e => e.promise));
   M.flush();
   // Read the mask where the shadow is and isn't.
   const at = (s, x, y) => {
-    const t = M._test.stateOf(s), L = t.layout, px = renderer.extract.pixels(t.rt);
+    const t = M.stateOf(s), L = t.layout, px = renderer.extract.pixels(t.rt);
     const i = Math.floor((x - L.rect[0]) / L.texel), j = Math.floor((y - L.rect[1]) / L.texel);
     if (i < 0 || j < 0 || i >= L.tw || j >= L.th) return [255, 255, 255];
     return [...px.slice((j * L.tw + i) * 4, (j * L.tw + i) * 4 + 3)];

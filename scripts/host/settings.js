@@ -1,5 +1,9 @@
 import { MODULE_ID } from "../core/ids.js";
 
+function refreshVision() {
+  if (canvas.ready) canvas.perception.update({ refreshVision: true });
+}
+
 const setting = key => () => game.settings.get(MODULE_ID, key);
 
 /** How tall a mural stands on a wall with no top, in scene units. */
@@ -10,8 +14,8 @@ export const frostHides = setting("frostHides");
 /** The height of a lamp that stands on its floor, in scene units. */
 export const floorLampHeight = setting("floorLampHeight");
 
-/** In the order Game Settings lists them. `redraw` and `refreshVision` run when a setting they depend on changes. */
-export function registerSettings({ redraw, refreshVision }) {
+/** In the order Game Settings lists them. `redraw` runs when a setting the murals' shapes depend on changes. */
+export function registerSettings({ redraw }) {
   const register = (key, label, options) => game.settings.register(MODULE_ID, key, {
     name: `PENUMBRA_MURALS.${label}.Name`, hint: `PENUMBRA_MURALS.${label}.Hint`, config: true, ...options
   });

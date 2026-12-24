@@ -63,7 +63,7 @@ test("each frame of a moving door draws its picture's shadow where the door stan
   await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "viewer"]);
   const rows = await gmPage.evaluate(async id => {
     const wall = canvas.walls.placeables[0].document;
-    const probe = game.modules.get(id).api.probeDoor(wall.id, { seconds: 1 });
+    const probe = game.modules.get(id).api.debug.probeDoor(wall.id, { seconds: 1 });
     await wall.update({ ds: 1 });
     return (await probe).rows;
   }, moduleId);

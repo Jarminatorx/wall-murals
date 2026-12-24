@@ -10,10 +10,10 @@
 // The report goes to the console (F12) and to a whisper to you: copy the JSON from either.
 (async () => {
   const api = game.modules.get("penumbra-wall-murals")?.api;
-  if (!api?.timeEyeShadow) return ui.notifications.error("Eye shadow timing: needs Penumbra – Wall Murals 0.15.1 or later, turned on.");
+  if (!api?.debug?.timeEyeShadow) return ui.notifications.error("Eye shadow timing: needs Penumbra – Wall Murals 2.0.0 or later, turned on.");
   const seconds = 5;
   ui.notifications.info(`Eye shadow timing: ${seconds * 4} s. Walk your token past the mural now.`);
-  const r = await api.timeEyeShadow({ seconds, onPhase: n => ui.notifications.info(`Eye shadow timing: ${n}…`) });
+  const r = await api.debug.timeEyeShadow({ seconds, onPhase: n => ui.notifications.info(`Eye shadow timing: ${n}…`) });
   if (!r) return ui.notifications.error("Eye shadow timing: the canvas isn't ready.");
   if (!r.active || !r.mask) ui.notifications.warn("Eye shadow timing: the eye shadow wasn't drawing (no viewer, no mural with Sight from the image on screen, or Eye shadows off). The numbers are of nothing.");
   const ms = s => (s ? `${s.mean} / ${s.p95} / ${s.max}` : "–");

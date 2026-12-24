@@ -7,11 +7,7 @@ export const readLight = source => penumbra().readLight(source);
 /** 1 (Lowest) to 5. */
 export const qualityLevel = () => penumbra().qualityLevel();
 
-export const onQualityChanged = listener => Hooks.on("penumbraQuality", listener);
+export const QUALITY_CHANGED = "penumbraQuality";
 
-/** Penumbra draws what shadeOf(source) answers into each light. Returns the function that says a light's answer is new. */
-export function shadeLights(moduleId, shadeOf) {
-  let shade = null;
-  Hooks.once("setup", () => { shade = penumbra().provideShade(moduleId, shadeOf); });
-  return source => shade.changed(source);
-}
+/** From `setup` on, Penumbra draws what shadeOf(source) answers into each light. `changed(source)` of the result says a light's answer is new. */
+export const provideShade = (moduleId, shadeOf) => penumbra().provideShade(moduleId, shadeOf);

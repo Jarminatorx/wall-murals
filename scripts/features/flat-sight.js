@@ -19,7 +19,7 @@ import { eyeLevel } from "../murals/viewers.js";
 let eyeShadowCovers = null;
 const pieces = new Map();   // wall id → the function that takes its short edges out
 let refreshQueued = false;
-export const stats = { built: 0, pieces: 0, refreshes: 0, eyeCovered: 0 };
+const stats = { built: 0, pieces: 0, refreshes: 0, eyeCovered: 0 };
 
 let lightTouched = false;
 
@@ -90,25 +90,44 @@ function queueRefresh() {
   });
 }
 
-/** `covered(doc)`: the eye shadow is the wall's sight now. */
-export function installFlatSight({ covered }) {
-  eyeShadowCovers = covered;
+function wrapEdges() {
   // v14 makes a wall's edge again on any change to the wall.
   wrapPath("foundry.documents.WallDocument.prototype.initializeEdge", function (wrapped, ...args) {
     const out = wrapped(...args);
     try { if (!args[0]?.deleted) applyWall(this); else clearPieces(this.id); } catch (err) { errorOnce(`sight.${this.id}`, `the wall ${this.id} keeps its own sight and light: its mural's failed`, err); }
     return out;
   }, "a mural's sight and light on its wall go when the wall changes");
-  Hooks.on("initializeEdges", () => { pieces.clear(); setTimeout(() => { if (canvas.ready) applyAll(); }, 0); });
-  Hooks.on("canvasReady", () => { lastEye = eyeLevel(); applyAll(); });
-  Hooks.on("canvasTearDown", () => {
-    pieces.clear();
-    queuedWalls.clear();
-    clearTimeout(wallTimer); wallTimer = 0;
-    clearTimeout(eyeTimer);
-  });
-  Hooks.on("updateWall", (doc, changes) => { if (flagsChanged(changes) || pieces.has(doc.id)) queueWall(doc.id); });
-  Hooks.on("deleteWall", doc => clearPieces(doc.id));
-  Hooks.on("controlToken", eyeMaybeMoved);
-  Hooks.on("updateToken", eyeMaybeMoved);
+}
+
+/** `covered(doc)`: the eye shadow is the wall's sight now. */
+export function flatSight({ covered }) {
+  eyeShadowCovers = covered;
+  return {
+    id: "flatSight",
+    init: wrapEdges,
+    hooks: {
+      initializeEdges() {
+        pieces.clear();
+        setTimeout(() => { if (canvas.ready) applyAll(); }, 0);
+      },
+      canvasReady() {
+        lastEye = eyeLevel();
+        applyAll();
+      },
+      canvasTearDown() {
+        pieces.clear();
+        queuedWalls.clear();
+        clearTimeout(wallTimer);
+        wallTimer = 0;
+        clearTimeout(eyeTimer);
+      },
+      updateWall(doc, changes) {
+        if (flagsChanged(changes) || pieces.has(doc.id)) queueWall(doc.id);
+      },
+      deleteWall: doc => clearPieces(doc.id),
+      controlToken: eyeMaybeMoved,
+      updateToken: eyeMaybeMoved
+    },
+    report: () => ({ sight: { eye: eyeLevel(), ...stats } })
+  };
 }

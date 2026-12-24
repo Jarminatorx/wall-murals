@@ -45,10 +45,10 @@ export function saveWallTop(wallDoc, top) {
   return wallDoc.update(wallProfile().wallBoundsUpdate(bottom, top));
 }
 
-export const onDefaultWallHeightChanged = listener => Hooks.on("wallProfile.defaultWallHeightChanged", listener);
+export const DEFAULT_WALL_HEIGHT_CHANGED = "wallProfile.defaultWallHeightChanged";
 
-/** An edge that another module gave Wall Profile was added, moved or removed; once a tick, with no word of which. */
-export const onEdgesChanged = listener => Hooks.on("wallProfile.edgesChanged", listener);
+/** The hook that says an edge another module gave Wall Profile was added, moved or removed; once a tick, with no word of which. */
+export const EDGES_CHANGED = "wallProfile.edgesChanged";
 
 /** Wall Profile's section of a wall's window and its two fields; null where it adds none. */
 export function wallHeightFields(root) {

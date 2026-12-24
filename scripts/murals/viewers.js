@@ -33,15 +33,18 @@ export function eyePoint(token) {
 }
 
 /** Selecting a wall releases the token, so the card keeps the one controlled last. */
-let lastViewer = null;
+let lastControlled = null;
 
 /** The eye the card draws, and its token. */
 export function cardEye() {
-  const last = canvas.tokens.placeables.includes(lastViewer) ? lastViewer : null, token = viewer() ?? last;
+  const last = canvas.tokens.placeables.includes(lastControlled) ? lastControlled : null, token = viewer() ?? last;
   return { eye: eyeLevelOf(token), token };
 }
 
-export function followViewers() {
-  Hooks.on("controlToken", (token, controlled) => { if (controlled) lastViewer = token; });
-  Hooks.on("canvasTearDown", () => { lastViewer = null; });
-}
+export const lastViewer = {
+  id: "lastViewer",
+  hooks: {
+    controlToken(token, controlled) { if (controlled) lastControlled = token; },
+    canvasTearDown() { lastControlled = null; }
+  }
+};

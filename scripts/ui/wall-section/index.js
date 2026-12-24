@@ -4,7 +4,7 @@
 import { errorOnce } from "../../core/report.js";
 import { LOOK_DEFAULTS } from "../../core/look/look.js";
 import { muralField } from "../../host/flags.js";
-import { onHook } from "../../host/hooks.js";
+import { onHook } from "../../host/hook-table.js";
 import { muralFlags } from "../../murals/list.js";
 import { cardEye } from "../../murals/viewers.js";
 import { readCard } from "../card/reading.js";
@@ -128,15 +128,18 @@ function addSection(app, form) {
   catch (err) { errorOnce("wall-section", "the wall window has no Mural section: it failed", err); }
 }
 
-export function installWallSection() {
-  Hooks.on("renderWallConfig", (app, form) => {
-    if (!muralFlags(app.document)) readyDefaultImage();
-    addSection(app, form);
-  });
-  Hooks.on("closeWallConfig", app => {
-    open.get(app)?.abort();
-    preview.drop(app);
-    // A save has already written the flags.
-    previewOnCanvas(app.document.id, null);
-  });
-}
+export const wallSection = {
+  id: "wallSection",
+  hooks: {
+    renderWallConfig(app, form) {
+      if (!muralFlags(app.document)) readyDefaultImage();
+      addSection(app, form);
+    },
+    closeWallConfig(app) {
+      open.get(app)?.abort();
+      preview.drop(app);
+      // A save has already written the flags.
+      previewOnCanvas(app.document.id, null);
+    }
+  }
+};

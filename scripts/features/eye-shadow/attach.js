@@ -73,7 +73,7 @@ function attachPaint() {
   if (keepAfter(overlay.parent, paint, overlay)) stats.paintAttached++;
 }
 
-/** api.eyeDebug({ pink: true }) lays what our mask hides in pink over everything; dark without pink is Foundry's. */
+/** api.debug.eyeDebug({ pink: true }) lays what our mask hides in pink over everything; dark without pink is Foundry's. */
 function attachPink() {
   if (!switches.pink) { hide("pink"); return; }
   const pink = place("pink", drawing.rt);

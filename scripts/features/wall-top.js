@@ -28,8 +28,15 @@ export function syncImageTop(doc) {
   saveWallTop(doc, top);
 }
 
-export function installWallTop() {
-  Hooks.on("createWall", doc => syncImageTop(doc));
-  Hooks.on("updateWall", (doc, changes) => { if (changes.c || flagsChanged(changes) || heightsChanged(changes)) syncImageTop(doc); });
-  Hooks.on("canvasReady", () => { for (const doc of viewedWalls()) syncImageTop(doc); });
-}
+export const wallTop = {
+  id: "wallTop",
+  hooks: {
+    createWall: doc => syncImageTop(doc),
+    updateWall(doc, changes) {
+      if (changes.c || flagsChanged(changes) || heightsChanged(changes)) syncImageTop(doc);
+    },
+    canvasReady() {
+      for (const doc of viewedWalls()) syncImageTop(doc);
+    }
+  }
+};

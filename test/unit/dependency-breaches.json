@@ -6,5 +6,6 @@
   "wraps": {},
   "rawFlags": {},
   "panelKit": [],
-  "cycles": []
+  "cycles": [],
+  "hooks": {}
 }

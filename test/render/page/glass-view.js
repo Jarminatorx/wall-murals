@@ -1,12 +1,10 @@
 export default async function () {
   const res = [];
   const check = (name, ok, info = "") => res.push({ name, ok: !!ok, detail: String(info) });
-  const hooks = {};
-  window.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f), callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a)) };
   window.game = { user: { isGM: true }, modules: new Map([["wall-profile", { api: { eye: () => 50 } }]]) };
-  const V = await import("/scripts/features/glass-view/index.js");
+  const V = await import("/scripts/features/glass-view/index.js"), { stats } = await import("/scripts/features/glass-view/view.js");
   const { failures } = await import("/scripts/core/report.js");
-  const { _test: list } = await import("/scripts/murals/list.js");
+  const { current } = await import("/scripts/murals/list.js");
   const G = await import("/test/support/core.js");
 
   const W = 200, H = 160;
@@ -27,13 +25,12 @@ export default async function () {
 
   // A glass wall along y = 80 from x 20 to 180; the eye below it at (100, 150): the region is above the wall.
   let look = G.lookFrom({ tint: "#ff8000" });
-  list.show([{ id: "w", wall: "w", doc: { flags: {} }, mural: { ax: 20, ay: 80, bx: 180, by: 80, bottom: 0, top: 100, solid: false, get look() { return look; } } }]);
+  current().push({ id: "w", wall: "w", doc: { flags: {} }, mural: { ax: 20, ay: 80, bx: 180, by: 80, bottom: 0, top: 100, solid: false, get look() { return look; } } });
   const viewer = { document: { sight: { enabled: true } }, vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } };
   let tokens = [viewer];
   window.canvas = { stage, environment, interface: ui, blur: { enabled: true, strength: 4 }, dimensions: { size: 100, distancePixels: 1, width: W, height: H }, get tokens() { return { controlled: tokens, placeables: [] }; } };
   const eyeShadow = { covers: () => false, tintsView: () => false, seenMask: () => null, overlayMask: () => null };
-  V.installGlassView(eyeShadow);
-  Hooks.callAll("canvasReady");
+  V.glassView(eyeShadow).hooks.canvasReady();
   const node = rendered.children.at(-2);
   check("view: the overlay sits just under the interface", node.name === "penumbra-wall-murals.glassView" && rendered.children.at(-1) === ui);
 
@@ -48,7 +45,7 @@ export default async function () {
   const inP = [[100, 40], [60, 60], [140, 20], [100, 5]], outP = [[100, 120], [5, 75], [195, 75], [100, 100]];
   check("view: inside, the scene × the tint, the right way up", inP.every(([x, y]) => near(at(x, y), tintOf(sceneAt(x, y)))), inP.map(([x, y]) => `${at(x, y)}|${tintOf(sceneAt(x, y))}`).join(" "));
   check("view: outside the region, untouched", outP.every(([x, y]) => near(at(x, y), sceneAt(x, y))), outP.map(([x, y]) => `${at(x, y)}|${sceneAt(x, y)}`).join(" "));
-  check("view: one region drawn", V.stats.regions === 1 && V.stats.frames >= 1, JSON.stringify(V.stats));
+  check("view: one region drawn", stats.regions === 1 && stats.frames >= 1, JSON.stringify(stats));
 
   // 2. Frost: the sharp bar blurs inside the region (0.32 squares = 32 px at 1; here Frost 0.25, 8 px), not outside.
   look = G.lookFrom({ frost: 0.25 });
@@ -122,27 +119,27 @@ export default async function () {
   environment.removeChild(band); band.destroy();
   // Ripple: its filter compiles and draws (0.15.0: it didn't link before; no test drew it).
   look = G.lookFrom({ tint: "#ff8000", ripple: 0.5 });
-  const f0 = V.stats.frames;
+  const f0 = stats.frames;
   renderer.render(stage);
   // 0.38.0 (the user: Ripple bent the grid and tokens seen through): the view through is never bent; Ripple is the image's.
-  check("view: Ripple doesn't bend the view (tinted, no ripple filter)", V.stats.frames > f0 && !failures().length && node.slots.every(S => !S.sprite.visible || S.sprite.filters?.length === 1) && node.slots.some(S => S.sprite.visible), JSON.stringify(failures()));
+  check("view: Ripple doesn't bend the view (tinted, no ripple filter)", stats.frames > f0 && !failures().length && node.slots.every(S => !S.sprite.visible || S.sprite.filters?.length === 1) && node.slots.some(S => S.sprite.visible), JSON.stringify(failures()));
   look = G.lookFrom({ tint: "#ff8000" });
 
   // 5. No viewer (a GM with nothing selected): plain, nothing drawn. Glass off: nothing either.
   tokens = [];
   renderer.render(stage);
   at = readScreen();
-  check("view: no viewer, nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
+  check("view: no viewer, nothing drawn", near(at(100, 40), sceneAt(100, 40)) && stats.regions === 0);
   tokens = [viewer];
   look = G.lookFrom({});
   renderer.render(stage);
   at = readScreen();
-  check("view: no Tint, Frost or Ripple (0.19.0), nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
+  check("view: no Tint, Frost or Ripple (0.19.0), nothing drawn", near(at(100, 40), sceneAt(100, 40)) && stats.regions === 0);
   // Eyes over the glass (eye level 150 on a 0–100 pane): nothing.
   look = G.lookFrom({ tint: "#ff8000" });
   renderer.render(stage);
   // 0.72.0: eyes over the glass see through it down onto the floor near it: one region, short of the far floor.
-  check("0.72 view: eyes over the glass, a region (through it onto the floor near it)", V.stats.regions === 1, V.stats.regions);
+  check("0.72 view: eyes over the glass, a region (through it onto the floor near it)", stats.regions === 1, stats.regions);
   // 6. (0.25.0, the user: Frost should not blur the eye shadow) With the eye shadow's mask: right of x 100 hidden. The
   // copy isn't drawn there (its own edge stays), and the blur near it averages only what's seen (no white bar in it).
   {

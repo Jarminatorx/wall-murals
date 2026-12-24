@@ -35,15 +35,22 @@ export function followMotions() {
 }
 
 /** `posed` runs after each step of the murals that move. */
-export function installMotion({ posed }) {
+export function motion({ posed }) {
   onPosed = posed;
-  // Shadows held off screen catch up at once.
-  Hooks.on("canvasPan", () => { run.last = 0; });
-  Hooks.on("canvasTearDown", stopMoving);
+  return {
+    id: "motion",
+    hooks: {
+      // Shadows held off screen catch up at once.
+      canvasPan() { run.last = 0; },
+      canvasTearDown: stopMoving
+    },
+    api: { motion: motionApi() },
+    report: () => ({ motion: { running: !!run.stop, ticks: run.ticks } })
+  };
 }
 
 /** For example: api.motion.start(wall, "sway", { amount: 1 }). */
-export function motionApi() {
+function motionApi() {
   const start = async (wall, type, params = {}) => {
     const doc = wallDocOf(wall);
     if (!doc?.update || !MOTION_TYPES.includes(type)) throw new Error(`${MODULE_ID} | motion: unknown wall or type "${type}" (${MOTION_TYPES.join(", ")})`);

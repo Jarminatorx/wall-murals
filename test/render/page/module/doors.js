@@ -12,7 +12,7 @@ export default async function () {
   window.CONST.WALL_DOOR_STATES = { CLOSED: 0, OPEN: 1, LOCKED: 2 };
   Hooks.callAll("createWall", door);
   M.flush();
-  const doorMurals = () => M._test.currentMurals().filter(e => e.wall === "d1");
+  const doorMurals = () => M.currentMurals().filter(e => e.wall === "d1");
   check("door: @door uses the door's own image", M.imageSrc(door) === image && doorMurals().length === 1);
   check("door, closed (no Slow Doors): casts along the wall", JSON.stringify([doorMurals()[0].mural.ax, doorMurals()[0].mural.bx, doorMurals()[0].mural.u0, doorMurals()[0].mural.u1]) === "[300,500,0,1]");
   // Open, no Slow Doors (0.6.0): core's leaf where it stands open (Slow Doors 1.44.1's coreDoorLeaves).
@@ -50,7 +50,7 @@ export default async function () {
   check("Slow Doors: a piece with u null casts nothing", !ps.some(e => e.mural.ax === 400));
   check("Slow Doors: a leaf's own bottom / top", ps[1].mural.bottom === 20 && ps[1].mural.top === 120 && ps[0].mural.top === 160, JSON.stringify(ps.map(e => [e.mural.bottom, e.mural.top])));
   check("Slow Doors: pieces cast within the wall's height", ps.every(e => e.mural.castBottom >= 0 && e.mural.castTop <= 160));
-  check("Slow Doors: the lamp's mask has the door", M._test.stateOf(lamp).walls.has("d1"));
+  check("Slow Doors: the lamp's mask has the door", M.stateOf(lamp).walls.has("d1"));
   // Ascend (Slow Doors 1.43.0): the leaf shifted up by open × Door Height, past the wall's 8 ft top.
   answer = { state: "moving", open: 0.4, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1], bottom: 3, top: 11 }] };
   Hooks.callAll("wallProfile.edgesChanged"); M.flush();
@@ -65,17 +65,17 @@ export default async function () {
     const keep = door.flags["penumbra-wall-murals"].mural.spin;
     door.flags["penumbra-wall-murals"].mural.spin = 30;
     Hooks.callAll("updateWall", door, { flags: { "penumbra-wall-murals": { mural: { spin: 30 } } } }); M.flush();
-    M._test.run.last = 0; M._test.swayTick();
-    const stopped = !M._test.run.stop;
+    M.run.last = 0; M.tick();
+    const stopped = !M.run.stop;
     answer = { state: "moving", open: 0.5, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1] }] };
     Hooks.callAll("wallProfile.edgesChanged"); M.flush();
-    check("0.39 door: motions run again once the door has pieces (no knob touched)", stopped && !!M._test.run.stop, `stopped ${stopped} ticker ${!!M._test.run.stop}`);
+    check("0.39 door: motions run again once the door has pieces (no knob touched)", stopped && !!M.run.stop, `stopped ${stopped} ticker ${!!M.run.stop}`);
     door.flags["penumbra-wall-murals"].mural.spin = keep;
     Hooks.callAll("updateWall", door, { flags: { "penumbra-wall-murals": { mural: { spin: keep } } } }); M.flush();
     answer = { state: "moving", open: 1, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1], bottom: 8.5, top: 16.5 }] };
     Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   }
-  check("edgesChanged: lights near the door redraw, far ones don't", M._test.nearDoor(lamp, door) && !M._test.nearDoor(far, door));
+  check("edgesChanged: lights near the door redraw, far ones don't", M.nearDoor(lamp, door) && !M.nearDoor(far, door));
   // Fully open: the leaf still stands, swung to its open place, and casts from there.
   answer = { state: "open", open: 1, pieces: [{ segment: [300, 600, 300, 800], u: [0, 1] }] };
   Hooks.callAll("wallProfile.edgesChanged"); M.flush();
@@ -84,7 +84,7 @@ export default async function () {
   // 0.9.0: the doorway (Slow Doors' Door Bottom / Top): the image on it, the wall round it solid (Fill, solid on doors).
   answer = { state: "closed", open: 0, live: false, doorway: { bottom: 0, top: 6 }, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1] }] };
   Hooks.callAll("wallProfile.edgesChanged"); M.flush();
-  let dm = M._test.currentMurals().filter(e => e.wall === "d1");
+  let dm = M.currentMurals().filter(e => e.wall === "d1");
   const leaf = dm.find(e => e.id === "d1#0")?.mural, above = dm.find(e => e.id === "d1#above")?.mural;
   check("doorway: the leaf's image on the doorway (0–6 ft), not the wall (0–8 ft)", leaf && leaf.bottom === 0 && leaf.top === 120 && leaf.castTop === 120, leaf && JSON.stringify([leaf.bottom, leaf.top, leaf.castTop]));
   check("doorway: the wall above it a solid stretch (6–8 ft), Fill solid by default on doors", above?.solid === true && above.bottom === 120 && above.top === 160 && above.look.fillOpacity === 1 && !dm.some(e => e.id === "d1#below"));
@@ -94,14 +94,14 @@ export default async function () {
   // The same band moving (no piece heights) as at rest: no jump as the door settles.
   answer = { state: "moving", open: 0.3, live: true, doorway: { bottom: 0, top: 6 }, pieces: [{ segment: [300, 600, 340, 680], u: [0, 1] }] };
   Hooks.callAll("wallProfile.edgesChanged"); M.flush();
-  const moving = M._test.currentMurals().find(e => e.id === "d1#0")?.mural;
+  const moving = M.currentMurals().find(e => e.id === "d1#0")?.mural;
   check("doorway: moving, the same band (no jump)", moving && moving.bottom === leaf.bottom && moving.top === leaf.top);
-  const swingG = M._test.currentMurals().filter(e => e.wall === "d1");
+  const swingG = M.currentMurals().filter(e => e.wall === "d1");
   check("seam: a swinging leaf is in no group (it stands off the line)", swingG.every(e => !e.group), JSON.stringify(swingG.map(e => e.group ?? null)));
   // A Fill set on the door is used for the wall round it.
   door.flags["penumbra-wall-murals"].mural.fillOpacity = 0.4;
   Hooks.callAll("updateWall", door, { flags: door.flags }); M.flush();
-  check("doorway: the door's own Fill for the wall round it", M._test.currentMurals().find(e => e.id === "d1#above")?.mural.look.fillOpacity === 0.4);
+  check("doorway: the door's own Fill for the wall round it", M.currentMurals().find(e => e.id === "d1#above")?.mural.look.fillOpacity === 0.4);
   delete door.flags["penumbra-wall-murals"].mural.fillOpacity;
   answer = { state: "open", open: 1, live: false, pieces: [{ segment: [500, 600, 500, 600.01], u: [1, 1] }] };
   Hooks.callAll("wallProfile.edgesChanged"); M.flush();
@@ -143,7 +143,7 @@ export default async function () {
   Hooks.callAll("closeWallConfig", dapp);
   // 0.13.1: an edit just before closing: its preview (due next frame) doesn't land after the close and stick.
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  check("sheet: an edit's preview doesn't outlive the sheet", !M._test.previews.has("d1"));
+  check("sheet: an edit's preview doesn't outlive the sheet", !M.previewMural("d1", null));
 
   {
     const { previewOnCanvas } = await import("/scripts/ui/wall-section/live-preview.js");

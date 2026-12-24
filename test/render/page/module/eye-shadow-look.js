@@ -4,7 +4,7 @@ export default async function () {
   const { M, out, check, renderer, image, walls, wallDoc, mural, at } = await start();
   startSight();
   {
-    const ES = M._test.eyeTest;
+    const ES = M.eyeShadow;
     const vmask = new PIXI.Container(); vmask.renderDirty = false;
     canvas.masks = { vision: vmask };
     // A 20 × 20 ft wall (x 1200–1600 at y 1200), clear but for a dark disc in its middle (radius a quarter of it).
@@ -66,7 +66,7 @@ export default async function () {
       canvas.scene.levels = wasLv; canvas.level = levelWas; viewer.document.elevation = 0; ES.update();
     }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.
-    const d0 = ES.state.key, n0 = M._test.eyeTest.state.key && ES.stats.draws;
+    const d0 = ES.state.key, n0 = M.eyeShadow.state.key && ES.stats.draws;
     ES.update();
     const st = ES.stats;
     check("eye shadow: nothing changed, kept", st.draws === n0 && ES.state.key === d0);
@@ -121,7 +121,7 @@ export default async function () {
     {
       // 0.14.4: while the eye shadow runs, the view through glass covers the whole pane (fog hides the rest).
       // 0.20.0: the eye shadow's overlay tints it, so the glass view keeps only Frost / Ripple there, untinted.
-      const er = M._test.glassRegions().filter(r => r.id === "e1");
+      const er = M.glassRegions().filter(r => r.id === "e1");
       const xs = er[0] ? [er[0].points[0], er[0].points[2]].sort((a, b) => a - b) : [];
       check("glass view: with the eye shadow, the whole pane (no untinted hole past the eye-level spans)", er.length === 1 && Math.abs(xs[0] - 1200) < 1 && Math.abs(xs[1] - 1600) < 1, JSON.stringify(er.map(r => r.points.slice(0, 4).map(Math.round))));
       check("glass view (0.20.0): with the eye shadow, Frost only: the overlay has the tint", er.length === 1 && er[0].tint.slice(0, 3).every(c => c === 1), JSON.stringify(er[0]?.tint));
@@ -129,7 +129,7 @@ export default async function () {
     delete ew.flags["penumbra-wall-murals"].mural.frost;
     Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
     {
-      const er = M._test.glassRegions().filter(r => r.id === "e1");
+      const er = M.glassRegions().filter(r => r.id === "e1");
       check("glass view (0.20.0): with the eye shadow and no Frost or Ripple, none (the overlay tints the pane once)", er.length === 0, JSON.stringify(er.map(r => r.tint)));
     }
     delete ew.flags["penumbra-wall-murals"].mural.alphaGain; delete ew.flags["penumbra-wall-murals"].mural.tint;

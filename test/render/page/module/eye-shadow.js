@@ -4,7 +4,7 @@ export default async function () {
   const { M, G, out, check, renderer, image, walls, wallDoc, mural, lamp, at } = await start();
   startSight();
   {
-    const ES = M._test.eyeTest;
+    const ES = M.eyeShadow;
     const vmask = new PIXI.Container(); vmask.renderDirty = false;
     canvas.masks = { vision: vmask };
     // A 20 × 20 ft wall (x 1200–1600 at y 1200), clear but for a dark disc in its middle (radius a quarter of it).
@@ -32,7 +32,7 @@ export default async function () {
       if (i < 0 || j < 0 || i >= L.tw || j >= L.th) return 255;
       return px[(j * L.tw + i) * 4 + c];
     };
-    check("eye shadow: on, the last thing in Foundry's vision mask, multiplying", ES.state.on && vmask.children.at(-1) === ES.state.sprite && ES.state.sprite.blendMode >= 7000, JSON.stringify(M._test.eyeTest.state.on));
+    check("eye shadow: on, the last thing in Foundry's vision mask, multiplying", ES.state.on && vmask.children.at(-1) === ES.state.sprite && ES.state.sprite.blendMode >= 7000, JSON.stringify(M.eyeShadow.state.on));
     check("eye shadow: the floor behind the disc hidden (beyond where the disc's lower half lands)", shade(1400, 900) < 20, shade(1400, 900));
     check("eye shadow: nearer the wall (seen under the disc), seen", shade(1400, 1120) > 240, shade(1400, 1120));
     check("eye shadow: beside the disc's shadow, seen (round, not a wedge)", shade(1220, 900) > 240 && shade(1580, 900) > 240, `${shade(1220, 900)} ${shade(1580, 900)}`);
@@ -297,10 +297,10 @@ export default async function () {
         // The light's copy loaded, the eye shadow's own copy (EYE_IMAGE px) still loading: a pending mural.
         window.__quality = 1;   // the light's copy 256 px, the eye's 512: two copies
         const slow = img0 + "#slow";
-        M._test.images.set(`${slow}|${ES.EYE_IMAGE}`, { src: slow, max: ES.EYE_IMAGE, texture: null, error: null, promise: new Promise(() => {}) });
+        M.images.set(`${slow}|${ES.EYE_IMAGE}`, { src: slow, max: ES.EYE_IMAGE, texture: null, error: null, promise: new Promise(() => {}) });
         mf.image = slow;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
-        await Promise.all([...M._test.images.values()].filter(e => e.src === slow && e.texture === null && e.max !== ES.EYE_IMAGE).map(e => e.promise));
+        await Promise.all([...M.images.values()].filter(e => e.src === slow && e.texture === null && e.max !== ES.EYE_IMAGE).map(e => e.promise));
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
         renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
         const h0 = ES.stats.fogHeld;

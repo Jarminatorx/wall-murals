@@ -20,4 +20,14 @@ test("a mural casts for a lamp and its section opens in the wall window", async 
     return !!source && !!game.modules.get(id).api.shadowMaskFor(source);
   }, { id: moduleId, lightId });
   await expect(gmPage.locator(`[id="${sheetId}"] fieldset.pwm-mural`)).toBeVisible();
+  expect(await gmPage.evaluate(id => game.modules.get(id).api.debug.diagnose().failures, moduleId)).toEqual([]);
+});
+
+test("the API holds what other modules and macros ask for, and the debug tools stand apart", async ({ gmPage, moduleId }) => {
+  const { names, debug } = await gmPage.evaluate(id => {
+    const { api } = game.modules.get(id);
+    return { names: Object.keys(api).sort(), debug: Object.keys(api.debug).sort() };
+  }, moduleId);
+  expect(names).toEqual(["castsEyeShadow", "coversDoorSight", "debug", "drawsDoorSight", "eyeLevel", "motion", "quality", "refresh", "shadowMaskFor", "sightOf", "tintsLight"]);
+  expect(debug).toEqual(["diagnose", "eyeDebug", "probeDoor", "saveEyeMask", "timeEyeShadow"]);
 });

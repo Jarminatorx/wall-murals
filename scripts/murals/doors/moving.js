@@ -1,11 +1,10 @@
 import { viewedWalls } from "../../host/canvas.js";
-import { onEdgesChanged } from "../../host/heights.js";
 import { doorPiecesOf, isDoorMoving } from "../../host/slow-doors.js";
 import { eachFrame } from "../../host/ticker.js";
 
 /**
- * Calls `moved(docs)` with the doors, among those `follows(doc)` accepts, whose pieces are elsewhere than at the last look.
- * Wall Profile announces a change of edges after the frame has rendered, so a door that moves is looked at every frame too.
+ * `look()` calls `moved(docs)` with the doors, among those `follows(doc)` accepts, whose pieces are elsewhere than at the last look.
+ * Wall Profile announces a change of edges after the frame has rendered, so a door that moves is looked at every frame too, until `forget()`.
  */
 export function followDoors({ follows, moved }) {
   const last = new Map();   // wall id → its pieces, as text
@@ -28,6 +27,10 @@ export function followDoors({ follows, moved }) {
     stop = null;
   }
 
-  onEdgesChanged(() => { if (canvas.ready) look(); });
-  Hooks.on("canvasTearDown", () => { rest(); last.clear(); });
+  function forget() {
+    rest();
+    last.clear();
+  }
+
+  return { look, forget };
 }

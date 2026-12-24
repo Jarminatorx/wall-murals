@@ -5,10 +5,10 @@ export const stats = {
   prerender: 0, edgeRedraws: 0, eyes: 0, blur: 0
 };
 
-/** What api.eyeDebug switches. `outline` multiplies the outline's blur for tuning; 0 leaves it as it is. */
+/** What api.debug.eyeDebug switches. `outline` multiplies the outline's blur for tuning; 0 leaves it as it is. */
 export const switches = { mask: true, overlay: true, soft: true, fog: true, outline: 0, pink: false };
 
-/** What api.timeEyeShadow measures, in ms. `force` redraws every frame, or every `every` ms; `sync` counts the GPU's time. */
+/** What api.debug.timeEyeShadow measures, in ms. `force` redraws every frame, or every `every` ms; `sync` counts the GPU's time. */
 export const clock = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], visibility: null };
 
 export function timed(list, work) {

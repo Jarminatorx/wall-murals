@@ -8,8 +8,9 @@ import { alive } from "../../host/gpu.js";
 import { beforeScreenRender, eachFrame } from "../../host/ticker.js";
 import { isDoor } from "../../murals/doors/pieces.js";
 import { sightFromImage } from "../../murals/list.js";
-import { attach, detach, freeSprites, hookMask } from "./attach.js";
-import { coversDoor, forgetDoors, tellDoors } from "./doors.js";
+import { attach, detach, freeSprites, hookMask, isAttached } from "./attach.js";
+import { eyeDebug, saveEyeMask } from "./debug.js";
+import { coversDoor, coversDoorSight, doorReport, drawsDoorSight, forgetDoors, tellDoors } from "./doors.js";
 import { draw, drawing, forgetDrawing, freeDrawing } from "./drawing.js";
 import { active, drawFailed, runs, visionMask } from "./eyes.js";
 import { freeFog, installFog } from "./fog.js";
@@ -17,15 +18,10 @@ import { installHiding } from "./hiding.js";
 import { stats, switches, timed } from "./instruments.js";
 import { freePaint } from "./paint.js";
 import { plan } from "./plan.js";
-import { sampleDoor } from "./probe.js";
+import { probeDoor, sampleDoor } from "./probe.js";
+import { timeEyeShadow } from "./timing.js";
 
-export { isAttached } from "./attach.js";
 export { EYE_IMAGE } from "./casters.js";
-export { eyeDebug, saveEyeMask } from "./debug.js";
-export { coversDoorSight, doorReport } from "./doors.js";
-export { stats } from "./instruments.js";
-export { probeDoor } from "./probe.js";
-export { timeEyeShadow } from "./timing.js";
 
 let onActiveChange = () => {};
 let wasActive = false;
@@ -124,13 +120,24 @@ function tearDown() {
 }
 
 /** `activeChanged` runs as the eye shadow starts and stops being the murals' sight. */
-export function installEyeShadow({ activeChanged }) {
+export function feature({ activeChanged }) {
   onActiveChange = activeChanged;
-  Hooks.on("canvasReady", () => {
-    start();
-    hookMask();
-  });
-  Hooks.on("canvasTearDown", tearDown);
-  installHiding();
-  installFog();
+  return {
+    id: "eyeShadow",
+    init() {
+      installHiding();
+      installFog();
+    },
+    hooks: {
+      canvasReady() {
+        start();
+        hookMask();
+      },
+      canvasTearDown: tearDown
+    },
+    // Slow Doors and Wall Profile ask coversDoorSight, and Wall Profile castsEyeShadow, in every sight sweep.
+    api: { castsEyeShadow, coversDoorSight, drawsDoorSight },
+    debug: { eyeDebug, probeDoor, saveEyeMask, timeEyeShadow },
+    report: () => ({ eyeShadow: { on: isAttached(), ...stats, doors: doorReport() } })
+  };
 }

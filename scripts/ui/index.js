@@ -1,10 +1,14 @@
 import { MODULE_ID } from "../core/ids.js";
 import { kit } from "./panel.js";
 import { installStyles } from "./styles.js";
-import { installWallSection } from "./wall-section/index.js";
 
-export function installUi() {
-  installStyles();
-  installWallSection();
-  Hooks.on("renderSettingsConfig", (app, element) => kit.settings.compact(element, { module: MODULE_ID }));
-}
+export { wallSection } from "./wall-section/index.js";
+
+/** What every window of the module shares, and its page in Game Settings. */
+export const windows = {
+  id: "windows",
+  init: installStyles,
+  hooks: {
+    renderSettingsConfig: (app, element) => kit.settings.compact(element, { module: MODULE_ID })
+  }
+};

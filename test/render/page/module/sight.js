@@ -164,13 +164,13 @@ export default async function () {
     addWall(walls, ghost);
     Hooks.callAll("createWall", ghost);
     M.flush();
-    check("ghost: a new wall's mural is listed", M._test.currentMurals().some(e => e.wall === "ghost"));
+    check("ghost: a new wall's mural is listed", M.currentMurals().some(e => e.wall === "ghost"));
     Hooks.callAll("deleteWall", ghost);   // its placeable still in the list, as Foundry may have it during the hook
     M.flush();
-    check("ghost: deleted, gone at once (placeable still listed)", !M._test.currentMurals().some(e => e.wall === "ghost"));
+    check("ghost: deleted, gone at once (placeable still listed)", !M.currentMurals().some(e => e.wall === "ghost"));
     walls.splice(walls.findIndex(w => w.document === ghost), 1);
     await sleep(100);
-    check("ghost: and after the second look", !M._test.currentMurals().some(e => e.wall === "ghost"));
+    check("ghost: and after the second look", !M.currentMurals().some(e => e.wall === "ghost"));
   }
 
   // ---- Glass (0.13.0; 0.19.0 no Glass box): the view through glass, frosted sight, the sheet's Alpha and Effects ----
@@ -189,12 +189,12 @@ export default async function () {
     const tok = { document: { elevation: 0, width: 1, height: 1, flags: {}, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 200, y: 1600 } }, center: { x: 200, y: 1600 } };
     canvas.tokens.controlled = [tok];
     Hooks.callAll("controlToken", tok, true);
-    M._test.markDirty?.(); Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural } } });
+    Hooks.callAll("updateWall", gw, { flags: { "penumbra-wall-murals": { mural } } });
     const api = game.modules.get("penumbra-wall-murals").api;
     await until(() => api.tintsLight(gw));
     check("glass: tintsLight: the window lets light through", api.tintsLight(gw) === true);
     // The view through it: one region, over the window's see-through span only (x ≈ 150–250 at eye level), beyond it.
-    const regs = () => M._test.glassRegions().filter(r => r.id === "g1");
+    const regs = () => M.glassRegions().filter(r => r.id === "g1");
     await until(() => regs().length === 1);
     const r = regs()[0];
     const xs = r ? [r.points[0], r.points[2]].sort((a, b) => a - b) : [];
@@ -218,7 +218,7 @@ export default async function () {
     addWall(walls, pane);
     Hooks.callAll("updateWall", pane, { flags: { "penumbra-wall-murals": { mural: { tint: "#ff0000" } } } });
     await sleep(60);
-    check("glass: no image is no mural (0.19.0: no plain pane)", !M._test.currentMurals().some(e => e.wall === "p1") && api.tintsLight(pane) === false);
+    check("glass: no image is no mural (0.19.0: no plain pane)", !M.currentMurals().some(e => e.wall === "p1") && api.tintsLight(pane) === false);
     // 0.13.1: a Slow Doors door with Mural glass: Slow Doors still draws its view until its handshake says otherwise.
     const gdoor = wallDoc("gd", [600, 1600, 800, 1600], { "penumbra-wall-murals": { mural: { sight: "wall", image: mural.image, tint: "#ff0000" } }, "wall-profile": { bottom: 0, top: 10 } });
     gdoor.door = 1; gdoor.ds = 0;
@@ -227,17 +227,17 @@ export default async function () {
     const sdWas = mods["slow-doors"];
     mods["slow-doors"] = { active: true, api: { doorPieces: () => null } };
     Hooks.callAll("updateWall", gdoor, { flags: {} });
-    await until(() => M._test.currentMurals().some(e => e.wall === "gd"));
-    const gdRegions = () => M._test.glassRegions().filter(r => String(r.id).startsWith("gd"));
+    await until(() => M.currentMurals().some(e => e.wall === "gd"));
+    const gdRegions = () => M.glassRegions().filter(r => String(r.id).startsWith("gd"));
     check("glass view: a Slow Doors door, no handshake: left to Slow Doors (no double tint)", gdRegions().length === 0);
     mods["slow-doors"].api.leavesGlassViewToMurals = true;
-    check("glass view: Slow Doors' handshake: murals draw it", gdRegions().length >= 1, JSON.stringify(M._test.glassRegions().map(r => r.id)));
+    check("glass view: Slow Doors' handshake: murals draw it", gdRegions().length >= 1, JSON.stringify(M.glassRegions().map(r => r.id)));
     mods["slow-doors"] = sdWas;
     check("glass view: without Slow Doors, a door's glass view is murals'", gdRegions().length >= 1);
     walls.splice(walls.findIndex(w => w.document === gdoor), 1);
     // No viewer (a GM with nothing selected): no view.
     canvas.tokens.controlled = [];
-    check("glass view: no viewer, none", M._test.glassRegions().length === 0);
+    check("glass view: no viewer, none", M.glassRegions().length === 0);
     walls.splice(walls.findIndex(w => w.document === pane), 1);
     walls.splice(walls.findIndex(w => w.document === gw), 1);
     edges.delete(gw.edge.id);
@@ -283,7 +283,7 @@ export default async function () {
     const inv = gform.querySelector('[name="flags.penumbra-wall-murals.mural.alphaInvert"]');
     inv.checked = true; inv.dispatchEvent(new Event("change", { bubbles: true }));
     await sleep(60);
-    check("sheet: Invert saves as a box", inv.type === "checkbox" && M._test.currentMurals?.() !== undefined);
+    check("sheet: Invert saves as a box", inv.type === "checkbox" && M.currentMurals() !== undefined);
     const rip = box("ripple");
     rip.value = "0.5"; rip.dispatchEvent(new Event("change", { bubbles: true }));
     check("sheet: Ripple 0.5 typed saves 0.5", gform.querySelector('[name="flags.penumbra-wall-murals.mural.ripple"]').value === "0.5");

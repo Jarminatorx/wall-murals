@@ -11,7 +11,7 @@ import { savedMural } from "../host/flags.js";
 import { doorOf, isDoor } from "./doors/pieces.js";
 import { placedLook } from "./effective-look.js";
 import { heightOfPicture, wallHeights, wallLength } from "./heights.js";
-import { dropOldPatterns, keepOnly, onImageReady, readyCopy } from "./images/copies.js";
+import { dropOldPatterns, keepOnly, readyCopy } from "./images/copies.js";
 import { pictureSize } from "./images/textures.js";
 import { motionsOf, pose } from "./motion.js";
 import { quality } from "./quality.js";
@@ -23,7 +23,6 @@ const deleted = new Set();
 let list = [], stale = true;
 
 export const markStale = () => { stale = true; };
-onImageReady(markStale);
 
 /** `values` null: back to the wall's saved flags. Returns whether anything changed. */
 export function previewMural(id, values) {
@@ -191,5 +190,3 @@ export function closeScene() {
   list = [];
   markStale();
 }
-
-export const _test = { previews, show: entries => { list = entries; } };

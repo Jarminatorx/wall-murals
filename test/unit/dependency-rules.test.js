@@ -16,7 +16,7 @@ describe("the runtime files and the dependency rules of docs/architecture.md", (
 });
 
 describe("the rule checker", () => {
-  const clean = { layers: [], coreGlobals: [], features: [], moduleIds: {}, wraps: {}, rawFlags: {}, panelKit: [], cycles: [] };
+  const clean = { layers: [], coreGlobals: [], features: [], moduleIds: {}, wraps: {}, rawFlags: {}, panelKit: [], cycles: [], hooks: {} };
   const breaches = sources => findBreaches({ "core/look.js": "", "host/canvas.js": "", "murals/list.js": "", ...sources });
 
   it("accepts imports that run downward, and each module's id in its own file", () => {
@@ -29,6 +29,8 @@ describe("the rule checker", () => {
       "host/penumbra.js": 'game.modules.get("penumbra"); game.settings.get("penumbra", "general.quality");',
       "host/heights.js": 'game.modules.get("wall-profile");',
       "host/slow-doors.js": 'game.modules.get("slow-doors");',
+      "host/hook-table.js": 'Hooks.once("init", () => {});',
+      "murals/doors.js": 'Hooks.callAll("penumbraWallMurals.glassChanged");',
       "host/wrap.js": 'libWrapper.register(); game.modules.get("lib-wrapper");',
       "host/flags.js": 'export const read = (doc, key) => doc.flags?.[MODULE_ID]?.[key];'
     })).toEqual(clean);
@@ -87,6 +89,11 @@ describe("the rule checker", () => {
       "host/b.js": 'import "./c.js";',
       "host/c.js": 'import "./a.js"; import "./canvas.js";'
     }).cycles).toEqual(["host/a.js <-> host/b.js <-> host/c.js"]);
+  });
+
+  it("rule 9: a hook listened to outside host/hook-table.js, counted per file", () => {
+    expect(breaches({ "features/motion.js": 'const id = Hooks.on("canvasPan", pan); Hooks.off("canvasPan", id); Hooks.callAll("panned");' }).hooks)
+      .toEqual({ "features/motion.js": 2 });
   });
 
   it("refuses a directory that is no layer", () => {

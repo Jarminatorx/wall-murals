@@ -50,7 +50,7 @@ export default async function () {
     // The canvas: the GM's client saves the wall's top, and again when the wall is dragged longer.
     const ups = [];
     hdoc.update = u => { ups.push(u); hdoc.flags["wall-profile"].top = u["flags.wall-profile.top"]; return Promise.resolve(hdoc); };
-    M._test.syncImageTop(hdoc);
+    M.syncImageTop(hdoc);
     check("0.26 canvas: Wall Top written from the image", ups.length === 1 && ups[0]["flags.wall-profile.top"] === 12, JSON.stringify(ups));
     hdoc.c = [0, 0, 600, 0];
     Hooks.callAll("updateWall", hdoc, { c: hdoc.c });
@@ -60,7 +60,7 @@ export default async function () {
     game.user.isGM = false; hdoc.c = [0, 0, 800, 0]; Hooks.callAll("updateWall", hdoc, { c: hdoc.c });
     check("0.26 canvas: a player's client writes nothing", ups.length === 2, ups.length);
     game.user.isGM = true;
-    hdoc.flags["penumbra-wall-murals"].mural.fit = "stretch"; M._test.syncImageTop(hdoc);
+    hdoc.flags["penumbra-wall-murals"].mural.fit = "stretch"; M.syncImageTop(hdoc);
     check("0.26 canvas: another Fit leaves Wall Top alone", ups.length === 2, ups.length);
   }
 

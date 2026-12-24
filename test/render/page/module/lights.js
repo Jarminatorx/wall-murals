@@ -2,28 +2,28 @@ import { start, addWall } from "./start.js";
 
 export default async function () {
   const { M, out, check, image, walls, wallDoc, mural, P, lights, make, lamp, at, flushAll } = await start();
-  check("api", !!game.modules.get("penumbra-wall-murals").api?.diagnose);
-  const st = M._test.stateOf(lamp);
+  check("api", !!game.modules.get("penumbra-wall-murals").api?.debug.diagnose);
+  const st = M.stateOf(lamp);
   check("lamp: mask on, handed to Penumbra", st?.on && !!st.rt && window.__shadeOf(lamp)?.texture === st.rt);
   check("lamp: rig", M.rigFor(lamp).z === 15 * 20 && M.rigFor(lamp).floor === 0);
   // 0.15.0: masks are drawn before Penumbra's soft shadows compose them (LOW + 1): ours at LOW + 2 (a moving light flickered).
-  { const { flush } = await import("/scripts/murals.js"); let l = canvas.app.ticker._head?.next, pr = null; while (l) { if (l.fn === flush) pr = l.priority; l = l.next; }
+  { const { flush } = await import("/scripts/features/light-masks/index.js"); let l = canvas.app.ticker._head?.next, pr = null; while (l) { if (l.fn === flush) pr = l.priority; l = l.next; }
     check("ticker: masks drawn at LOW + 2, before Penumbra's soft shadows (LOW + 1)", pr === PIXI.UPDATE_PRIORITY.LOW + 2, pr); }
   check("lamp: shadow behind the opaque part", at(lamp, 560, 540)[0] < 10, at(lamp, 560, 540));
   check("lamp: light through the clear quarter", at(lamp, 330, 540)[0] > 245, at(lamp, 330, 540));
   check("lamp: lit in front", at(lamp, 500, 450)[0] > 245);
 
   // Unchanged: kept, not redrawn.
-  const draws = M._test.stats.draws;
+  const draws = M.stats.draws;
   lamp.initialize({ ...lamp.data }); M.flush();
-  check("unchanged: kept", M._test.stats.draws === draws && M._test.stats.kept > 0);
+  check("unchanged: kept", M.stats.draws === draws && M.stats.kept > 0);
 
   // Lights that don't get a mask.
   const far = make("far", { x: 1800, y: 100, dim: 200, elevation: 10 }, { document: { documentName: "AmbientLight", elevation: 10 } });
   const wallless = make("wallless", { x: 500, y: 300, dim: 800, elevation: 10, walls: false });
   M.flush();
   for (const [n, s] of [["out of reach", far], ["walls off", wallless]]) {
-    check(`${n}: no mask`, !window.__shadeOf(s) && !M._test.stateOf(s)?.rt);
+    check(`${n}: no mask`, !window.__shadeOf(s) && !M.stateOf(s)?.rt);
   }
 
   const floorLamp = make("floor", { x: 500, y: 300, dim: 800 }, { document: { documentName: "AmbientLight", elevation: 0 } });
@@ -46,7 +46,7 @@ export default async function () {
   for (let i = 0; i < 12; i++) M.flush();   // past the 4 ms budget a light waits for the next flush
   const softAt = at(dir, 560, 700)[0];
   check("bulb: the shadow's edge goes soft (its middle half lit), its heart and the light beyond as before", softAt > 60 && softAt < 200 && at(dir, 560, 640)[0] < 10 && at(dir, 560, 740)[0] > 245, `hard ${hardAt} soft ${softAt} ${at(dir, 560, 640)} ${at(dir, 560, 740)}`);
-  check("bulb: the image has its blurred copies", !!M._test.currentMurals().find(e => e.id === "w1")?.texture.penumbraBlur?.texture);
+  check("bulb: the image has its blurred copies", !!M.currentMurals().find(e => e.id === "w1")?.texture.penumbraBlur?.texture);
   delete sun.reading.bulb;
   delete lamp.object.reading;
   game.modules.get("penumbra-wall-murals").api.refresh();
@@ -67,8 +67,8 @@ export default async function () {
   addWall(walls, bad);
   Hooks.callAll("createWall", bad);
   M.flush();
-  await Promise.all([...M._test.images.values()].map(e => e.promise));
-  check("missing image: an error, skipped", [...M._test.images.values()].find(e => e.src === "http://t/missing.png")?.error && !M._test.currentMurals().some(e => e.id === "w2"));
+  await Promise.all([...M.images.values()].map(e => e.promise));
+  check("missing image: an error, skipped", [...M.images.values()].find(e => e.src === "http://t/missing.png")?.error && !M.currentMurals().some(e => e.id === "w2"));
   // No top of its own: the world's Mural height.
   check("no top: world height (0.9.0: the mural's own Height is gone; default 20)", M.wallHeights(bad).top === 20 && M.wallHeights({ flags: { "penumbra-wall-murals": { mural: { image: "x", height: 4 } } } }).top === 20);
 
@@ -77,13 +77,13 @@ export default async function () {
   Hooks.callAll("penumbraQuality", 1);
   M.flush();
   await new Promise(r => setTimeout(r, 60)); M.flush();
-  const q1 = M._test.stateOf(lamp);
+  const q1 = M.stateOf(lamp);
   check("quality 1: coarser masks (4 px texels at least)", q1.layout.texel >= 4, q1.layout.texel);
-  check("quality 1: a 256 px image copy", [...M._test.images.values()].some(e => e.src === image && e.max === 256));
+  check("quality 1: a 256 px image copy", [...M.images.values()].some(e => e.src === image && e.max === 256));
   window.__quality = 5;
   Hooks.callAll("penumbraQuality", 5);
   M.flush(); await new Promise(r => setTimeout(r, 60)); M.flush();
-  check("quality 5: finest masks", M._test.stateOf(lamp).layout.texel <= 2, M._test.stateOf(lamp).layout.texel);
+  check("quality 5: finest masks", M.stateOf(lamp).layout.texel <= 2, M.stateOf(lamp).layout.texel);
   window.__quality = 3;
   Hooks.callAll("penumbraQuality", 3); M.flush();
 
@@ -98,7 +98,7 @@ export default async function () {
     card.flags["penumbra-wall-murals"].mural.face = true;
     Hooks.callAll("updateWall", card, { flags: card.flags }); flushAll();
     check("face on: turned to the lamp, its shadow behind it", at(side, 1000, 700)[0] < 30, at(side, 1000, 700));
-    const e = () => M._test.currentMurals().find(x => x.id === "f1");
+    const e = () => M.currentMurals().find(x => x.id === "f1");
     check("face: the wall itself stays as it is (each light turns its own copy)", e().face === true && e().mural.ay === 700 && e().mural.by === 700);
     // Height from the image: the mock image is 2 : 1, the card 200 px (10 ft) long: 5 ft tall, whatever its wall's top.
     card.flags["penumbra-wall-murals"].mural.fit = "height";
@@ -106,16 +106,16 @@ export default async function () {
     Hooks.callAll("updateWall", card, { flags: card.flags }); flushAll();
     check("height from image: 10 ft long, a 2 : 1 image, 5 ft tall", Math.abs(e().mural.top - 100) < 1e-6 && e().mural.bottom === 0, e().mural.top);
     // The cost guard (0.9.0): always full Quality; while changing, at most one draw per motionMs, the last one later.
-    M._test.pacing.on = true;
+    M.pacing.on = true;
     game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();   // earlier steps settled first: the baseline is this test's own change only
     await new Promise(r => setTimeout(r, 120));
-    const st = M._test.stateOf(side), draws0 = M._test.stats.draws, paced0 = M._test.stats.paced;
+    const st = M.stateOf(side), draws0 = M.stats.draws, paced0 = M.stats.paced;
     side.data.x = 1690; game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
     side.data.x = 1680; game.modules.get("penumbra-wall-murals").api.refresh(); flushAll();
-    check("cost guard: a second change within motionMs waits (paced), drawn once", M._test.stats.draws === draws0 + 1 && M._test.stats.paced > paced0, `${M._test.stats.draws - draws0} ${M._test.stats.paced - paced0}`);
+    check("cost guard: a second change within motionMs waits (paced), drawn once", M.stats.draws === draws0 + 1 && M.stats.paced > paced0, `${M.stats.draws - draws0} ${M.stats.paced - paced0}`);
     await new Promise(r => setTimeout(r, 160)); flushAll();
-    check("cost guard: the last change drawn a moment later, at full Quality", M._test.stats.draws === draws0 + 2, `${M._test.stats.draws - draws0}`);
-    M._test.pacing.on = false;
+    check("cost guard: the last change drawn a moment later, at full Quality", M.stats.draws === draws0 + 2, `${M.stats.draws - draws0}`);
+    M.pacing.on = false;
   }
 
   // ---- 0.11.0: placement after Slow Doors, the Penumbra hook, culling, the moving card, glassChanged ----
@@ -163,7 +163,7 @@ export default async function () {
     Hooks.on("penumbraWallMurals.maskChanged", onMask);
     const api = game.modules.get("penumbra-wall-murals").api;
     const m = api.shadowMaskFor(lamp);
-    check("hook: shadowMaskFor gives the mask, its world rect and format", m && m.texture === M._test.stateOf(lamp).rt && m.rect.length === 4 && m.format === "penumbra-mural-v1", JSON.stringify(m && { r: Array.from(m.rect), f: m.format }));
+    check("hook: shadowMaskFor gives the mask, its world rect and format", m && m.texture === M.stateOf(lamp).rt && m.rect.length === 4 && m.format === "penumbra-mural-v1", JSON.stringify(m && { r: Array.from(m.rect), f: m.format }));
     check("hook: no mask, null", api.shadowMaskFor({}) === null);
     mural.flags["penumbra-wall-murals"].mural.alphaGain = 0.4;
     Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
@@ -186,29 +186,29 @@ export default async function () {
     Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
     canvas.app = viewApp;
     canvas.stage.pivot = { x: 50000, y: 50000 };
-    const c0 = M._test.stats.culled;
-    M._test.run.last = 0; M._test.swayTick();
-    check("cull: lights out of view skipped", M._test.stats.culled > c0, M._test.stats.culled - c0);
+    const c0 = M.stats.culled;
+    M.run.last = 0; M.tick();
+    check("cull: lights out of view skipped", M.stats.culled > c0, M.stats.culled - c0);
     canvas.stage.pivot = { x: 500, y: 500 };
-    const c1 = M._test.stats.culled;
-    M._test.run.last = 0; M._test.swayTick();
-    check("cull: in view, redrawn", M._test.stats.culled === c1);
+    const c1 = M.stats.culled;
+    M.run.last = 0; M.tick();
+    check("cull: in view, redrawn", M.stats.culled === c1);
     // 0.17.1: a directional light's mask covers the view (snapped), not the scene; a pan draws it again.
     {
       const dirSrc = canvas.effects.lightSources.get("dir");
       canvas.app = { ...realApp, renderer: Object.create(realApp.renderer, { screen: { value: { width: 400, height: 400 } } }) };
       Hooks.callAll("canvasPan"); flushAll();
-      const st = M._test.stateOf(dirSrc), r0 = st?.layout?.rect;
+      const st = M.stateOf(dirSrc), r0 = st?.layout?.rect;
       check("directional: the mask within the view (snapped), not the whole scene", st?.on && r0[0] >= 256 && r0[0] + r0[2] <= 768 && r0[1] + r0[3] <= 768, String(r0));
       canvas.stage.pivot = { x: 505, y: 495 };   // within one snap step (64 px here)
       Hooks.callAll("canvasPan"); flushAll();
-      check("directional: a small pan keeps the mask", String(M._test.stateOf(dirSrc).layout.rect) === String(r0), `${M._test.stateOf(dirSrc).layout.rect} ${H.viewRect(0.15)}`);
+      check("directional: a small pan keeps the mask", String(M.stateOf(dirSrc).layout.rect) === String(r0), `${M.stateOf(dirSrc).layout.rect} ${H.viewRect(0.15)}`);
       canvas.stage.pivot = { x: 1800, y: 1300 };
       Hooks.callAll("canvasPan"); flushAll();
-      check("directional: panned away from the murals, off", !M._test.stateOf(dirSrc).on);
+      check("directional: panned away from the murals, off", !M.stateOf(dirSrc).on);
       canvas.stage.pivot = { x: 500, y: 500 };
       Hooks.callAll("canvasPan"); flushAll();
-      check("directional: back, on again", M._test.stateOf(dirSrc).on && String(M._test.stateOf(dirSrc).layout.rect) === String(r0));
+      check("directional: back, on again", M.stateOf(dirSrc).on && String(M.stateOf(dirSrc).layout.rect) === String(r0));
       canvas.app = viewApp;
     }
     canvas.app = realApp; canvas.stage = stageWas;
@@ -243,7 +243,7 @@ export default async function () {
     const L1 = { id: "L1" }, L2 = { id: "L2" }, levelWas = canvas.level;
     // The lamp on level 1, the main mural on level 2 only: no shadow; back on every level: the shadow.
     // No shadow: the mask off (no murals for this light) or clear there.
-    const shade = () => (M._test.stateOf(lamp).on ? at(lamp, 500, 560)[0] : 255);
+    const shade = () => (M.stateOf(lamp).on ? at(lamp, 500, 560)[0] : 255);
     const before = shade();
     lamp.level = L1; mural.levels = new Set(["L2"]);
     Hooks.callAll("updateWall", mural, { levels: mural.levels }); flushAll();
@@ -282,6 +282,6 @@ export default async function () {
 
   // Tear down: masks freed.
   Hooks.callAll("canvasTearDown");
-  check("tear down: masks freed", !M._test.stateOf(lamp).rt);
+  check("tear down: masks freed", !M.stateOf(lamp).rt);
   return out;
 }
