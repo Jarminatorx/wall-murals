@@ -40,7 +40,7 @@ A mural is a picture on a wall, treated as an object in 3D. A ray from a floor p
 
 | Reader | Names |
 |---|---|
-| Slow Doors | `tintsLight`, `coversDoorSight`, `drawsDoorSight`; `glassParts`, which Murals no longer offers, and whose absence Slow Doors reads as "bars", the answer it had before; the hooks `glassChanged` and `doorSightChanged` |
+| Slow Doors | `tintsLight`, `coversDoorSight`, `drawsDoorSight`; the hooks `glassChanged` and `doorSightChanged` |
 | Wall Profile | `coversDoorSight`, `castsEyeShadow` |
 | Penumbra | None. `provideShade` in its mask service waits for Murals, and Penumbra's API does not offer it yet |
 
@@ -167,7 +167,7 @@ Step 11 set these names. Penumbra owns the texel format `penumbra-mural-v1`, whi
 
 Slow Doors and Wall Profile read the new id alone, each under "Unreleased" in its changelog. Slow Doors dropped `legacyTintsLight`, which read the flags of murals before 0.10.0. The changelog of step 12 names the versions that work together, once those two have their numbers.
 
-Slow Doors still asks for `glassParts`, which no Murals offers. Its "gaps" branch (`glassGaps` in `core/shape.js`) never runs. It stays until Jar answers the question on glass in the gaps, under "Open decisions".
+Glass stays removed, as Mark confirmed on 2026-12-24. It let each wall choose "Bars are glass" or "Gaps are glass", and tinted a picture's bars or its empty gaps. A picture now needs part see-through colour where it should tint. Slow Doors' `glassParts` and its "gaps" branch are gone too.
 
 ### Behaviour after step 0b
 
@@ -265,7 +265,6 @@ For Jeremy's notes.
 | Question | For | Recommendation |
 |---|---|---|
 | How high is a lamp that sits on the floor? Murals says 10 ft by a world setting; Penumbra treats the walls as endless | Jar | Keep the setting. From floor level a picture would cast its lowest row alone |
-| Should a setting fill the gaps of a picture of bars with tinted glass? Version 0.46.0 dropped the Glass setting "for now, to come back as a way to fill the gaps", and step 1 removed the code it left. Today the picture itself needs part see-through colour in its gaps | Jar | If yes, a new "fill the gaps" setting in Murals, which tells Slow Doors to keep a door's bars solid. If no, `glassParts` and `glassGaps` leave Slow Doors |
 | Which licence, and which author name in `module.json`? | Jar | |
 
 ## Part 5: Findings
