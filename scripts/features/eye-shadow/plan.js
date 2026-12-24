@@ -65,18 +65,15 @@ function eyeSig({ er, items }, several) {
 }
 
 /**
- * What to draw now: { eyes: [{ er, items }], items, layout, key, pending }, or null for nothing. `items` holds every eye's,
- * and `pending` counts the murals whose image is still loading; { pending } alone says that none has loaded yet.
+ * What to draw now: { eyes: [{ er, items }], items, layout, key }, or null for nothing. `items` holds every eye's.
  * `bound` (world px) replaces the view, for the fog's commit.
  */
 export function plan({ bound = null } = {}) {
   const ers = eyeRigs();
   if (!ers.length) return null;
-  const copies = sightMurals().map(({ e, src }) => ({ e, src, copy: eyeCopy(src) }));
-  const pending = copies.filter(({ copy }) => !copy.texture && !copy.error).length;
-  const murals = copies.filter(({ copy }) => copy.texture).map(({ e, src, copy }) => ({ e, src, texture: copy.texture }));
+  const murals = sightMurals().map(({ e, src }) => ({ e, src, texture: eyeCopy(src).texture })).filter(({ texture }) => texture);
   const eyes = ers.map(er => ({ er, items: itemsFor(er, murals) })), items = eyes.flatMap(eye => eye.items);
-  if (!items.length) return pending ? { pending } : null;
+  if (!items.length) return null;
   const within = overlapOf(sceneRect(), bound ?? snappedView());
   if (!within) return null;
   const footprints = items.map(item => item.footprint);
@@ -87,5 +84,5 @@ export function plan({ bound = null } = {}) {
   if (!layout) return null;
   const sigs = eyes.map(eye => eyeSig(eye, eyes.length > 1));
   const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|b${Math.round(outlineBlur(layout) * 2) / 2}`;
-  return { eyes, items, layout, key, pending };
+  return { eyes, items, layout, key };
 }

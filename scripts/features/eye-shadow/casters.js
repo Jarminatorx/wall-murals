@@ -1,4 +1,5 @@
 import { faceLight } from "../../core/shadow/mural.js";
+import { viewedWalls } from "../../host/canvas.js";
 import { slowDoorsRuns } from "../../host/slow-doors.js";
 import { isDoor } from "../../murals/doors/pieces.js";
 import { imageFor } from "../../murals/images/copies.js";
@@ -10,11 +11,24 @@ export const EYE_IMAGE = 1024;
 
 export const eyeCopy = src => imageFor(src, EYE_IMAGE);
 
-/** Whether the eye shadow has the picture it draws the wall's mural from; `onLoad` runs once one under way has loaded. */
-export function hasPicture(doc, onLoad) {
+/** The picture the eye shadow draws the wall's mural from: "ready", "loading" or "failed". `onLoad` runs once a load under way ends. */
+export function pictureState(doc, onLoad) {
   const { texture, error, promise } = eyeCopy(imageSrc(doc));
-  if (!texture && !error) promise.then(onLoad);
-  return !!texture;
+  if (texture) return "ready";
+  if (error) return "failed";
+  if (onLoad) promise.then(onLoad);
+  return "loading";
+}
+
+/**
+ * The loads that a fog commit must wait for: flat-sight.js shuts a wall while its picture loads, but Slow Doors stops sight
+ * at a door by the door's own Sight alone. Looks at every wall, so it is for a commit and not for each frame.
+ */
+export function loadingDoors() {
+  if (!slowDoorsRuns()) return [];
+  return viewedWalls()
+    .filter(doc => isDoor(doc) && doc.sight !== CONST.WALL_SENSE_TYPES.NORMAL && sightFromImage(doc) && imageSrc(doc))
+    .map(doc => eyeCopy(imageSrc(doc))).filter(({ texture, error }) => !texture && !error).map(({ promise }) => promise);
 }
 
 /** The listed murals that sight passes by their picture, each with its picture's src. A door casts an eye shadow only from the pieces Slow Doors gives. */

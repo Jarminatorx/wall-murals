@@ -44,7 +44,8 @@ function clearestPart(doc, onLoad) {
   if (fill <= SEE_THROUGH) return fill;
   const { image: max } = quality(), copy = readyCopy(src, max);
   if (copy) return Math.min(fill, clearestTexel(src, look, copy.pixels));
-  if (onLoad) imageFor(src, max).promise.then(onLoad);
+  const { error, promise } = imageFor(src, max);
+  if (onLoad && !error) promise.then(onLoad);
   return null;
 }
 

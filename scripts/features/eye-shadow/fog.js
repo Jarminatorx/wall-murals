@@ -6,6 +6,7 @@ import { sceneRect } from "../../host/canvas.js";
 import { alive, dropTarget, sizedTarget, unitQuad } from "../../host/gpu.js";
 import { frostHides } from "../../host/settings.js";
 import { wrapPath } from "../../host/wrap.js";
+import { loadingDoors } from "./casters.js";
 import { active } from "./eyes.js";
 import { stats, switches } from "./instruments.js";
 import { paintEyes } from "./paint.js";
@@ -15,7 +16,7 @@ import { plan } from "./plan.js";
 // that container as its last child, and a filter isolates the container so the mask scales only the vision being committed.
 export const fog = { rt: null, layout: null, key: null };
 const parts = { node: null, isolate: null, hold: null };
-let drawn = false;
+let drawn = false, waiting = false;
 
 /** For the fog only: where Frost × density is above the threshold, the shader counts the texel as solid (uFogCut). */
 function fogLook(mural, threshold) {
@@ -27,7 +28,7 @@ function fogLook(mural, threshold) {
 function fogMask() {
   const { x, y, width, height } = canvas.visibility.vision.getLocalBounds();
   const p = plan({ bound: width > 0 && height > 0 ? [x, y, width, height] : sceneRect() });
-  if (!p?.items) return p;
+  if (!p) return null;
   const threshold = frostHides(), key = `${p.key}|fz${threshold}`;
   if (key === fog.key && alive(fog.rt)) return p;
   const eyes = p.eyes.map(({ er, items }) => ({ er, items: items.map(item => ({ ...item, mural: fogLook(item.mural, threshold) })) }));
@@ -60,17 +61,28 @@ function fogNode() {
   return parts.node;
 }
 
+/** Fades the vision out so that this commit records nothing, and asks for another once the pictures have loaded or failed. */
+function holdCommit(vision, loads) {
+  parts.hold ??= new PIXI.AlphaFilter(0);
+  vision.filters = [...(vision.filters ?? []), parts.hold];
+  stats.fogHeld++;
+  if (waiting) return;
+  waiting = true;
+  Promise.all(loads).then(() => {
+    waiting = false;
+    if (canvas.ready) canvas.perception.update({ refreshVision: true });
+  });
+}
+
 /** Fits the vision out for one commit. */
 function joinCommit(vision) {
-  const p = switches.fog && active() ? fogMask() : null;
-  if (!p) return;
-  if (!p.items) {
-    // While a mural's image loads, the vision fades out so this commit records nothing; Foundry commits again as vision changes.
-    parts.hold ??= new PIXI.AlphaFilter(0);
-    vision.filters = [...(vision.filters ?? []), parts.hold];
-    stats.fogHeld++;
+  if (!switches.fog || !active()) return;
+  const loads = loadingDoors();
+  if (loads.length) {
+    holdCommit(vision, loads);
     return;
   }
+  if (!fogMask()) return;
   const node = fogNode();
   parts.isolate ??= new PIXI.AlphaFilter(1);
   vision.filters = [...(vision.filters ?? []), parts.isolate];
@@ -105,5 +117,6 @@ export function installFog() {
 export function freeFog() {
   parts.node?.destroy();
   Object.assign(parts, { node: null, isolate: null, hold: null });
+  waiting = false;
   Object.assign(fog, { rt: dropTarget(fog.rt), layout: null, key: null });
 }

@@ -21,7 +21,7 @@ import { plan } from "./plan.js";
 import { probeDoor, sampleDoor } from "./probe.js";
 import { timeEyeShadow } from "./timing.js";
 
-export { EYE_IMAGE, hasPicture } from "./casters.js";
+export { EYE_IMAGE, pictureState } from "./casters.js";
 
 let onActiveChange = () => {};
 let wasActive = false;
@@ -45,7 +45,7 @@ function step() {
     onActiveChange();
   }
   const p = running ? timed("plan", plan) : null;
-  if (!p?.items) {
+  if (!p) {
     tellDoors(running);
     rest();
     return;

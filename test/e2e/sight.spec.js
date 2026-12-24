@@ -73,13 +73,13 @@ test("a mural that lets nothing by leaves its wall to stop sight and light itsel
   await expect.poll(own).toEqual([0, 0, 0]);
 });
 
-/** Runs `check(release)` with slow-picture.png, the half picture, held at its second request: a mural is read at several sizes, each with a request of its own. */
-async function withSlowPicture(page, check) {
+/** Runs `check(release)` with slow-picture.png, the half picture, held after its first `loaded` requests: a mural is read at several sizes, each with a request of its own. */
+async function withSlowPicture(page, check, { loaded = 1 } = {}) {
   const body = Buffer.from((await halfPicture(page)).split(",")[1], "base64");
   let release, asked = 0;
   const held = new Promise(resolve => { release = resolve; });
   await page.route("**/slow-picture.png", async route => {
-    if (asked++) await held;
+    if (asked++ >= loaded) await held;
     await route.fulfill({ body, contentType: "image/png", headers: { "cache-control": "no-store" } });
   });
   try { await check(release); }
@@ -120,6 +120,171 @@ test("a new picture on a mural in view shows no floor behind it while it loads",
     expect(await isExplored(gmPage, 550, 300)).toBe(false);
   });
 });
+
+const BEHIND_SOLID = [550, 300], BEHIND_CLEAR = [850, 300], VIEWER_SIDE = [700, 700];
+const updateWall = (page, changes) => page.evaluate(changes => canvas.walls.placeables[0].document.update(changes), changes);
+
+/** Refreshes vision every frame, as while a token walks. Without `sweep`, the lines of sight stay as they were. */
+const refreshVision = (page, { sweep = true } = {}) => page.evaluate(async sweep => {
+  for (let i = 0; i < 40; i++) {
+    canvas.perception.update({ initializeVision: sweep, refreshVision: true });
+    await new Promise(requestAnimationFrame);
+  }
+}, sweep);
+
+for (const loaded of [0, 1]) {
+  test(`a wall with Sight None shows nothing behind its mural while the picture loads, ${loaded} of its sizes there`, async ({ gmPage, moduleId }) => {
+    await withSlowPicture(gmPage, async release => {
+      await updateWall(gmPage, { sight: 0, [`flags.${moduleId}.mural.image`]: "slow-picture.png" });
+      await controlToken(gmPage, "viewer");
+      await refreshVision(gmPage);
+      await expect.poll(() => isExplored(gmPage, ...VIEWER_SIDE)).toBe(true);
+      expect(await visibleTokens(gmPage)).toEqual(["viewer"]);
+      expect(await isExplored(gmPage, ...BEHIND_SOLID)).toBe(false);
+      release();
+      await expect.poll(() => isExplored(gmPage, ...BEHIND_CLEAR)).toBe(true);
+      await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "viewer"]);
+      expect(await isExplored(gmPage, ...BEHIND_SOLID)).toBe(false);
+    }, { loaded });
+  });
+}
+
+test("a mural that has loaded does not let fog record the floor behind one that has not", async ({ gmPage, moduleId }) => {
+  const glass = await plainPicture(gmPage, "#ff000040");
+  await withSlowPicture(gmPage, async release => {
+    await updateWall(gmPage, { sight: 0, [`flags.${moduleId}.mural.image`]: "slow-picture.png" });
+    await gmPage.evaluate(([id, image]) => canvas.scene.createEmbeddedDocuments("Wall", [{ c: [400, 600, 1000, 600], sight: 0, flags: { [id]: { mural: { image, sight: "image" } } } }]), [moduleId, glass]);
+    await controlToken(gmPage, "viewer");
+    await expect.poll(async () => (await diagnose(gmPage, moduleId)).eyeShadow.on).toBe(true);
+    await refreshVision(gmPage);
+    await gmPage.waitForTimeout(500);
+    expect(await isExplored(gmPage, ...BEHIND_SOLID)).toBe(false);
+    release();
+    await expect.poll(() => isExplored(gmPage, ...BEHIND_CLEAR)).toBe(true);
+    expect(await isExplored(gmPage, ...BEHIND_SOLID)).toBe(false);
+  });
+});
+
+for (const door of [0, 1]) {
+  for (const sight of [0, 20]) {
+    test(`fog keeps to the lines of sight of a ${door ? "door" : "wall"} with Sight ${sight ? "Normal" : "None"} whose picture has just changed`, async ({ gmPage, moduleId }) => {
+      await updateWall(gmPage, { door, sight });
+      await controlToken(gmPage, "viewer");
+      await expect.poll(() => isExplored(gmPage, ...BEHIND_CLEAR)).toBe(true);
+      await withSlowPicture(gmPage, async () => {
+        await Promise.all([updateWall(gmPage, { [`flags.${moduleId}.mural.image`]: "slow-picture.png" }), refreshVision(gmPage, { sweep: false })]);
+        await gmPage.waitForTimeout(500);
+        expect(await isExplored(gmPage, ...BEHIND_SOLID)).toBe(false);
+      }, { loaded: 0 });
+    });
+  }
+}
+
+test("a wall with Sight None and a picture that lets nothing by hides what is behind it", async ({ gmPage, moduleId }) => {
+  await updateWall(gmPage, { sight: 0, [`flags.${moduleId}.mural.image`]: await plainPicture(gmPage, "#000000") });
+  await controlToken(gmPage, "viewer");
+  await expect.poll(() => isExplored(gmPage, ...VIEWER_SIDE)).toBe(true);
+  await refreshVision(gmPage);
+  await gmPage.waitForTimeout(500);
+  expect(await visibleTokens(gmPage)).toEqual(["viewer"]);
+  expect(await isExplored(gmPage, ...BEHIND_SOLID)).toBe(false);
+});
+
+for (const door of [0, 1]) {
+  test(`a picture that fails to load leaves a ${door ? "door" : "wall"} its own Sight None, and fog records`, async ({ gmPage, moduleId }) => {
+    await updateWall(gmPage, { door, sight: 0, [`flags.${moduleId}.mural.image`]: "no-such-picture.png" });
+    await controlToken(gmPage, "viewer");
+    await expect.poll(() => isExplored(gmPage, ...BEHIND_SOLID)).toBe(true);
+    const built = async () => (await diagnose(gmPage, moduleId)).sight.built;
+    const before = await built();
+    await gmPage.waitForTimeout(300);
+    expect(await built()).toBe(before);
+  });
+}
+
+test("fog waits for the picture of a door with Sight None, then records with no move of the token", async ({ gmPage, moduleId }) => {
+  await withSlowPicture(gmPage, async release => {
+    await updateWall(gmPage, { door: 1, sight: 0, [`flags.${moduleId}.mural.image`]: "slow-picture.png" });
+    await controlToken(gmPage, "viewer");
+    await refreshVision(gmPage);
+    await gmPage.waitForTimeout(500);
+    expect(await isExplored(gmPage, ...VIEWER_SIDE)).toBe(false);
+    release();
+    await expect.poll(() => isExplored(gmPage, ...BEHIND_CLEAR)).toBe(true);
+    expect(await isExplored(gmPage, ...BEHIND_SOLID)).toBe(false);
+  }, { loaded: 0 });
+});
+
+for (const [title, mural] of [["is switched off", { enabled: false }], ["has Sight as the wall", { sight: "wall" }]]) {
+  test(`fog does not wait for the picture of a door's mural that ${title}`, async ({ gmPage, moduleId }) => {
+    await withSlowPicture(gmPage, async () => {
+      await updateWall(gmPage, { door: 1, sight: 0, [`flags.${moduleId}.mural`]: { image: "slow-picture.png", ...mural } });
+      await controlToken(gmPage, "viewer");
+      await expect.poll(() => isExplored(gmPage, ...BEHIND_SOLID)).toBe(true);
+    }, { loaded: 0 });
+  });
+}
+
+/** Turns Slow Doors on or off in the world, and loads the page again. */
+async function setSlowDoors(page, on) {
+  await page.evaluate(on => game.settings.set("core", "moduleConfiguration", { ...game.settings.get("core", "moduleConfiguration"), "slow-doors": on }), on);
+  await page.reload();
+  await page.waitForFunction(on => globalThis.game?.ready && canvas.ready && game.modules.get("slow-doors").active === on, on);
+}
+
+test("without Slow Doors, fog does not wait for the picture of a door, which keeps its own sight", async ({ gmPage, moduleId }) => {
+  await withSlowPicture(gmPage, async () => {
+    await setSlowDoors(gmPage, false);
+    try {
+      await gmPage.evaluate(() => game.scenes.getName("__e2e_wall_murals").view());
+      await updateWall(gmPage, { door: 1, sight: 0, [`flags.${moduleId}.mural.image`]: "slow-picture.png" });
+      await controlToken(gmPage, "viewer");
+      await expect.poll(() => isExplored(gmPage, ...BEHIND_SOLID)).toBe(true);
+    } finally { await setSlowDoors(gmPage, true); }
+  }, { loaded: 0 });
+});
+
+test("fog does not wait for the picture of a door on another level", async ({ gmPage, moduleId }) => {
+  await deleteScenes(gmPage);
+  await withSlowPicture(gmPage, async () => {
+    const ground = "levelground00000", upper = "levelupper000000";
+    await openScene(gmPage, {
+      tokenVision: true,
+      environment: { globalLight: { enabled: true } },
+      levels: [{ _id: ground, name: "Ground", elevation: { bottom: 0, top: 20 } }, { _id: upper, name: "Upper", elevation: { bottom: 20, top: 40 } }],
+      walls: [{ c: [400, 500, 1000, 500], door: 1, sight: 0, levels: [upper], flags: { [moduleId]: { mural: { image: "slow-picture.png", sight: "image" } } } }],
+      tokens: [{ name: "viewer", x: 650, y: 750, level: ground, sight: { enabled: true, range: 1000 } }]
+    });
+    await controlToken(gmPage, "viewer");
+    await expect.poll(() => isExplored(gmPage, ...BEHIND_SOLID)).toBe(true);
+  }, { loaded: 0 });
+});
+
+for (const door of [0, 1]) {
+  test(`a player who loads the page sees and records no floor behind a mural ${door ? "door" : "wall"} with Sight None while its picture loads`, async ({ gmPage, playerPage, moduleId }) => {
+    await deleteScenes(gmPage);
+    await withSlowPicture(playerPage, async release => {
+      await openScene(gmPage, {
+        active: true, ownership: { default: 2 }, tokenVision: true, environment: { globalLight: { enabled: true } },
+        walls: [{ c: [400, 500, 1000, 500], door, sight: 0, flags: { [moduleId]: { mural: { image: "slow-picture.png", sight: "image" } } } }]
+      });
+      await gmPage.evaluate(async () => {
+        const type = game.documentTypes.Actor.find(name => name !== "base");
+        const actor = await Actor.create({ name: "__e2e_viewer", type, ownership: { default: 3 } });
+        await canvas.scene.createEmbeddedDocuments("Token", [{ name: "viewer", actorId: actor.id, x: 650, y: 750, sight: { enabled: true, range: 1000 } }]);
+      });
+      await playerPage.reload();
+      await playerPage.waitForFunction(() => globalThis.canvas?.ready && canvas.tokens.placeables.some(token => token.isOwner && token.vision));
+      await refreshVision(playerPage);
+      await playerPage.waitForTimeout(500);
+      expect(await isExplored(playerPage, ...VIEWER_SIDE)).toBe(!door);
+      expect(await isExplored(playerPage, ...BEHIND_SOLID)).toBe(false);
+      release();
+      await expect.poll(() => isExplored(playerPage, ...BEHIND_CLEAR)).toBe(true);
+      expect(await isExplored(playerPage, ...BEHIND_SOLID)).toBe(false);
+    }, { loaded: 0 }).finally(() => gmPage.evaluate(() => Actor.deleteDocuments(game.actors.filter(actor => actor.name === "__e2e_viewer").map(actor => actor.id))));
+  });
+}
 
 test("with Eye shadows off, frosted glass gives Limited sight, and a mural switched off or deleted leaves no edges", async ({ gmPage, moduleId }) => {
   const added = async () => (await muralEdges(gmPage, moduleId)).added.sort((a, b) => a - b);

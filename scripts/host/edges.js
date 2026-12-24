@@ -25,8 +25,8 @@ export function overrideSense(wallDoc, sense, value) {
     delete own[sense];
     return true;
   }
-  if (held) return false;
-  saved.set(edge, { ...own, [sense]: edge[sense] });
+  if (held && edge[sense] === value) return false;
+  if (!held) saved.set(edge, { ...own, [sense]: edge[sense] });
   edge[sense] = value;
   return true;
 }

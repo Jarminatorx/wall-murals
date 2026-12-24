@@ -34,7 +34,7 @@ A mural is a picture on a wall, treated as an object in 3D. A ray from a floor p
 
 **A light's path.** `murals/list.js` builds the list from walls and door pieces. `updateMask` finds the murals a light reaches and paints a mask, a texture of what gets past in each colour. Penumbra multiplies the light by that mask. `flush` redraws changed masks, about 4 ms a frame.
 
-**A viewer's path.** `features/flat-sight.js` replaces the wall's sight edge with short edges read from the picture at eye level. While the eye shadow runs, it covers the wall in 3D and those edges go. It draws into Foundry's vision mask, tints the view with an overlay and a paint sprite, and takes part in the fog commit.
+**A viewer's path.** `features/flat-sight.js` replaces the wall's sight edge with short edges read from the picture at eye level. While the eye shadow runs, it covers the wall in 3D and those edges go. It draws into Foundry's vision mask, tints the view with an overlay and a paint sprite, and takes part in the fog commit. Until the picture has loaded, the wall's edge stops sight, whatever its own Sight. Slow Doors owns a door's edges, so for a door that lets sight by, `fog.js` holds the commit until the picture has loaded or failed.
 
 **External surface.** Other modules use these names, and macros may use the rest of the API: `refresh`, `shadowMaskFor`, `motion`, `sightOf`, `eyeLevel` and `quality`. `api.debug` holds `diagnose`, `eyeDebug`, `probeDoor`, `saveEyeMask` and `timeEyeShadow`. Each feature lists its own names, and `features/api.js` gathers them.
 
