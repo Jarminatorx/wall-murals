@@ -87,3 +87,15 @@ test("the wall window's sight line takes the wall beside a door's picture as sol
   }, moduleId);
   await expect.poll(kinds).toEqual(["block", "open", "block"]);
 });
+
+test("the eye shadow covers a door with a pattern and no Image", async ({ gmPage, moduleId }) => {
+  const mural = { enabled: true, image: "", source: "pattern", pattern: "bars", sight: "image" };
+  await openScene(gmPage, {
+    tokenVision: true,
+    walls: [{ c: [400, 500, 1000, 500], door: 1, flags: { [moduleId]: { mural } } }],
+    tokens: [{ name: "viewer", x: 650, y: 750, sight: { enabled: true, range: 1000 } }]
+  });
+  await controlToken(gmPage, "viewer");
+  const covered = () => gmPage.evaluate(id => game.modules.get(id).api.coversDoorSight(canvas.walls.placeables[0], canvas.tokens.controlled[0]), moduleId);
+  await expect.poll(covered).toBe(true);
+});

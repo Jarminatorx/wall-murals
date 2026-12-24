@@ -2,7 +2,7 @@ import { faceLight } from "../../core/shadow/mural.js";
 import { slowDoorsRuns } from "../../host/slow-doors.js";
 import { isDoor } from "../../murals/doors/pieces.js";
 import { imageFor } from "../../murals/images/copies.js";
-import { current, imageSrc, muralFlags, sightFromImage } from "../../murals/list.js";
+import { current, imageSrc, sightFromImage } from "../../murals/list.js";
 import { solidSight } from "../../murals/see-through.js";
 
 /** Fixed whatever the Quality setting, so Quality leaves what a token sees unchanged. */
@@ -14,7 +14,7 @@ export const eyeCopy = src => imageFor(src, EYE_IMAGE);
 export function sightMurals() {
   return current()
     // A mural that lets no sight by keeps the plain wall's.
-    .filter(({ doc }) => sightFromImage(doc) && !(isDoor(doc) && !(slowDoorsRuns() && muralFlags(doc).image)) && !solidSight(doc))
+    .filter(({ doc }) => sightFromImage(doc) && !(isDoor(doc) && !slowDoorsRuns()) && !solidSight(doc))
     .map(e => ({ e, src: imageSrc(e.doc) }))
     .filter(({ src }) => src);
 }
