@@ -77,3 +77,5 @@ export const stripPicture = (page, share) => page.evaluate(share => {
   picture.getContext("2d").fillRect(32 * (1 - share), 0, 64 * share, 64);
   return picture.toDataURL("image/png");
 }, share);
+
+export const setSetting = (page, module, key, value) => page.evaluate(([module, key, value]) => game.settings.set(module, key, value), [module, key, value]);

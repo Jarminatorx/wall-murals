@@ -1,5 +1,5 @@
 import { test, expect } from "foundry-test";
-import { openScene, deleteScenes, solidPicture, lightAt, visibleTokens, controlToken } from "../support/scene.js";
+import { openScene, deleteScenes, solidPicture, lightAt, visibleTokens, controlToken, setSetting } from "../support/scene.js";
 
 // A lamp 20 ft up and 200 px from the wall: a 10 ft top throws its shadow 200 px past the wall, a 5 ft bottom lets light in for 67 px.
 const LAMP = { x: 700, y: 700, elevation: 20, config: { dim: 60, bright: 30 } };
@@ -10,8 +10,6 @@ const wallWith = (moduleId, image, bounds, mural = {}) => ({
 });
 
 const wallBounds = page => page.evaluate(() => game.modules.get("wall-profile").api.getWallBounds(canvas.walls.placeables[0]));
-
-const setSetting = (page, module, key, value) => page.evaluate(([module, key, value]) => game.settings.set(module, key, value), [module, key, value]);
 
 test.afterEach(({ gmPage }) => deleteScenes(gmPage));
 
