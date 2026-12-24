@@ -46,7 +46,6 @@ const FLAG_CALLS = new Set(["getFlag", "setFlag", "unsetFlag"]);
 const MODULE_IDS = new RegExp(`(?<![\\w-])(?:${Object.keys(MODULE_HOMES).sort((a, b) => b.length - a.length).join("|")})(?![\\w-])`, "g");
 
 function layerOf(path) {
-  // The files still to be split sit beside murals.js and count as the root until they move.
   if (!path.includes("/")) return "root";
   const top = path.split("/")[0];
   if (!LAYERS.includes(top)) throw new Error(`${path} has no layer: move it under a layer directory`);

@@ -41,8 +41,9 @@ export default async function () {
     delete mural.flags["penumbra-wall-murals"].mural.spin;
     Hooks.callAll("updateWall", mural, { flags: mural.flags }); flushAll();
     // The door's card: Slow Doors' doorway 0–7 ft on a 10 ft wall: the card 7 ft tall, the doorway all of it.
+    const { wallOnCard } = await import("/scripts/ui/card/wall.js");
     mods["slow-doors"] = { active: true, api: { doorPieces: () => ({ state: "closed", open: 0, doorway: { bottom: 0, top: 7 }, pieces: [] }) } };
-    const cs = M._test.cardSizeOf({ id: "dd", door: 1, c: [0, 0, 200, 0], flags: { "wall-profile": { top: 10 } } });
+    const cs = wallOnCard({ id: "dd", door: 1, c: [0, 0, 200, 0], flags: { "wall-profile": { top: 10 } } });
     check("door card: stands to Door Top (7 ft), not Wall Top", cs.height === 7 && cs.band && cs.band.from === 0 && cs.band.to === 1, JSON.stringify(cs));
     delete mods["slow-doors"];
     // The sheet's Motion: Speed (not Period), Spin, Drift, Direction; Drift dimmed while Tile is off.
@@ -62,7 +63,7 @@ export default async function () {
       const fo = document.createElement("form"); fo.innerHTML = `<footer class="form-footer"></footer>`; document.body.append(fo);
       const odoc = { id: "or", c: [0, 0, 300, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 4, ripple: 0.5 } } } };
       Hooks.callAll("renderWallConfig", { document: odoc }, fo);
-      const h = M._test.cardSizeOf(odoc).height, g = Number(canvas.scene?.grid?.distance) || 5;
+      const h = wallOnCard(odoc).height, g = Number(canvas.scene?.grid?.distance) || 5;
       const rs = fo.querySelector('[name="flags.penumbra-wall-murals.mural.rippleSize"]')?.value;
       check("ripple: an old mural's size filled in (its old waves: a third of the wall high)", Number(rs) > 0 && Math.abs(Number(rs) - h / g / 3) < 0.01, `${rs} vs ${h / g / 3}`);
       const nf = document.createElement("form"); nf.innerHTML = `<footer class="form-footer"></footer>`; document.body.append(nf);

@@ -135,13 +135,15 @@ export default async function () {
     sdForm.querySelector(".tagger").after(sdForm.querySelector(".slow-doors-config-fieldset"));
     await new Promise(r => setTimeout(r, 20));
     check("place: Slow Doors moves, ours follows below it", sec.previousElementSibling?.classList.contains("slow-doors-config-fieldset"), sec.previousElementSibling?.className);
-    const P = (await import("/scripts/wall-sheet.js"))._test.placeSection;
     sdForm.querySelector(".slow-doors-config-fieldset").remove();
-    check("place: without Slow Doors, after core's Door Animation", P(sdForm, sec) === "door-animation" && sec.previousElementSibling?.classList.contains("core-anim"));
+    await new Promise(r => setTimeout(r, 20));
+    check("place: without Slow Doors, after core's Door Animation", sec.previousElementSibling?.classList.contains("core-anim"));
     sdForm.querySelector(".core-anim").remove();
-    check("place: no door animation, under the heights", P(sdForm, sec) === "heights" && sec.previousElementSibling?.classList.contains("wh"));
+    await new Promise(r => setTimeout(r, 20));
+    check("place: no door animation, under the heights", sec.previousElementSibling?.classList.contains("wh"));
     sdForm.querySelector(".wh").remove(); sdForm.querySelector(".core-door").remove();
-    check("place: a plain wall, after the restrictions", P(sdForm, sec) === "restrictions" && sec.previousElementSibling?.classList.contains("core-restrictions"));
+    await new Promise(r => setTimeout(r, 20));
+    check("place: a plain wall, after the restrictions", sec.previousElementSibling?.classList.contains("core-restrictions"));
     check("sheet: a new wall's mural starts off", sec.querySelector(".pwm-legend-toggle").checked === false && sec.classList.contains("pwm-off"));
     // 0.13.3: ticking Mural on a wall with no image fills the slot with the default stained glass.
     {
@@ -218,7 +220,8 @@ export default async function () {
     mf.innerHTML = `<footer class="form-footer"></footer>`;
     document.body.append(mf);
     const mdoc = { id: "mv", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image, spin: 90, blend: 3 } } } };
-    Hooks.callAll("renderWallConfig", { document: mdoc }, mf);
+    const mapp = { document: mdoc };
+    Hooks.callAll("renderWallConfig", mapp, mf);
     // 0.22.0: the kit's card plays only while it's in view.
     // (0.36.0: the card itself, as the Pattern group sits above it now.)
     (mf.querySelector(".pwm-pv-card-canvas") ?? mf).scrollIntoView();
@@ -231,7 +234,7 @@ export default async function () {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const c = snap(); await new Promise(r => setTimeout(r, 250));
     check("card: paused, still", c === snap());
-    Hooks.callAll("closeWallConfig", null);
+    Hooks.callAll("closeWallConfig", mapp);
     mf.remove();
   }
 

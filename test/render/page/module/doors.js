@@ -138,7 +138,7 @@ export default async function () {
   dform.querySelector(".pwm-door-image")?.click();
   check("sheet: picking an image for a wall with none turns its mural on", dform.querySelector(".pwm-legend-toggle")?.checked === true);
   check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.penumbra-wall-murals.mural.image"]').value === "@door");
-  check("sheet on a door: Turn to face each light locked", dform.querySelector(".pwm-face")?.disabled === true);
+  check("sheet on a door: Turn to face each light locked", dform.querySelector('[name="flags.penumbra-wall-murals.mural.face"]').disabled === true);
   check("sheet on a door: Fill Opacity shows 1 (solid by default; the plain field's placeholder here)", (el => Number(el?.value || el?.placeholder) === 1)(dform.querySelector('[name="flags.penumbra-wall-murals.mural.fillOpacity"]')));
   Hooks.callAll("closeWallConfig", dapp);
   // 0.13.1: an edit just before closing: its preview (due next frame) doesn't land after the close and stick.
@@ -146,14 +146,15 @@ export default async function () {
   check("sheet: an edit's preview doesn't outlive the sheet", !M._test.previews.has("d1"));
 
   {
+    const { previewOnCanvas } = await import("/scripts/ui/wall-section/live-preview.js");
     // glassChanged: Slow Doors is told when the preview of a door's mural changes.
     let glass = 0;
     const onGlass = d => { if (d?.id === "d1") glass++; };
     Hooks.on("penumbraWallMurals.glassChanged", onGlass);
-    M.setPreview("d1", { image, alphaGain: 1 }); M.setPreview("d1", { image, alphaGain: 0.5 });
+    previewOnCanvas("d1", { image, alphaGain: 1 }); previewOnCanvas("d1", { image, alphaGain: 0.5 });
     await new Promise(r => setTimeout(r, 150));
     check("glassChanged: a door's preview tells Slow Doors (once per 100 ms)", glass === 1, glass);
-    M.setPreview("d1", null);
+    previewOnCanvas("d1", null);
     Hooks.off("penumbraWallMurals.glassChanged", onGlass);
     check("tintsLight: takes the placeable too", game.modules.get("penumbra-wall-murals").api.tintsLight({ document: { id: "x", door: 1, flags: { "penumbra-wall-murals": { mural: { image } } } } }) === true);
     flushAll();

@@ -4,19 +4,20 @@ export default async function () {
   const { M, out, check, image, mural, at } = await start();
   // ---- 0.32.0 (the user: an open Ascend / Descend / Slide door said "No light casts it yet") ----
   {
+    const { doorMoving, doorOpenClear } = await import("/scripts/murals/doors/pieces.js");
     const was = mods["slow-doors"];
     const d = { id: "od1", door: 1, ds: 1, c: [0, 0, 200, 0], flags: {} };
     mods["slow-doors"] = { active: true, api: { isDoorMoving: () => false, doorPieces: () => ({ state: "open", open: true, pieces: [] }) } };
-    check("0.32 status: an open door is 'open', not 'no light' (when nothing casts)", M._test.doorOpenClear(d) === true);
+    check("0.32 status: an open door is 'open', not 'no light' (when nothing casts)", doorOpenClear(d) === true);
     delete mods["slow-doors"];
-    check("0.33 status: a core open door (Ascend, Descend, Slide) too", M._test.doorOpenClear(d) === true);
+    check("0.33 status: a core open door (Ascend, Descend, Slide) too", doorOpenClear(d) === true);
     mods["slow-doors"] = { active: true, api: { isDoorMoving: () => true, doorPieces: () => ({ state: "moving", live: true, pieces: [] }) } };
-    check("0.34 status: a moving door (Slow Doors says so) is between answers", M._test.doorMoving({ ...d, ds: 0 }) === true);
+    check("0.34 status: a moving door (Slow Doors says so) is between answers", doorMoving({ ...d, ds: 0 }) === true);
     delete mods["slow-doors"];
-    check("0.34 status: a shut door that hasn't moved lately: not moving", M._test.doorMoving({ ...d, id: "od2", ds: 0 }) === false);
+    check("0.34 status: a shut door that hasn't moved lately: not moving", doorMoving({ ...d, id: "od2", ds: 0 }) === false);
     Hooks.callAll("updateWall", { ...d, id: "od3", ds: 0 }, { ds: 0 });
-    check("0.34 status: a core door just shut: moving for a moment", M._test.doorMoving({ ...d, id: "od3", ds: 0 }) === true);
-    check("0.32 status: a shut door or a plain wall: as before", M._test.doorOpenClear({ ...d, ds: 0 }) === false && M._test.doorOpenClear({ ...d, door: 0 }) === false);
+    check("0.34 status: a core door just shut: moving for a moment", doorMoving({ ...d, id: "od3", ds: 0 }) === true);
+    check("0.32 status: a shut door or a plain wall: as before", doorOpenClear({ ...d, ds: 0 }) === false && doorOpenClear({ ...d, door: 0 }) === false);
     if (was) mods["slow-doors"] = was; else delete mods["slow-doors"];
   }
 

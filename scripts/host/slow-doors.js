@@ -31,8 +31,9 @@ export function drawsDoorGlass() {
   return !!api && !api.leavesGlassViewToMurals;
 }
 
-/** Its sections of a wall's window: the heights it moved out of Wall Profile's, and the door's own. */
+/** Its parts of a wall's window: the heights it moved out of Wall Profile's section, the row of the wall's top there, and the door's own section. */
 export const slowDoorsSections = form => ({
   heights: form.querySelector("fieldset.sd-height"),
+  wallTop: form.querySelector('[data-sd-height-row="wallTop"]'),
   door: form.querySelector("fieldset.sd-section:not(.pwm-section), fieldset.slow-doors-config-fieldset")
 });

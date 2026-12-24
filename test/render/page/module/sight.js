@@ -123,7 +123,7 @@ export default async function () {
     check("sight: the card draws a green eye line in the window", !!inner && inner.x1 - inner.x0 > 10, JSON.stringify(inner));
     // 0.21.0 (the user: below a 4 ft top the line vanished): eyes above the top, the line still drawn (dashed) above the wall.
     {
-      const CP = await import("/scripts/card-preview.js");
+      const CP = await import("/scripts/ui/card/draw.js");
       const c2 = document.createElement("canvas");
       const r2 = CP.drawCard(c2, { pixels: null, look: {}, length: 20, height: 3, box: { length: 20, height: 20 }, width: 260, maxHeight: 320, frame: 6, sight: { eye: 5, v: -0.7, runs: [{ from: 0, to: 1, kind: "open" }] } });
       check("sight: eyes over a low wall, the eye line drawn above it", Number.isFinite(r2.eyeY) && r2.eyeY < r2.inner.y && r2.eyeY > 0, JSON.stringify([r2.eyeY, r2.inner]));
@@ -257,15 +257,15 @@ export default async function () {
     const mrows = [...gform.querySelectorAll('[data-pwm-key="pwm:motion"] .pwm-grid > .pwm-row')].map(r => [...r.classList].find(c => c.startsWith("pwm-fx-"))?.slice(7) ?? r.querySelector("[name]")?.name.split(".").pop());
     check("sheet: Motion's rows as the gobo's (Spin … Ripple tint), then Sway", mrows.join() === "spin,drift,driftAngle,pulse,pulseSpeed,pulseShape,swirl,swirlRadius,swirlSpeed,ripple,rippleSize,rippleSpeed,rippleAngle,rippleTint,amount,speed,gust", mrows.join());
     {
-      const WS = await import("/scripts/wall-sheet.js");
+      const WS = await import("/scripts/ui/rows.js");
       const fld = k => gform.querySelector(`[name="flags.penumbra-wall-murals.mural.${k}"]`);
       const resettable = ["drift", "pulseSpeed", "swirlRadius", "spin", "rippleSize", "thickness", "frost"];
-      check("0.24: right-click Reset on curved sliders too (Drift, Pulse speed, Swirl size…)", resettable.every(k => WS.menuDefaultOf(fld(k)) === ""), resettable.map(k => `${k}:${WS.menuDefaultOf(fld(k))}`).join(" "));
-      check("0.24: Tint resets to white; selects and boxes have no Reset", WS.menuDefaultOf(fld("tint")) === "#ffffff" && WS.menuDefaultOf(fld("alphaInvert")) === undefined);
+      check("0.24: right-click Reset on curved sliders too (Drift, Pulse speed, Swirl size…)", resettable.every(k => WS.resetValueOf(fld(k)) === ""), resettable.map(k => `${k}:${WS.resetValueOf(fld(k))}`).join(" "));
+      check("0.24: Tint resets to white; selects and boxes have no Reset", WS.resetValueOf(fld("tint")) === "#ffffff" && WS.resetValueOf(fld("alphaInvert")) === undefined);
     }
     check("sheet: Colour's rows: Gain, Gamma, Lift, Saturation, Tint, Invert (0.39.0)", rows("pwm:colour").join() === "ColourGain,ColourGamma,ColourLift,Saturation,Tint,ColourInvert", rows("pwm:colour").join());
     check("sheet: no Glass box", !gform.querySelector(".pwm-glass-on") && !gform.querySelector('[name="flags.penumbra-wall-murals.mural.glassOn"]'));
-    const { kit } = await import("/scripts/wall-sheet.js");
+    const { kit } = await import("/scripts/ui/panel.js");
     // 0.23.0 (kit 1.9.0, the user: plain numbers over %): Frost, Ripple and Vivid are 0–1 rows; no % anywhere in the section.
     const box = k => gform.querySelector(`.pwm-mural [name="flags.penumbra-wall-murals.mural.${k}"]`);
     // The row's slider (kit 1.10: the named field can be a hidden box behind a curved slider; Ripple's ends are the kit's).

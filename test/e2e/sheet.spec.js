@@ -105,7 +105,7 @@ test("a pattern greys the rows of an image, and an image those of a pattern", as
   const image = await solidPicture(gmPage);
   await openScene(gmPage, { walls: [wallWith(moduleId, { image })] });
   const { row, setMural } = await openWallWindow(gmPage, moduleId);
-  const greyed = async keys => (await Promise.all(keys.map(key => row(key).evaluate(el => el.classList.contains("pwm-locked-by-pattern"))))).map((is, i) => (is ? keys[i] : null)).filter(Boolean);
+  const greyed = async keys => (await Promise.all(keys.map(key => row(key).evaluate(el => el.classList.contains("pwm-na"))))).map((is, i) => (is ? keys[i] : null)).filter(Boolean);
   const all = ["image", "fit", "tile", "pattern", "patternSize", "patternGapY", "patternSeed"];
 
   expect(await greyed(all)).toEqual(["pattern", "patternSize", "patternGapY", "patternSeed"]);

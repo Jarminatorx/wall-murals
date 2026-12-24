@@ -80,6 +80,18 @@ foundry.canvas = { sources: { PointLightSource }, groups: { CanvasVisibility: cl
 foundry.documents = { WallDocument: class { initializeEdge() {} } };
 window.CONFIG = { Canvas: { fogManager: foundry.canvas.perception.FogManager } };
 window.__PointLightSource = PointLightSource;
+// Foundry's file picker, as a text field.
+customElements.define("file-picker", class extends HTMLElement {
+  #input = document.createElement("input");
+  connectedCallback() {
+    this.#input.type = "text";
+    this.#input.value = this.getAttribute("value");
+    this.append(this.#input);
+  }
+  get name() { return this.getAttribute("name"); }
+  get value() { return this.#input.value; }
+  set value(value) { this.#input.value = value; }
+});
 // A small ApplicationV2 (0.17.0: the preview window): a frame with a title and a content section, the subclass's
 // _renderHTML / _replaceHTML / _onRender / _onPosition / _onClose called as v13+ does.
 foundry.applications = { api: { DialogV2: { confirm: async () => true }, ApplicationV2: class {
