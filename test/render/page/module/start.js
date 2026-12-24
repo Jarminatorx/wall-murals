@@ -1,3 +1,5 @@
+import { eyeShadowParts } from "./eye-shadow-parts.js";
+
 // As WallDocument has them: one edge for the wall, which each of its levels' collections holds under the edge's id, and the level test.
 export function wallDocument(data) {
   const [x0, y0, x1, y1] = data.c, open = data.door > 0 && data.ds === 1;
@@ -46,11 +48,11 @@ export async function start() {
   const [{ imageSrc }, { wallHeights }, { tintsLight, solidSight }] = await Promise.all(["list", "heights", "see-through"].map(name => import(`/scripts/murals/${name}.js`)));
   // The sections step the module by hand. Each step here starts as a frame does, with the list of murals brought up to date.
   const inFrame = step => (...args) => { module.refreshList(); return step(...args); };
-  const { regions } = await import("/scripts/features/glass-view/panes.js"), eyeShadow = await import("/scripts/mural-eye-shadow.js");
-  const { eyeTest, currentMurals } = module._test;
+  const { regions } = await import("/scripts/features/glass-view/panes.js"), eyeShadow = await eyeShadowParts();
+  const { currentMurals } = module._test;
   const M = {
     ...module, imageSrc, wallHeights, tintsLight, solidSight, flush: inFrame(module.flush),
-    _test: { ...module._test, currentMurals: inFrame(currentMurals), glassRegions: inFrame(() => regions(eyeShadow)), eyeTest: { ...eyeTest, update: inFrame(eyeTest.update) } }
+    _test: { ...module._test, currentMurals: inFrame(currentMurals), glassRegions: inFrame(() => regions(eyeShadow)), eyeTest: { ...eyeShadow, update: inFrame(eyeShadow.update) } }
   };
   const G = await import("/test/support/core.js");
   Hooks.callAll("init");

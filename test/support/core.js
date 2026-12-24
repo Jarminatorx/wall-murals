@@ -25,6 +25,7 @@ export * from "../../scripts/core/shadow/mural.js";
 export * from "../../scripts/core/shadow/ray.js";
 export * from "../../scripts/core/shadow/rig.js";
 export * from "../../scripts/core/shadow/steps.js";
+export * from "../../scripts/core/sight/eye-rays.js";
 export * from "../../scripts/core/sight/runs.js";
 export * from "../../scripts/core/sight/through-glass.js";
 export * from "../../scripts/core/sway.js";

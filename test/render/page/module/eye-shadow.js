@@ -40,18 +40,18 @@ export default async function () {
     // passes), hidden with Current (below Limited, 15 %), seen with New (above the solid cut, 5 %).
     {
       const behind = { document: { id: "b60", x: 1350, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1400, y: 900 } };
-      const set = (b, g) => { game.settings.set("penumbra-wall-murals", "eyeBuild", b); ew.flags["penumbra-wall-murals"].mural.alphaGain = g; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.state.key = null; ES.update(); };
+      const set = (b, g) => { game.settings.set("penumbra-wall-murals", "eyeBuild", b); ew.flags["penumbra-wall-murals"].mural.alphaGain = g; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update(); };
       set("new", 1); const n1 = ES.hidesToken(behind);
       set("new", 0.9); const n9 = ES.hidesToken(behind);
       set("current", 0.9); const c9 = ES.hidesToken(behind);
       delete ew.flags["penumbra-wall-murals"].mural.alphaGain; set("current", undefined); delete ew.flags["penumbra-wall-murals"].mural.alphaGain;
-      Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.state.key = null; ES.update();
+      Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update();
       check("0.60 tokens: behind the disc hidden (New); at 10 % seen with New, hidden with Current", n1 === true && n9 === false && c9 === true, JSON.stringify([n1, n9, c9]));
     }
     // 0.71.0 (the user): past the Frost threshold (0.5 by default) a token seen through the mural can't be seen.
     {
       const beside = { document: { id: "f71", x: 1530, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1580, y: 900 } };
-      const setF = f => { if (f === undefined) delete ew.flags["penumbra-wall-murals"].mural.frost; else ew.flags["penumbra-wall-murals"].mural.frost = f; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.state.key = null; ES.update(); };
+      const setF = f => { if (f === undefined) delete ew.flags["penumbra-wall-murals"].mural.frost; else ew.flags["penumbra-wall-murals"].mural.frost = f; Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.forgetDrawing(); ES.update(); };
       setF(0.2); const f3 = ES.hidesToken(beside);
       setF(0.8); const f8 = ES.hidesToken(beside);
       game.settings.set("penumbra-wall-murals", "frostHides", 1); const f8off = ES.hidesToken(beside);
@@ -64,7 +64,7 @@ export default async function () {
       const box = (x0, y0, x1, y1) => ({ points: [x0, y0, x1, y0, x1, y1, x0, y1], contains: (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 });
       const v2 = { document: { id: "v2", x: 950, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, hasSight: true, vision: { data: { x: 1000, y: 1450 }, los: box(0, 0, 3000, 3000) }, center: { x: 1000, y: 1450 } };
       const other = { document: { id: "o9", x: 1350, y: 850, elevation: 0, width: 1, height: 1, flags: {} }, center: { x: 1400, y: 900 } };
-      const redraw = () => { ES.state.key = null; ES.update(); };
+      const redraw = () => { ES.forgetDrawing(); ES.update(); };
       canvas.tokens.controlled = [viewer, v2];
       redraw();
       check("0.29 eyes: two controlled tokens, two eyes", ES.eyeRigs().length === 2, ES.eyeRigs().length);
@@ -94,7 +94,7 @@ export default async function () {
       const flat = (u, v) => { const r = Math.hypot(u - 0.5, v - 0.5); return r < 0.25 ? [0x30 / 255, 0, 0, 1] : [0, 0, 0, 0]; };
       let worst = 0;
       for (const [x, y] of [[1400, 900], [1400, 1120], [1300, 800], [1500, 950], [1400, 1000], [1250, 700]]) {
-        const want = G.transmissionAt(it.mural, p.rig, x, y, flat, { eye: true })[0];   // the eye texel (0.15.0)
+        const want = G.transmissionAt(it.mural, p.eyes[0].er.rig, x, y, flat, { eye: true })[0];   // the eye texel (0.15.0)
         worst = Math.max(worst, Math.abs(want * 255 - shade(x, y)));
       }
       check("eye shadow: matches the CPU (a lamp at the eyes, the eye texel)", worst < 40, worst);
@@ -170,12 +170,12 @@ export default async function () {
       (was ?? vmask).addChild(sp); white.destroy(); rt.destroy(true);
       // 0.49.2: the user's test switches.
       {
-        const rep = M.api?.eyeDebug?.({ overlay: false, mask: false }) ?? ES.eyeDebug({ overlay: false, mask: false });
+        const rep = ES.eyeDebug({ overlay: false, mask: false });
         ES.update();
         const off = !ES.state.sprite.visible && (!ES.state.overlay || !ES.state.overlay.visible);
-        (M.api?.eyeDebug ?? ES.eyeDebug)({ overlay: true, mask: true, soft: false }); ES.update();
+        ES.eyeDebug({ overlay: true, mask: true, soft: false }); ES.update();
         const sharp = !ES.state.sprite.filters && ES.state.softDone === false && ES.state.sprite.visible;
-        const back = (M.api?.eyeDebug ?? ES.eyeDebug)({ soft: true }); ES.update();
+        const back = ES.eyeDebug({ soft: true }); ES.update();
         check("0.49.2 eyeDebug: mask and overlay off; soft off draws it sharp, unfiltered; all back on; a report", off && sharp && ES.state.sprite.visible && ES.state.softDone === true && !!back.flags && "blur" in back && "visionMask" in back, JSON.stringify([off, sharp, ES.state.softDone, Object.keys(rep ?? {})]));
       }
       // 0.50.0, the rebuild's step 1: the light's drawing from the eyes tints the view; nothing hidden.
@@ -188,7 +188,7 @@ export default async function () {
           const holder = new PIXI.Container(), wasP = ov?.parent ?? null;
           if (ov && !wasP) { holder.addChild(new PIXI.Container()); holder.addChild(ov); holder.addChild(new PIXI.Container()); ES.update(); }
           const pa = ES.state.paint, par = ov?.parent;
-          check("0.77 paint: its sprite right after the overlay, added, shown with the rebuild", !!pa && pa.visible && pa.blendMode === PIXI.BLEND_MODES.ADD && par && pa.parent === par && par.getChildIndex(pa) === par.getChildIndex(ov) + 1 && ES.overlayMask()?.paint === ES.state.prt, JSON.stringify([!!pa, pa?.visible, pa?.blendMode, par && pa && par.getChildIndex(pa) - par.getChildIndex(ov), ES.state.paintOn, !!ov?.parent, ov?.visible, !!pa?.parent]));
+          check("0.77 paint: its sprite right after the overlay, added, shown with the rebuild", !!pa && pa.visible && pa.blendMode === PIXI.BLEND_MODES.ADD && par && pa.parent === par && par.getChildIndex(pa) === par.getChildIndex(ov) + 1 && ES.overlayMask()?.paint === ES.state.prt, JSON.stringify([!!pa, pa?.visible, pa?.blendMode, par && pa && par.getChildIndex(pa) - par.getChildIndex(ov), ES.state.hasPaint, !!ov?.parent, ov?.visible, !!pa?.parent]));
           const n0 = ES.stats.paintAttached ?? 0, o0 = ES.stats.overlayAttached ?? 0; ES.update(); ES.update();
           check("0.77 paint: not moved again frame after frame", (ES.stats.paintAttached ?? 0) === n0 && (ES.stats.overlayAttached ?? 0) === o0, JSON.stringify([n0, ES.stats.paintAttached, o0, ES.stats.overlayAttached]));
           if (!wasP) { ov?.parent?.removeChild(ov); pa?.parent?.removeChild(pa); }
@@ -222,7 +222,6 @@ export default async function () {
     // 0.15.3 (the user: fog of war didn't follow it): while fog commits, Foundry's vision carries the eye mask, so
     // the floor the disc hides isn't recorded as explored; what was explored before stays explored.
     {
-      const ES2 = await import("/scripts/mural-eye-shadow.js");
       const vision = new PIXI.Container();
       const seen = vision.addChild(new PIXI.Graphics().beginFill(0xffffff).drawRect(1100, 500, 600, 1000).endFill());
       const explored = PIXI.RenderTexture.create({ width: 2000, height: 2000 });
@@ -231,22 +230,22 @@ export default async function () {
       const was = canvas.visibility;
       canvas.visibility = { vision, tokenVision: true };
       window.__fogCommit = () => renderer.render(vision, { renderTexture: explored, clear: false });
-      const c0 = ES2.stats.fogApplied;
+      const c0 = ES.stats.fogApplied;
       new foundry.canvas.perception.FogManager().commit();
       const px = renderer.extract.pixels(explored), e = (x, y) => px[(y * 2000 + x) * 4];
       const hid = [[1400, 800], [1400, 1000], [1300, 800], [1450, 700]].filter(([x, y]) => shade(x, y) < 20);
       check("fog: the floor the disc hides isn't explored", hid.length >= 2 && hid.every(([x, y]) => e(x, y) < 30), JSON.stringify(hid.map(([x, y]) => [x, y, shade(x, y), e(x, y)])));
       check("fog: beside it and nearer the wall, explored", e(1220, 900) > 225 && e(1580, 900) > 225 && e(1400, 1120) > 225, `${e(1220, 900)} ${e(1580, 900)} ${e(1400, 1120)}`);
       check("fog: explored before stays explored", e(1400, 900) > 225, e(1400, 900));
-      check("fog: the mask drawn into the commit, then taken out again", ES2.stats.fogApplied === c0 + 1 && vision.children.length === 1 && vision.children[0] === seen && !vision.filters);
+      check("fog: the mask drawn into the commit, then taken out again", ES.stats.fogApplied === c0 + 1 && vision.children.length === 1 && vision.children[0] === seen && !vision.filters);
       // 0.57.0, the rebuild's step 4: fog records the same solid cut as the sight shadow.
       {
         game.settings.set("penumbra-wall-murals", "eyeBuild", "new"); ES.update();
         renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
-        const c1 = ES2.stats.fogApplied;
+        const c1 = ES.stats.fogApplied;
         new foundry.canvas.perception.FogManager().commit();
         const pn = renderer.extract.pixels(explored), en = (x, y) => pn[(y * 2000 + x) * 4];
-        check("0.57 fog (New): behind the disc not explored, beside it explored, the mask applied once", hid.every(([x, y]) => en(x, y) < 30) && en(1220, 900) > 225 && en(1580, 900) > 225 && ES2.stats.fogApplied === c1 + 1, JSON.stringify([hid.map(([x, y]) => en(x, y)), en(1220, 900), en(1580, 900), ES2.stats.fogApplied - c1]));
+        check("0.57 fog (New): behind the disc not explored, beside it explored, the mask applied once", hid.every(([x, y]) => en(x, y) < 30) && en(1220, 900) > 225 && en(1580, 900) > 225 && ES.stats.fogApplied === c1 + 1, JSON.stringify([hid.map(([x, y]) => en(x, y)), en(1220, 900), en(1580, 900), ES.stats.fogApplied - c1]));
         // 0.73.0 (the user): past the Frost threshold (0.3), Frost × density above it explores nothing behind.
         {
           const mf = ew.flags["penumbra-wall-murals"].mural;
@@ -262,8 +261,8 @@ export default async function () {
           delete mf.alphaLift; delete mf.frost;
           Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
           check("0.73 fog: half-dense glass: Frost 0.5 (0.5 × 0.5 = 0.25, under 0.3) explored; Frost 0.8 (0.4, over) not explored", clear.every(v => v > 225) && frosted.every(v => v < 30), JSON.stringify([clear, frosted]));
-          const fl = ES2._test.fogLook({ frostSeen: 0.8, look: { frost: 0 } }, 0.3).look;
-          check("0.73 fog: the fog's cut carries Frost and the threshold (none under it)", fl.fogFrost === 0.8 && fl.fogThr === 0.3 && ES2._test.fogLook({ frostSeen: 0.2, look: {} }, 0.3).look.fogFrost === undefined, JSON.stringify(fl));
+          const fl = ES.fogLook({ frostSeen: 0.8, look: { frost: 0 } }, 0.3).look;
+          check("0.73 fog: the fog's cut carries Frost and the threshold (none under it)", fl.fogFrost === 0.8 && fl.fogThr === 0.3 && ES.fogLook({ frostSeen: 0.2, look: {} }, 0.3).look.fogFrost === undefined, JSON.stringify(fl));
         }
         game.settings.set("penumbra-wall-murals", "eyeBuild", "current"); ES.update();
         renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
@@ -275,9 +274,9 @@ export default async function () {
         const key0 = ES.state.key;
         viewer.vision.data.x = 1300; viewer.center.x = 1300;   // moved; the ticker hasn't run
         new foundry.canvas.perception.FogManager().commit();
-        const fk = ES2._test.fog.key ?? "";
+        const fk = ES.fog.key ?? "";
         check("fog: the commit's mask is for the eyes now, not the ticker's last", fk.includes("eye 1300.00,") && ES.state.key === key0, `${fk.slice(0, 80)} | ${String(key0).slice(0, 80)}`);
-        const fr = ES2._test.fog.layout?.rect ?? [];
+        const fr = ES.fog.layout?.rect ?? [];
         check("fog: the commit's mask covers the vision's bounds", fr[0] <= 1100 && fr[1] <= 500 && fr[0] + fr[2] >= 1700 && fr[1] + fr[3] >= 1200, JSON.stringify(fr));
         viewer.vision.data.x = 1400; viewer.center.x = 1400;
       }
@@ -296,9 +295,9 @@ export default async function () {
       }
       // No eye shadow drawing: the commit as Foundry has it.
       game.settings.set("penumbra-wall-murals", "eyeShadow", false);
-      const ap = ES2.stats.fogApplied;
+      const ap = ES.stats.fogApplied;
       new foundry.canvas.perception.FogManager().commit();
-      check("fog: without the eye shadow, Foundry's own commit", ES2.stats.fogApplied === ap && vision.children.length === 1);
+      check("fog: without the eye shadow, Foundry's own commit", ES.stats.fogApplied === ap && vision.children.length === 1);
       game.settings.set("penumbra-wall-murals", "eyeShadow", true);
       // 0.17.2 (EWH's report: libWrapper unregistered the wrapper): Foundry's commit is called once on every path.
       {
@@ -308,16 +307,16 @@ export default async function () {
         // The light's copy loaded, the eye shadow's own copy (EYE_IMAGE px) still loading: a pending mural.
         window.__quality = 1;   // the light's copy 256 px, the eye's 512: two copies
         const slow = img0 + "#slow";
-        M._test.images.set(`${slow}|${ES2.EYE_IMAGE}`, { src: slow, max: ES2.EYE_IMAGE, texture: null, error: null, promise: new Promise(() => {}) });
+        M._test.images.set(`${slow}|${ES.EYE_IMAGE}`, { src: slow, max: ES.EYE_IMAGE, texture: null, error: null, promise: new Promise(() => {}) });
         mf.image = slow;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
-        await Promise.all([...M._test.images.values()].filter(e => e.src === slow && e.texture === null && e.max !== ES2.EYE_IMAGE).map(e => e.promise));
+        await Promise.all([...M._test.images.values()].filter(e => e.src === slow && e.texture === null && e.max !== ES.EYE_IMAGE).map(e => e.promise));
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush();
         renderer.render(new PIXI.Graphics().beginFill(0).drawRect(0, 0, 2000, 2000).endFill(), { renderTexture: explored, clear: true });
-        const h0 = ES2.stats.fogHeld;
+        const h0 = ES.stats.fogHeld;
         new foundry.canvas.perception.FogManager().commit();
         const px3 = renderer.extract.pixels(explored);
-        check("fog: an image still loading: Foundry's commit still called (once), recording nothing", calls === 1 && ES2.stats.fogHeld === h0 + 1 && px3[(900 * 2000 + 1580) * 4] < 30 && !vision.filters && vision.children.length === 1, `${calls} ${px3[(900 * 2000 + 1580) * 4]} held ${ES2.stats.fogHeld - h0} ${JSON.stringify(ES.plan({ bound: [0, 0, 2000, 2000] }) && Object.keys(ES.plan({ bound: [0, 0, 2000, 2000] })))} ${ES.plan()?.items?.map(i => i.wall)}`);
+        check("fog: an image still loading: Foundry's commit still called (once), recording nothing", calls === 1 && ES.stats.fogHeld === h0 + 1 && px3[(900 * 2000 + 1580) * 4] < 30 && !vision.filters && vision.children.length === 1, `${calls} ${px3[(900 * 2000 + 1580) * 4]} held ${ES.stats.fogHeld - h0} ${JSON.stringify(ES.plan({ bound: [0, 0, 2000, 2000] }) && Object.keys(ES.plan({ bound: [0, 0, 2000, 2000] })))} ${ES.plan()?.items?.map(i => i.wall)}`);
         mf.image = img0;
         window.__quality = 3;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();

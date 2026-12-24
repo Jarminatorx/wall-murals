@@ -71,9 +71,9 @@ export default async function () {
       canvas.scene.levels = wasLv; canvas.level = levelWas; viewer.document.elevation = 0; ES.update();
     }
     // Unchanged: kept. The viewer moves: drawn again, the shadow moves with it.
-    const d0 = ES.state.key, n0 = M._test.eyeTest.state.key && (await import("/scripts/mural-eye-shadow.js")).stats.draws;
+    const d0 = ES.state.key, n0 = M._test.eyeTest.state.key && ES.stats.draws;
     ES.update();
-    const st = (await import("/scripts/mural-eye-shadow.js")).stats;
+    const st = ES.stats;
     check("eye shadow: nothing changed, kept", st.draws === n0 && ES.state.key === d0);
     viewer.vision.data.x = 1300; viewer.center.x = 1300;
     ES.update();

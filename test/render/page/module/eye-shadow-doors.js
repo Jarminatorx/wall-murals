@@ -1,7 +1,7 @@
 import { start, startSight, addWall } from "./start.js";
 
 export default async function () {
-  const { M, G, out, check, renderer, image, walls, wallDoc, mural, at } = await start();
+  const { M, out, check, renderer, image, walls, wallDoc, mural, at } = await start();
   startSight();
   {
     const ES = M._test.eyeTest;
@@ -55,26 +55,7 @@ export default async function () {
       check("tokens: one beside it is seen", vis.testVisibility(beside.center, { object: beside }) === true);
       check("tokens: a tall one behind it is seen (its head over the disc)", vis.testVisibility(tall.center, { object: tall }) === true);
       check("tokens: one on the viewer's side is seen", vis.testVisibility(near.center, { object: near }) === true);
-      // 0.24.0 (the user: a token pressed to a fence couldn't see one beyond it). 0.25.0: the eye has a size, what it
-      // sees averaged over it (0.27.0: what its clearest part sees). Pickets 10 px wide every 20 px; the eye 4 px from
-      // the fence, in front of a picket: from one point blocked, from the eye's clearest part seen.
-      {
-        const G = await import("/test/support/core.js");
-        const { mural: muralOf } = await import("/test/support/shapes.js");
-        const W = 64, px = { data: new Uint8ClampedArray(W * 8 * 4), w: W, h: 8 };
-        for (let y = 0; y < 8; y++) for (let x = 0; x < W; x++) if (x % 2 === 0) px.data[(y * W + x) * 4 + 3] = 255;
-        const m = muralOf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });
-        const r = ES.eyeSizeAt({ data: { x: 325, y: 196 } }, { c: [0, 200, 640, 200] }) / 2;
-        const list = [{ m, read: G.pixelReader(px), eye: { x: 325, y: 196 }, r }];
-        const p = { x: 325, y: 600, z: 30 };
-        check("0.24: token test, from one point at a picket the token beyond is blocked", ES.sightBetween(60, p, list) < 0.15, ES.sightBetween(60, p, list));
-        const avg = ES.eyeSees(60, p, list);
-        check("0.27: token test, the clearest part of the eye sees through the fence", avg > 0.9, avg);
-        check("0.25: token test, so the token beyond is seen", ES.seenFrom(60, p, list) === true);
-        check("a viewer with no sight has a point eye", ES.eyeSizeAt(null, { c: [0, 200, 640, 200] }) === 0);
-        const far = [{ ...list[0], eye: { x: 325, y: -200 }, r: 0 }];
-        check("0.28: from 20 ft back, a point eye: through a picket blocked, as one point", ES.eyeSees(60, { x: 330, y: 600, z: 30 }, far) === ES.sightBetween(60, { x: 330, y: 600, z: 30 }, far));
-      }
+      check("a viewer with no sight has a point eye", ES.eyeSizeAt(null, { c: [0, 200, 640, 200] }) === 0);
       // 0.15.20 (the user: with glass on a door, other doors' icons showed in the dark beyond it): a door's icon
       // (DoorControl: its wall) Foundry would show is hidden when the murals block every line to it.
       {
@@ -90,18 +71,17 @@ export default async function () {
       check("tokens: the viewer itself, and things that aren't tokens, as Foundry says", vis.testVisibility(viewer.center, { object: viewer }) === true && vis.testVisibility({ x: 1400, y: 900 }, {}) === true);
       // 0.15.1: the timing probe (for Slow Doors' image bars) runs its four phases and the bench, and leaves things as they were.
       {
-        const EM = await import("/scripts/mural-eye-shadow.js");
         const was = { ready: canvas.ready, visibility: canvas.visibility, placeables: canvas.tokens.placeables };
         canvas.ready = true; canvas.visibility = vis; canvas.tokens.placeables = [behind, beside, near];
         canvas.app.ticker.start();
         const names = [];
-        const rep = await EM.timeEyeShadow({ seconds: 0.25, bench: 3, onPhase: n => names.push(n) });
+        const rep = await ES.timeEyeShadow({ seconds: 0.25, bench: 3, onPhase: n => names.push(n) });
         canvas.app.ticker.stop();
         const ph = Object.fromEntries((rep?.phases ?? []).map(p => [p.name, p]));
         check("timing: four phases and the bench", names.join(",") === "asNow,everyFrame,paced,gpu,bench" && rep.active === true && rep.mask?.murals >= 1, JSON.stringify(names));
         check("timing: redrawn every frame when forced, paced fewer, kept when nothing changed", ph.everyFrame.redraws >= 3 && ph.gpu.redraws >= 3 && ph.asNow.redraws <= 1 && ph.paced.redraws <= ph.everyFrame.redraws, JSON.stringify((rep?.phases ?? []).map(p => [p.name, p.redraws, p.fps])));
         check("timing: paint and testVisibility timed", ph.gpu.paintMs?.mean > 0 && rep.bench.tokens === 3 && rep.bench.hidesTokenMsPerToken?.mean >= 0 && rep.bench.testVisibilityMsPerToken?.mean >= 0, JSON.stringify([ph.gpu.paintMs, rep.bench]));
-        check("timing: off afterwards", EM._test.timing.on === false);
+        check("timing: off afterwards", ES.clock.on === false);
         console.log("timing (swiftshader, not a GPU): " + JSON.stringify({ gpu: ph.gpu.paintMs, hidesToken: rep.bench.hidesTokenMsPerToken, mask: rep.mask }));
         Object.assign(canvas, { ready: was.ready, visibility: was.visibility }); canvas.tokens.placeables = was.placeables;
       }
@@ -113,7 +93,6 @@ export default async function () {
     // 0.15.5: image bars on Slow Doors' doors. A door (x 1700–1900 at y 1200) with Sight from the image and @door
     // (its own picture: the disc), Slow Doors' doorPieces giving its leaf: the eye shadow draws it, and tells Slow Doors.
     {
-      const EM = await import("/scripts/mural-eye-shadow.js");
       const api = game.modules.get("penumbra-wall-murals").api;
       const bars = { id: "bars", c: [1700, 1200, 1900, 1200], door: 1, ds: 0, light: 0, animation: { texture: disc },
         flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } } };
@@ -125,7 +104,7 @@ export default async function () {
       Hooks.on("penumbraWallMurals.doorSightChanged", onTold);
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush();
       ES.update();
-      check("image bars: the door's leaf in the eye shadow", EM._test.doors.ids.has("bars") && ES.plan()?.items?.some(i => i.door && i.wall === "bars"), JSON.stringify([...EM._test.doors.ids]));
+      check("image bars: the door's leaf in the eye shadow", ES.told.ids.has("bars") && ES.plan()?.items?.some(i => i.door && i.wall === "bars"), JSON.stringify([...ES.told.ids]));
       check("image bars: coversDoorSight for the viewer whose eyes draw it (token, its vision source or document)", api.coversDoorSight("bars", viewer) === true && api.coversDoorSight("bars", { object: viewer }) === true && api.coversDoorSight("bars", viewer.document) === true);
       const other = { document: { documentName: "Token", id: "other" } };
       check("image bars: not for another vision source, nor with none given", api.coversDoorSight("bars", other) === false && api.coversDoorSight("bars") === false);
@@ -136,10 +115,10 @@ export default async function () {
       {
         const gl = []; const onG = d => gl.push(d?.id);
         Hooks.on("penumbraWallMurals.glassChanged", onG);
-        EM._test.doors.announced.delete("bars"); EM._test.doors.ids.delete("bars");
-        const a0 = EM.stats.doorsAnnounced;
+        ES.told.announced.delete("bars"); ES.told.ids.delete("bars");
+        const a0 = ES.stats.doorsAnnounced;
         ES.update(); ES.update();
-        check("image bars: a door's first cover tells glassChanged once", EM.stats.doorsAnnounced === a0 + 1 && gl.filter(x => x === "bars").length === 1, JSON.stringify([EM.stats.doorsAnnounced - a0, gl]));
+        check("image bars: a door's first cover tells glassChanged once", ES.stats.doorsAnnounced === a0 + 1 && gl.filter(x => x === "bars").length === 1, JSON.stringify([ES.stats.doorsAnnounced - a0, gl]));
         Hooks.off("penumbraWallMurals.glassChanged", onG);
       }
       // 0.15.19 (Slow Doors): drawsDoorSight: the door's mural on with Sight from the image, whatever its Glass.
@@ -269,13 +248,13 @@ export default async function () {
       // 0.16.1 (Slow Doors 1.47.28): any picture of the mural's own is the door's bars.
       bars.flags["penumbra-wall-murals"].mural.image = disc;
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
-      check("image bars: a picture of its own (not @door) covers too", api.coversDoorSight("bars", viewer) === true && EM._test.doors.ids.has("bars"));
+      check("image bars: a picture of its own (not @door) covers too", api.coversDoorSight("bars", viewer) === true && ES.told.ids.has("bars"));
       // Slow Doors 1.47.27 drops every piece while covered: a piece it gives no picture slice (u) for means not covered.
       {
         const sdp = mods["slow-doors"].api.doorPieces;
         mods["slow-doors"].api.doorPieces = d => { const r = sdp(d); return r ? { ...r, pieces: [...r.pieces, { segment: [1700, 1200, 1750, 1250], u: null }] } : r; };
         Hooks.callAll("wallProfile.edgesChanged"); M.flush(); ES.update();
-        check("image bars: a piece with no u (not drawn), not covered", api.coversDoorSight("bars", viewer) === false && !EM._test.doors.ids.has("bars"));
+        check("image bars: a piece with no u (not drawn), not covered", api.coversDoorSight("bars", viewer) === false && !ES.told.ids.has("bars"));
         mods["slow-doors"].api.doorPieces = sdp;
         Hooks.callAll("wallProfile.edgesChanged"); M.flush(); ES.update();
       }
@@ -293,7 +272,7 @@ export default async function () {
       delete bars.flags["penumbra-wall-murals"].mural.enabled;
       mods["slow-doors"] = sdWas;
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
-      check("image bars: without Slow Doors, none", !EM._test.doors.ids.has("bars"));
+      check("image bars: without Slow Doors, none", !ES.told.ids.has("bars"));
       Hooks.off("penumbraWallMurals.doorSightChanged", onTold);
       walls.splice(walls.findIndex(w => w.document === bars), 1);
       Hooks.callAll("deleteWall", bars); M.flush(); ES.update();

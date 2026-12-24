@@ -1,6 +1,7 @@
 import { MODULE_ID } from "./core/ids.js";
 import { failures } from "./core/report.js";
 import { eyeRow } from "./core/sight/runs.js";
+import * as eyeShadow from "./features/eye-shadow/index.js";
 import { applyAll as applyFlatSight, installFlatSight, queueWall as queueFlatSight, stats as flatSightStats } from "./features/flat-sight.js";
 import { installGlassView, stats as glassStats } from "./features/glass-view/index.js";
 import { castersOf, flush, installLightMasks, lightReport, nearDoor, queueAll, queueMoving, queueNear, shadowMaskFor, stateOf, stats as maskStats } from "./features/light-masks/index.js";
@@ -14,7 +15,6 @@ import { wallBounds, topWithoutOwn, heightsChanged, onDefaultWallHeightChanged }
 import { qualityLevel, onQualityChanged } from "./host/penumbra.js";
 import { registerSettings, eyeShadowOn, sightBuild } from "./host/settings.js";
 import { eachFrame } from "./host/ticker.js";
-import { installEyeShadow, redrawForDoors, eyeDebug, saveEyeMask, timeEyeShadow, castsEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView, covers, seenMask, overlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
 import { announceGlass, announceGlassPaced } from "./murals/doors/announce.js";
 import { followDoors } from "./murals/doors/moving.js";
 import { doorMoving, doorOf, doorOpenClear, doorStateChanged, isDoor, DOOR_MOVING_MS } from "./murals/doors/pieces.js";
@@ -96,7 +96,7 @@ function diagnose(source) {
     light: source ? lightReport(source) : null,
     quality: { level: qualityLevel(), ...quality() },
     swaying: list.current().filter(e => e.sway).map(e => e.id),
-    stats: { ...maskStats, motionTicks: run.ticks }, failures: failures(), sight: { eye: eyeLevel(), ...flatSightStats }, glassView: { ...glassStats }, eyeShadow: { on: eyeTest.state.on, ...eyeStats, doors: doorReport() }
+    stats: { ...maskStats, motionTicks: run.ticks }, failures: failures(), sight: { eye: eyeLevel(), ...flatSightStats }, glassView: { ...glassStats }, eyeShadow: { on: eyeShadow.isAttached(), ...eyeShadow.stats, doors: eyeShadow.doorReport() }
   };
   console.log(`${MODULE_ID} | diagnose ${JSON.stringify(out)}`);
   return out;
@@ -135,7 +135,7 @@ Hooks.once("init", () => {
   Hooks.on("renderWallConfig", app => {
     const doc = app?.document ?? app?.object;
     if (muralFlags(doc)) return;
-    requestIdleCallback(() => { imageFor(DEFAULT_IMAGE, quality().image); imageFor(DEFAULT_IMAGE, EYE_IMAGE); }, { timeout: 1500 });
+    requestIdleCallback(() => { imageFor(DEFAULT_IMAGE, quality().image); imageFor(DEFAULT_IMAGE, eyeShadow.EYE_IMAGE); }, { timeout: 1500 });
   });
   Hooks.on("canvasTearDown", () => {
     stopRefreshing?.();
@@ -158,7 +158,7 @@ Hooks.once("init", () => {
     list.markStale();
     refreshList();
     queueNear(docs);
-    redrawForDoors();
+    eyeShadow.redrawForDoors();
   } });
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, doorOpenClear, doorMoving, srcOf: (doc, values) => imageSrc(doc, { ...savedMural(doc), ...values }) }));
   Hooks.on("renderSettingsConfig", (_app, element) => {
@@ -168,17 +168,23 @@ Hooks.once("init", () => {
   onDefaultWallHeightChanged(reheight);
   Hooks.on("updateScene", (scene, changes) => { if (scene === canvas.scene && heightsChanged(changes)) reheight(); });
   followViewers();
-  installFlatSight({ covered: covers });
-  installGlassView({ covers, tintsView, seenMask, overlayMask });
-  installEyeShadow({ onActiveChange: applyFlatSight, doorsCovered: docs => announceGlass(doc => docs.includes(doc)) });
+  installFlatSight({ covered: eyeShadow.covers });
+  installGlassView(eyeShadow);
+  eyeShadow.installEyeShadow({ activeChanged: applyFlatSight });
   onQualityChanged(redrawAll);
   // A save has already written the flags.
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));
   // Slow Doors and Wall Profile read coversDoorSight, and Wall Profile castsEyeShadow, in every sight sweep.
   const mod = game.modules.get(MODULE_ID);
-  mod.api = { refresh: () => { redrawAll(); refreshList(); flush(); }, diagnose, tintsLight, maskFor: s => stateOf(s)?.rt ?? null, shadowMaskFor, motion: motionApi(), sightOf: wall => sightOf(wall), eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, castsEyeShadow, coversDoorSight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality() }) };
+  const { timeEyeShadow, eyeDebug, saveEyeMask, castsEyeShadow, coversDoorSight, probeDoor } = eyeShadow;
+  mod.api = {
+    refresh: () => { redrawAll(); refreshList(); flush(); },
+    diagnose, tintsLight, maskFor: source => stateOf(source)?.rt ?? null, shadowMaskFor, motion: motionApi(), sightOf: wall => sightOf(wall), eyeLevel,
+    timeEyeShadow, eyeDebug, saveEyeMask, castsEyeShadow, coversDoorSight, drawsDoorSight, probeDoor,
+    quality: () => ({ level: qualityLevel(), ...quality() })
+  };
 });
 
 export { flush, rigFor };
 
-export const _test = { eyeTest, nearDoor, swayTick: tick, run, updateMask, stateOf, currentMurals: list.current, images: imagesTest.copies, stats: maskStats, previews: list._test.previews, pacing, cardSizeOf, syncImageTop, doorOpenClear, doorMoving };
+export const _test = { nearDoor, swayTick: tick, run, updateMask, stateOf, currentMurals: list.current, images: imagesTest.copies, stats: maskStats, previews: list._test.previews, pacing, cardSizeOf, syncImageTop, doorOpenClear, doorMoving };

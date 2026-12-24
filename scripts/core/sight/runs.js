@@ -10,6 +10,9 @@ export const SIGHT = Object.freeze({ open: 0.4, limited: 0.15, eyeBand: 0.15, sm
 /** Half the width of the sight ramp centred on SIGHT.limited, as a share of the light let through. */
 export const EYE_CUT_W = 0.05;
 
+/** Sight hides what passes less than this share. */
+export const SOLID_CUT = 0.05;
+
 /** The sight let through per column along row `v` (0 top, 1 bottom). A row off the wall sees over or under it: all open. */
 export function sightProfile(look, read, { columns = 64, v = 0.5, vBand = 0, solid = false } = {}) {
   const out = new Float32Array(columns);
