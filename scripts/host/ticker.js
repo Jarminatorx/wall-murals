@@ -1,6 +1,7 @@
-// Foundry renders at LOW. The masks draw before the eye shadow and Penumbra, which both draw at LOW + 1.
+// Foundry renders at LOW, and Slow Doors moves its doors at NORMAL. The masks draw before the eye shadow and Penumbra, which both draw at LOW + 1.
 const SLOTS = {
   motion: () => PIXI.UPDATE_PRIORITY.NORMAL,
+  doors: () => PIXI.UPDATE_PRIORITY.LOW + 3,
   masks: () => PIXI.UPDATE_PRIORITY.LOW + 2,
   eyeShadow: () => PIXI.UPDATE_PRIORITY.LOW + 1
 };

@@ -37,13 +37,13 @@ export default async function () {
   check("door, shut again: the whole door", doorMurals().length === 1 && doorMurals()[0].mural.u0 === 0 && doorMurals()[0].mural.u1 === 1);
   // Slow Doors holding it: a double door swinging.
   let answer = null;
-  mods["slow-doors"] = { active: true, api: { doorPieces: d => (d.id === "d1" ? answer : null) } };
+  mods["slow-doors"] = { active: true, api: { isDoorMoving: () => false, doorPieces: d => (d.id === "d1" ? answer : null) } };
   answer = { state: "moving", open: 0.5, pieces: [
     { segment: [300, 600, 330, 670], u: [0, 0.5] },
     { segment: [500, 600, 470, 670], u: [0.5, 1], bottom: 1, top: 6 },
     { segment: [400, 600, 400, 640], u: null }
   ] };
-  Hooks.callAll("slowDoors.edgesChanged", door);
+  Hooks.callAll("wallProfile.edgesChanged");
   M.flush();
   const ps = doorMurals();
   check("Slow Doors: one mural per leaf, each its slice", ps.length === 2 && ps[0].mural.u0 === 0 && ps[0].mural.u1 === 0.5 && ps[1].mural.u0 === 0.5 && ps[1].mural.u1 === 1, JSON.stringify(ps.map(e => [e.mural.u0, e.mural.u1])));
@@ -53,11 +53,11 @@ export default async function () {
   check("Slow Doors: the lamp's mask has the door", M._test.stateOf(lamp).walls.has("d1"));
   // Ascend (Slow Doors 1.43.0): the leaf shifted up by open × Door Height, past the wall's 8 ft top.
   answer = { state: "moving", open: 0.4, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1], bottom: 3, top: 11 }] };
-  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   const up = doorMurals()[0]?.mural;
   check("Ascend: the image stays on the leaf (3–11 ft), only 3–8 ft casts", up && up.bottom === 60 && up.top === 220 && up.castBottom === 60 && up.castTop === 160, up && JSON.stringify([up.bottom, up.top, up.castBottom, up.castTop]));
   answer = { state: "moving", open: 1, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1], bottom: 8.5, top: 16.5 }] };
-  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   check("Ascend: a leaf wholly in the lintel casts nothing", doorMurals().length === 0);
   // 0.39.0 (the user: motions froze after a door moved): a spinning door mural, open with nothing casting (the
   // motion ticker stops), then shut again: its motions start again by themselves.
@@ -68,22 +68,22 @@ export default async function () {
     M._test.run.last = 0; M._test.swayTick();
     const stopped = !M._test.run.ticker;
     answer = { state: "moving", open: 0.5, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1] }] };
-    Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+    Hooks.callAll("wallProfile.edgesChanged"); M.flush();
     check("0.39 door: motions run again once the door has pieces (no knob touched)", stopped && !!M._test.run.ticker, `stopped ${stopped} ticker ${!!M._test.run.ticker}`);
     door.flags["penumbra-wall-murals"].mural.spin = keep;
     Hooks.callAll("updateWall", door, { flags: { "penumbra-wall-murals": { mural: { spin: keep } } } }); M.flush();
     answer = { state: "moving", open: 1, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1], bottom: 8.5, top: 16.5 }] };
-    Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+    Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   }
   check("edgesChanged: lights near the door redraw, far ones don't", M._test.nearDoor(lamp, door) && !M._test.nearDoor(far, door));
   // Fully open: the leaf still stands, swung to its open place, and casts from there.
   answer = { state: "open", open: 1, pieces: [{ segment: [300, 600, 300, 800], u: [0, 1] }] };
-  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   const swung = doorMurals();
   check("Slow Doors: a fully open leaf still casts, from where it swung to", swung.length === 1 && swung[0].mural.bx === 300 && swung[0].mural.by === 800, JSON.stringify(swung.map(e => [e.mural.ax, e.mural.ay, e.mural.bx, e.mural.by])));
   // 0.9.0: the doorway (Slow Doors' Door Bottom / Top): the image on it, the wall round it solid (Fill, solid on doors).
   answer = { state: "closed", open: 0, live: false, doorway: { bottom: 0, top: 6 }, pieces: [{ segment: [300, 600, 500, 600], u: [0, 1] }] };
-  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   let dm = M._test.currentMurals().filter(e => e.wall === "d1");
   const leaf = dm.find(e => e.id === "d1#0")?.mural, above = dm.find(e => e.id === "d1#above")?.mural;
   check("doorway: the leaf's image on the doorway (0–6 ft), not the wall (0–8 ft)", leaf && leaf.bottom === 0 && leaf.top === 120 && leaf.castTop === 120, leaf && JSON.stringify([leaf.bottom, leaf.top, leaf.castTop]));
@@ -93,7 +93,7 @@ export default async function () {
   check("seam: a shut leaf and the wall above share a line group", !!gLeaf?.group && gLeaf.group === gAbove?.group, JSON.stringify([gLeaf?.group, gAbove?.group]));
   // The same band moving (no piece heights) as at rest: no jump as the door settles.
   answer = { state: "moving", open: 0.3, live: true, doorway: { bottom: 0, top: 6 }, pieces: [{ segment: [300, 600, 340, 680], u: [0, 1] }] };
-  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   const moving = M._test.currentMurals().find(e => e.id === "d1#0")?.mural;
   check("doorway: moving, the same band (no jump)", moving && moving.bottom === leaf.bottom && moving.top === leaf.top);
   const swingG = M._test.currentMurals().filter(e => e.wall === "d1");
@@ -104,13 +104,13 @@ export default async function () {
   check("doorway: the door's own Fill for the wall round it", M._test.currentMurals().find(e => e.id === "d1#above")?.mural.look.fillOpacity === 0.4);
   delete door.flags["penumbra-wall-murals"].mural.fillOpacity;
   answer = { state: "open", open: 1, live: false, pieces: [{ segment: [500, 600, 500, 600.01], u: [1, 1] }] };
-  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   check("Slow Doors: a leaf slid into the wall (empty u) casts nothing", doorMurals().length === 0);
   answer = { state: "open", open: 1, pieces: [] };
-  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   check("Slow Doors: destroyed (no pieces), nothing cast", doorMurals().length === 0);
   answer = null;
-  Hooks.callAll("slowDoors.edgesChanged", door); M.flush();
+  Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   check("Slow Doors returning null: Foundry's door state (closed: the whole door)", doorMurals().length === 1 && doorMurals()[0].mural.u1 === 1);
   delete mods["slow-doors"];
   // Slow Doors' glass takeover. 0.19.0 (no Glass box): the mural lets light through somewhere (its picture after the

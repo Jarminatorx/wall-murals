@@ -119,7 +119,7 @@ export default async function () {
         flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } } };
       addWall(walls, bars);
       const sdWas = mods["slow-doors"];
-      mods["slow-doors"] = { active: true, api: { doorPieces: d => (d.id === "bars" ? { state: "closed", open: 0, pieces: [{ segment: [1700, 1200, 1900, 1200], u: [0, 1], bottom: 0, top: 10 }] } : null) } };
+      mods["slow-doors"] = { active: true, api: { isDoorMoving: () => false, doorPieces: d => (d.id === "bars" ? { state: "closed", open: 0, pieces: [{ segment: [1700, 1200, 1900, 1200], u: [0, 1], bottom: 0, top: 10 }] } : null) } };
       const told = [];
       const onTold = d => told.push(d?.id);
       Hooks.on("penumbraWallMurals.doorSightChanged", onTold);
@@ -174,7 +174,7 @@ export default async function () {
         const sdPieces = mods["slow-doors"].api.doorPieces;
         let seg = [1700, 1200, 1800, 1200];
         mods["slow-doors"].api.doorPieces = d => (d.id === "bars" ? { state: "moving", open: 0.5, live: true, pieces: [{ segment: seg, u: [0, 0.5], bottom: 0, top: 10 }] } : null);
-        Hooks.callAll("slowDoors.edgesChanged", bars);
+        Hooks.callAll("wallProfile.edgesChanged");
         check("moving door: covered while its pieces change, before our next update", api.coversDoorSight("bars", viewer) === true);
         const before = ES.state.key;
         renderer.render(new PIXI.Container());   // a frame to the screen: prerender brings the eye shadow up to date
@@ -186,7 +186,7 @@ export default async function () {
         check("moving door: our sprite back in Foundry's vision mask, last, before the render", vmask.children.at(-1) === ES.state.sprite && ES.state.sprite.visible);
         // Slid almost into the wall, then a frame later a little more: true each time it's asked (no flicker).
         const seen = [];
-        for (const x of [1710, 1705, 1702]) { seg = [1700, 1200, x, 1200]; Hooks.callAll("slowDoors.edgesChanged", bars); seen.push(api.coversDoorSight("bars", viewer)); }
+        for (const x of [1710, 1705, 1702]) { seg = [1700, 1200, x, 1200]; Hooks.callAll("wallProfile.edgesChanged"); seen.push(api.coversDoorSight("bars", viewer)); }
         check("moving door: no flicker while it opens", seen.every(Boolean), JSON.stringify(seen));
         // 0.15.9 (Slow Doors' probe): a Slide leaf as Slow Doors hands it: a at the wall end it slides into, b sliding
         // toward a, u = [open, 1]. The disc (the picture's middle) slides with the leaf: half open, it's at the wall end.
@@ -194,11 +194,11 @@ export default async function () {
           let open = 0, live = false;
           mods["slow-doors"].api.doorPieces = d => (d.id === "bars" ? { state: live ? "moving" : "closed", open, live, pieces: [{ segment: [1900, 1200, 1900 - 200 * (1 - open), 1200], u: [open, 1], bottom: 0, top: 10 }] } : null);
           viewer.vision.data.x = 1800; viewer.center.x = 1800;   // in front of the door (the mock scene ends at x 2000)
-          const at = () => { Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container()); };
+          const at = () => { Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container()); };
           const row = () => Array.from({ length: 15 }, (_, i) => 1640 + 25 * i).map(x => shade(x, 1000));
           at(); const shut = row();
           live = true; open = 0.5;
-          Hooks.callAll("slowDoors.edgesChanged", bars);
+          Hooks.callAll("wallProfile.edgesChanged");
           check("sliding leaf: redrawn there and then on edgesChanged (before Slow Doors' sweep and Foundry's vision redraw)", ES.state.key === ES.plan()?.key);
           renderer.render(new PIXI.Container());
           const half = row();
@@ -213,7 +213,7 @@ export default async function () {
           check("vision mask: rendered with our sprite in it, last, even after its children were rebuilt", vmask.children.at(-1) === ES.state.sprite);
           // The probe for Slow Doors: a row per change, frame by frame.
           const pr = api.probeDoor("bars", { seconds: 0.3 });
-          for (const o of [0.6, 0.7]) { open = o; Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container()); await new Promise(r => setTimeout(r, 30)); }
+          for (const o of [0.6, 0.7]) { open = o; Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container()); await new Promise(r => setTimeout(r, 30)); }
           const rep2 = await pr;
           check("probe: rows with what Slow Doors said, what was drawn, current, covers, sprite", rep2.rows.length >= 2 && rep2.rows.every(r => r.current && r.covers && r.sprite && r.drawn.length === 1) && rep2.rows.at(-1).drawn[0][4] === 0.7, JSON.stringify(rep2.rows.slice(-2)));
           live = false;
@@ -231,29 +231,29 @@ export default async function () {
           };
           viewer.vision.data.x = 1800; viewer.center.x = 1800; viewer.document.elevation = 10;
           const lintel = () => ES.plan()?.items?.find(i => i.door && i.wall === "bars" && i.mural.solid)?.mural;
-          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
+          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
           check("lintel: at rest, the wall above the doorway (8–11 ft) is in the eye shadow, and its shadow hides the floor beyond", !!lintel() && Math.round(lintel().bottom) === 160 && Math.round(lintel().top) === 220 && shade(1800, 980) < 60, `${lintel()?.bottom} ${lintel()?.top} ${shade(1800, 980)}`);
           // 0.15.16 (the user: the lintel below the eyes, at Fill Opacity 0.9, lighter and softer than a wall): sight
           // below Limited is none, so 10 % through hides fully, as Foundry's own walls do.
           bars.flags["penumbra-wall-murals"].mural.fillOpacity = 0.9;
-          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
+          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
           check("lintel: Fill Opacity 0.9 (10 % through, under Limited) hides fully, as a wall", shade(1800, 980) < 6, shade(1800, 980));
           delete bars.flags["penumbra-wall-murals"].mural.fillOpacity;
-          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
+          Hooks.callAll("updateWall", bars, { flags: bars.flags }); Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
           swing = 0.4; withDoorway = false;
-          Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
+          Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
           check("lintel: swinging, with no doorway in the moving answer, the lintel stays", !!lintel() && Math.round(lintel().bottom) === 160 && shade(1800, 980) < 60, `${lintel()?.bottom} ${shade(1800, 980)}`);
           // 0.15.14: open, the leaf gone, the lintel still drawn: covered (EWH then leaves Slow Doors' lintel to us).
           const sdOpen = mods["slow-doors"].api.doorPieces;
           mods["slow-doors"].api.doorPieces = d => (d.id === "bars" ? { state: "open", open: 1, live: false, doorway: { bottom: 0, top: 8 }, pieces: [] } : null);
-          Hooks.callAll("slowDoors.edgesChanged", bars); renderer.render(new PIXI.Container());
+          Hooks.callAll("wallProfile.edgesChanged"); renderer.render(new PIXI.Container());
           check("lintel: open, no leaf, the lintel drawn: still covered (no second, crisp strip from EWH)", !!lintel() && api.coversDoorSight("bars", viewer) === true && api.castsDoorLight("bars") === false);
           mods["slow-doors"].api.doorPieces = sdOpen;
           withDoorway = true; swing = 0;
           viewer.vision.data.x = 1400; viewer.center.x = 1400; viewer.document.elevation = 0; bars.flags["wall-profile"].top = wasH;
         }
         mods["slow-doors"].api.doorPieces = sdPieces;
-        Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();
+        Hooks.callAll("wallProfile.edgesChanged"); M.flush(); ES.update();
       }
       check("image bars: no flat sight pieces of ours on the door", ![...canvas.edges.values()].some(e => e.id.startsWith("penumbra-wall-murals.") && String(e.id).includes(".bars.")));
       // The setting off: no longer covered, Slow Doors told (its flat bars back).
@@ -275,10 +275,10 @@ export default async function () {
       {
         const sdp = mods["slow-doors"].api.doorPieces;
         mods["slow-doors"].api.doorPieces = d => { const r = sdp(d); return r ? { ...r, pieces: [...r.pieces, { segment: [1700, 1200, 1750, 1250], u: null }] } : r; };
-        Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();
+        Hooks.callAll("wallProfile.edgesChanged"); M.flush(); ES.update();
         check("image bars: a piece with no u (not drawn), not covered", api.coversDoorSight("bars", viewer) === false && !EM._test.doors.ids.has("bars"));
         mods["slow-doors"].api.doorPieces = sdp;
-        Hooks.callAll("slowDoors.edgesChanged", bars); M.flush(); ES.update();
+        Hooks.callAll("wallProfile.edgesChanged"); M.flush(); ES.update();
       }
       // 0.15.7: "@bars", Slow Doors' Bars Image (doorPieces' barsImage), or that image's own path: covered too.
       const sdBars = mods["slow-doors"].api.doorPieces;

@@ -19,7 +19,7 @@ import { alive, sizedTarget, dropTarget, restoreTargetAfter, clearsTo, keepLast,
 import { hiddenBlend, multiplyBlend, scaleBlend } from "./host/blend-modes.js";
 import { eachFrame, beforeScreenRender } from "./host/ticker.js";
 import { eyeShadowOn, sightBuild, frostHides } from "./host/settings.js";
-import { slowDoorsRuns, doorPiecesOf, onDoorEdgesChanged } from "./host/slow-doors.js";
+import { slowDoorsRuns, doorPiecesOf } from "./host/slow-doors.js";
 import { wrapPath } from "./host/wrap.js";
 import { pixelsFor } from "./card-preview.js";
 
@@ -1124,6 +1124,12 @@ export async function saveEyeMask() {
   return `Saved eye-mask.png (${a.width} x ${a.height}).`;
 }
 
+/** Redraws before the sight sweep and vision redraw that follow a door's step, or a moving door shows its old pieces. */
+export function redrawForDoors() {
+  stats.edgeRedraws++;
+  update();
+}
+
 export function installEyeShadow(d) {
   deps = d;
   Hooks.on("canvasReady", () => {
@@ -1131,13 +1137,6 @@ export function installEyeShadow(d) {
     // Once more after the frame's edge changes and Foundry's vision rebuild.
     state.prerender ??= beforeScreenRender(() => { stats.prerender++; update(); if (probe.on) probeRow(); });
     hookMask();
-  });
-  // Redraw before the sight sweep and vision redraw that follow, or a moving door shows its old pieces. The hook in murals.js
-  // runs first and marks the murals dirty, so installEyeShadow must register after it.
-  onDoorEdgesChanged(doc => {
-    if (!isDoor(doc) || !deps.muralFlags(doc)) return;
-    stats.edgeRedraws++;
-    update();
   });
   Hooks.on("canvasTearDown", tearDown);
   wrapPath("foundry.canvas.groups.CanvasVisibility.prototype.testVisibility", function (wrapped, point, options = {}, ...rest) {

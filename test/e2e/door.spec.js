@@ -49,12 +49,28 @@ test("Slow Doors reads a solid picture smaller than its door as solid, as the sh
 });
 
 test("light and sight follow a door as it opens", async ({ gmPage, moduleId }) => {
-  // Finding C1: Slow Doors dropped the hook Murals listens to. Step 6 repairs it, and this line then goes.
-  test.fail();
   await openDoorScene(gmPage, moduleId, CLOSED);
   await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "viewer"]);
   await gmPage.evaluate(() => canvas.walls.placeables[0].document.update({ ds: 1 }));
   await gmPage.waitForFunction(() => game.modules.get("slow-doors").api.doorPieces(canvas.walls.placeables[0].document).state === "open");
   await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND_SOLID, BEHIND_CLEAR]), { timeout: 3000 }).toEqual([1, 1]);
   await expect.poll(() => visibleTokens(gmPage), { timeout: 3000 }).toEqual(["behind clear", "behind solid", "viewer"]);
+});
+
+test("each frame of a moving door draws its picture's shadow where the door stands in that frame", async ({ gmPage, moduleId }) => {
+  await openDoorScene(gmPage, moduleId, CLOSED);
+  await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "viewer"]);
+  const rows = await gmPage.evaluate(async id => {
+    const wall = canvas.walls.placeables[0].document;
+    const probe = game.modules.get(id).api.probeDoor(wall.id, { seconds: 1 });
+    await wall.update({ ds: 1 });
+    return (await probe).rows;
+  }, moduleId);
+  const moving = rows.filter(({ sd }) => sd.state === "moving");
+  expect(moving.length).toBeGreaterThan(3);
+  const endsOf = ([ax, ay, bx, by]) => [ax, ay, bx, by];
+  for (const { sd, drawn, current } of moving) {
+    expect(current).toBe(true);
+    expect(drawn.map(endsOf)).toEqual(sd.pieces.map(endsOf));
+  }
 });

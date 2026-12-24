@@ -29,7 +29,7 @@ import { motionsOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, viewer, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
-import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
+import { installEyeShadow, redrawForDoors, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
 import { pxPerUnit, gridSize, sceneRect, viewRect, viewedWalls, wallDocOf, lightSources } from "./host/canvas.js";
 import { sizedTarget, dropTarget, alive, restoreTargetAfter } from "./host/gpu.js";
 import { eachFrame } from "./host/ticker.js";
@@ -37,8 +37,9 @@ import { errorOnce, failures } from "./core/report.js";
 import { savedMural, flagsChanged } from "./host/flags.js";
 import { registerSettings, muralHeight, floorLampHeight, eyeShadowOn, sightBuild } from "./host/settings.js";
 import { readLight, qualityLevel, onQualityChanged, shadeLights } from "./host/penumbra.js";
-import { doorPiecesOf, isMoving, onDoorEdgesChanged } from "./host/slow-doors.js";
+import { doorPiecesOf, isDoorMoving, isMoving } from "./host/slow-doors.js";
 import { wrapPath } from "./host/wrap.js";
+import { followDoors } from "./murals/moving-doors.js";
 import { wallBounds, topWithoutOwn, heightsApply, heightsChanged, saveWallTop, onDefaultWallHeightChanged } from "./host/heights.js";
 
 const KEY = Symbol(MODULE_ID);
@@ -408,7 +409,7 @@ const DOOR_MOVING_MS = 2500;
 const doorChanged = new Map();
 function doorMoving(doc) {
   if (!isDoor(doc)) return false;
-  if (isMoving(doorPiecesOf(doc))) return true;
+  if (isDoorMoving(doc)) return true;
   const t = doorChanged.get(doc.id);
   return t !== undefined && performance.now() - t < DOOR_MOVING_MS;
 }
@@ -810,14 +811,14 @@ Hooks.once("init", () => {
   });
   Hooks.on("createWall", doc => syncImageTop(doc));
   Hooks.on("canvasReady", () => { for (const doc of viewedWalls()) syncImageTop(doc); });
-  onDoorEdgesChanged(doc => {
-    if (!doc || !muralFlags(doc)) return;
+  followDoors({ follows: doc => !!muralFlags(doc), moved: docs => {
     murals.dirty = true;
-    for (const src of lightSources()) if (nearDoor(src, doc)) queue(src);
+    for (const src of lightSources()) if (docs.some(doc => nearDoor(src, doc))) queue(src);
+    redrawForDoors();
     // An open door casts nothing, which stops the motion ticker; start it again once the door has pieces.
     updateSway();
     clearTimeout(swayAgain); swayAgain = setTimeout(updateSway, 150);
-  });
+  } });
   Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, doorOpenClear, doorMoving, srcOf: (doc, values) => imageSrc(doc, { ...savedMural(doc), ...values, enabled: true }) }));
   Hooks.on("renderSettingsConfig", (_app, element) => {
     kit.settings.compact(element, { module: MODULE_ID });
