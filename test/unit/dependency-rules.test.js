@@ -24,7 +24,7 @@ describe("the rule checker", () => {
       "murals.js": 'import "./ui/card.js"; import "./features/eye-shadow/index.js";',
       "ui/card.js": 'import "../../kit/kit.js"; import "../../kit/fx.js"; import "../features/eye-shadow/index.js";',
       "features/eye-shadow/index.js": 'import "./fog.js"; import "../../murals/list.js"; const load = () => import("../../host/canvas.js");',
-      "features/eye-shadow/fog.js": 'const format = "penumbra-mural-v1", hook = "penumbraWallMurals.maskChanged";',
+      "features/eye-shadow/fog.js": 'import "../../host/slow-doors.js"; const format = "penumbra-mural-v1", hook = "penumbraWallMurals.maskChanged";',
       "core/sway.js": 'import "../../kit/fx.js"; import "./look.js";',
       "host/penumbra.js": 'game.modules.get("penumbra"); game.settings.get("penumbra", "general.quality");',
       "host/heights.js": 'game.modules.get("wall-profile");',

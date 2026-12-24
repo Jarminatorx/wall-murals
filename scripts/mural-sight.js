@@ -12,6 +12,7 @@ import { SIGHT, sightProfile, sightRuns, eyeRow } from "./core/sight/runs.js";
 import { FROST_LIMITS } from "./core/sight/through-glass.js";
 import { pixelsFor } from "./card-preview.js";
 import { flagsChanged } from "./host/flags.js";
+import { wrapPath } from "./host/wrap.js";
 import { eyeOf, floorOf } from "./host/heights.js";
 
 /** Grid squares above the floor, with no token to look from. */
@@ -246,11 +247,11 @@ function queueRefresh() {
 export function installSight(d) {
   deps = d;
   // v14 makes a wall's edge again on any change to the wall.
-  d.wrap("foundry.documents.WallDocument.prototype.initializeEdge", function (wrapped, ...args) {
+  wrapPath("foundry.documents.WallDocument.prototype.initializeEdge", function (wrapped, ...args) {
     const out = wrapped(...args);
     try { if (!args[0]?.deleted) applyWall(this); else clearPieces(this.id); } catch (err) { console.error(`${MODULE_ID} | sight`, err); }
     return out;
-  });
+  }, "a mural's sight and light on its wall go when the wall changes");
   Hooks.on("initializeEdges", () => { pieces.clear(); setTimeout(applyAll, 0); });
   Hooks.on("canvasReady", () => { lastEye = eyeLevel(); applyAll(); });
   Hooks.on("canvasTearDown", () => { pieces.clear(); touched.clear(); });

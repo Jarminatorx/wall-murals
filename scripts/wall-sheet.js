@@ -16,24 +16,17 @@ import { kit } from "./panel-kit.js";
 import { pv, PREVIEW_CSS } from "./preview-window.js";
 import { cardEye } from "./mural-sight.js";
 import { muralField as field, swayField, savedMural, savedMotion } from "./host/flags.js";
+import { slowDoorsRuns, barsImageOf, slowDoorsSections } from "./host/slow-doors.js";
 import { wallHeightFields } from "./host/heights.js";
 
 export { kit };
 
 const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
 
-/**
- * Resolved on every read, so a later change to the door's picture shows. BARS_IMAGE is a front view across the whole
- * doorway; only Slow Doors before 1.47.28 supplies it.
- */
+/** Resolved on every read, so a later change to the door's picture shows. */
 export function doorImageOf(doc, img) {
   if (img === DOOR_IMAGE) return String(doc?.animation?.texture ?? "").trim();
-  if (img !== BARS_IMAGE) return img;
-  try {
-    const sd = game.modules?.get?.("slow-doors");
-    if (!sd || sd.active === false || typeof sd.api?.doorPieces !== "function") return "";
-    return String(sd.api.doorPieces(doc)?.barsImage ?? "").trim();
-  } catch { return ""; }
+  return img === BARS_IMAGE ? barsImageOf(doc) : img;
 }
 
 export const DEFAULT_IMAGE = `modules/${MODULE_ID}/assets/stained-glass.webp`;
@@ -133,13 +126,14 @@ export function enabledOf(saved) {
  */
 function placeSection(form, section) {
   const top = el => { while (el && el.parentElement && el.parentElement !== form && !el.parentElement.matches?.(".tab, .standard-form")) el = el.parentElement; return el; };
-  const of = sel => { const el = form.querySelector(sel); return el ? top(el.closest("fieldset") ?? el.closest(".form-group") ?? el) : null; };
+  const around = el => (el ? top(el.closest("fieldset") ?? el.closest(".form-group") ?? el) : null);
+  const of = sel => around(form.querySelector(sel)), own = slowDoorsSections(form);
   const marks = [
     ["restrictions", of('[name="light"]')],
-    ["heights", of("fieldset.sd-height") ?? wallHeightFields(form)?.section],
+    ["heights", around(own.heights) ?? wallHeightFields(form)?.section],
     ["door", of('select[name="door"]')],
     ["door-animation", of('[name="animation.type"], [name="animation.texture"]')],
-    ["slow-doors", of("fieldset.sd-section:not(.pwm-section), fieldset.slow-doors-config-fieldset")]
+    ["door-section", around(own.door)]
   ].filter(([, el]) => el && el !== section && !el.contains(section) && !section.contains(el));
   let last = null;
   for (const m of marks) if (!last || (last[1].compareDocumentPosition(m[1]) & Node.DOCUMENT_POSITION_FOLLOWING)) last = m;
@@ -325,9 +319,8 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     const sightSel = section.querySelector(".pwm-sight");
     const lockSight = () => {
       if (!sightSel) return;
-      const sd = game.modules?.get?.("slow-doors");
       const img = String(section.querySelector(`[name="${field("image")}"]`)?.value ?? "").trim();
-      const off = isDoorWall() && !(sd && sd.active !== false && typeof sd.api?.doorPieces === "function" && !!img);
+      const off = isDoorWall() && !(slowDoorsRuns() && !!img);
       sightSel.disabled = false;
       const r = sightSel.closest(".pwm-row");
       r?.classList.toggle("pwm-na", off);
@@ -335,9 +328,7 @@ export function addWallSection(app, element, { preview, sizeOf, castersOf, sight
     };
     lockFace();
     lockSight();
-    const sdRuns = () => { const sd = game.modules?.get?.("slow-doors"); return !!sd && sd.active !== false && typeof sd.api?.doorPieces === "function"; };
-    const barsImageNow = () => { try { return sdRuns() ? game.modules.get("slow-doors").api.doorPieces(doc)?.barsImage ?? null : null; } catch { return null; } };
-    const sync3d = () => { const bb = section.querySelector(".pwm-bars-image"); if (bb) bb.hidden = !barsImageNow(); };
+    const sync3d = () => { const bb = section.querySelector(".pwm-bars-image"); if (bb) bb.hidden = !barsImageOf(doc); };
     sync3d();
     form.querySelector('select[name="door"]')?.addEventListener("change", () => { lockFace(); lockSight(); sync3d(); placeSection(form, section); kit.refit(app); }, sig);
 

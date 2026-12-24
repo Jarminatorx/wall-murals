@@ -3,7 +3,7 @@ export default async function () {
   const check = (name, ok, info = "") => res.push({ name, ok: !!ok, detail: String(info) });
   const hooks = {};
   window.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f), callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a)) };
-  window.game = { user: { isGM: true } };
+  window.game = { user: { isGM: true }, modules: new Map() };
   const V = await import("/scripts/mural-glass-view.js");
   const G = await import("/test/support/core.js");
 

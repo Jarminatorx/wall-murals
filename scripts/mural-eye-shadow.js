@@ -14,6 +14,8 @@ import { MuralPainter, multiplyBlend } from "./mural-render.js";
 import { viewer, viewers, eyeLevelOf } from "./mural-sight.js";
 import { floorUnder, wallBounds, tokenHeight, leanPoint, leanFade } from "./host/heights.js";
 import { eyeShadowOn, sightBuild, frostHides } from "./host/settings.js";
+import { slowDoorsRuns, doorPiecesOf, onDoorEdgesChanged } from "./host/slow-doors.js";
+import { wrapPath } from "./host/wrap.js";
 import { pixelsFor } from "./card-preview.js";
 
 // Fixed whatever the Quality setting, so Quality leaves what a token sees unchanged.
@@ -99,9 +101,7 @@ function sightMurals() {
 
 /** A door casts an eye shadow only from the pieces Slow Doors' doorPieces gives. */
 function barsDoor(doc, f) {
-  const sd = game.modules?.get?.("slow-doors");
-  if (!sd || sd.active === false || typeof sd.api?.doorPieces !== "function") return false;
-  return !!barsPicture(doc, f);
+  return slowDoorsRuns() && !!barsPicture(doc, f);
 }
 
 function barsPicture(doc, f) {
@@ -115,17 +115,14 @@ function barsPicture(doc, f) {
  * slice of the picture (`u`). An empty slice is a leaf slid into the wall; a missing one is a door type murals can't map.
  */
 function piecesMapped(doc) {
-  try {
-    const got = game.modules?.get?.("slow-doors")?.api?.doorPieces?.(doc);
-    if (!got || typeof got !== "object") return true;   // a core door: murals draw their own leaves
-    return (got.pieces ?? []).every(p => !Array.isArray(p?.segment) || (Array.isArray(p.u) && p.u.length >= 2 && p.u.every(Number.isFinite)));
-  } catch { return false; }
+  const got = doorPiecesOf(doc);
+  // Without an answer, murals draw core's leaves.
+  return !got || got.pieces.every(p => Array.isArray(p.u) && p.u.length >= 2 && p.u.every(Number.isFinite));
 }
 
 /** For diagnose: why the eye shadow does or doesn't cover each mural door. */
 export function doorReport() {
   if (!deps) return [];
-  const sd = game.modules?.get?.("slow-doors"), sdOn = !!sd && sd.active !== false && typeof sd.api?.doorPieces === "function";
   const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
   const token = active() ? eyeRig()?.token ?? null : null;
   const out = [];
@@ -133,7 +130,7 @@ export function doorReport() {
     const f = isDoor(doc) ? deps.muralFlags(doc) : null;
     if (!f) continue;
     const covered = !!token && coversDoorSight(doc.id, token);
-    const why = covered ? "covered" : f.sight !== "image" ? "Sight isn't From the image" : !sdOn ? "no Slow Doors doorPieces" : !barsPicture(doc, f) ? "no Image on the door's mural"
+    const why = covered ? "covered" : f.sight !== "image" ? "Sight isn't From the image" : !slowDoorsRuns() ? "Slow Doors is off" : !barsPicture(doc, f) ? "no Image on the door's mural"
       : state.failed ? `eye shadow failed: ${stats.error}` : !active() ? "eye shadow not running (setting, viewer or vision mask)"
       : !deps.imageSrc(doc, f) ? "no picture (@door or @bars has none for this door)" : !piecesMapped(doc) ? "a piece Slow Doors gives no picture slice (u) for" : "not cast now (its image loading, or no leaf in the doorway)";
     out.push({ wall: doc.id, image: f.image ?? null, picture: barsPicture(doc, f), covered, viewer: token?.document?.id ?? token?.id ?? null, why });
@@ -713,9 +710,7 @@ function hookMask() {
 const probe = { on: false, id: null, rows: [], last: "", t0: 0, maskRenders: 0, maskWithSprite: 0, draws: 0 };
 
 function probeRow() {
-  const id = probe.id, doc = canvas?.scene?.walls?.get?.(id);
-  let got = null;
-  try { got = game.modules?.get?.("slow-doors")?.api?.doorPieces?.(doc) ?? null; } catch { got = null; }
+  const id = probe.id, got = doorPiecesOf(canvas.scene.walls.get(id));
   const p = plan(), leaves = (p?.items ?? []).filter(i => i.door && i.wall === id).map(i => i.mural);
   const r = v => Math.round(v);
   const row = {
@@ -1254,16 +1249,13 @@ export function installEyeShadow(d) {
   });
   // Redraw before the sight sweep and vision redraw that follow, or a moving door shows its old pieces. The hook in murals.js
   // runs first and marks the murals dirty, so installEyeShadow must register after it.
-  Hooks.on("slowDoors.edgesChanged", door => {
-    const doc = door?.document ?? door;
+  onDoorEdgesChanged(doc => {
     if (!isDoor(doc) || !deps.muralFlags(doc)) return;
     stats.edgeRedraws++;
     update();
   });
   Hooks.on("canvasTearDown", tearDown);
-  const path = ["foundry.canvas.groups.CanvasVisibility.prototype.testVisibility", "CanvasVisibility.prototype.testVisibility"]
-    .find(p => typeof p.split(".").reduce((o, k) => o?.[k], globalThis) === "function");
-  if (path && d.wrap) d.wrap(path, function (wrapped, point, options = {}, ...rest) {
+  wrapPath("foundry.canvas.groups.CanvasVisibility.prototype.testVisibility", function (wrapped, point, options = {}, ...rest) {
     const T = timing.on ? timing.tv : null, t0 = T ? performance.now() : 0;
     const seen = wrapped(point, options, ...rest);
     const t1 = T ? performance.now() : 0;
@@ -1278,12 +1270,8 @@ export function installEyeShadow(d) {
     } catch (err) { stats.error = String(err); }
     if (T && obj?.document?.documentName === "Token") { T.tokenCalls++; T.ours += performance.now() - t1; }
     return hidden ? false : seen;
-  });
-  else console.warn(`${MODULE_ID} | eye shadow: CanvasVisibility#testVisibility not found; tokens in a mural's shadow stay visible`);
-  const fogPath = ["CONFIG.Canvas.fogManager.prototype.commit", "foundry.canvas.perception.FogManager.prototype.commit", "FogManager.prototype.commit"]
-    .find(p => typeof p.split(".").reduce((o, k) => o?.[k], globalThis) === "function");
-  if (fogPath && d.wrap) d.wrap(fogPath, commitWithEye);
-  else console.warn(`${MODULE_ID} | eye shadow: FogManager#commit not found; fog of war may record floor a mural hides`);
+  }, "tokens and door icons in a mural's shadow stay visible");
+  wrapPath("CONFIG.Canvas.fogManager.prototype.commit", commitWithEye, "fog of war records floor a mural hides");
 }
 
 /** In ms. */

@@ -33,6 +33,8 @@ import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight
 import { savedMural, flagsChanged } from "./host/flags.js";
 import { registerSettings, muralHeight, floorLampHeight, eyeShadowOn, sightBuild } from "./host/settings.js";
 import { readLight, qualityLevel, onQualityChanged, shadeLights } from "./host/penumbra.js";
+import { doorPiecesOf, isMoving, onDoorEdgesChanged } from "./host/slow-doors.js";
+import { wrapPath } from "./host/wrap.js";
 import { wallBounds, topWithoutOwn, heightsApply, heightsChanged, saveWallTop, onDefaultWallHeightChanged } from "./host/heights.js";
 
 const KEY = Symbol(MODULE_ID);
@@ -379,22 +381,17 @@ function doorPieces(doc, heights) {
 }
 
 /**
- * Slow Doors' api.doorPieces gives { state, open, live, doorway, pieces: [{ segment, u, bottom?, top? }] }: each piece casts
- * its slice `u` of the image, and a piece without one casts nothing. Without Slow Doors, core's door at rest stands in.
- * `doorway` null: the leaves fill the whole wall. Elevations are in scene units.
+ * A piece casts its slice `u` of the image, and a piece without one casts nothing. Without Slow Doors, core's door at rest
+ * stands in. `doorway` null: the leaves fill the whole wall. Elevations are in scene units.
  */
 function doorOf(doc, heights) {
-  let got = null;
-  try {
-    const sd = game.modules?.get?.("slow-doors");
-    if (sd?.active !== false && typeof sd?.api?.doorPieces === "function") got = sd.api.doorPieces(doc);
-  } catch (err) { console.warn(`${MODULE_ID} | slow-doors doorPieces failed for ${doc?.id}`, err); got = null; }
-  if (got && typeof got === "object") {
-    const pieces = Array.isArray(got.pieces) ? got.pieces.filter(p => Array.isArray(p?.segment) && p.segment.length >= 4 && carriesImage(p)) : [];
+  const got = doorPiecesOf(doc);
+  if (got) {
+    const pieces = got.pieces.filter(carriesImage);
     // Without its doorway the wall above a moving door drops out mid-swing.
-    let raw = got.doorway ?? got.band ?? null;
+    let raw = got.doorway ?? null;
     if (raw) lastDoorway.set(doc.id, raw);
-    else if (got.live || got.state === "moving") { raw = lastDoorway.get(doc.id) ?? null; if (raw) stats.doorwayKept++; }
+    else if (isMoving(got)) { raw = lastDoorway.get(doc.id) ?? null; if (raw) stats.doorwayKept++; }
     return { pieces, doorway: bandOf(raw, heights), rawDoorway: raw };
   }
   const raised = heights ? coreDoorHeights(doc, heights.bottom, heights.top, OPEN_STATE()) : null;
@@ -411,11 +408,7 @@ const DOOR_MOVING_MS = 2500;
 const doorChanged = new Map();
 function doorMoving(doc) {
   if (!isDoor(doc)) return false;
-  try {
-    const sd = game.modules?.get?.("slow-doors");
-    const got = sd?.active !== false && typeof sd?.api?.doorPieces === "function" ? sd.api.doorPieces(doc) : null;
-    if (got && (got.live || got.state === "moving")) return true;
-  } catch { /* the timer decides */ }
+  if (isMoving(doorPiecesOf(doc))) return true;
   const t = doorChanged.get(doc.id);
   return t !== undefined && performance.now() - t < DOOR_MOVING_MS;
 }
@@ -675,27 +668,17 @@ export function flush() {
 /*  Following the light sources                 */
 /* -------------------------------------------- */
 
-function wrap(path, fn) {
-  const parts = path.split("."), method = parts.pop();
-  const owner = parts.reduce((o, k) => o?.[k], globalThis);
-  if (typeof owner?.[method] !== "function") { console.warn(`${MODULE_ID} | ${path} not found`); return false; }
-  if (globalThis.libWrapper) { libWrapper.register(MODULE_ID, path, fn, "WRAPPER"); return true; }
-  const original = owner[method];
-  owner[method] = function (...args) { return fn.call(this, original.bind(this), ...args); };
-  return true;
-}
-
 function followLightSources() {
   const P = `${CLASS_PATH}.prototype`;
-  wrap(`${P}.initialize`, function (wrapped, ...args) {
+  wrapPath(`${P}.initialize`, function (wrapped, ...args) {
     const out = wrapped(...args);
     queue(this);
     return out;
-  });
-  wrap(`${P}.destroy`, function (wrapped, ...args) {
-    try { release(this); } catch { /* gone */ }
+  }, "a light's mural shadows stay as they were when the light changes");
+  wrapPath(`${P}.destroy`, function (wrapped, ...args) {
+    release(this);
     return wrapped(...args);
-  });
+  }, "the masks of deleted lights stay in memory");
 }
 
 /* -------------------------------------------- */
@@ -861,8 +844,7 @@ Hooks.once("init", () => {
   });
   Hooks.on("createWall", doc => syncImageTop(doc));
   Hooks.on("canvasReady", () => { for (const w of canvas?.walls?.placeables ?? []) syncImageTop(w.document); });
-  Hooks.on("slowDoors.edgesChanged", door => {
-    const doc = door?.document ?? door ?? null;
+  onDoorEdgesChanged(doc => {
     if (!doc || !muralFlags(doc)) return;
     murals.dirty = true;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
@@ -878,9 +860,9 @@ Hooks.once("init", () => {
   const reheight = () => { murals.dirty = true; queueAll(); sightAll(); };
   onDefaultWallHeightChanged(reheight);
   Hooks.on("updateScene", (scene, changes) => { if (scene === canvas.scene && heightsChanged(changes)) reheight(); });
-  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, wrap, eyeCovers, blocksLight, solidSight });
+  installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, eyeCovers, blocksLight, solidSight });
   installGlassView({ currentMurals, pxPerUnit, sightOf, viewer, eyeLevel, eyeCovers, eyeTints, eyeSeenMask, eyeOverlayMask });
-  installEyeShadow({ solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); } });
+  installEyeShadow({ solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); } });
   onQualityChanged(() => { murals.dirty = true; queueAll(); });
   // A save has already written the flags.
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));

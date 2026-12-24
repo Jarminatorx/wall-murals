@@ -99,13 +99,15 @@ function importSource(node) {
 
 function scan(source) {
   const ast = parse(source, { ecmaVersion: "latest", sourceType: "module", ranges: true });
-  const found = { imports: new Set(), flags: 0, wraps: 0, moduleIds: [] };
+  const found = { imports: new Set(), flags: 0, wraps: 0, moduleIds: [] }, importPaths = new Set();
   for (const node of nodesOf(ast)) {
     const from = importSource(node);
     if (from) {
       found.imports.add(from);
+      importPaths.add(node.source);
       continue;
     }
+    if (importPaths.has(node)) continue;
     found.flags += flagSites(node);
     found.wraps += node.type === "Identifier" && node.name === "libWrapper" ? 1 : 0;
     found.moduleIds.push(...[...textOf(node).matchAll(MODULE_IDS)].map(([id]) => id));

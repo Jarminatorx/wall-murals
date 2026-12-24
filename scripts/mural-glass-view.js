@@ -5,6 +5,7 @@
 
 import { MODULE_ID } from "./core/ids.js";
 import { savedMural } from "./host/flags.js";
+import { drawsDoorGlass } from "./host/slow-doors.js";
 import { paneTint } from "./core/look/look.js";
 import { castBottom, castTop } from "./core/shadow/mural.js";
 import { paneSpans } from "./core/sight/runs.js";
@@ -27,14 +28,12 @@ export function viewer() {
 export function panes(eye = viewer()) {
   if (!deps || !eye) return [];
   const out = [], sightCache = new Map();
-  // Slow Doors draws the view through its own doors' glass until its API leaves that to murals: both would tint twice.
-  const sd = game.modules?.get?.("slow-doors");
-  const sdDraws = !!sd?.active && sd.api?.leavesGlassViewToMurals !== true;
+  const doorGlassDrawn = drawsDoorGlass();
   for (const e of deps.currentMurals()) {
     const m = e.mural, L = m?.look;
     const tinted = L && (L.tintR < 0.999 || L.tintG < 0.999 || L.tintB < 0.999);
     if (!L || m.solid || !(tinted || L.frost > 0)) continue;
-    if (sdDraws && Number(e.doc?.door) > 0) continue;
+    if (doorGlassDrawn && Number(e.doc?.door) > 0) continue;
     // The eye shadow's overlay already tints this view: only Frost is left to draw.
     const eyeTints = !!deps.eyeTints?.(e.doc);
     if (eyeTints && !(L.frost > 0)) continue;
