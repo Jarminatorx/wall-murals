@@ -1,15 +1,7 @@
 import { MODULE_ID } from "./core/ids.js";
-import { MOTION_DEFAULTS, MOTION_TYPES, withSpeed } from "./core/sway.js";
-import { savedMotion, saveMotion, clearMotion } from "./host/flags.js";
-
-/** A wall document's active motions, with the defaults filled in. */
-export function motionsOf(doc) {
-  const m = savedMotion(doc);
-  if (!m || typeof m !== "object") return {};
-  const out = {};
-  for (const t of MOTION_TYPES) if (m[t] && typeof m[t] === "object") out[t] = { ...MOTION_DEFAULTS[t], ...withSpeed(m[t]) };
-  return out;
-}
+import { MOTION_DEFAULTS, MOTION_TYPES } from "./core/sway.js";
+import { saveMotion, clearMotion } from "./host/flags.js";
+import { motionsOf } from "./murals/motion.js";
 
 const docOf = wall => wall?.document ?? wall;
 

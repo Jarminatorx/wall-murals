@@ -19,6 +19,9 @@ export const fxOn = look => !!(look?.spin || look?.pulse || (look?.drift && tile
 
 export const fxMovingLook = look => fx.fxMoving(look ?? {});
 
+/** The time a wall's motions are at, in seconds. */
+export const motionTime = wallId => fx.fxTime({ id: wallId });
+
 /**
  * The look at time t (seconds). Spin, Pulse and Drift fold into Scale, Rotation and Offset once a frame, so they cost
  * nothing per pixel; Swirl and Ripple become the warp's uniforms, `fx`. `still` drops the moves and holds the warp at

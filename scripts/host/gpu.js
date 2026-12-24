@@ -16,6 +16,9 @@ export function dropTarget(rt) {
   return null;
 }
 
+/** A texture of a canvas, read smoothly and held at its edges. */
+export const textureOf = picture => PIXI.Texture.from(picture, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, wrapMode: PIXI.WRAP_MODES.CLAMP });
+
 /** Rebinds the render target bound before `draw`, or the screen when that target was destroyed meanwhile. */
 export function restoreTargetAfter(renderer, draw) {
   const system = renderer.renderTexture;

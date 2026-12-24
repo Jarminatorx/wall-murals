@@ -15,8 +15,8 @@ test("with a blind token selected first, the view through glass starts from the 
     const named = name => canvas.tokens.placeables.find(t => t.name === name);
     named("blind").control();
     named("seer").control({ releaseOthers: false });
-    const { viewer } = await import(`/modules/${id}/scripts/mural-glass-view.js`);
-    return viewer();
+    const { eyePoint, viewer } = await import(`/modules/${id}/scripts/murals/viewers.js`);
+    return eyePoint(viewer());
   }, moduleId);
   expect(eye).toMatchObject({ x: 850, y: 800 });
 });

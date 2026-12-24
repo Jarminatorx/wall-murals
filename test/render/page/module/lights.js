@@ -7,7 +7,7 @@ export default async function () {
   check("lamp: mask on, handed to Penumbra", st?.on && !!st.rt && window.__shadeOf(lamp)?.texture === st.rt);
   check("lamp: rig", M.rigFor(lamp).z === 15 * 20 && M.rigFor(lamp).floor === 0);
   // 0.15.0: masks are drawn before Penumbra's soft shadows compose them (LOW + 1): ours at LOW + 2 (a moving light flickered).
-  { let l = canvas.app.ticker._head?.next, pr = null; while (l) { if (l.fn === M.flush) pr = l.priority; l = l.next; }
+  { const { flush } = await import("/scripts/murals.js"); let l = canvas.app.ticker._head?.next, pr = null; while (l) { if (l.fn === flush) pr = l.priority; l = l.next; }
     check("ticker: masks drawn at LOW + 2, before Penumbra's soft shadows (LOW + 1)", pr === PIXI.UPDATE_PRIORITY.LOW + 2, pr); }
   check("lamp: shadow behind the opaque part", at(lamp, 560, 540)[0] < 10, at(lamp, 560, 540));
   check("lamp: light through the clear quarter", at(lamp, 330, 540)[0] > 245, at(lamp, 330, 540));

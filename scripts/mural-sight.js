@@ -6,86 +6,47 @@
 
 import { MODULE_ID } from "./core/ids.js";
 import { pixelReader } from "./core/image-copies/panes.js";
-import { lookFrom } from "./core/look/look.js";
-import { placeLook, heightFromImage, heightFromImageOn } from "./core/look/placement.js";
 import { SIGHT, sightProfile, sightRuns, eyeRow } from "./core/sight/runs.js";
 import { FROST_LIMITS } from "./core/sight/through-glass.js";
-import { pixelsFor } from "./card-preview.js";
 import { errorOnce } from "./core/report.js";
-import { pxPerUnit, gridDistance, viewedWalls } from "./host/canvas.js";
+import { gridDistance, viewedWalls } from "./host/canvas.js";
 import { addSightEdges, overrideSense, isOverridden } from "./host/edges.js";
 import { flagsChanged } from "./host/flags.js";
 import { wrapPath } from "./host/wrap.js";
-import { eyeOf, floorOf } from "./host/heights.js";
-
-/** Grid squares above the floor, with no token to look from. */
-const DEFAULT_EYE = 0.9;
+import { isDoor } from "./murals/doors/pieces.js";
+import { placedLook } from "./murals/effective-look.js";
+import { heightOfPicture, wallHeights, wallLength } from "./murals/heights.js";
+import { pixelsFor } from "./murals/images/copies.js";
+import { imageSrc, muralFlags } from "./murals/list.js";
+import { blocksLight, solidSight } from "./murals/see-through.js";
+import { eyeLevel } from "./murals/viewers.js";
 
 let deps = null;
 const pieces = new Map();   // wall id → { ids, remove } of its short edges
 let refreshQueued = false;
 export const stats = { built: 0, pieces: 0, refreshes: 0, eyeCovered: 0 };
 
-const isDoor = doc => Number(doc?.door) > 0;
 const wantsSight = f => f?.sight === "image";
-
-const sees = token => token.document.sight.enabled;
-
-/**
- * Whose eyes, first the main one: the controlled tokens with sight, else the first controlled. With none controlled, a
- * player sees by every token they own with sight, and a GM by none.
- */
-export function viewers() {
-  const { controlled, placeables } = canvas.tokens;
-  if (controlled.length) { const s = controlled.filter(sees); return s.length ? s : [controlled[0]]; }
-  if (game.user.isGM) return [];
-  return placeables.filter(p => p.isOwner && sees(p));
-}
-
-/** Sets the eye level of the flat edges and of the card's eye line. */
-export function viewer() {
-  return viewers()[0] ?? null;
-}
-
-export function eyeLevel() {
-  return eyeLevelOf(viewer());
-}
-
-/** Selecting a wall releases the token, so the card keeps the one controlled last. */
-let lastViewer = null;
-const alive = t => !!t && !t.destroyed && canvas.tokens.placeables.includes(t);
-export function cardEye() {
-  const t = viewer() ?? (alive(lastViewer) ? lastViewer : null);
-  return { eye: eyeLevelOf(t), token: t };
-}
-
-/** An elevation, in scene units. */
-export const eyeLevelOf = t => (t ? eyeOf(t) : floorOf() + DEFAULT_EYE * gridDistance());
 
 /**
  * A wall's sight runs for the mural settings `f` (saved or the sheet's), or null with no image yet.
  * `heights` and `eye` are elevations in scene units.
  */
 export function sightFor(doc, f, pixels, heights, eye = eyeLevel()) {
-  if (!pixels || !Array.isArray(doc?.c) || doc.c.length < 4) return null;
-  const k = pxPerUnit();
-  const lenUnits = Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]) / k;
-  let { bottom, top } = heights;
-  const fromImage = heightFromImageOn(f) && !isDoor(doc) ? heightFromImage(lenUnits, pixels.w, pixels.h) : null;
-  if (fromImage) top = bottom + fromImage;
-  if (!(top > bottom) || !(lenUnits > 0)) return null;
-  const look = placeLook(lookFrom(f), lenUnits / (top - bottom), pixels.w / pixels.h, { w: lenUnits, h: top - bottom });
+  if (!pixels) return null;
+  const length = wallLength(doc), { bottom } = heights, top = bottom + (heightOfPicture(doc, f, pixels) ?? heights.top - bottom);
+  if (!(top > bottom) || !(length > 0)) return null;
+  const look = placedLook(doc, f, { w: length, h: top - bottom }, pixels), frosted = look.frost >= FROST_LIMITS;
   const g = gridDistance(), v = eyeRow(eye, bottom, top);
-  const columns = Math.max(32, Math.min(512, Math.ceil(lenUnits / g * 16)));
+  const columns = Math.max(32, Math.min(512, Math.ceil(length / g * 16)));
   const profile = sightProfile(look, pixelReader(pixels), { columns, v, vBand: SIGHT.eyeBand * g / (top - bottom) });
-  let runs = sightRuns(profile, lenUnits / g);
+  let runs = sightRuns(profile, length / g);
   // Frosted glass shows shapes without detail.
-  const L0 = lookFrom(f);
-  if (L0.frost >= FROST_LIMITS) {
+  if (frosted) {
     runs = runs.map(r => (r.kind === "open" ? { ...r, kind: "limited" } : r))
       .reduce((a, r) => { if (a.length && a.at(-1).kind === r.kind) a.at(-1).to = r.to; else a.push({ ...r }); return a; }, []);
   }
-  return { eye, v, bottom, top, lengthUnits: lenUnits, runs, frosted: L0.frost >= FROST_LIMITS };
+  return { eye, v, bottom, top, lengthUnits: length, runs, frosted };
 }
 
 let lightTouched = false;
@@ -99,16 +60,16 @@ export function applyWall(doc) {
   // Foundry makes the edges of a scene opened from a blank canvas before it sets the grid; canvasReady then applies every wall.
   if (!doc?.id || !deps || !canvas.dimensions) return;
   clearPieces(doc.id);
-  const f = deps.muralFlags(doc);
+  const f = muralFlags(doc);
   const { NONE, LIMITED, NORMAL } = CONST.EDGE_SENSE_TYPES;
   // Slow Doors and the eye shadow handle a door's sight.
   const on = wantsSight(f) && !isDoor(doc);
-  const runs = on ? sightFor(doc, f, pixelsFor(deps.imageSrc(doc, f), () => queueWall(doc.id)), deps.wallHeights(doc))?.runs : null;
+  const runs = on ? sightFor(doc, f, pixelsFor(imageSrc(doc, f), () => queueWall(doc.id)), wallHeights(doc))?.runs : null;
   // A mural that lets no sight by leaves the wall its own.
-  const take = on && !!runs && !deps.solidSight(doc);
+  const take = on && !!runs && !solidSight(doc);
   overrideSense(doc, "sight", take ? NONE : null);
   // A mural that lets no light by stops it on the wall's own edge.
-  const blocks = !isDoor(doc) && deps.blocksLight(doc, () => queueWall(doc.id));
+  const blocks = !isDoor(doc) && blocksLight(doc, () => queueWall(doc.id));
   if (overrideSense(doc, "light", blocks ? NORMAL : null)) lightTouched = true;
   const eye = take && deps.eyeCovers(doc);
   if (eye) stats.eyeCovered++;
@@ -125,7 +86,7 @@ export function applyWall(doc) {
 export function applyAll() {
   const walls = viewedWalls();
   for (const id of [...pieces.keys()]) if (!walls.some(w => w.id === id)) clearPieces(id);
-  for (const doc of walls) if (pieces.has(doc.id) || deps.muralFlags(doc) || isOverridden(doc)) applyWall(doc);
+  for (const doc of walls) if (pieces.has(doc.id) || muralFlags(doc) || isOverridden(doc)) applyWall(doc);
 }
 
 const queuedWalls = new Set();
@@ -172,11 +133,10 @@ export function installSight(d) {
     queuedWalls.clear();
     clearTimeout(wallTimer); wallTimer = 0;
     clearTimeout(eyeTimer);
-    lastViewer = null;
   });
   Hooks.on("updateWall", (doc, changes) => { if (flagsChanged(changes) || pieces.has(doc.id)) queueWall(doc.id); });
   Hooks.on("deleteWall", doc => clearPieces(doc.id));
-  Hooks.on("controlToken", (t, on) => { if (on && t) lastViewer = t; eyeMaybeMoved(); });
+  Hooks.on("controlToken", eyeMaybeMoved);
   Hooks.on("updateToken", eyeMaybeMoved);
 }
 

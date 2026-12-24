@@ -1,7 +1,7 @@
-import { viewedWalls } from "../host/canvas.js";
-import { onEdgesChanged } from "../host/heights.js";
-import { doorPiecesOf, isDoorMoving } from "../host/slow-doors.js";
-import { eachFrame } from "../host/ticker.js";
+import { viewedWalls } from "../../host/canvas.js";
+import { onEdgesChanged } from "../../host/heights.js";
+import { doorPiecesOf, isDoorMoving } from "../../host/slow-doors.js";
+import { eachFrame } from "../../host/ticker.js";
 
 /**
  * Calls `moved(docs)` with the doors, among those `follows(doc)` accepts, whose pieces are elsewhere than at the last look.

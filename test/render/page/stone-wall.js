@@ -1,7 +1,7 @@
 export default async function ([steps, thicken]) {
   const G = await import("/test/support/core.js");
   const { mural } = await import("/test/support/shapes.js");
-  const R = await import("/scripts/mural-render.js");
+  const R = await import("/scripts/murals/painter.js");
   const img = new Image(); img.src = "http://t/assets/broken-stone-wall.webp"; await img.decode();
   // As the module does: a copy at Quality 3's size (512 px), no mipmaps.
   const c = document.createElement("canvas"); c.width = 512; c.height = 64;

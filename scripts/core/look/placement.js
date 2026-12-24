@@ -49,6 +49,9 @@ export function imageRead(look, u, v, sway = 0, warp = null) {
 /** A look with only `repeat` set reads as "repeat". */
 export const tileMode = look => fx.tileOf(look?.tile, look?.repeat);
 
+/** The mode as the shader numbers it. */
+export const tileIndex = look => fx.tileIndex(tileMode(look));
+
 /**
  * The image position before the warp, Tile and mirroring: Sway, Offset, Rotation (degrees, clockwise as the wall is
  * seen, in the wall's own units so the image keeps its shape), then Scale about the middle. Shader twin: wallT.

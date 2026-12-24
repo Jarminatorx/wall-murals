@@ -6,8 +6,6 @@
   "wraps": {},
   "rawFlags": {},
   "panelKit": [
-    "mural-render.js -> ../kit/fx.js",
-    "murals.js -> ../kit/fx.js",
     "panel-kit.js -> ../kit/kit.js",
     "preview-window.js -> ../kit/fx.js",
     "wall-sheet.js -> ../kit/fx.js"

@@ -2,7 +2,7 @@ export default async function () {
   const G = await import("/test/support/core.js");
   const { mural: muralOf } = await import("/test/support/shapes.js");
   const { drawScaled } = await import("/scripts/host/picture.js");
-  const R = await import("/scripts/mural-render.js");
+  const R = await import("/scripts/murals/painter.js");
   const out = { checks: [] };
   const check = (name, ok, detail = "") => out.checks.push({ name, ok: !!ok, detail: String(detail) });
   const renderer = new PIXI.Renderer({ width: 64, height: 64, backgroundAlpha: 0 });

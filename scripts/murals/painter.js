@@ -1,16 +1,13 @@
-/** The GPU side: PIXI only. The mask shader is core/shader/mask.js. */
-
-import * as fx from "../kit/fx.js";
-import { BLUR_LEVELS } from "./core/image-copies/pyramids.js";
-import { LOOK_DEFAULTS, paneTint } from "./core/look/look.js";
-import { tileMode } from "./core/look/placement.js";
-import { DRAW_VERT, DRAW_FRAG, GROUP_FRAG } from "./core/shader/mask.js";
-import { LIGHT_FRONT } from "./core/shadow/edges.js";
-import { bulbSamples, muralRig } from "./core/shadow/rig.js";
-import { multiplyBlend, addBlend } from "./host/blend-modes.js";
-import { sizedTarget, dropTarget, clearsTo } from "./host/gpu.js";
-import { errorOnce } from "./core/report.js";
-import { MAX_SAMPLES } from "./core/shadow/steps.js";
+import { BLUR_LEVELS } from "../core/image-copies/pyramids.js";
+import { LOOK_DEFAULTS, paneTint } from "../core/look/look.js";
+import { tileIndex } from "../core/look/placement.js";
+import { DRAW_VERT, DRAW_FRAG, GROUP_FRAG } from "../core/shader/mask.js";
+import { LIGHT_FRONT } from "../core/shadow/edges.js";
+import { bulbSamples, muralRig } from "../core/shadow/rig.js";
+import { multiplyBlend, addBlend } from "../host/blend-modes.js";
+import { sizedTarget, dropTarget, clearsTo } from "../host/gpu.js";
+import { errorOnce } from "../core/report.js";
+import { MAX_SAMPLES } from "../core/shadow/steps.js";
 
 /** fx.js's warp uniforms when nothing warps (mode −1). */
 const FX_STILL = Object.freeze({ A: [0, 0.8, 0, 1], B: [0, 1, 0, -1], C: [0.5, 0.5, 1, 1], D: [0, 0, 0, 0] });
@@ -156,7 +153,7 @@ export class MuralPainter {
         uScale: new Float32Array([look.scaleX, look.scaleY]), uOffset: new Float32Array([look.offsetX, look.offsetY]),
         uAdd: add ? 1 : 0, uGrey: grey === "overlay" ? 2 : grey ? 1 : 0, uSS: supersample ? 1 : 0, uSharp: sharp ? 1 : 0, uPaint: paint ? 1 : 0, uTexel: layout.texel ?? (layout.rect[2] / layout.tw),
         uFxA: new Float32Array((look.fx ?? FX_STILL).A), uFxB: new Float32Array((look.fx ?? FX_STILL).B), uFxC: new Float32Array((look.fx ?? FX_STILL).C), uFxD: new Float32Array((look.fx ?? FX_STILL).D ?? FX_STILL.D),
-        uFxTile: fx.tileIndex(tileMode(look)),
+        uFxTile: tileIndex(look),
         uSoft: m.soft ?? 0, uSoftFront: (m.soft ?? 0) * LIGHT_FRONT, uSoftFree: new Float32Array([m.softA ? 1 : 0, m.softB ? 1 : 0, m.softZ ? 1 : 0]),
         ...bulbUniforms(muralRig(m, rig), texture, lightSamples, !!grey && eyeSize > 0, !!m.look?.alphaInvert)
       });

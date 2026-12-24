@@ -74,3 +74,16 @@ test("each frame of a moving door draws its picture's shadow where the door stan
     expect(drawn.map(endsOf)).toEqual(sd.pieces.map(endsOf));
   }
 });
+
+test("the wall window's sight line takes the wall beside a door's picture as solid, as the shadow does", async ({ gmPage, moduleId }) => {
+  const image = await plainPicture(gmPage, "#00000000");
+  const door = { c: [400, 500, 1000, 500], door: 1, flags: { [moduleId]: { mural: { image, scaleX: 0.5, sight: "image" } } } };
+  await openScene(gmPage, { walls: [door] });
+  const kinds = () => gmPage.evaluate(async id => {
+    const module = path => import(`/modules/${id}/scripts/${path}.js`);
+    const [{ sightFor }, { pixelsFor }, { wallHeights }] = await Promise.all(["mural-sight", "murals/images/copies", "murals/heights"].map(module));
+    const wall = canvas.walls.placeables[0].document, { mural } = wall.flags[id];
+    return sightFor(wall, mural, pixelsFor(mural.image), wallHeights(wall))?.runs.map(run => run.kind);
+  }, moduleId);
+  await expect.poll(kinds).toEqual(["block", "open", "block"]);
+});

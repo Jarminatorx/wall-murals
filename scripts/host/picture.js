@@ -15,13 +15,42 @@ export function drawScaled(img, w, h) {
   return out;
 }
 
-/** A canvas with the tile for a pattern src, which the image loaders take in place of a loaded file; else null. */
-export function patternCanvas(src) {
+/** A canvas with the tile for a pattern src; else null. */
+function patternCanvas(src) {
   const s = parsePatternSrc(src);
   if (!s) return null;
   const { W, H, ppuX, ppuY } = patternSize(s);
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
   c.getContext("2d").putImageData(new ImageData(makePattern(s, W, H, ppuX, ppuY), W, H), 0, 0);
+  return c;
+}
+
+/** The loaded image at `src`, or a canvas with a pattern's tile. */
+export async function openPicture(src) {
+  const tile = patternCanvas(src);
+  if (tile) return tile;
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("failed to load"));
+    img.src = src;
+  });
+}
+
+/** The picture's { data, w, h }, in straight alpha, its longest side at most `max` px. */
+export function pixelsWithin(img, max) {
+  const s = Math.min(1, max / Math.max(img.width, img.height));
+  const w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s));
+  return { data: drawScaled(img, w, h).getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data, w, h };
+}
+
+/** A canvas with each of `parts`, { data, w, h, x, y }, put in its place. */
+export function canvasOf(width, height, parts) {
+  const c = document.createElement("canvas");
+  c.width = width; c.height = height;
+  const g = c.getContext("2d");
+  for (const { data, w, h, x, y } of parts) g.putImageData(new ImageData(data, w, h), x, y);
   return c;
 }

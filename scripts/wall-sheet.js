@@ -12,24 +12,19 @@ import { heightFromImageOn } from "./core/look/placement.js";
 import { patternOf } from "./core/pattern.js";
 import { swayOffset, phaseOf, swaying } from "./core/sway.js";
 import * as fx from "../kit/fx.js";
-import { pixelsFor, imageState } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
 import { pv, PREVIEW_CSS } from "./preview-window.js";
-import { cardEye } from "./mural-sight.js";
 import { muralField as field, swayField, savedMural, savedMotion } from "./host/flags.js";
 import { gridDistance } from "./host/canvas.js";
 import { slowDoorsRuns, slowDoorsSections } from "./host/slow-doors.js";
 import { wallHeightFields } from "./host/heights.js";
+import { imageState, pixelsFor } from "./murals/images/copies.js";
+import { doorImageOf } from "./murals/list.js";
+import { cardEye } from "./murals/viewers.js";
 
 export { kit };
 
 const L = k => game.i18n.localize(`PENUMBRA_MURALS.Sheet.${k}`);
-
-/** Resolved on every read, so a later change to the door's picture shows. */
-export function doorImageOf(doc, img) {
-  if (img === DOOR_IMAGE) return String(doc?.animation?.texture ?? "").trim();
-  return img === BARS_IMAGE ? "" : img;
-}
 
 export const DEFAULT_IMAGE = `modules/${MODULE_ID}/assets/stained-glass.webp`;
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");

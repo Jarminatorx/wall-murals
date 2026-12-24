@@ -212,11 +212,11 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `QUALITY_LEVELS` `minTexel`, `maxSide` (`murals.js`) | 4–1 px, 512–2048 | The mask's resolution. A coarser grid blurs and steps the shadow's edges; a finer one costs more to draw. |
-| `QUALITY_LEVELS` `viewSide` (`murals.js`) | 1024–3072 | A directional light has one mask for the whole view, so it can be larger than a lamp's. At zoom 1 on a 1080p screen it gives 2 px a texel at Quality 3 and 4. |
-| `QUALITY_LEVELS` `maxSteps` (`murals.js`) | 6–24 | Steps through a thick mural. A stone wall at 6 steps showed comb streaks and 24 steps were clean, so the thickened image copies fill the gaps at low Quality. |
-| `QUALITY_LEVELS` `motionMs` (`murals.js`) | 100–16 ms | The shortest time between draws of a changing shadow. |
-| `QUALITY_LEVELS` `lightSamples` (`murals.js`) | 4–16 | Points of the bulb averaged into a soft edge. More points cost more; thick murals take fewer steps per point because the blur covers the gaps. |
+| `QUALITY_LEVELS` `minTexel`, `maxSide` (`murals/quality.js`) | 4–1 px, 512–2048 | The mask's resolution. A coarser grid blurs and steps the shadow's edges; a finer one costs more to draw. |
+| `QUALITY_LEVELS` `viewSide` (`murals/quality.js`) | 1024–3072 | A directional light has one mask for the whole view, so it can be larger than a lamp's. At zoom 1 on a 1080p screen it gives 2 px a texel at Quality 3 and 4. |
+| `QUALITY_LEVELS` `maxSteps` (`murals/quality.js`) | 6–24 | Steps through a thick mural. A stone wall at 6 steps showed comb streaks and 24 steps were clean, so the thickened image copies fill the gaps at low Quality. |
+| `QUALITY_LEVELS` `motionMs` (`murals/quality.js`) | 100–16 ms | The shortest time between draws of a changing shadow. |
+| `QUALITY_LEVELS` `lightSamples` (`murals/quality.js`) | 4–16 | Points of the bulb averaged into a soft edge. More points cost more; thick murals take fewer steps per point because the blur covers the gaps. |
 | `DRAW_BUDGET_MS` (`murals.js`) | 4 ms | Mask drawing allowed per frame. The lights left over draw in the next frame from their latest state, so shadows never queue up behind the lights. |
 | `viewRect(0.15)` for a directional light (`murals.js`) | 15 % margin | One mask over the whole scene gave 8 px a texel at Quality 3 on a 48-square scene, and a lattice came out chunky. The mask covers the view with a margin, and its rectangle snaps so small pans keep it. |
 | Mask ticker priority (`murals.js`, `queue`) | `LOW + 2` | At `LOW + 1` other modules' drawing could go first and use the last frame's mask, and the shadow of a moving light flickered. |
@@ -236,7 +236,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| Solid test in `blocksLight` (`murals.js`) | density 0.999 | Only a fully dense mural may stop light as a plain wall does. |
+| `SOLID` (`murals/see-through.js`) | density 0.999 | Only a fully dense mural may stop light as a plain wall does. |
 | `defaultHeight` (`murals.js`) | 20 | The height of a mural on a wall with no top, in scene units. Raised from 10 by eye. |
 | `floorLampHeight` (`murals.js`) | 10 | A lamp at floor level needs a height to cast from, in scene units. Raised from 5 by eye. |
 
@@ -248,8 +248,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `DOOR_MOVING_MS` (`murals.js`) | 2500 ms | Core reports no door movement. The sheet warned "No light casts it" while a door closed, so a door counts as moving for this long after its state changes. |
-| `swayAgain` delay (`murals.js`) | 150 ms | An open door casts nothing, which stops the motion ticker. Without a second look after the door has pieces again, its motions stayed frozen until a setting changed. |
+| `DOOR_MOVING_MS` (`murals/doors/pieces.js`) | 2500 ms | Core reports no door movement. The sheet warned "No light casts it" while a door closed, so a door counts as moving for this long after its state changes. |
 | Second look after a wall is created or deleted (`murals.js`) | 60 ms | Foundry may still list a deleted wall while the hook runs, and its shadow stayed as a ghost until the view refreshed. |
 | `glassChanged` pacing (`murals.js`) | 100 ms | A slider drag in the sheet would otherwise ask Slow Doors to read the door again at every step. |
 
@@ -295,7 +294,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | `CARD` (`preview-window.js`) | 260 × 320 px, frame 6 px | The card always draws at this width and the kit scales it down in a narrow column, so its lines and checkerboard keep their proportions. |
 | Length mark (`marks`) | a thick light line with a dark edge and round handles | It resembles a wall on Foundry's canvas. |
 | Height mark (`marks`) | dotted, with ticks | A solid line read as a second wall. |
-| `READ_MAX` (`card-preview.js`) | 192 px | The card redraws every pixel on each slider step, so it reads a small copy. |
+| `SMALL_MAX` (`murals/images/copies.js`) | 192 px | The card redraws every pixel on each slider step, so it reads a small copy. |
 | Checkerboard cell (`drawCard`) | 8 display px | Sizes follow display px, so a low-resolution draft looks like the full card. |
 | Dashed eye line (`drawCard`) | clamped to the frame | The line vanished when the eyes were above a low wall. It now stays at the eyes' height, or at the frame's edge beyond that. White marks the eye's height alone (Sight as the wall, or an image still loading). |
 

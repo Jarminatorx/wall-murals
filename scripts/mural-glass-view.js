@@ -5,10 +5,13 @@
 
 import { MODULE_ID } from "./core/ids.js";
 import { savedMural } from "./host/flags.js";
-import { pxPerUnit, gridSize, viewTransform } from "./host/canvas.js";
+import { gridSize, viewTransform } from "./host/canvas.js";
 import { sizedTarget, dropTarget, keepBefore } from "./host/gpu.js";
 import { errorOnce } from "./core/report.js";
 import { drawsDoorGlass } from "./host/slow-doors.js";
+import { isDoor } from "./murals/doors/pieces.js";
+import { current } from "./murals/list.js";
+import { eyePoint, viewer } from "./murals/viewers.js";
 import { paneTint } from "./core/look/look.js";
 import { castBottom, castTop } from "./core/shadow/mural.js";
 import { paneSpans } from "./core/sight/runs.js";
@@ -18,25 +21,22 @@ let deps = null;
 let node = null;
 export const stats = { frames: 0, regions: 0, blurs: 0 };
 
-/** The viewer's eye (world px, z too), or null with no viewer. */
-export function viewer() {
-  const t = deps?.viewer();
-  if (!t) return null;
-  const v = t.vision?.data, c = t.center ?? { x: t.x, y: t.y };
-  const k = pxPerUnit();
-  return { x: Number.isFinite(v?.x) ? v.x : c.x, y: Number.isFinite(v?.y) ? v.y : c.y, z: (deps?.eyeLevel?.() ?? 0) * k };
+/** The viewer's eye in world px, or null with no viewer. */
+function eyeNow() {
+  const token = viewer();
+  return token && eyePoint(token);
 }
 
 /** The panes now, heights in px: murals with a Tint or Frost, except the solid wall round a doorway. */
-export function panes(eye = viewer()) {
+export function panes(eye = eyeNow()) {
   if (!deps || !eye) return [];
   const out = [], sightCache = new Map();
   const doorGlassDrawn = drawsDoorGlass();
-  for (const e of deps.currentMurals()) {
+  for (const e of current()) {
     const m = e.mural, L = m?.look;
     const tinted = L && (L.tintR < 0.999 || L.tintG < 0.999 || L.tintB < 0.999);
     if (!L || m.solid || !(tinted || L.frost > 0)) continue;
-    if (doorGlassDrawn && Number(e.doc?.door) > 0) continue;
+    if (doorGlassDrawn && isDoor(e.doc)) continue;
     // The eye shadow's overlay already tints this view: only Frost is left to draw.
     const eyeTints = !!deps.eyeTints?.(e.doc);
     if (eyeTints && !(L.frost > 0)) continue;
@@ -59,7 +59,7 @@ export function panes(eye = viewer()) {
 }
 
 /** The floor seen through each pane, as convex quads (world px). `reach`: how far past a pane. */
-export function regions(eye = viewer(), reach = 4000) {
+export function regions(eye = eyeNow(), reach = 4000) {
   const out = [];
   for (const p of panes(eye)) {
     const points = throughRegion(eye, p.segment, p, reach);
@@ -244,7 +244,7 @@ function makeNode() {
     }
     /** This frame's regions, grouped by Frost into slots of at most MAX_REGIONS each. */
     update(renderer) {
-      const eye = viewer(), t = viewTransform();
+      const eye = eyeNow(), t = viewTransform();
       const list = eye ? regions(eye, Math.max(canvas.dimensions.width, canvas.dimensions.height)) : [];
       stats.regions = list.length;
       this.active = list.length > 0;

@@ -10,8 +10,6 @@ import { transmissionAt } from "./core/shadow/ray.js";
 import { pointRig } from "./core/shadow/rig.js";
 import { MAX_SAMPLES } from "./core/shadow/steps.js";
 import { SIGHT } from "./core/sight/runs.js";
-import { MuralPainter } from "./mural-render.js";
-import { viewer, viewers, eyeLevelOf } from "./mural-sight.js";
 import { floorUnder, wallBounds, tokenHeight, leanPoint, leanFade } from "./host/heights.js";
 import { errorOnce, failures } from "./core/report.js";
 import { pxPerUnit, gridSize, gridDistance, zoom, sceneRect, viewRect, viewedWalls, wallDocOf } from "./host/canvas.js";
@@ -21,7 +19,12 @@ import { eachFrame, beforeScreenRender } from "./host/ticker.js";
 import { eyeShadowOn, sightBuild, frostHides } from "./host/settings.js";
 import { slowDoorsRuns, doorPiecesOf } from "./host/slow-doors.js";
 import { wrapPath } from "./host/wrap.js";
-import { pixelsFor } from "./card-preview.js";
+import { isDoor } from "./murals/doors/pieces.js";
+import { imageFor, pixelsFor } from "./murals/images/copies.js";
+import { current, imageSrc, muralFlags } from "./murals/list.js";
+import { MuralPainter } from "./murals/painter.js";
+import { solidSight } from "./murals/see-through.js";
+import { eyePoint, viewer, viewers } from "./murals/viewers.js";
 
 // Fixed whatever the Quality setting, so Quality leaves what a token sees unchanged.
 export const EYE_IMAGE = 1024;
@@ -45,8 +48,6 @@ const state = { rt: null, sprite: null, painter: null, key: null, layout: null, 
 export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, doorsAnnounced: 0, prerender: 0, edgeRedraws: 0, reattached: 0 };
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
-const isDoor = doc => Number(doc?.door) > 0;
-
 /** At most four: PICK_FRAG and TAKE_FRAG hold four slots and store the eye in quarters. */
 export const MAX_EYES = 4;
 export function eyeRigs() {
@@ -57,14 +58,11 @@ export function eyeRigs() {
 /** A token's eye as a lamp, in world px; null with no viewer or with Token Vision off. */
 export function eyeRig(t = viewer()) {
   if (!t || !canvas.visibility.tokenVision) return null;
-  const k = pxPerUnit(), d = t.document ?? {};
-  // The vision source follows the token as it animates.
-  const vd = t.vision?.data;
-  const c = Number.isFinite(vd?.x) && Number.isFinite(vd?.y) ? { x: vd.x, y: vd.y } : t.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * (gridSize()) / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * (gridSize()) / 2 };
+  const point = eyePoint(t);
   // The level's floor: with the floor at a raised token's own elevation, a low window would sink under it.
-  const floor = Math.min(floorUnder(t.vision), Number(d.elevation) || 0) * k, z = Math.max(eyeLevelOf(t) * k, floor + 1);
+  const floor = Math.min(floorUnder(t.vision), t.document.elevation) * pxPerUnit(), eye = { ...point, z: Math.max(point.z, floor + 1) };
   const reach = Math.hypot(canvas.dimensions.width, canvas.dimensions.height);
-  return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z }, token: t };
+  return { rig: pointRig({ ...eye, floor, radius: reach }), eye, token: t };
 }
 
 /** Scene units. The token test and the old build look from a disc of this radius; the rebuild draws from a point. */
@@ -90,11 +88,11 @@ function forSight(m) {
 
 function sightMurals() {
   const out = [];
-  for (const e of deps.currentMurals()) {
-    const f = deps.muralFlags(e.doc);
+  for (const e of current()) {
+    const f = muralFlags(e.doc);
     if (f?.sight !== "image" || (isDoor(e.doc) ? !barsDoor(e.doc, f) : e.group)) continue;
-    if (deps.solidSight?.(e.doc)) continue;   // it keeps the plain wall's sight
-    const src = deps.imageSrc(e.doc, f);
+    if (solidSight(e.doc)) continue;   // it keeps the plain wall's sight
+    const src = imageSrc(e.doc, f);
     if (src) out.push({ e, f, src });
   }
   return out;
@@ -127,12 +125,12 @@ export function doorReport() {
   const token = active() ? eyeRig()?.token ?? null : null;
   const out = [];
   for (const doc of viewedWalls()) {
-    const f = isDoor(doc) ? deps.muralFlags(doc) : null;
+    const f = isDoor(doc) ? muralFlags(doc) : null;
     if (!f) continue;
     const covered = !!token && coversDoorSight(doc.id, token);
     const why = covered ? "covered" : f.sight !== "image" ? "Sight isn't From the image" : !slowDoorsRuns() ? "Slow Doors is off" : !barsPicture(doc, f) ? "no Image on the door's mural"
       : state.failed ? "the eye shadow failed (see failures)" : !active() ? "eye shadow not running (setting, viewer or vision mask)"
-      : !deps.imageSrc(doc, f) ? "no picture (this door has no picture of its own)" : !piecesMapped(doc) ? "a piece Slow Doors gives no picture slice (u) for" : "not cast now (its image loading, or no leaf in the doorway)";
+      : !imageSrc(doc, f) ? "no picture (this door has no picture of its own)" : !piecesMapped(doc) ? "a piece Slow Doors gives no picture slice (u) for" : "not cast now (its image loading, or no leaf in the doorway)";
     out.push({ wall: doc.id, image: f.image ?? null, picture: barsPicture(doc, f), covered, viewer: token?.document?.id ?? token?.id ?? null, why });
   }
   return out;
@@ -168,7 +166,7 @@ export function covers(doc) {
  */
 export function castsEyeShadow(wall) {
   const doc = wallDocOf(wall);
-  return !!deps && !!doc && !state.failed && covers(doc) && deps.muralFlags(doc)?.sight === "image";
+  return !!deps && !!doc && !state.failed && covers(doc) && muralFlags(doc)?.sight === "image";
 }
 
 /** The glass view leaves its Tint out where the overlay already tints, or the view would tint twice. */
@@ -194,7 +192,7 @@ export function plan({ bound: over = null } = {}) {
   for (const er of ers) {
     const { rig } = er, items = [];
     for (const { e, src } of murals) {
-      const img = deps.imageFor(src, EYE_IMAGE);
+      const img = imageFor(src, EYE_IMAGE);
       if (!img?.texture) { if (!img?.error && er === ers[0]) pending++; continue; }
       // Every mural falls on the floor of the token's own level: on its wall's lowest floor, a wall from the ground up
       // would hide floor below a viewer upstairs.
@@ -632,7 +630,7 @@ function coveredNow(id) {
     // The wall round the doorway counts too: an open door has no leaf, but its lintel still casts, and Slow Doors must not
     // stack its own lintel edge on ours.
     if (!isDoor(e.doc) || (e.wall ?? e.doc?.id) !== id) continue;
-    if (deps.imageFor(src, EYE_IMAGE)?.texture) return piecesMapped(e.doc);
+    if (imageFor(src, EYE_IMAGE)?.texture) return piecesMapped(e.doc);
   }
   return false;
 }
@@ -643,7 +641,7 @@ function eyeTokens() {
 
 function coveredIds() {
   const out = new Set();
-  for (const { e, src } of sightMurals()) if (isDoor(e.doc) && deps.imageFor(src, EYE_IMAGE)?.texture && piecesMapped(e.doc)) out.add(e.wall ?? e.doc?.id);
+  for (const { e, src } of sightMurals()) if (isDoor(e.doc) && imageFor(src, EYE_IMAGE)?.texture && piecesMapped(e.doc)) out.add(e.wall ?? e.doc?.id);
   return out;
 }
 

@@ -8,62 +8,6 @@ import { lookFrom, paneTint } from "./core/look/look.js";
 import { animatedLook } from "./core/look/motion.js";
 import { imageUv, imageRead, placeLook, tileMode } from "./core/look/placement.js";
 import { gradeTexel, texelTransmission, fillTransmission, alphaGrade } from "./core/look/texel.js";
-import { isPatternSrc } from "./core/pattern.js";
-import { errorOnce } from "./core/report.js";
-import { drawScaled, patternCanvas } from "./host/picture.js";
-
-/** Px, the longest side. */
-const READ_MAX = 192;
-const pixelCache = new Map();   // src -> { data, w, h } | { error } | Promise
-
-/** src → full-size { w, h }. Every loader here and in murals.js fills it, so sheet and canvas agree on the wall's height. */
-export const naturalSizes = new Map();
-/** Null while the image loads; `onLoad` runs once it has. */
-export function naturalOf(src, onLoad) {
-  if (!src) return null;
-  const n = naturalSizes.get(src);
-  if (n) return n;
-  pixelsFor(src, onLoad);
-  return naturalSizes.get(src) ?? null;
-}
-
-/** Straight alpha, at most READ_MAX px a side; null while loading or on error. `onLoad` runs once loading ends. */
-export function pixelsFor(src, onLoad) {
-  if (!src) return null;
-  const e = pixelCache.get(src);
-  if (e && !(e instanceof Promise)) return e.data ? e : null;
-  if (!e) {
-    // Every pattern setting makes its own picture, so only the last few stay.
-    if (isPatternSrc(src)) { const ids = [...pixelCache.keys()].filter(isPatternSrc); for (const id of ids.slice(0, Math.max(0, ids.length - 12))) pixelCache.delete(id); }
-    const p = new Promise(resolve => {
-      const pat = isPatternSrc(src) ? patternCanvas(src) : null;
-      const img = pat ?? new Image();
-      if (!pat) img.crossOrigin = "anonymous";
-      img.onload = () => {
-        naturalSizes.set(src, { w: img.width, h: img.height });
-        try {
-          const s = Math.min(1, READ_MAX / Math.max(img.width, img.height));
-          const c = drawScaled(img, Math.max(1, Math.round(img.width * s)), Math.max(1, Math.round(img.height * s)));
-          const g = c.getContext("2d", { willReadFrequently: true });
-          pixelCache.set(src, { data: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height });
-        } catch (err) { pixelCache.set(src, { error: String(err) }); errorOnce(`pixels.${src}`, `the image ${src} cannot be read, so its card and its sight are missing`, err); }
-        resolve();
-      };
-      img.onerror = () => { pixelCache.set(src, { error: "failed to load" }); resolve(); };
-      if (pat) queueMicrotask(() => img.onload()); else img.src = src;
-    });
-    pixelCache.set(src, p);
-  }
-  if (onLoad) Promise.resolve(pixelCache.get(src)).then(() => onLoad());
-  return null;
-}
-
-export function imageState(src) {
-  if (!src) return "none";
-  const e = pixelCache.get(src);
-  if (!e || e instanceof Promise) return "loading";
-  return e.data ? "ok" : "error";
-}
 
 /** Canvas px for a wall of `length` × `height` in any one unit. */
 export function cardSize(length, height, width, maxHeight) {
@@ -215,5 +159,3 @@ export function drawCard(canvas, { pixels, look, length, height, band = null, wi
 export const GUIDE_COLOURS = Object.freeze({ x: "#34d3ff", y: "#ff7ad9" });
 
 export const SIGHT_COLOURS = Object.freeze({ open: "#3ddc84", limited: "#f5b400", block: "#ff4d4d" });
-
-export const _test = { pixelCache };

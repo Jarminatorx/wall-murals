@@ -1,5 +1,5 @@
 import { describe } from "vitest";
-import { motionsOf } from "../../../scripts/mural-motion.js";
+import { motionsOf } from "../../../scripts/murals/motion.js";
 import { check } from "../../support/checks.js";
 import * as G from "../../support/core.js";
 import { mural, near } from "../../support/shapes.js";

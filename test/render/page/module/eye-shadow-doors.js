@@ -46,7 +46,7 @@ export default async function () {
       canvas.masks = vm; ES.update(); await sleep(60);
       check("eye shadow: running again, the pieces gone", ES.state.active && ep().length === 0);
       // Tokens: hidden when every line from the eyes to them is blocked.
-      const CP = await import("/scripts/card-preview.js");
+      const CP = await import("/scripts/murals/images/copies.js");
       await new Promise(r => { CP.pixelsFor(disc, r); setTimeout(r, 300); });
       const vis = new foundry.canvas.groups.CanvasVisibility();
       const tokenAt = (x, y, tall = 5) => ({ document: { documentName: "Token", x: x - 50, y: y - 50, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: tall } } }, center: { x, y } });

@@ -3,8 +3,9 @@ export default async function () {
   const check = (name, ok, info = "") => res.push({ name, ok: !!ok, detail: String(info) });
   const hooks = {};
   window.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f), callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a)) };
-  window.game = { user: { isGM: true }, modules: new Map() };
+  window.game = { user: { isGM: true }, modules: new Map([["wall-profile", { api: { eye: () => 50 } }]]) };
   const V = await import("/scripts/mural-glass-view.js");
+  const { _test: list } = await import("/scripts/murals/list.js");
   const G = await import("/test/support/core.js");
 
   const W = 200, H = 160;
@@ -25,10 +26,11 @@ export default async function () {
 
   // A glass wall along y = 80 from x 20 to 180; the eye below it at (100, 150): the region is above the wall.
   let look = G.lookFrom({ tint: "#ff8000" });
-  const entry = () => ({ id: "w", wall: "w", doc: { flags: {} }, mural: { ax: 20, ay: 80, bx: 180, by: 80, bottom: 0, top: 100, solid: false, look } });
-  let tokens = [{ vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } }];
+  list.show([{ id: "w", wall: "w", doc: { flags: {} }, mural: { ax: 20, ay: 80, bx: 180, by: 80, bottom: 0, top: 100, solid: false, get look() { return look; } } }]);
+  const viewer = { document: { sight: { enabled: true } }, vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } };
+  let tokens = [viewer];
   window.canvas = { stage, environment, interface: ui, blur: { enabled: true, strength: 4 }, dimensions: { size: 100, distancePixels: 1, width: W, height: H }, get tokens() { return { controlled: tokens, placeables: [] }; } };
-  V.installGlassView({ currentMurals: () => [entry()], sightOf: () => null, viewer: () => tokens[0], eyeLevel: () => 50 });
+  V.installGlassView({ sightOf: () => null });
   Hooks.callAll("canvasReady");
   const node = V._test.node;
   check("view: the overlay sits just under the interface", node.parent === rendered && rendered.children.at(-2) === node && rendered.children.at(-1) === ui);
@@ -129,7 +131,7 @@ export default async function () {
   renderer.render(stage);
   at = readScreen();
   check("view: no viewer, nothing drawn", near(at(100, 40), sceneAt(100, 40)) && V.stats.regions === 0);
-  tokens = [{ vision: { data: { x: 100, y: 150 } }, center: { x: 100, y: 150 } }];
+  tokens = [viewer];
   look = G.lookFrom({});
   renderer.render(stage);
   at = readScreen();
