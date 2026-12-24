@@ -16,7 +16,8 @@ uniform float uTop;
 uniform vec4 uAlpha;       // lift, gain, invert, gamma
 uniform vec2 uFogCut;      // the fog's drawing: (Frost, threshold); Frost × density above the threshold is solid
 uniform vec3 uTint;
-uniform vec4 uFill;        // colour and opacity round the image
+uniform vec4 uBase;        // the base alone: rgb what it lets by (uPaint: its paint), w its density, 0 for none
+uniform vec4 uFill;        // colour round the image, and how much of it (fillShare)
 uniform float uSolid;      // 1: a solid stretch of wall (outside a doorway): all Fill
 uniform float uPremult;   // 1: the image's texels are premultiplied
 uniform sampler2D uImage;

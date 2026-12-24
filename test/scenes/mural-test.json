@@ -113,7 +113,7 @@
     },
     {
       "title": "4 · Window in a solid wall",
-      "about": "20 × 10 ft wall, Fit, Scale 0.5: a window in the middle; Fill grey at Opacity 1 round it. Bulb 1. Sight from the image (0.12.0): the wall blocks sight except through the window at eye level (turn on Token Vision, put a token south of it).",
+      "about": "20 × 10 ft wall, Fit, Scale 0.5: a window in the middle; Fill grey at Transparency 0 round it. Bulb 1. Sight from the image (0.12.0): the wall blocks sight except through the window at eye level (turn on Token Vision, put a token south of it).",
       "label": [
         36.4,
         0.3
@@ -135,7 +135,7 @@
           "scaleX": 0.5,
           "scaleY": 0.5,
           "fillColor": "#000000",
-          "fillOpacity": 1,
+          "fillTransparency": 0,
           "sight": "image"
         }
       },
@@ -172,7 +172,7 @@
           "scaleX": 0.5,
           "scaleY": 0.5,
           "fillColor": "#000000",
-          "fillOpacity": 1,
+          "fillTransparency": 0,
           "sight": "image",
           "glassOn": true,
           "tint": "#7090d0",
@@ -465,7 +465,7 @@
           "scaleY": 0.5,
           "rotation": 30,
           "fillColor": "#ff4040",
-          "fillOpacity": 0.5
+          "fillTransparency": 0.5
         }
       },
       "lamp": {

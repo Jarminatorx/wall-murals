@@ -56,15 +56,15 @@ describe("the look: grading, placement and Fill", () => {
   check("scale 0.5, no repeat: the middle casts, the ends don't", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 200, 50, solid)[0] < 1e-3 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 50, 50, solid)[0] > 0.999 && G.transmissionAt(wall({ scaleX: 0.5 }), rig, 350, 50, solid)[0] > 0.999);
   // Fill: the rest of the wall, like Slow Doors' glass (colour × (1 − opacity)).
   const filled = o => G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff8000", ...o }), rig, 350, 50, solid);
-  // the light takes Fill's colour by its Opacity: mix(1, colour, o); 0 nothing, 1 exactly the colour.
-  check("fill: opacity 0 is nothing there, whatever the colour", filled({}).every(v => near(v, 1)), filled({}));
-  const f5 = filled({ fillOpacity: 0.5 });
-  check("fill: opacity 0.5 tints halfway", near(f5[0], 1) && near(f5[1], 0.5 + 0.5 * 128 / 255, 1e-3) && near(f5[2], 0.5), f5);
-  check("fill: pure red at 0.99 is red, not black", (t => t[0] > 0.99 && t[1] < 0.02 && t[2] < 0.02)(G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillOpacity: 0.99 }), rig, 350, 50, solid)));
-  check("fill: black (the default colour) at 1 is solid", G.transmissionAt(wall({ scaleX: 0.5, fillOpacity: 1 }), rig, 350, 50, solid).every(v => near(v, 0)));
+  // the light takes Fill's colour by its Transparency t: mix(colour, 1, t); 1 nothing, 0 exactly the colour.
+  check("fill: transparency 1 is nothing there, whatever the colour", filled({}).every(v => near(v, 1)), filled({}));
+  const f5 = filled({ fillTransparency: 0.5 });
+  check("fill: transparency 0.5 tints halfway", near(f5[0], 1) && near(f5[1], 0.5 + 0.5 * 128 / 255, 1e-3) && near(f5[2], 0.5), f5);
+  check("fill: pure red at transparency 0.01 is red, not black", (t => t[0] > 0.99 && t[1] < 0.02 && t[2] < 0.02)(G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillTransparency: 0.01 }), rig, 350, 50, solid)));
+  check("fill: black (the default colour) at transparency 0 is solid", G.transmissionAt(wall({ scaleX: 0.5, fillTransparency: 0 }), rig, 350, 50, solid).every(v => near(v, 0)));
   check("fill: white at 0 is nothing there", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 350, 50, solid).every(v => near(v, 1)));
-  check("fill: not with Repeat (the image covers the wall)", G.transmissionAt(wall({ scaleX: 0.5, tile: "repeat", fillColor: "#000000", fillOpacity: 1 }), rig, 350, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
-  check("fill: the image itself unchanged", G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillOpacity: 0.3 }), rig, 200, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
+  check("fill: not with Repeat (the image covers the wall)", G.transmissionAt(wall({ scaleX: 0.5, tile: "repeat", fillColor: "#000000", fillTransparency: 0 }), rig, 350, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
+  check("fill: the image itself unchanged", G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillTransparency: 0.7 }), rig, 200, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
   check("a look read twice keeps its fill", near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillR, 0) && near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillG, 1));
   check("scale 0.5, repeat: both halves", G.transmissionAt(wall({ scaleX: 0.5, tile: "repeat" }), rig, 300, 50, solid)[0] < 1e-3);
 });

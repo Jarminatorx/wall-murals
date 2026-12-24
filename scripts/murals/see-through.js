@@ -1,4 +1,4 @@
-import { alphaGrade } from "../core/look/texel.js";
+import { fillShare, texelSight } from "../core/look/texel.js";
 import { tileMode } from "../core/look/placement.js";
 import { wallDocOf } from "../host/canvas.js";
 import { isDoor } from "./doors/pieces.js";
@@ -20,15 +20,17 @@ function framed(look) {
 }
 
 const CACHED = 200;
-const clearest = new Map();   // src and alpha settings → the density of its clearest texel
+const clearest = new Map();   // src, alpha settings and base → the density of its clearest texel
 
 /** The density of the picture's clearest texel; any see-through one answers for all. */
 function clearestTexel(src, look, { data }) {
-  const key = `${src}|${look.alphaInvert}|${look.alphaLift}|${look.alphaGain}|${look.alphaGamma}`;
+  const key = `${src}|${look.alphaInvert}|${look.alphaLift}|${look.alphaGain}|${look.alphaGamma}|${look.baseTransparency}`;
   if (!clearest.has(key)) {
     if (clearest.size > CACHED) clearest.clear();
+    const forLight = { ...look, sightDensity: 1 };
+    const densities = Array.from({ length: 256 }, (_, alpha) => 1 - texelSight(alpha / 255, forLight));
     let least = 1;
-    for (let i = 3; i < data.length && least > SEE_THROUGH; i += 4) least = Math.min(least, alphaGrade(data[i] / 255, look).d);
+    for (let i = 3; i < data.length && least > SEE_THROUGH; i += 4) least = Math.min(least, densities[data[i]]);
     clearest.set(key, least);
   }
   return clearest.get(key);
@@ -38,7 +40,7 @@ function clearestTexel(src, look, { data }) {
 function clearestPart(doc, onLoad) {
   const f = muralFlags(doc), src = f && imageSrc(doc, f);
   if (!src) return null;
-  const look = wallLook(doc, f), fill = framed(look) ? look.fillOpacity : 1;
+  const look = wallLook(doc, f), fill = framed(look) ? fillShare(look) : 1;
   if (fill <= SEE_THROUGH) return fill;
   const { image: max } = quality(), copy = readyCopy(src, max);
   if (copy) return Math.min(fill, clearestTexel(src, look, copy.pixels));

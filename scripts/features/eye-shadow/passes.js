@@ -56,7 +56,7 @@ export function clarityInto(target, mask, overlay, layout, renderer) {
   runPass(CLARITY_FRAG, { uM: mask, uO: overlay }, target, layout, renderer);
 }
 
-const SOLID_LOOK = { alphaLift: 1, alphaGain: 1, alphaInvert: false, alphaGamma: 1, sightDensity: 1, fillOpacity: 1 };
+const SOLID_LOOK = { alphaLift: 1, alphaGain: 1, alphaInvert: false, alphaGamma: 1, sightDensity: 1, fillTransparency: 0 };
 
 /** The items with every texel solid, whose mask is the murals' outline. */
 export const solidItems = items => items.map(item => ({ ...item, mural: { ...item.mural, look: { ...item.mural.look, ...SOLID_LOOK } } }));

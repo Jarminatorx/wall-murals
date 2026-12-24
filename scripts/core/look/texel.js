@@ -42,9 +42,13 @@ export function gradeTexel([r, g, b, a, ...rest], look) {
   return [...c, a, ...rest];
 }
 
-/** The light past Fill: mix(1, Fill's colour, Opacity). Opacity 0 passes everything, whatever the colour. Shader twin: wallT. */
+/** How much of Fill's colour, and of the base's, there is. */
+export const fillShare = look => 1 - (look?.fillTransparency ?? 1);
+export const baseShare = look => 1 - (look?.baseTransparency ?? 1);
+
+/** The light past Fill: mix(1, Fill's colour, fillShare). Transparency 1 passes everything, whatever the colour. Shader twin: wallT. */
 export function fillTransmission(look) {
-  const o = look.fillOpacity ?? 0;
+  const o = fillShare(look);
   return [look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0].map(c => 1 - o + o * c);
 }
 
@@ -56,10 +60,17 @@ export function hueOf(c) {
   return c.map(x => 1 - w + w * x / m);
 }
 
+/** What the base does by itself: a pane of its colour and transparency, which no grade of the picture changes. Null for none. */
+export function baseModel(look) {
+  const share = baseShare(look);
+  if (!(share > 0)) return null;
+  return texelModel([look.baseR, look.baseG, look.baseB, share], { sightDensity: look.sightDensity, sightTint: look.sightTint });
+}
+
 /**
  * What a graded texel [r, g, b, a, pane] does: `T` is the light through it, `sight` the share of sight past it, `over`
  * the tint on the view past it, `seen` and `paint` its part in the eye shadow's sheet. `pane` is its paneMap weight.
- * Shader twin: colourOf.
+ * The base lies behind the texel as far as the texel has no colour of its own. Shader twin: colourOf.
  */
 export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   const { d } = alphaGrade(a, look), t = paneTint(look);
@@ -74,18 +85,27 @@ export function texelModel([r, g, b, a, pane = 1], look = LOOK_DEFAULTS) {
   // Sight has its own density and tint. Sight density below 1 fades the texel as Gain does; above 1 it thickens it.
   const dS = sightDens(d, look), dSF = sightDens(dF, { ...look, sightDensity: Math.max(1, look?.sightDensity ?? 1) });
   const fS = dSF > 1e-6 ? Math.min(1, Math.max(0, dS / dSF)) : 0, fadeS = x => cl(1 - fS * (1 - x));
-  const kS = kc * sightTintOf(look) * Math.min(1, dSF / HOLE_ALPHA) / Math.max(1e-6, Math.min(1, dF / HOLE_ALPHA));
+  const kcS = kc * Math.min(1, dSF / HOLE_ALPHA) / Math.max(1e-6, Math.min(1, dF / HOLE_ALPHA)), kS = kcS * sightTintOf(look);
   const O = hue.map((c, i) => fadeS((1 - dSF) * (1 - kS + kS * c * t[i])));
   // The eye shadow paints sight as a sheet: what lies behind × `seen` + `paint`. `paint` takes the colour itself.
   const seen = fadeS(1 - dSF), paint = [r, g, b].map((c, i) => cl(fS * dSF * kS * c * t[i]));
-  return { T, sight: 1 - dS, over: O.map(c => 1 - P * (1 - c)), seen, paint };
+  const over = O.map(c => 1 - P * (1 - c)), base = baseModel(look);
+  if (!base) return { T, sight: 1 - dS, over, seen, paint };
+  const w = 1 - f * kc, wS = 1 - fS * kcS, behind = (x, y, share) => x * (1 - share * (1 - y));
+  return {
+    T: T.map((c, i) => behind(c, base.T[i], w)),
+    sight: behind(1 - dS, base.sight, wS),
+    over: over.map((c, i) => behind(c, base.over[i], wS)),
+    seen: behind(seen, base.seen, wS),
+    paint: paint.map((c, i) => c + seen * wS * base.paint[i])
+  };
 }
 
 /** The light through a graded texel [r, g, b, a, pane], straight alpha. */
 export function texelTransmission(texel, look = LOOK_DEFAULTS) { return texelModel(texel, look).T; }
 
-/** Sight past a texel depends on its density alone. */
-export const texelSight = (a, look = LOOK_DEFAULTS) => 1 - sightDens(alphaGrade(a, look).d, look);
+/** Sight past a texel depends on its density and the base's, whatever their colours. */
+export const texelSight = (a, look = LOOK_DEFAULTS) => texelModel([0, 0, 0, a], look).sight;
 
 export const sightDens = (d, look) => Math.min(1, Math.max(0, d * (look?.sightDensity ?? 1)));
 

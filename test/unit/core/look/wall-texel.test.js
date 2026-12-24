@@ -11,7 +11,7 @@ describe("Tint and Ripple", () => {
   check("tint: white (the default) none", T(G.lookFrom({})).every(v => near(v, 0.5)));
   check("tint: the pane's light × the tint", near(T(on)[0], 0.5) && near(T(on)[1], 0.5 * 128 / 255, 1e-3) && near(T(on)[2], 0), T(on).map(v => v.toFixed(3)).join());
   check("tint: not a clear hole", JSON.stringify(T(on, clear)) === "[1,1,1]");
-  check("tint: not the solid wall round a doorway", JSON.stringify(G.wallTexel({ ...on, fillOpacity: 1 }, 0.5, 0.5, 0, 0, 0, clear, { solid: true })) === "[0,0,0]");
+  check("tint: not the solid wall round a doorway", JSON.stringify(G.wallTexel({ ...on, fillTransparency: 0 }, 0.5, 0.5, 0, 0, 0, clear, { solid: true })) === "[0,0,0]");
   // Thick glass deepens at a slant (Beer–Lambert through Thickness): a pale green pane, 1 ft thick, a lamp straight
   // in front vs. one far along the wall.
   const paleRead = () => [0.25, 1, 0.25, 0.3];

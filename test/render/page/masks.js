@@ -344,7 +344,7 @@ export default async function () {
     const lay = G.maskLayout([null], [-700, 200, 2040, 400], { minTexel: 4, maxSide: 4096 });
     const lamp = { ...G.pointRig({ x: 320, y: 0, z: 150, floor: 0, radius: 20000 }), bulb: 40 };
     const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 });
-    painter.paint(rt, lay, lamp, [{ mural: mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 100, fillColor: "#000000", fillOpacity: 1 }), texture: clear, footprint: null }], { maxSteps: 8, lightSamples: 8 });
+    painter.paint(rt, lay, lamp, [{ mural: mf({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 100, fillColor: "#000000", fillTransparency: 0 }), texture: clear, footprint: null }], { maxSteps: 8, lightSamples: 8 });
     const px = read(rt); rt.destroy(true);
     let lo = 255, at = 0, alo = 255, aat = 0;
     for (let x = -650; x < 1290; x += 4) {
@@ -375,13 +375,36 @@ export default async function () {
     check("the eye's pass: the pane's colour × (1 − density), as the CPU's", got.every((v, c) => Math.abs(v - T[c]) < 0.03), `${got.map(v => v.toFixed(3))} vs ${T.map(v => v.toFixed(3))}`);
     check("the eye's pass: 1 where nothing's in the way", [0, 1, 2].every(c => at(o, 250, 100, c) > 250 && at(o, 590, 230, c) > 250), `${[0, 1, 2].map(c => at(o, 250, 100, c))} ${[0, 1, 2].map(c => at(o, 590, 230, c))}`);
   }
+  // The base, against the CPU in each of the three passes.
+  const base = { baseColor: "#30a0ff", baseTransparency: 0.55 };
+  compare("lamp, a base in the clear parts", lampHigh, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, ...base })], npm, bound);
+  compare("lamp, a base with the alpha inverted and thinned", lampHigh, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, ...base, alphaInvert: true, alphaGain: 0.7 })], npm, bound);
+  compare("lamp, a thick mural with a base", lampHigh, [mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, ...base })], npm, bound);
+  {
+    const hole = PIXI.Texture.fromBuffer(new Uint8Array(8 * 8 * 4), 8, 8, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
+    const eye = G.pointRig({ x: 250, y: 40, z: 60, floor: 0, radius: 2000 }), lay = G.maskLayout([null], [0, 0, 600, 600], { minTexel: 4, maxSide: 4096 });
+    const behindWall = (look, opts) => {
+      const rt = PIXI.RenderTexture.create({ width: lay.tw, height: lay.th, resolution: 1 });
+      painter.paint(rt, lay, eye, [{ mural: { ...mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 }), look: { ...G.lookFrom(look), ...opts.fog } }, texture: hole, footprint: null }], { maxSteps: 8, eye: true, ...opts });
+      const px = read(rt), at = (Math.floor((300 - lay.rect[1]) / lay.texel) * lay.tw + Math.floor((250 - lay.rect[0]) / lay.texel)) * 4;
+      rt.destroy(true);
+      return [0, 1, 2].map(c => px[at + c] / 255);
+    };
+    const look = { ...base, sightDensity: 1.2, sightTint: 0.6 }, L = G.lookFrom(look), cpu = G.texelModel([0, 0, 0, 0], L);
+    const close = (got, want) => got.every((v, c) => Math.abs(v - want[c]) < 0.02);
+    const seen = behindWall(look, {}), paint = behindWall(look, { paint: true }).map(v => 1 - v);
+    check("the eye's pass: a clear picture over a base, as the CPU's", close(seen, cpu.over), `${seen} vs ${cpu.over}`);
+    check("the paint pass: a clear picture shows its base, as the CPU's", close(paint, cpu.paint), `${paint} vs ${cpu.paint}`);
+    const hidden = behindWall(look, { fog: { fogFrost: 1, fogThr: 0.3 } }), shown = behindWall(look, { fog: { fogFrost: 1, fogThr: 0.9 } });
+    check("the fog's pass: Frost on a dense enough base is solid", close(hidden, [0, 0, 0]) && close(shown, cpu.over), `${hidden} and ${shown}`);
+  }
   // A door piece: a thick leaf carrying the middle half of the image.
   const leaf = mf({ ax: 150, ay: 220, bx: 330, by: 300, bottom: 0, top: 140, thickness: 10, u0: 0.25, u1: 0.75 });
   compare("lamp, a door piece (its slice of the image)", lampHigh, [leaf], npm, bound);
   // A leaf risen into the lintel: casts only up to the wall's top, its image fixed to the leaf.
   const risen = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 50, top: 190, clipBottom: 0, clipTop: 140, thickness: 8 });
   // 0.6.0: a window in the middle (Scale about the middle), Fill around it, Opacity and Glass on their own.
-  const window_ = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, thickness: 8, scaleX: 0.55, scaleY: 0.5, offsetX: 0.08, opacity: 0.45, fillColor: "#3080ff", fillOpacity: 0.35 });
+  const window_ = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, thickness: 8, scaleX: 0.55, scaleY: 0.5, offsetX: 0.08, opacity: 0.45, fillColor: "#3080ff", fillTransparency: 0.65 });
   compare("lamp, a window with Fill, Opacity and Glass apart", lampHigh, [window_], npm, bound);
   // 0.7.0: a bulb, as Penumbra's Soft Shadows has it: averaged over its points, the image blurred between them.
   const soft = { ...lampHigh, bulb: 45 };
@@ -398,24 +421,24 @@ export default async function () {
   compare("lamp with a bulb, soft edges (the wider wins)", soft, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], stacked, bound, { lightSamples: 16 });
   // 0.8.0: shadow tint (an opaque image's shade takes some of its colour) and a card turned to face the lamp.
   // 0.10.0: rotation on a wall that isn't square, with graded colour and part-opaque glass.
-  const turned = mf({ ...G.placeLook(G.lookFrom({ scaleX: 0.5, scaleY: 0.8, rotation: 30, opacity: 0.8, saturation: 1.6, fillColor: "#40a0ff", fillOpacity: 0.4 }), 300 / 150, 2), ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 });
+  const turned = mf({ ...G.placeLook(G.lookFrom({ scaleX: 0.5, scaleY: 0.8, rotation: 30, opacity: 0.8, saturation: 1.6, fillColor: "#40a0ff", fillTransparency: 0.6 }), 300 / 150, 2), ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 });
   compare("lamp, rotated 30° with grading and a tinted Fill", lampHigh, [turned], stacked, bound);
   compare("lamp with a bulb, a card turned to face it", { ...lampLow, bulb: 25 }, [G.faceLight(mf({ ax: 250, ay: 150, bx: 250, by: 350, bottom: 0, top: 80 }), lampLow)], stacked, bound, { lightSamples: 8 });
   compare("lamp, a risen leaf clipped at the lintel", lampHigh, [risen], npm, bound);
   // 0.12.0: a doorway and the solid wall above it (Wall Top 20, Door Top 10), one line group: no strip at the seam.
-  const doorway = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 100, fillOpacity: 1 });
-  const above = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 100, top: 200, fillOpacity: 1, solid: true });
+  const doorway = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 100, fillTransparency: 0 });
+  const above = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 100, top: 200, fillTransparency: 0, solid: true });
   compare("lamp with a bulb, a doorway and the wall above, added up", soft, [doorway, above, second], stacked, bound, { lightSamples: 16, groups: [[0, 1]] });
   const leafA = mf({ ax: 100, ay: 200, bx: 250, by: 200, bottom: 0, top: 120, u0: 0, u1: 0.5, thickness: 6 });
   const leafB = mf({ ax: 250, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, u0: 0.5, u1: 1, thickness: 6 });
   compare("directional with a bulb, a closed double door, added up", { ...slant, bulb: Math.tan(3 * Math.PI / 180) }, [leafA, leafB], stacked, bound, { lightSamples: 12, groups: [[0, 1]] });
   // 0.12.0: Frost: a frosted stained-glass window in a tinted Fill, hard light and with a bulb; thick at a slant.
-  const frosted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, fillColor: "#4060c0", fillOpacity: 0.6, frost: 0.6 });
+  const frosted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, fillColor: "#4060c0", fillTransparency: 0.4, frost: 0.6 });
   compare("lamp, a frosted window (hard light)", lampHigh, [frosted], stacked, bound);
   compare("lamp with a bulb, a frosted window", soft, [frosted], stacked, bound, { lightSamples: 12 });
   compare("directional, thick and frosted", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, frost: 0.4 })], stacked, bound, { maxSteps: 12 });
   // 0.13.0: Glass: tint over a window in Fill, Ripple (a fixed phase), thick tinted glass at a slant.
-  const tinted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, fillColor: "#ffffff", fillOpacity: 0.3, tint: "#60a0ff", tintStrength: 0.7 });
+  const tinted = mf({ ax: 120, ay: 220, bx: 380, by: 260, bottom: 0, top: 140, scaleX: 0.6, scaleY: 0.6, fillColor: "#ffffff", fillTransparency: 0.7, tint: "#60a0ff", tintStrength: 0.7 });
   compare("lamp, a tinted glass window in Fill", lampHigh, [tinted], stacked, bound);
   // 0.22.0: the motions on the panel kit's fx.js: the look at a moment (animatedLook), its warp at the one image read.
   const moved = (o, t) => { const m = mf(o); m.look = G.animatedLook(m.look, t, { lenPx: m.len, heightPx: m.top - m.bottom, grid: 100 }); return m; };

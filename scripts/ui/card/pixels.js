@@ -1,7 +1,7 @@
 import { paneMap } from "../../core/image-copies/panes.js";
 import { paneTint } from "../../core/look/look.js";
 import { imageRead, imageUv, tileMode } from "../../core/look/placement.js";
-import { alphaGrade, fillTransmission, gradeTexel, texelTransmission } from "../../core/look/texel.js";
+import { alphaGrade, baseShare, fillShare, fillTransmission, gradeTexel, texelTransmission } from "../../core/look/texel.js";
 
 const CLEAR = [1, 1, 1];
 /** How strongly the image shows past the wall's edges. */
@@ -25,12 +25,14 @@ function texelReader(pixels, look) {
 /** The colour at a point of the image, and how solid it is; null where no image is. */
 function imageColour({ pixels, look, sway }) {
   if (!pixels) return () => null;
-  const texelAt = texelReader(pixels, look), tint = paneTint(look);
+  const texelAt = texelReader(pixels, look), tint = paneTint(look), base = [look.baseR, look.baseG, look.baseB];
   return (u, v) => {
     const uv = imageUv(look, u, v, sway);
     if (!uv) return null;
     const texel = texelAt(uv);
-    return { rgb: tint.map((c, i) => texel[i] * c), density: alphaGrade(texel[3], look).d };
+    const { d, k } = alphaGrade(texel[3], look), rgb = tint.map((c, i) => texel[i] * c);
+    const share = (1 - d) * (1 - k * texel[4]) * baseShare(look), density = d + share;
+    return { rgb: share > 0 ? rgb.map((c, i) => (c * d + base[i] * share) / density) : rgb, density };
   };
 }
 
@@ -54,7 +56,7 @@ function picturedWall({ look }, colourAt) {
   return (check, u, v, inDoorway) => {
     const image = inDoorway ? colourAt(u, v) : null;
     if (image) return over(check, image.rgb, image.density);
-    return inDoorway && tiles ? [check, check, check] : over(check, fill, look.fillOpacity);
+    return inDoorway && tiles ? [check, check, check] : over(check, fill, fillShare(look));
   };
 }
 

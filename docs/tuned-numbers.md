@@ -186,7 +186,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 - Line of sight written into the mask's alpha with custom blend modes on a Graphics failed: Foundry's batch renderer drew it as a plain fill and every mask became fully seen. Each line of sight has its own texture.
 - An eye drawn as a bulb (eight drawings an eye) lagged near walls, and the lead turned see-through while the panes stayed. The eye is a point.
 - An eye 2 ft wide, which saw with its clearest part, let a token at a fence see past the bars. It turned the shadows of bars into spikes near the wall, and each picture needed two more sets of copies on the graphics card.
-- A cut at Foundry's Limited, 15 %, hid dense panes along with the lead, and a Fill Opacity of 0.9 hid as fully as a wall.
+- A cut at Foundry's Limited, 15 %, hid dense panes along with the lead, and a Fill Transparency of 0.1 hid as fully as a wall.
 - An average over the eye's disc hid the far floor behind a thin rail and left bright rims along the shadows of bars. The clearest point decides.
 - Frost applied to the image's sight shadow spread it like light and wore it away. Frost blurs only the view beyond the glass.
 - Seen patches grown in the fog to offset Foundry's softening left the lead's shadow half explored, in blobs.

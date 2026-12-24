@@ -36,11 +36,12 @@ export function lookFrom(o = {}) {
   look.scaleX = awayFromZero(look.scaleX);
   look.scaleY = awayFromZero(look.scaleY);
   const [tintR, tintG, tintB] = channelsOf(o, "tint", [o.tintR, o.tintG, o.tintB]);
+  const [baseR, baseG, baseB] = channelsOf(o, "baseColor", [o.baseR, o.baseG, o.baseB]);
   const [fillR, fillG, fillB] = channelsOf(o, "fillColor", [o.fillR, o.fillG, o.fillB]);
   return {
     ...look, ...fx.fxLook(o),
     ...(o.fx ? { fx: o.fx } : {}),
-    tintR, tintG, tintB, fillR, fillG, fillB,
+    tintR, tintG, tintB, baseR, baseG, baseB, fillR, fillG, fillB,
     aspect: o.aspect ?? 1, ripplePhase: o.ripplePhase ?? 0,
     ...patternPlacement(o)
   };

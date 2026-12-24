@@ -87,7 +87,7 @@ export default async function () {
   let dm = M.currentMurals().filter(e => e.wall === "d1");
   const leaf = dm.find(e => e.id === "d1#0")?.mural, above = dm.find(e => e.id === "d1#above")?.mural;
   check("doorway: the leaf's image on the doorway (0–6 ft), not the wall (0–8 ft)", leaf && leaf.bottom === 0 && leaf.top === 120 && leaf.castTop === 120, leaf && JSON.stringify([leaf.bottom, leaf.top, leaf.castTop]));
-  check("doorway: the wall above it a solid stretch (6–8 ft), Fill solid by default on doors", above?.solid === true && above.bottom === 120 && above.top === 160 && above.look.fillOpacity === 1 && !dm.some(e => e.id === "d1#below"));
+  check("doorway: the wall above it a solid stretch (6–8 ft), Fill solid by default on doors", above?.solid === true && above.bottom === 120 && above.top === 160 && above.look.fillTransparency === 0 && !dm.some(e => e.id === "d1#below"));
   // 0.12.0: shut, the leaf and the wall above lie on one line: one group (added up, no strip of light at the seam).
   const gLeaf = dm.find(e => e.id === "d1#0"), gAbove = dm.find(e => e.id === "d1#above");
   check("seam: a shut leaf and the wall above share a line group", !!gLeaf?.group && gLeaf.group === gAbove?.group, JSON.stringify([gLeaf?.group, gAbove?.group]));
@@ -99,10 +99,10 @@ export default async function () {
   const swingG = M.currentMurals().filter(e => e.wall === "d1");
   check("seam: a swinging leaf is in no group (it stands off the line)", swingG.every(e => !e.group), JSON.stringify(swingG.map(e => e.group ?? null)));
   // A Fill set on the door is used for the wall round it.
-  door.flags["wall-murals"].mural.fillOpacity = 0.4;
+  door.flags["wall-murals"].mural.fillTransparency = 0.6;
   Hooks.callAll("updateWall", door, { flags: door.flags }); M.flush();
-  check("doorway: the door's own Fill for the wall round it", M.currentMurals().find(e => e.id === "d1#above")?.mural.look.fillOpacity === 0.4);
-  delete door.flags["wall-murals"].mural.fillOpacity;
+  check("doorway: the door's own Fill for the wall round it", M.currentMurals().find(e => e.id === "d1#above")?.mural.look.fillTransparency === 0.6);
+  delete door.flags["wall-murals"].mural.fillTransparency;
   answer = { state: "open", open: 1, live: false, pieces: [{ segment: [500, 600, 500, 600.01], u: [1, 1] }] };
   Hooks.callAll("wallProfile.edgesChanged"); M.flush();
   check("Slow Doors: a leaf slid into the wall (empty u) casts nothing", doorMurals().length === 0);
@@ -126,7 +126,7 @@ export default async function () {
   check("tintsLight: the painting with Gain lowered does", tints({ alphaGain: 0.5 }, solidImg) === true);
   check("tintsLight: Invert makes the painting clear", tints({ alphaInvert: true }, solidImg) === true);
   check("tintsLight: Lift 1 makes the holes solid", tints({ alphaLift: 1 }) === false);
-  check("tintsLight: the painting framed by a see-through Fill does", tints({ scaleX: 0.5 }, solidImg) === true && tints({ scaleX: 0.5, fillOpacity: 1 }, solidImg) === false);
+  check("tintsLight: the painting framed by a see-through Fill does", tints({ scaleX: 0.5 }, solidImg) === true && tints({ scaleX: 0.5, fillTransparency: 0 }, solidImg) === false);
   check("tintsLight: the mural off, no", M.tintsLight({ id: "t", flags: { "wall-murals": { mural: { image: "x.png", enabled: false } } } }) === false);
   check("tintsLight: no image, no", M.tintsLight({ id: "t", flags: { "wall-murals": { mural: { image: "" } } } }) === false);
   // The sheet on a door: the door-image button.
@@ -139,7 +139,7 @@ export default async function () {
   check("sheet: picking an image for a wall with none turns its mural on", dform.querySelector(".wm-legend-toggle")?.checked === true);
   check("sheet on a door: the door-image button puts @door", dform.querySelector('[name="flags.wall-murals.mural.image"]').value === "@door");
   check("sheet on a door: Turn to face each light locked", dform.querySelector('[name="flags.wall-murals.mural.face"]').disabled === true);
-  check("sheet on a door: Fill Opacity shows 1 (solid by default; the plain field's placeholder here)", (el => Number(el?.value || el?.placeholder) === 1)(dform.querySelector('[name="flags.wall-murals.mural.fillOpacity"]')));
+  check("sheet on a door: Fill's Transparency shows 0 (solid by default; the plain field's placeholder here)", (el => (el?.value || el?.placeholder) === "0")(dform.querySelector('[name="flags.wall-murals.mural.fillTransparency"]')));
   Hooks.callAll("closeWallConfig", dapp);
   // 0.13.1: an edit just before closing: its preview (due next frame) doesn't land after the close and stick.
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));

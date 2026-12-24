@@ -7,7 +7,7 @@ Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and
 - **Branch:** `main`, on the fork `rune-goblin/wall-murals`. `tests-vitest` was merged into it. A pull request to `Jarminatorx/wall-murals` comes when the work is ready.
 - **Setup:** run `npm install` after a pull. The panel kit comes from npm (`node_modules/panel-kit`), and Foundry loads it from there.
 - **Penumbra:** Murals needs `readLight`, `provideShade` and `qualityLevel`, which are on `main` of `rune-goblin/penumbra` and in no release. `module.json` asks for 2.0.0 or later, as Mark decided on 2026-12-24. Penumbra 2.0.0 to 2.4.1 meet that minimum and lack these three, so Murals fails on them.
-- **Tests:** `npm test` runs 815 tests in about 10 seconds, with none skipped. Step 9 moved the checks of the wall window's fields to e2e, which runs 49. The soft-shadow comparison needs Penumbra's code at `../penumbra` or `PENUMBRA_PATH`, and fails without it. `npm run test:e2e` takes about a minute, and 35 seconds on a Foundry that `npx foundry-test start` keeps up. It uses port 30005 and joins any Foundry already there, another module's included. While another session runs its tests, use `TEST_FOUNDRY_PORT=30205 npm run test:e2e`.
+- **Tests:** `npm test` runs 841 tests in about 10 seconds, with none skipped. Step 9 moved the checks of the wall window's fields to e2e, which runs 50. The soft-shadow comparison needs Penumbra's code at `../penumbra` or `PENUMBRA_PATH`, and fails without it. `npm run test:e2e` takes about a minute, and 35 seconds on a Foundry that `npx foundry-test start` keeps up. It uses port 30005 and joins any Foundry already there, another module's included. While another session runs its tests, use `TEST_FOUNDRY_PORT=30205 npm run test:e2e`.
 - **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists the recorded breaches, none since step 9. `test/e2e/` covers doors at rest and in motion, fog, a hidden token, heights, the view through glass, picture memory, the wall window and the preview window, and lights drawn by Penumbra on a real Foundry.
 - **Reference pictures:** `test/out/baseline-0.77.0/`, on Mark's Mac only, because git ignores it. To make a new set, run `npm test` at `9495d34` and copy the pictures from `test/out/`. `test/out/baseline-step-3/` replaces it from step 3 on. Step 3 changed what the eye sees in `glass-lab-eye.png` and in two panels of `look.png`, which showed the old sight build; in `mural-test.png` one pixel moved by 1 of 255. `test/out/baseline-step-9/` replaces that from step 9 on: `sheet-placement.png` and `preview-window.png` show the settings' new label keys, and `preview-marks.png` shows its marks, which never drew before. `test/out/baseline-step-11/` replaces that from step 11 on: the stub prints language keys, and the shorter keys lay out the five pictures of the windows anew.
 - **CI:** none until the code is in shape. The shaders kill GitHub's Linux runner, even with one browser open. A Mac runner was set up in `4afa630` and cancelled before it ran a test.
@@ -167,7 +167,7 @@ Step 11 set these names. Penumbra owns the texel format `penumbra-mural-v1`, whi
 
 Slow Doors and Wall Profile read the new id alone, each under "Unreleased" in its changelog. Slow Doors dropped `legacyTintsLight`, which read the flags of murals before 0.10.0. The changelog of step 12 names the versions that work together, once those two have their numbers.
 
-Glass stays removed, as Mark confirmed on 2026-12-24. It let each wall choose "Bars are glass" or "Gaps are glass", and tinted a picture's bars or its empty gaps. A picture now needs part see-through colour where it should tint. Slow Doors' `glassParts` and its "gaps" branch are gone too.
+The old Glass setting ("Bars are glass", "Gaps are glass") stays removed, and Slow Doors' `glassParts` with it. Mark decided on 2026-12-24 to add Base in its place: a colour and a transparency for the clear parts of each mural's picture. A clear texel over a base acts as one painted in that colour, at an alpha of 1 less the transparency, in light, sight, Frost and `tintsLight`. A texel with a colour of its own keeps it. `baseModel` in `core/look/texel.js` holds the rule, and `uBase` carries it to the shader.
 
 ### Behaviour after step 0b
 
@@ -221,7 +221,7 @@ For Jeremy's notes.
 - The view through glass follows the Sight chosen in an open wall window before it is saved, as flat sight does.
 - For a mural that turns to face its viewer, the test that hides tokens and door icons turns it to the point the shadow is drawn from. The two differed while the viewer leaned over a wall.
 - A token or door icon is hidden by what a single point sees, as the shadow is drawn. A viewer close to a thin post saw a token round it before.
-- The client setting "Sight shadow" is gone. Anyone who had chosen "current" now gets the default. A part of a mural hides when it lets less than 5 % by, where "current" hid below 15 %: a Fill Opacity of 0.9 shows the floor beyond at 10 %, and a token there shows too.
+- The client setting "Sight shadow" is gone. Anyone who had chosen "current" now gets the default. A part of a mural hides when it lets less than 5 % by, where "current" hid below 15 %: a Fill Transparency of 0.1 shows the floor beyond at 10 %, and a token there shows too.
 - Each picture takes less memory on the graphics card, because the two sets of copies for the old sight build are gone.
 - Heavy Frost on a mural that turns to face its viewer hides the token beyond it. The test used the wall's own line before, and missed the turned picture.
 
@@ -259,6 +259,16 @@ For Jeremy's notes.
 - Murals, their motions and the module's settings start from their defaults.
 - Slow Doors and Wall Profile must be updated with it. Their releases up to 2.0.2 and 2.0.1 do not see the new id.
 - Macros use `game.modules.get("wall-murals").api`, and the hooks start with `wallMurals.`.
+
+### Base
+
+For Jeremy's notes.
+
+- Each mural has Base and Base transparency, under Alpha. They fill the picture's clear parts, such as the gaps between bars, with tinted glass, paper or any other material. This is the "way to fill the gaps" planned when 0.46.0 dropped Glass.
+- Base transparency starts at 1, which leaves the clear parts clear, so no mural changes. At 0 they are solid.
+- Fill's Opacity is now Fill's Transparency, on the same scale: 1 is nothing there, 0 is solid. A door's Fill starts at 0.
+- The colour grade, the alpha grade and Tint leave the base alone.
+- On a door with Slow Doors' own bars and Sight as the wall, a base transparency above 0.05 lets sight and light through the bars too, as any see-through mural does.
 
 ### Open decisions
 

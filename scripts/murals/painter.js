@@ -1,5 +1,6 @@
 import { BLUR_LEVELS } from "../core/image-copies/pyramids.js";
 import { LOOK_DEFAULTS, paneTint } from "../core/look/look.js";
+import { baseModel, baseShare, fillShare } from "../core/look/texel.js";
 import { tileIndex } from "../core/look/placement.js";
 import { DRAW_VERT, DRAW_FRAG, GROUP_FRAG } from "../core/shader/mask.js";
 import { LIGHT_FRONT } from "../core/shadow/edges.js";
@@ -11,6 +12,13 @@ import { MAX_SAMPLES } from "../core/shadow/steps.js";
 
 /** fx.js's warp uniforms when nothing warps (mode −1). */
 const FX_STILL = Object.freeze({ A: [0, 0.8, 0, 1], B: [0, 1, 0, -1], C: [0.5, 0.5, 1, 1], D: [0, 0, 0, 0] });
+
+/** The base as the pass draws it, worked out here once: it is the same at every texel. */
+function baseUniform(look, { eye, paint }) {
+  const base = baseModel(look);
+  if (!base) return new Float32Array(4);
+  return new Float32Array([...(paint ? base.paint : eye ? base.over : base.T), eye ? 1 - base.sight : baseShare(look)]);
+}
 
 function bulbUniforms(rig, texture, lightSamples) {
   const blur = texture.penumbraBlur, rects = new Float32Array(BLUR_LEVELS * 4);
@@ -143,7 +151,8 @@ export class MuralPainter {
         uKind: point ? 0 : 1, uLight: new Float32Array(point ? [rig.x, rig.y, rig.z] : [rig.dx, rig.dy, rig.dz]), uFloor: rig.floor,
         uA: new Float32Array([m.ax, m.ay]), uE: new Float32Array([m.ex, m.ey]), uN: new Float32Array([m.nx, m.ny]), uLen: m.len,
         uHalf: m.half, uBottom: m.bottom, uTop: m.top, uCast: new Float32Array([m.castBottom ?? m.bottom, m.castTop ?? m.top]), uAlpha: new Float32Array([look.alphaLift ?? 0, look.alphaGain ?? 1, look.alphaInvert ? 1 : 0, look.alphaGamma ?? 1]), uFogCut: new Float32Array([look.fogFrost ?? 0, look.fogThr ?? 1]), uTint: new Float32Array(paneTint(look)), uSolid: m.solid ? 1 : 0,
-        uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, look.fillOpacity ?? 0]),
+        uBase: baseUniform(look, { eye, paint }),
+        uFill: new Float32Array([look.fillR ?? 0, look.fillG ?? 0, look.fillB ?? 0, fillShare(look)]),
         uPremult: texture.baseTexture.alphaMode === (PIXI.ALPHA_MODES?.NPM ?? 0) ? 0 : 1, uImage: texture,
         uTexSize: new Float32Array([texture.width || 256, (texture.height || 256) / (texture.penumbraRows ?? texture.penumbraLevels ?? 1)]), uLevels: texture.penumbraLevels ?? 1,
         uRows: texture.penumbraRows ?? texture.penumbraLevels ?? 1, uPane: (texture.penumbraRows ?? 0) > (texture.penumbraLevels ?? 1) ? 1 : 0,

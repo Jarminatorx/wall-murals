@@ -40,7 +40,7 @@ describe("sight from the image", () => {
   check("sight: a half-square post blocks", runsAt(0.5, post, look, 10).map(r => r.kind).join() === "open,block,open");
   // Fill round a window counts: a window (Scale 0.3) in a solid Fill is a window; in a clear Fill the wall is open.
   const pane = () => [0, 0, 0, 0];
-  const inSolid = runsAt(0.5, pane, G.lookFrom({ scaleX: 0.3, scaleY: 0.3, fillOpacity: 1 }));
+  const inSolid = runsAt(0.5, pane, G.lookFrom({ scaleX: 0.3, scaleY: 0.3, fillTransparency: 0 }));
   check("sight: a window in solid Fill", inSolid.map(r => r.kind).join() === "block,open,block" && near(inSolid[1].from, 0.35, 0.02), JSON.stringify(inSolid));
   check("sight: a clear Fill round it: all open", runsAt(0.5, pane, G.lookFrom({ scaleX: 0.3, scaleY: 0.3 })).length === 1);
 });

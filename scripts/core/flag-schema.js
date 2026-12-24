@@ -36,6 +36,9 @@ const IMAGE_FLAGS = deepFreeze({
   alphaGain: number(1, 0, 1),
   alphaGamma: number(1, 0.1, 3),
   alphaInvert: bool(),
+  // What the picture's clear parts are made of. They act as if painted in this colour, at an alpha of 1 less the transparency.
+  baseColor: colour("#ffffff"),
+  baseTransparency: number(1, 0, 1),
   sightDensity: number(1, 0, 2),
   sightTint: number(1, 0, 1),
   // "height" sets the wall's height from the image; the others place the image on the wall as it stands.
@@ -46,8 +49,8 @@ const IMAGE_FLAGS = deepFreeze({
   offsetY: number(0, -100, 100),
   rotation: number(0, -360, 360),
   fillColor: colour("#000000"),
-  // A door's Fill defaults to 1.
-  fillOpacity: number(0, 0, 1),
+  // A door's Fill defaults to 0, solid.
+  fillTransparency: number(1, 0, 1),
   frost: number(0, 0, 1)
 });
 

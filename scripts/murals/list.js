@@ -123,7 +123,7 @@ function surroundEntry(w, tag, bottom, top) {
   if (!mural) return null;
   return {
     id: `${doc.id}#${tag}`, wall: doc.id, doc, mural, texture: w.texture, doorLen: w.lengthPx, sway: null, phase: 0, face: false,
-    base: [`${doc.id}#${tag}`, doc.c, [bottom, top], mural.half, [look.fillR, look.fillG, look.fillB, look.fillOpacity]].join(":")
+    base: [`${doc.id}#${tag}`, doc.c, [bottom, top], mural.half, [look.fillR, look.fillG, look.fillB, look.fillTransparency]].join(":")
   };
 }
 

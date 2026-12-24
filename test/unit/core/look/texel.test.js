@@ -83,3 +83,20 @@ describe("Alpha Gain", () => {
   const o1 = G.texelModel(teal, L(1)).over, o01 = G.texelModel(teal, { ...L(1), sightDensity: 0.1 }).over;
   check("Sight density 0.1: the overlay mixed 90 % towards clear, hue kept", o01.every((c, i) => Math.abs(c - (1 - 0.1 * (1 - o1[i]))) < 1e-6), JSON.stringify([o01, o1]));
 });
+
+describe("the base", () => {
+  const M = (px, look = {}) => { const L = G.lookFrom(look); return G.texelModel(G.gradeTexel(px, L), L); };
+  const same = (a, b) => ["T", "over", "paint"].every(key => a[key].every((v, i) => near(v, b[key][i]))) && near(a.sight, b.sight) && near(a.seen, b.seen);
+  const RED = { baseColor: "#ff0000" }, hole = [0, 0, 0, 0], lead = [0, 0, 0, 1], blue = [0, 0, 1, 0.5], rim = [0, 0, 0, 0.5, 0];
+  check("transparency 1 changes nothing", [hole, lead, blue, rim].every(px => same(M(px, RED), M(px))));
+  for (const baseTransparency of [0.9, 0.5, 0]) for (const sight of [{}, { sightDensity: 0.5 }, { sightDensity: 1.5, sightTint: 0.4 }]) {
+    check(`a hole over a base of transparency ${baseTransparency} is a pane painted so, ${JSON.stringify(sight)}`, same(M(hole, { ...RED, baseTransparency, ...sight }), M([1, 0, 0, 1 - baseTransparency], sight)));
+  }
+  check("a pane keeps its own colour", same(M(blue, { ...RED, baseTransparency: 0.5 }), M(blue)));
+  check("a solid stays solid", M(lead, { ...RED, baseTransparency: 0.5 }).T.every(v => near(v, 0)));
+  check("the rim of a solid lets by half of what the base does", near(M(rim, { ...RED, baseTransparency: 0.6 }).T[0], 0.3) && near(M(rim, { ...RED, baseTransparency: 0.6 }).T[1], 0));
+  check("Invert puts the base where the picture was solid", same(M(lead, { ...RED, baseTransparency: 0.5, alphaInvert: true }), M([1, 0, 0, 0.5])));
+  check("Gain 0 leaves the base alone", same(M(lead, { ...RED, baseTransparency: 0.5, alphaGain: 0 }), M([1, 0, 0, 0.5])));
+  check("the colour grade and Tint leave the base alone", same(M(hole, { ...RED, baseTransparency: 0.5, colourInvert: true, tint: "#00ff00" }), M([1, 0, 0, 0.5])));
+  check("flat sight passes the base's transparency", near(G.texelSight(0, G.lookFrom({ ...RED, baseTransparency: 0.3 })), 0.3) && near(G.texelSight(1, G.lookFrom({ ...RED, baseTransparency: 0.3 })), 0));
+});

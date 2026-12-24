@@ -1,6 +1,6 @@
 import { BLUR_LEVELS } from "../image-copies/pyramids.js";
 import { LOOK_DEFAULTS } from "../look/look.js";
-import { blurPaneW } from "../look/texel.js";
+import { blurPaneW, fillShare } from "../look/texel.js";
 import { ramp, wallTexel } from "../look/wall-texel.js";
 import { softFront, edgeSoft, edgeFade } from "./edges.js";
 import { castBottom, castTop, pieceU } from "./mural.js";
@@ -120,7 +120,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     for (let c = 0; c < 3; c++) least[c] = Math.min(least[c], 1 - cov * (1 - T0[c]));
     // Fill, and image that lets almost nothing by, count as wall.
     const mx = Math.max(T0[0], T0[1], T0[2]), sm = Math.min(1, Math.max(0, mx / 0.03)), lets = sm * sm * (3 - 2 * sm);
-    solid = Math.max(solid, cov * Math.max(out.fill * (look.fillOpacity ?? 0), eye ? 0 : 1 - lets));
+    solid = Math.max(solid, cov * Math.max(out.fill * fillShare(look), eye ? 0 : 1 - lets));
   }
   const fl = edgeFade(m, dist, front);
   return withSolid(least.map(v => 1 - fl * (1 - Math.max(0, v) ** k)), solid * fl);

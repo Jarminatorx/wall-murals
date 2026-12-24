@@ -31,12 +31,19 @@ vec3 colourOf(vec3 rgb, float a, float pane, float paneW, out float dens) {
   // Alpha Gain fades the texel at Gain 1 towards clear by fG. Colour counts on the panes: kc falls to 0 towards clear
   // holes, solids and the rim between them.
   float densF = densFullOf(a), fG = densF > 1e-6 ? clamp(dens / densF, 0.0, 1.0) : 0.0;
-  float kc = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(densF / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW * (uEye > 0.5 ? uSight.y : 1.0);
+  float own = clamp(min(a0 / ${HOLE_ALPHA.toFixed(4)}, (1.0 - a0) / ${SOLID_EDGE.toFixed(4)}), 0.0, 1.0) * clamp(densF / ${HOLE_ALPHA.toFixed(4)}, 0.0, 1.0) * pane * paneW;
+  float kc = own * (uEye > 0.5 ? uSight.y : 1.0);
   // hueOf.
   float mC = max(rgb.r, max(rgb.g, rgb.b)), wC = clamp(mC / ${HUE_FLOOR.toFixed(4)}, 0.0, 1.0);
   vec3 hue = mC > 1e-6 ? vec3(1.0 - wC) + wC * rgb / mC : vec3(1.0);
   vec3 img = clamp(vec3(1.0) - fG * (vec3(1.0) - (1.0 - densF) * (vec3(1.0 - kc) + kc * hue * uTint)), 0.0, 1.0);
   // The paint as what it stops (1 − paint), so thick steps and several murals multiply as the light's do.
   if (uPaint > 0.5) img = clamp(vec3(1.0) - fG * densF * kc * rgb * uTint, 0.0, 1.0);
+  // The base, behind the texel as far as the texel has no colour of its own.
+  if (uBase.w > 0.0) {
+    float w = 1.0 - fG * own;
+    img = uPaint > 0.5 ? clamp(img - (1.0 - dens) * w * uBase.rgb, 0.0, 1.0) : img * (vec3(1.0) - w * (vec3(1.0) - uBase.rgb));
+    if (uFogCut.x > 0.0 && (1.0 - (1.0 - dens) * (1.0 - w * uBase.w)) * uFogCut.x > uFogCut.y) img = vec3(0.0);
+  }
   return img;
 }`;

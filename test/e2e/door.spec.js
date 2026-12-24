@@ -44,9 +44,26 @@ test("Slow Doors reads a solid picture smaller than its door as solid, as the sh
   await expect.poll(() => lightAt(gmPage, moduleId, [besidePicture])).toEqual([0]);
   expect(await seeThrough()).toBe(false);
 
-  await gmPage.evaluate(id => canvas.walls.placeables[0].document.update({ [`flags.${id}.mural.fillOpacity`]: 0 }), moduleId);
+  await gmPage.evaluate(id => canvas.walls.placeables[0].document.update({ [`flags.${id}.mural.fillTransparency`]: 1 }), moduleId);
   await expect.poll(() => lightAt(gmPage, moduleId, [besidePicture])).toEqual([1]);
   expect(await seeThrough()).toBe(true);
+});
+
+test("a base makes a door's clear part tinted glass, and at transparency 0 solid", async ({ gmPage, moduleId }) => {
+  await openDoorScene(gmPage, moduleId, CLOSED);
+  await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND_SOLID, BEHIND_CLEAR])).toEqual([0, 1]);
+  const setBase = mural => gmPage.evaluate(([id, mural]) => canvas.walls.placeables[0].document.update({ [`flags.${id}.mural`]: mural }), [moduleId, mural]);
+  const seeThrough = () => gmPage.evaluate(id => game.modules.get(id).api.tintsLight(canvas.walls.placeables[0]), moduleId);
+
+  await setBase({ baseColor: "#ff0000", baseTransparency: 0.5 });
+  await expect.poll(async () => (await lightAt(gmPage, moduleId, [BEHIND_CLEAR]))[0]).toBeCloseTo(0.5, 1);
+  await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "viewer"]);
+  expect(await seeThrough()).toBe(true);
+
+  await setBase({ baseTransparency: 0 });
+  await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND_CLEAR])).toEqual([0]);
+  await expect.poll(() => visibleTokens(gmPage)).toEqual(["viewer"]);
+  expect(await seeThrough()).toBe(false);
 });
 
 test("light and sight follow a door as it opens", async ({ gmPage, moduleId }) => {

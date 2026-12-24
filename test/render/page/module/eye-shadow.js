@@ -114,11 +114,11 @@ export default async function () {
     // eye shadow's own onto the viewer's side or past its ends; it starts on the wall's line (Foundry's blur softens it).
     {
       const mf = ew.flags["wall-murals"].mural;
-      Object.assign(mf, { scaleX: 0.5, scaleY: 0.5, fillOpacity: 1 });
+      Object.assign(mf, { scaleX: 0.5, scaleY: 0.5, fillTransparency: 0 });
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       check("eye shadow: a solid stretch hides right behind the wall's line", shade(1250, 1194) < 30, shade(1250, 1194));
       check("eye shadow: nothing in front of the wall's line (no fade onto the viewer's side)", shade(1250, 1206) > 245 && shade(1250, 1203) > 245, `${shade(1250, 1206)} ${shade(1250, 1203)}`);
-      for (const k of ["scaleX", "scaleY", "fillOpacity"]) delete mf[k];
+      for (const k of ["scaleX", "scaleY", "fillTransparency"]) delete mf[k];
       Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
     }
     // 0.15.18 (the user: a step where the eye shadow runs on from Foundry's own, blurred, sight edge): Foundry's
@@ -146,7 +146,7 @@ export default async function () {
       {
         const mf = ew.flags["wall-murals"].mural;
         // 0.67.0: 99 % solid (a mural letting nothing by at all is a plain wall now, no eye shadow of its own).
-        mf.fillOpacity = 1; mf.alphaLift = 0.99;
+        mf.fillTransparency = 0; mf.alphaLift = 0.99;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
         host.addChild(ES.state.sprite);
         renderer.render(c, { renderTexture: rt, clear: true });
@@ -161,7 +161,7 @@ export default async function () {
           const ramp = lo < 0 || hi < 0 ? [] : cols.slice(lo, hi + 1), dir = Math.sign((cols[hi] ?? 0) - (cols[lo] ?? 0));
           check("0.49.1 blur: across the outline one smooth ramp (no gap)", ramp.length > 2 && ramp.every((g, k) => k === 0 || (g - ramp[k - 1]) * dir >= -2), ramp.join(","));
         }
-        delete mf.fillOpacity; delete mf.alphaLift;
+        delete mf.fillTransparency; delete mf.alphaLift;
         Hooks.callAll("updateWall", ew, { flags: ew.flags }); M.flush(); ES.update();
       }
       check("blur: as wide as Foundry's own, as a Gaussian in the mask's texels", Math.abs((ES.stats.blur ?? 0) - 6 * Math.sqrt(1.076 / 2) / L.texel) < 1e-6, `${ES.stats.blur} ${L.texel}`);

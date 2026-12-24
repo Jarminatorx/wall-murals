@@ -28,10 +28,10 @@ const stations = [
     a: [5, 4], b: [7, 4], bottom: 2, top: 12, mural: { image: img("stained-glass"), ...STAINED }, lamp: { x: 6, y: 2.8, z: 14, bulb: 0.5 } }),
   station(2, 0, { title: "3 · Smoked glass", about: "Tint grey: dim, coloured light. Lamp 14 ft, Bulb 1.",
     a: [5, 4], b: [7, 4], bottom: 2, top: 12, mural: { image: img("stained-glass"), tint: "#707070" }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
-  station(3, 0, { title: "4 · Window in a solid wall", about: "20 × 10 ft wall, Fit, Scale 0.5: a window in the middle; Fill grey at Opacity 1 round it. Bulb 1. Sight from the image (0.12.0): the wall blocks sight except through the window at eye level (turn on Token Vision, put a token south of it).",
-    a: [4, 4], b: [8, 4], top: 10, blocksSight: true, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillOpacity: 1, sight: "image" }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
+  station(3, 0, { title: "4 · Window in a solid wall", about: "20 × 10 ft wall, Fit, Scale 0.5: a window in the middle; Fill grey at Transparency 0 round it. Bulb 1. Sight from the image (0.12.0): the wall blocks sight except through the window at eye level (turn on Token Vision, put a token south of it).",
+    a: [4, 4], b: [8, 4], top: 10, blocksSight: true, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillTransparency: 0, sight: "image" }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
   station(0, 1, { title: "5 · Glass: a blue frosted, rippled pane", about: "As 4, with Glass on (0.13.0): Tint #7090d0 at Strength 0.5, Frost 0.4, Ripple 0.4. The light through it is tinted, softer further out and wobbles; with Token Vision on, a token south of it sees the far side tinted, blurred and bent through the window.",
-    a: [4, 4], b: [8, 4], top: 10, blocksSight: true, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillOpacity: 1, sight: "image", glassOn: true, tint: "#7090d0", tintStrength: 0.5, frost: 0.4, ripple: 0.4 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
+    a: [4, 4], b: [8, 4], top: 10, blocksSight: true, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, fillColor: "#000000", fillTransparency: 0, sight: "image", glassOn: true, tint: "#7090d0", tintStrength: 0.5, frost: 0.4, ripple: 0.4 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } }),
   station(1, 1, { title: "6 · Tiled glass", about: "Repeat, Scale 0.25 × 0.5 on a 30 ft wall. Lamp 14 ft, no bulb (hard).",
     a: [3, 4], b: [9, 4], bottom: 2, top: 12, mural: { image: img("stained-glass"), ...STAINED, tile: "repeat", scaleX: 0.25, scaleY: 0.5 }, lamp: { x: 6, y: 2.8, z: 14 } }),
   station(2, 1, { title: "7 · Fence", about: "A 35 ft fence, 6 ft tall, lamp 15 ft up to one side. Bulb 1.",
@@ -50,7 +50,7 @@ const stations = [
   station(2, 3, { title: "14 · Tree card turning to face the lamp", about: "Turn to face each light, Height from image: the lamp is off to its side (edge on, a plain card casts nothing). Move the lamp round it.",
     a: [4, 5], b: [8, 5], top: 10, mural: { image: img("tree"), face: true, fit: "height" }, lamp: { x: 10.5, y: 5, z: 50, dim: 35, bulb: 1 } }),
   station(3, 3, { title: "15 · Window turned 30°", about: "Rotation 30, Fit, Scale 0.5, red Fill at 0.5 round it. Bulb 1.",
-    a: [4, 4], b: [8, 4], top: 10, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, rotation: 30, fillColor: "#ff4040", fillOpacity: 0.5 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } })
+    a: [4, 4], b: [8, 4], top: 10, mural: { image: img("stained-glass"), ...STAINED, fit: "fit", scaleX: 0.5, scaleY: 0.5, rotation: 30, fillColor: "#ff4040", fillTransparency: 0.5 }, lamp: { x: 6, y: 2.8, z: 14, bulb: 1 } })
 ];
 
 // Row 3: the long broken stone wall (64 ft, 8 ft tall, 1.5 ft thick), two lamps.

@@ -8,7 +8,7 @@ import { fieldOf, rowOf } from "./form.js";
 
 const PATTERN_KEYS = Object.keys(PATTERN_FLAGS);
 const SIGHT_KEYS = ["sightDensity", "sightTint"];
-const FILL_KEYS = ["fillColor", "fillOpacity"];
+const FILL_KEYS = ["fillColor", "fillTransparency"];
 const DRIFT_KEYS = ["drift", "driftAngle"];
 const RULED_KEYS = [...PATTERN_KEYS, ...SIGHT_KEYS, ...FILL_KEYS, ...DRIFT_KEYS, "image", "fit", "tile"];
 

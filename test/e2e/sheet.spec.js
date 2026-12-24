@@ -27,7 +27,7 @@ test.afterEach(async ({ gmPage }) => {
 
 test("the status line says a tiled mural with Gain 0 is clear, whatever its Fill", async ({ gmPage, moduleId }) => {
   const image = await plainPicture(gmPage, "#000000");
-  await openScene(gmPage, { walls: [wallWith(moduleId, { image, tile: "repeat", alphaGain: 0, fillOpacity: 1 })] });
+  await openScene(gmPage, { walls: [wallWith(moduleId, { image, tile: "repeat", alphaGain: 0, fillTransparency: 0 })] });
   const { sheet } = await openWallWindow(gmPage, moduleId);
   await expect(sheet.locator(".wm-status")).toHaveText(await localized(gmPage, "StatusClear"));
 });
@@ -139,10 +139,10 @@ test("Drift needs a picture that tiles, and Fill one that does not", async ({ gm
   await openScene(gmPage, { walls: [wallWith(moduleId, { image })] });
   const { row, mural, setMural } = await openWallWindow(gmPage, moduleId);
   await expect(row("drift")).toHaveClass(/wm-na/);
-  await expect(mural("fillOpacity")).toBeEnabled();
+  await expect(mural("fillTransparency")).toBeEnabled();
   await setMural("tile", "repeat");
   await expect(row("drift")).not.toHaveClass(/wm-na/);
-  await expect(mural("fillOpacity")).toBeDisabled();
+  await expect(mural("fillTransparency")).toBeDisabled();
 });
 
 test("on a door, the turn to face each light and the height from the image are locked", async ({ gmPage, moduleId }) => {

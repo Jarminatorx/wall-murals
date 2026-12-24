@@ -15,7 +15,7 @@ import { sightOnCard, wallOnCard } from "./wall.js";
 export function readCard(doc, unsaved, { now = null, onLoad }) {
   const { door } = unsaved, size = wallOnCard(doc, unsaved), pixels = pixelsFor(imageSrc(doc, unsaved), onLoad);
   if (pixels && !door && heightFromImageOn(unsaved)) size.height = heightFromImage(size.length, pixels.w, pixels.h) ?? size.height;
-  const look = door ? { ...unsaved, fillOpacity: unsaved.fillOpacity ?? 1 } : unsaved;
+  const look = door ? { ...unsaved, fillTransparency: unsaved.fillTransparency ?? 0 } : unsaved;
   const { sway } = unsaved.motion, moving = swaying(sway) || fxMovingLook(lookFrom(look));
   // The shadows use the same clock and per-wall phase, so the card moves in step with them.
   const t = moving && now !== null ? fxTime({ now, id: doc.id }) : null;

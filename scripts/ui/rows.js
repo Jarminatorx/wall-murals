@@ -40,9 +40,14 @@ export const colourRows = values => muralRows(values, COLOUR_FIELDS, "colour") +
 
 const ALPHA_FIELDS = ["alphaGain", "alphaGamma", "alphaLift"].map(key => slider(LOOK_FLAGS, key, 0.05));
 
-export const alphaRows = values => muralRows(values, ALPHA_FIELDS, "alpha") + tickRow(values, "alphaInvert");
+const BASE_FIELDS = [
+  { key: "baseColor", colour: true, default: LOOK_DEFAULTS.baseColor },
+  slider(LOOK_FLAGS, "baseTransparency", 0.05)
+];
 
-/** A door's Fill defaults to 1: the wall round the doorway is solid. */
+export const alphaRows = values => muralRows(values, ALPHA_FIELDS, "alpha") + tickRow(values, "alphaInvert") + muralRows(values, BASE_FIELDS, "alpha");
+
+/** A door's Fill defaults to 0: the wall round the doorway is solid. */
 const placementFields = onDoor => [
   { key: "fit", options: LOOK_FLAGS.fit.options, default: LOOK_DEFAULTS.fit },
   { key: "tile", options: LOOK_FLAGS.tile.options, default: LOOK_DEFAULTS.tile },
@@ -50,7 +55,7 @@ const placementFields = onDoor => [
   { key: "offset", pair: ["offsetX", "offsetY"], step: 0.05, default: LOOK_DEFAULTS.offsetX },
   { key: "rotation", min: -180, max: 180, step: 1, unit: "°", default: LOOK_DEFAULTS.rotation },
   { key: "fillColor", colour: true, default: LOOK_DEFAULTS.fillColor },
-  { key: "fillOpacity", min: 0, max: 1, step: 0.05, default: onDoor ? 1 : LOOK_DEFAULTS.fillOpacity }
+  { key: "fillTransparency", min: 0, max: 1, step: 0.05, default: onDoor ? 0 : LOOK_DEFAULTS.fillTransparency }
 ];
 
 export const placementRows = (values, onDoor) => muralRows(values, placementFields(onDoor), "place");
@@ -68,7 +73,7 @@ export function motionRows(values, sway = {}) {
     + kit.rows.fields(swayField, sway, fields, { text: key => text(`Sway${key[0].toUpperCase()}${key.slice(1)}`), group: "sway" });
 }
 
-const COLOURS = ["tint", "fillColor"];
+const COLOURS = ["tint", "baseColor", "fillColor"];
 
 /** What the right-click menu's Reset puts in a field: "" clears it to its default, undefined offers no Reset. */
 export function resetValueOf(field) {

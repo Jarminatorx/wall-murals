@@ -3,7 +3,7 @@ import { idleKeys } from "../../../scripts/ui/wall-section/relevance.js";
 
 const ALL_USED = { source: "image", tile: "off", sight: "image", pattern: "bars", patternRandom: null };
 const PATTERN = ["pattern", "patternSize", "patternGap", "patternGapY", "patternRandom", "patternSeed"];
-const DRIFT = ["drift", "driftAngle"], FILL = ["fillColor", "fillOpacity"];
+const DRIFT = ["drift", "driftAngle"], FILL = ["fillColor", "fillTransparency"];
 
 test.each([
   ["one picture on the wall", {}, [...PATTERN, ...DRIFT]],

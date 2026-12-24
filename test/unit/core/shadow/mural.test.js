@@ -43,8 +43,8 @@ describe("pieces on one wall line", () => {
   const solidAll = () => [0, 0, 0, 1];
   const lamp = G.pointRig({ x: 200, y: -200, z: 600, floor: 0, radius: 3000 });
   const pieces = [
-    mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, fillOpacity: 1 }),
-    mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 200, top: 400, fillOpacity: 1, solid: true })
+    mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 200, fillTransparency: 0 }),
+    mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 200, top: 400, fillTransparency: 0, solid: true })
   ];
   const product = (ms, rig, x, y, s = solidAll) => ms.reduce((t, m) => t * G.transmissionAt(m, rig, x, y, s, { lightSamples: 16 })[0], 1);
   const summed = (ms, rig, x, y, s = solidAll) => G.groupTransmission(ms, rig, x, y, s, { lightSamples: 16 })[0];

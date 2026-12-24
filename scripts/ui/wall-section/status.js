@@ -23,10 +23,10 @@ function imageProblem(doc, values) {
   return warning(image === DOOR_IMAGE ? "StatusNoDoorImage" : "StatusNoBarsImage");
 }
 
-/** Zero Gain and Lift clear the whole mural, which may be deliberate: a note is enough. */
-function isClear({ alphaGain, alphaLift, fillOpacity, door, source, tile }) {
-  const fills = source !== "pattern" && tile === "off" && (fillOpacity ?? (door ? 1 : 0)) > 0;
-  return (alphaGain ?? 1) <= 0 && (alphaLift ?? 0) <= 0 && !fills;
+/** Zero Gain and Lift clear the whole picture, which may be deliberate: a note is enough. */
+function isClear({ alphaGain, alphaLift, baseTransparency, fillTransparency, door, source, tile }) {
+  const fills = source !== "pattern" && tile === "off" && (fillTransparency ?? (door ? 0 : 1)) < 1;
+  return (alphaGain ?? 1) <= 0 && (alphaLift ?? 0) <= 0 && (baseTransparency ?? 1) >= 1 && !fills;
 }
 
 function lightStatus(doc) {

@@ -250,7 +250,7 @@ export default async function () {
     addWall(walls, gdoc);
     Hooks.callAll("renderWallConfig", { document: gdoc, element: gform, setPosition() {} }, gform);
     const rows = key => [...gform.querySelectorAll(`[data-wm-key="${key}"] .wm-grid > .wm-row`)].map(r => r.textContent.trim().replace(/\s+/g, " ").split(" ")[0].split(".").pop());
-    check("sheet: Alpha's rows: Gain, Gamma, Lift, Invert (0.39.0)", rows("wm:alpha").join() === "AlphaGain,AlphaGamma,AlphaLift,AlphaInvert", rows("wm:alpha").join());
+    check("sheet: Alpha's rows: Gain, Gamma, Lift, Invert, Base, Base transparency", rows("wm:alpha").join() === "AlphaGain,AlphaGamma,AlphaLift,AlphaInvert,BaseColor,BaseTransparency", rows("wm:alpha").join());
     // 0.24.0 (the user): Frost under Image (after Sight and Glass); Ripple in Motion, laid out as the gobo's.
     check("sheet: Image's rows: Source, Image, Pattern, Size, Gap, Gap Y, Randomness, Seed (0.39.0)", rows("wm:image").join() === "Source,Image,Pattern,PatternSize,PatternGap,PatternGapY,PatternRandom,PatternSeed", rows("wm:image").join());
     check("sheet: Wall's rows: Thickness, Face, Sight, Sight density, Sight tint, Frost (0.48.0)", rows("wm:wall").join() === "Thickness,Face,Sight,SightDensity,SightTint,Frost", rows("wm:wall").join());
