@@ -28,7 +28,7 @@ const FEATURES = [
   windows,
   wallSection,
   lastViewer,
-  flatSight({ covered: eyeShadow.covers }),
+  flatSight({ covered: eyeShadow.covers, ready: eyeShadow.hasPicture }),
   glassView(eyeShadow),
   eyeShadow.feature({ activeChanged: applyFlatSight })
 ];

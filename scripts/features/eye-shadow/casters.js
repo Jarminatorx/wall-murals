@@ -10,6 +10,13 @@ export const EYE_IMAGE = 1024;
 
 export const eyeCopy = src => imageFor(src, EYE_IMAGE);
 
+/** Whether the eye shadow has the picture it draws the wall's mural from; `onLoad` runs once one under way has loaded. */
+export function hasPicture(doc, onLoad) {
+  const { texture, error, promise } = eyeCopy(imageSrc(doc));
+  if (!texture && !error) promise.then(onLoad);
+  return !!texture;
+}
+
 /** The listed murals that sight passes by their picture, each with its picture's src. A door casts an eye shadow only from the pieces Slow Doors gives. */
 export function sightMurals() {
   return current()

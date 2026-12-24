@@ -33,6 +33,8 @@ This will be 2.0.0, the first release of Wall Murals. The notes compare it with 
 - Pictures that a new scene does not use leave the graphics card's memory.
 - Heavy Frost on a mural that turns to face its viewer hides the token beyond it.
 - Drift on a pattern plays on the card.
+- **A door's icon behind a mural is hidden.** It showed through the solid part on Foundry 14.
+- Fog of war records no floor behind a mural while its picture loads, and records what the picture shows once it has.
 
 ### For macros and modules
 - Use `game.modules.get("wall-murals").api`. Hooks start with `wallMurals.`.

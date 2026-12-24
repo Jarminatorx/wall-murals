@@ -16,7 +16,7 @@ import { blocksLight, solidSight } from "../murals/see-through.js";
 import { sightOf } from "../murals/sight-line.js";
 import { eyeLevel } from "../murals/viewers.js";
 
-let eyeShadowCovers = null;
+let eyeShadowCovers = null, eyeShadowReady = null;
 const pieces = new Map();   // wall id → the function that takes its short edges out
 let refreshQueued = false;
 const stats = { built: 0, pieces: 0, refreshes: 0, eyeCovered: 0 };
@@ -36,18 +36,26 @@ function addPieces(doc, runs) {
   stats.pieces += specs.length;
 }
 
+/** The sight runs of a wall whose sight its mural takes over now, else null. */
+function takenSight(doc, onLoad) {
+  // Slow Doors and the eye shadow handle a door's sight, and a mural that lets no sight by leaves the wall its own.
+  const sight = sightOf(doc, onLoad);
+  if (!sight || solidSight(doc)) return null;
+  // The wall stops sight until the eye shadow can: fog of war would record the floor behind for good.
+  return !eyeShadowCovers(doc) || eyeShadowReady(doc, onLoad) ? sight : null;
+}
+
 function applyWall(doc) {
   // Foundry makes the edges of a scene opened from a blank canvas before it sets the grid; canvasReady then applies every wall.
   if (!doc.id || !canvas.dimensions) return;
   clearPieces(doc.id);
   const { NONE, NORMAL } = CONST.EDGE_SENSE_TYPES, again = () => queueWall(doc.id);
-  // Slow Doors and the eye shadow handle a door's sight, and a mural that lets no sight by leaves the wall its own.
-  const sight = sightOf(doc, again), takes = !!sight && !solidSight(doc);
-  overrideSense(doc, "sight", takes ? NONE : null);
+  const sight = takenSight(doc, again);
+  overrideSense(doc, "sight", sight ? NONE : null);
   // A mural that lets no light by stops it on the wall's own edge.
   const blocks = !isDoor(doc) && blocksLight(doc, again);
   if (overrideSense(doc, "light", blocks ? NORMAL : null)) lightTouched = true;
-  if (takes) {
+  if (sight) {
     if (eyeShadowCovers(doc)) stats.eyeCovered++;
     else addPieces(doc, sight.runs);
   }
@@ -64,6 +72,9 @@ export function applyAll() {
 const queuedWalls = new Set();
 let wallTimer = 0;
 export function queueWall(id) {
+  const wall = canvas.scene?.walls.get(id);
+  // Only giving a wall its sight back is urgent: the list drops a mural whose picture has changed at the next frame.
+  if (wall && isOverridden(wall) && !takenSight(wall)) applyWall(wall);
   queuedWalls.add(id);
   if (wallTimer) return;
   wallTimer = setTimeout(() => {
@@ -99,9 +110,10 @@ function wrapEdges() {
   }, "a mural's sight and light on its wall go when the wall changes");
 }
 
-/** `covered(doc)`: the eye shadow is the wall's sight now. */
-export function flatSight({ covered }) {
+/** `covered(doc)`: the eye shadow is the wall's sight now. `ready(doc, onLoad)`: it has the picture to draw. */
+export function flatSight({ covered, ready }) {
   eyeShadowCovers = covered;
+  eyeShadowReady = ready;
   return {
     id: "flatSight",
     init: wrapEdges,

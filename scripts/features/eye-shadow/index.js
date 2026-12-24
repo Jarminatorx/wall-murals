@@ -21,7 +21,7 @@ import { plan } from "./plan.js";
 import { probeDoor, sampleDoor } from "./probe.js";
 import { timeEyeShadow } from "./timing.js";
 
-export { EYE_IMAGE } from "./casters.js";
+export { EYE_IMAGE, hasPicture } from "./casters.js";
 
 let onActiveChange = () => {};
 let wasActive = false;

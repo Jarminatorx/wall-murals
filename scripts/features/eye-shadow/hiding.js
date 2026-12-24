@@ -48,27 +48,28 @@ export function hidesToken(token) {
 }
 
 /**
- * Foundry shows a door's icon when its flat sight reaches the door, and that sight passes murals. Murals on the door's own
- * wall don't count, since the icon sits on them.
+ * Foundry shows a door's icon when its flat sight reaches one of `places`, a point on each side of the door, and that sight
+ * passes murals. Murals on the door's own wall don't count, since the icon sits on them.
  */
-function hidesDoor(wallDoc, { x, y }) {
+function hidesDoor(wallDoc, places) {
   if (!active()) return false;
   const own = wallBounds(wallDoc), top = Number.isFinite(own.top) ? own.top : own.bottom + 2 * gridDistance();
-  const points = [0.05, 0.5, 0.95].map(f => ({ x, y, z: (own.bottom + f * (top - own.bottom)) * pxPerUnit() }));
-  return hiddenBy(readableMurals(wallDoc.id), eyeRigs(), { x, y }, () => points);
+  const heights = [0.05, 0.5, 0.95].map(f => (own.bottom + f * (top - own.bottom)) * pxPerUnit());
+  const eyes = eyeRigs(), murals = readableMurals(wallDoc.id), reached = places.filter(place => eyes.some(er => losReaches(er, place)));
+  return reached.length > 0 && reached.every(({ x, y }) => hiddenBy(murals, eyes, { x, y }, () => heights.map(z => ({ x, y, z }))));
 }
 
 const isToken = object => object?.document?.documentName === "Token";
 
-/** `object`: what Foundry tests. A DoorControl has a wall and no document of its own. */
-function hides(object, point) {
+/** `object`: what Foundry tests, at one point or a list of them. A DoorControl has a wall and no document of its own. */
+function hides(object, points) {
   try {
     if (isToken(object)) {
       const hidden = hidesToken(object);
       if (hidden) stats.tokensHidden++;
       return hidden;
     }
-    const hidden = !!object?.wall?.document && hidesDoor(object.wall.document, point);
+    const hidden = !!object?.wall?.document && hidesDoor(object.wall.document, [points].flat());
     if (hidden) stats.doorsHidden++;
     return hidden;
   } catch (err) {
@@ -78,11 +79,11 @@ function hides(object, point) {
 }
 
 export function installHiding() {
-  wrapPath("foundry.canvas.groups.CanvasVisibility.prototype.testVisibility", function (wrapped, point, options, ...rest) {
+  wrapPath("foundry.canvas.groups.CanvasVisibility.prototype.testVisibility", function (wrapped, points, options, ...rest) {
     const start = clock.on ? performance.now() : 0;
-    const seen = wrapped(point, options, ...rest);
+    const seen = wrapped(points, options, ...rest);
     const asked = clock.on ? performance.now() : 0;
-    const shown = seen && !hides(options?.object, point);
+    const shown = seen && !hides(options?.object, points);
     if (clock.on) {
       const { visibility } = clock;
       visibility.calls++;
