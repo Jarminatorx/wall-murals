@@ -3,15 +3,18 @@
  * Edits preview on the canvas at once; closing without saving restores the wall's saved mural.
  */
 
-import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE, LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, OLD_RIPPLE_WAVES, heightFromImageOn, THICKNESS_MID, COLOUR_GAIN_MAX, COLOUR_GAMMA, SATURATION_MAX } from "./mural-geometry.js";
+import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE } from "./core/ids.js";
+import { LOOK_DEFAULTS, FITS, LOOK_VERSION, ALPHA_GAMMA, THICKNESS_MID, COLOUR_GAIN_MAX, COLOUR_GAMMA, SATURATION_MAX } from "./core/look/look.js";
+import { OLD_RIPPLE_WAVES } from "./core/look/motion.js";
+import { heightFromImageOn } from "./core/look/placement.js";
+import { PATTERNS, PATTERN_DEFAULTS, patternOf } from "./core/pattern.js";
+import { swayOffset, phaseOf, swaying } from "./core/sway.js";
 import * as fx from "../kit/fx.js";
 import { pixelsFor, imageState } from "./card-preview.js";
-import { swayOffset, phaseOf, swaying } from "./mural-motion.js";
 import { kit } from "./panel-kit.js";
 import { pv, PREVIEW_CSS } from "./preview-window.js";
 import { cardEye } from "./mural-sight.js";
 import { wallHeightFields } from "./host/heights.js";
-import { PATTERNS, PATTERN_DEFAULTS, patternOf } from "./pattern.js";
 
 export { kit };
 

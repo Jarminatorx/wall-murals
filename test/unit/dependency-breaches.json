@@ -20,7 +20,6 @@
     "wall-sheet.js": 6
   },
   "panelKit": [
-    "mural-geometry.js -> ../kit/fx.js",
     "mural-render.js -> ../kit/fx.js",
     "murals.js -> ../kit/fx.js",
     "panel-kit.js -> ../kit/kit.js",

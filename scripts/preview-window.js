@@ -3,7 +3,8 @@
  * fields, and each change goes into the sheet as if typed there.
  */
 
-import { MODULE_ID, DOOR_IMAGE, LOOK_DEFAULTS, ALPHA_GAMMA } from "./mural-geometry.js";
+import { MODULE_ID, DOOR_IMAGE } from "./core/ids.js";
+import { LOOK_DEFAULTS, ALPHA_GAMMA } from "./core/look/look.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
 import * as fx from "../kit/fx.js";

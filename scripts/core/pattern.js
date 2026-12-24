@@ -4,11 +4,15 @@
  */
 
 export const PATTERNS = ["bars", "grid", "dots", "splatter"];
+
 export const PATTERN_DEFAULTS = { pattern: "bars", patternSize: 1, patternGap: 1, patternGapY: 1, patternRandom: 0, patternSeed: 1 };
+
 /** Periods a side in a tile with any Randomness. The randomness wraps at the tile's edge, so tiles still meet. */
 export const RANDOM_CELLS = 4;
+
 /** Noise cells a side in a splatter's tile. */
 export const SPLATTER_CELLS = 8;
+
 const PREFIX = "pattern:";
 
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== "" && v !== null ? Number(v) : d);
@@ -33,7 +37,9 @@ export function patternOf(f) {
 /** Fills in the fields a hand-written spec leaves out. */
 const full = spec => ({ ...spec, size: Math.max(0.01, num(spec.size, 1)), gap: Math.max(0, num(spec.gap, 1)), gapY: Math.max(0, num(spec.gapY, num(spec.gap, 1))),
   random: Math.min(1, Math.max(0, num(spec.random, 0))), seed: Math.round(num(spec.seed, 1)) });
+
 const cellsOf = spec => (spec.pattern === "splatter" ? SPLATTER_CELLS : spec.random > 0 ? RANDOM_CELLS : 1);
+
 /** The period across and up, in scene units. Bars have no period up the wall, so their tile is square. */
 const periodsOf = spec => { const px = spec.size + spec.gap; return [px, spec.pattern === "bars" ? px : spec.size + spec.gapY]; };
 
@@ -86,10 +92,12 @@ function hash(x, y, s) {
 
 /** Wraps t into [−p/2, p/2). */
 const wrap = (t, p) => t - p * Math.floor(t / p + 0.5);
+
 const mod = (i, n) => ((i % n) + n) % n;
 
 /** Worked out once, so the per-pixel sums stay free of trigonometry. */
 const GRADS = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
+
 /** Gradient noise that wraps every n cells, at a point in lattice units: about −0.7 to 0.7. */
 function lattice(x, y, n, seed) {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, ux = fade(fx), uy = fade(fy);
@@ -98,6 +106,7 @@ function lattice(x, y, n, seed) {
   const a = dot(ix, iy, fx, fy), b = dot(ix + 1, iy, fx - 1, fy), c = dot(ix, iy + 1, fx, fy - 1), d = dot(ix + 1, iy + 1, fx - 1, fy - 1);
   return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
 }
+
 const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
 
 /**
@@ -173,15 +182,4 @@ export function makePattern(spec, W, H, ppuX, ppuY = ppuX) {
     }
   }
   return data;
-}
-
-/** A canvas with the tile for a pattern src, which the image loaders take in place of a loaded file; else null. */
-export function patternCanvas(src) {
-  const s = parsePatternSrc(src);
-  if (!s || typeof document === "undefined") return null;
-  const { W, H, ppuX, ppuY } = patternSize(s);
-  const c = document.createElement("canvas");
-  c.width = W; c.height = H;
-  c.getContext("2d").putImageData(new ImageData(makePattern(s, W, H, ppuX, ppuY), W, H), 0, 0);
-  return c;
 }

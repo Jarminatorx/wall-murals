@@ -4,7 +4,12 @@
  * It reads the card's small image copy, which is the same at every Quality, so Quality never changes what a token sees.
  */
 
-import { MODULE_ID, SIGHT, FROST_LIMITS, lookFrom, placeLook, sightProfile, sightRuns, eyeRow, pixelReader, heightFromImage, heightFromImageOn } from "./mural-geometry.js";
+import { MODULE_ID } from "./core/ids.js";
+import { pixelReader } from "./core/image-copies/panes.js";
+import { lookFrom } from "./core/look/look.js";
+import { placeLook, heightFromImage, heightFromImageOn } from "./core/look/placement.js";
+import { SIGHT, sightProfile, sightRuns, eyeRow } from "./core/sight/runs.js";
+import { FROST_LIMITS } from "./core/sight/through-glass.js";
 import { pixelsFor } from "./card-preview.js";
 import { eyeOf, floorOf } from "./host/heights.js";
 

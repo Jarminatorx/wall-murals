@@ -1,5 +1,6 @@
 export default async function () {
-  const G = await import("/scripts/mural-geometry.js");
+  const G = await import("/test/support/core.js");
+  const { drawScaled } = await import("/scripts/host/picture.js");
   const R = await import("/scripts/mural-render.js");
   const out = { checks: [] };
   const check = (name, ok, detail = "") => out.checks.push({ name, ok: !!ok, detail: String(detail) });
@@ -264,7 +265,7 @@ export default async function () {
       const k = ys.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / ys.reduce((s, p) => s + (p[0] - mx) ** 2, 0);
       return Math.max(...ys.map(([x, y]) => Math.abs(y - (my + k * (x - mx)))));
     };
-    const stepped = G.drawScaled(big, 256, 128);
+    const stepped = drawScaled(big, 256, 128);
     const one = document.createElement("canvas"); one.width = 256; one.height = 128; one.getContext("2d").drawImage(big, 0, 0, 256, 128);
     const es = edgeErr(stepped), eo = edgeErr(one);
     check("drawScaled: the size asked for", stepped.width === 256 && stepped.height === 128);
@@ -322,7 +323,7 @@ export default async function () {
   // 0.36.0 (the user: patterns must respect Invert and the rest as an image does): a pattern's picture (bars) drawn
   // as murals.js draws it, then cast: bars block, gaps pass; with Invert the other way round; at Gain 0, nothing.
   {
-    const PT = await import("/scripts/pattern.js");
+    const PT = await import("/scripts/core/pattern.js");
     // 0.37.0: one tile (a 1 ft bar in a 2 ft period), repeated over an 8 ft wall as murals.js places it.
     const spec = { pattern: "bars", size: 1, gap: 1, seed: 1 }, z = PT.patternSize(spec), data = PT.makePattern(spec, z.W, z.H, z.ppu);
     const tex = eyeTex(data, z.W, z.H);

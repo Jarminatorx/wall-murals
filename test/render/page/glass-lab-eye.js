@@ -1,5 +1,5 @@
 export default async function (cases) {
-  const G = await import("/scripts/mural-geometry.js");
+  const G = await import("/test/support/core.js");
   const R = await import("/scripts/mural-render.js");
   const renderer = new PIXI.Renderer({ width: 64, height: 64 });
   const painter = new R.MuralPainter(renderer);

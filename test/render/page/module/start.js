@@ -19,7 +19,7 @@ export async function start() {
     scene: { grid: { distance: 5, units: "ft" } }
   };
   const M = await import("/scripts/murals.js");
-  const G = await import("/scripts/mural-geometry.js");
+  const G = await import("/test/support/core.js");
   Hooks.callAll("init");
   Hooks.callAll("setup");
   // Each change drawn at once (the cost guard's pacing is tested on its own below).

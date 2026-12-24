@@ -1,7 +1,6 @@
-// Procedural patterns (scripts/pattern.js, 0.36.0; 0.37.0: one seamless tile, no Angle).
-import * as P from "../../scripts/pattern.js";
-import { lookFrom, placeLook, heightFromImageOn } from "../../scripts/mural-geometry.js";
-import { check } from "../support/checks.js";
+import * as P from "../../../scripts/core/pattern.js";
+import { lookFrom, placeLook, heightFromImageOn } from "../../support/core.js";
+import { check } from "../../support/checks.js";
 const cover = d => { let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s / 255 / (d.length / 4); };
 const draw = spec => { const z = P.patternSize(spec); return { ...z, d: P.makePattern(spec, z.W, z.H, z.ppu) }; };
 const a = (r, x, y) => r.d[(y * r.W + x) * 4 + 3];
@@ -11,7 +10,7 @@ const sameEdges = r => { // the column past the right edge is column 0: compare 
 
 check("image source: no pattern", P.patternOf({ source: "image", pattern: "bars" }) === null && P.patternOf(null) === null && P.patternOf({}) === null);
 const sp = P.patternOf({ source: "pattern" });
-check("pattern source: the defaults (0.39.0: Size 1, Gap 1, Gap Y as Gap, no randomness)", sp.pattern === "bars" && sp.size === 1 && sp.gap === 1 && sp.gapY === 1 && sp.random === 0 && sp.seed === 1 && !("angle" in sp), JSON.stringify(sp));
+check("pattern source: the defaults (Size 1, Gap 1, Gap Y as Gap, no randomness)", sp.pattern === "bars" && sp.size === 1 && sp.gap === 1 && sp.gapY === 1 && sp.random === 0 && sp.seed === 1 && !("angle" in sp), JSON.stringify(sp));
 check("Gap Y as Gap until set", P.patternOf({ source: "pattern", patternGap: 2 }).gapY === 2 && P.patternOf({ source: "pattern", patternGap: 2, patternGapY: 0.5 }).gapY === 0.5);
 check("0.36's box still reads as a pattern", !!P.patternOf({ patternOn: true }) && P.patternOf({ patternOn: true, source: "image" }) === null);
 check("an unknown pattern: bars", P.patternOf({ source: "pattern", pattern: "zebra" }).pattern === "bars");
@@ -42,7 +41,7 @@ const grid = draw({ pattern: "grid", size: 0.25, gap: 0.75 });
 check("grid: 1 − 0.75² solid", Math.abs(cover(grid.d) - 0.4375) < 0.02, cover(grid.d));
 const dots = draw({ pattern: "dots", size: 0.5, gap: 0.5 });
 check("dots: π r² a tile", Math.abs(cover(dots.d) - Math.PI * 0.0625) < 0.02, cover(dots.d));
-// Seamless (0.39.0: any random tile, the splatter's noise): across the tile's edge it changes no more than inside it.
+// Seamless: across the tile's edge it changes no more than inside it.
 const seam = r => {
   let edge = 0, inner = 0, n = 0;
   for (let y = 0; y < r.H; y++) { edge += Math.abs(a(r, r.W - 1, y) - a(r, 0, y)); for (let x = 0; x < r.W - 1; x++) { inner += Math.abs(a(r, x, y) - a(r, x + 1, y)); n++; } }

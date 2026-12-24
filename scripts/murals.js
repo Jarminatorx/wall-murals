@@ -4,17 +4,34 @@
  */
 
 import * as fx from "../kit/fx.js";
-import { bleedColour, fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, openPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, alphaGrade, LOOK_DEFAULTS, MODULE_ID, DOOR_IMAGE, BARS_IMAGE, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, paneRow, drawScaled, eyeRow } from "./mural-geometry.js";
+import { coreDoorLeaves, coreDoorHeights, carriesImage } from "./core/door-leaves.js";
+import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE } from "./core/ids.js";
+import { bleedColour, paneRow } from "./core/image-copies/panes.js";
+import { blurPyramid, openPyramid, pyramidLayout } from "./core/image-copies/pyramids.js";
+import { LEVELS, dilate } from "./core/image-copies/widened.js";
+import { LOOK_DEFAULTS, lookFrom } from "./core/look/look.js";
+import { fxOn, fxMovingLook, animatedLook } from "./core/look/motion.js";
+import { heightFromImage, heightFromImageOn, placeLook } from "./core/look/placement.js";
+import { texelTransmission, gradeTexel, alphaGrade } from "./core/look/texel.js";
+import { isPatternSrc, patternOf, patternSrc } from "./core/pattern.js";
+import { segDist } from "./core/segment.js";
+import { EDGE_SOFT } from "./core/shadow/edges.js";
+import { relevant, footprint } from "./core/shadow/footprint.js";
+import { maskLayout, viewBound } from "./core/shadow/mask-layout.js";
+import { faceLight, lineGroups, muralFrom } from "./core/shadow/mural.js";
+import { pointRig, directionalRig } from "./core/shadow/rig.js";
+import { eyeRow } from "./core/sight/runs.js";
+import { swayOffset, swaying, phaseOf } from "./core/sway.js";
+import { drawScaled, patternCanvas } from "./host/picture.js";
 import { MuralPainter, warmUp, warm, firstPaint } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf, DEFAULT_IMAGE } from "./wall-sheet.js";
-import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
+import { motionsOf, motionApi } from "./mural-motion.js";
 import { installSight, queueWall as sightWall, applyAll as sightAll, sightFor, viewer, eyeLevel, cardEye, stats as sightStats } from "./mural-sight.js";
 import { pixelsFor, naturalOf, naturalSizes } from "./card-preview.js";
 import { installGlassView, stats as glassStats, regions as glassRegions } from "./mural-glass-view.js";
 import { installEyeShadow, eyeDebug, saveEyeMask, timeEyeShadow, coversDoorSight, doorReport, probeDoor, tintsView as eyeTints, covers as eyeCovers, seenMask as eyeSeenMask, overlayMask as eyeOverlayMask, stats as eyeStats, _test as eyeTest, EYE_IMAGE } from "./mural-eye-shadow.js";
 import { readLight, qualityLevel, onQualityChanged, shadeLights } from "./host/penumbra.js";
 import { wallBounds, topWithoutOwn, heightsApply, heightsChanged, saveWallTop, onDefaultWallHeightChanged } from "./host/heights.js";
-import { isPatternSrc, patternCanvas, patternOf, patternSrc } from "./pattern.js";
 
 const KEY = Symbol(MODULE_ID);
 const FLAG = "mural";

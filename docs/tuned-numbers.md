@@ -12,10 +12,10 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `MAX_SAMPLES` (`mural-geometry.js`) | 24 | The shader's loop bound. A stone wall at 24 steps is clean; at 6 steps without widened copies it shows comb streaks. |
-| `STEPS_PER_TEXEL` (`mural-geometry.js`) | 1.5 | A little over one step per image texel crossed, so a ray steps on every thin feature. |
-| `LEVELS` (`mural-geometry.js`) | 5 | Copies widened over 2, 4, 8 and 16 texels, plus the image. With few steps, a ray that grazes a long wall jumps over stones; reading the copy that matches the step stops that. Shadows come out a touch fuller at low Quality. |
-| `stepsPerSample` (`mural-geometry.js`) | 4 × maxSteps ÷ n, at least 3 | Each bulb point takes fewer steps when there are many, because the blur between points hides the gaps. |
+| `MAX_SAMPLES` (`core/shadow/steps.js`) | 24 | The shader's loop bound. A stone wall at 24 steps is clean; at 6 steps without widened copies it shows comb streaks. |
+| `STEPS_PER_TEXEL` (`core/shadow/steps.js`) | 1.5 | A little over one step per image texel crossed, so a ray steps on every thin feature. |
+| `LEVELS` (`core/image-copies/widened.js`) | 5 | Copies widened over 2, 4, 8 and 16 texels, plus the image. With few steps, a ray that grazes a long wall jumps over stones; reading the copy that matches the step stops that. Shadows come out a touch fuller at low Quality. |
+| `stepsPerSample` (`core/shadow/steps.js`) | 4 × maxSteps ÷ n, at least 3 | Each bulb point takes fewer steps when there are many, because the blur between points hides the gaps. |
 
 - A ray keeps the least light any step passes. This gives one continuous shadow of every feature it crosses, with no ghost copies.
 - A faster `dilate` with running sums (van Herk) was no faster in V8.
@@ -24,9 +24,9 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `MAX_LIGHT_SAMPLES` (`mural-geometry.js`) | 16 | The shader's loop bound for bulb points, and the count at Quality 5. |
-| `bulbRim` (`mural-geometry.js`) | 1.5 × the radius, 8 points | Each point's softened edge reaches half a gap further than the bulb. The widest gap, at 4 points, equals the radius, so the footprint needs a bulb 1.5 times as big. |
-| `muralRig` (`mural-geometry.js`) | 0.999 × the distance to the mural | Penumbra's Soft Shadows caps a bulb the same way for a wall. A wider bulb reaches through the mural. |
+| `MAX_LIGHT_SAMPLES` (`core/shadow/rig.js`) | 16 | The shader's loop bound for bulb points, and the count at Quality 5. |
+| `bulbRim` (`core/shadow/rig.js`) | 1.5 × the radius, 8 points | Each point's softened edge reaches half a gap further than the bulb. The widest gap, at 4 points, equals the radius, so the footprint needs a bulb 1.5 times as big. |
+| `muralRig` (`core/shadow/rig.js`) | 0.999 × the distance to the mural | Penumbra's Soft Shadows caps a bulb the same way for a wall. A wider bulb reaches through the mural. |
 
 - Pieces on one wall line add up what they stop. Multiplying their averages leaves a thin bright strip at a doorway's seam, wider with a bigger bulb: half the rays stopped by each piece gives ½ × ½ = ¼ of the light.
 - The image blends into Fill from its edge outward. A blend centred on the edge darkens the image's last stretch where it runs to the wall's end, and draws a black line where a door meets the walls beside it.
@@ -36,8 +36,8 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `EDGE_SOFT` (`mural-geometry.js`) | 0.08 squares | With hard edges the shadow looks crunchy along the wall, and a thin strip of light shows between the mural's sides and the soft shadows of the walls beside it. |
-| `LIGHT_FRONT` (`mural-geometry.js`) | 0.25 of the soft width | Enough to hide the mask's staircase along the wall's line. The full width leaves a thin cap of shadow past the line with no eye shadow over it. |
+| `EDGE_SOFT` (`core/shadow/edges.js`) | 0.08 squares | With hard edges the shadow looks crunchy along the wall, and a thin strip of light shows between the mural's sides and the soft shadows of the walls beside it. |
+| `LIGHT_FRONT` (`core/shadow/edges.js`) | 0.25 of the soft width | Enough to hide the mask's staircase along the wall's line. The full width leaves a thin cap of shadow past the line with no eye shadow over it. |
 
 - Free edges fade outward, so the mural stays full to its edge and covers a neighbour's soft edge. An end shared with another mural wall stays hard, because two soft ends overlap into a dark seam.
 - The fade is full on the wall's line. A fade that starts from nothing at the line leaves a lit strip along the wall. A fade centred on the line leaves the light's shadow and the eye's shadow both at half there, which shows as a lit, half-seen strip.
@@ -46,11 +46,11 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `HOLE_ALPHA` (`mural-geometry.js`) | 0.25 | The colour fades in this slowly so a blurred edge between a hole and a pane stays soft in colour too. At 0.02 it snaps. |
-| `SOLID_EDGE` (`mural-geometry.js`) | 0.02 | Lead and paintings at alpha 1 stay uncoloured, so lowering Alpha Gain thins them to grey. |
-| `HUE_FLOOR` (`mural-geometry.js`) | 0.05 | A near-black texel's hue is noise once divided by its brightest channel. Below this it fades to white, and black tints nothing. |
-| `WHITE_AT` (`mural-geometry.js`) | 10 | Matches the top of the Gain slider. The mix 1 − 1/hi whitens quickly at first, so Gain 10 turns a mid colour almost white; a slower mix took it only a third of the way. |
-| Wall cut in `throughRay` (`mural-geometry.js`) | 0.03 | Where the image passes less light than this it counts as wall. Alpha Lift 1 then stops all light, where Penumbra's shadow darkness would otherwise lighten it. |
+| `HOLE_ALPHA` (`core/look/texel.js`) | 0.25 | The colour fades in this slowly so a blurred edge between a hole and a pane stays soft in colour too. At 0.02 it snaps. |
+| `SOLID_EDGE` (`core/look/texel.js`) | 0.02 | Lead and paintings at alpha 1 stay uncoloured, so lowering Alpha Gain thins them to grey. |
+| `HUE_FLOOR` (`core/look/texel.js`) | 0.05 | A near-black texel's hue is noise once divided by its brightest channel. Below this it fades to white, and black tints nothing. |
+| `WHITE_AT` (`core/look/texel.js`) | 10 | Matches the top of the Gain slider. The mix 1 − 1/hi whitens quickly at first, so Gain 10 turns a mid colour almost white; a slower mix took it only a third of the way. |
+| Wall cut in `throughRay` (`core/shadow/ray.js`) | 0.03 | Where the image passes less light than this it counts as wall. Alpha Lift 1 then stops all light, where Penumbra's shadow darkness would otherwise lighten it. |
 
 - Gamma works per channel, as in Nuke. Gamma on the brightest channel alone keeps the colour as strong and reads as Saturation.
 - Alpha sets how much the mural blocks, and the colour gives only its hue. The full "over" rule, (1 − α) + α × colour, let 40 % of the light through a solid grey stone wall.
@@ -60,9 +60,9 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `RIM_SOLID` (`mural-geometry.js`) | 0.9 to 0.98 | A rim needs a hole and a solid within one texel. Treating any step in alpha as a rim leaves faint light lines where panes meet the lead. |
-| `EDGE_PASSES` (`mural-geometry.js`) | 3 texels | The antialiased edge between a pane and the lead can be two or three texels wide (alpha 239, then 153 over a pane at 133). Edge texels left out keep the lead's dark colour and show as black lines at low Alpha Gain or Sight density. |
-| `reach` in `bleedColour` (`mural-geometry.js`) | 4 texels | Solid texels near a pane take its colour. Otherwise a reading between texels mixes in the lead's colour and draws a thin line of untinted light. |
+| `RIM_SOLID` (`core/image-copies/panes.js`) | 0.9 to 0.98 | A rim needs a hole and a solid within one texel. Treating any step in alpha as a rim leaves faint light lines where panes meet the lead. |
+| `EDGE_PASSES` (`core/image-copies/panes.js`) | 3 texels | The antialiased edge between a pane and the lead can be two or three texels wide (alpha 239, then 153 over a pane at 133). Edge texels left out keep the lead's dark colour and show as black lines at low Alpha Gain or Sight density. |
+| `reach` in `bleedColour` (`core/image-copies/panes.js`) | 4 texels | Solid texels near a pane take its colour. Otherwise a reading between texels mixes in the lead's colour and draws a thin line of untinted light. |
 
 - The colour counts only where `paneMap` finds a pane. Without it, the rim between a bar and a hole reads as dark glass: a dark outline stays round the bars at Alpha Gain 0, and fog beyond gets a black outline.
 - A blurred reading takes its pane weight from the sharp alpha. Its own part alpha reads as a dark pane and darkens every soft edge.
@@ -73,9 +73,9 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `FROST_VIEW` (`mural-geometry.js`) | 0.32 squares | The same blur as Slow Doors' Frost at 100 %. |
-| `FROST_LIMITS` (`mural-geometry.js`) | 0.6 | From here up the glass shows shapes without detail, which is Limited sight. |
-| `OLD_RIPPLE_WAVES` (`mural-geometry.js`) | 3 | Murals saved before Ripple had a size drew waves a third of the wall's height long. |
+| `FROST_VIEW` (`core/sight/through-glass.js`) | 0.32 squares | The same blur as Slow Doors' Frost at 100 %. |
+| `FROST_LIMITS` (`core/sight/through-glass.js`) | 0.6 | From here up the glass shows shapes without detail, which is Limited sight. |
+| `OLD_RIPPLE_WAVES` (`core/look/motion.js`) | 3 | Murals saved before Ripple had a size drew waves a third of the wall's height long. |
 
 - Only the coloured part of the light gets the gain, so clear floor and grey shadows stay at the light's own level.
 - An eye above the pane's top still sees the floor through the pane, out to where its line past the top lands. Giving no region there switches Frost off for a tall viewer.
@@ -84,23 +84,23 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `SIGHT.eyeBand`, `SIGHT.smooth` (`mural-geometry.js`) | 0.15, 0.2 squares | They even out small details, so a fine mesh reads as one half-clear screen. |
-| `SIGHT.minRun` (`mural-geometry.js`) | 0.25 squares | A lead line or a thin mullion would otherwise cut a window in two, and a diamond's tip would stay open. |
+| `SIGHT.eyeBand`, `SIGHT.smooth` (`core/sight/runs.js`) | 0.15, 0.2 squares | They even out small details, so a fine mesh reads as one half-clear screen. |
+| `SIGHT.minRun` (`core/sight/runs.js`) | 0.25 squares | A lead line or a thin mullion would otherwise cut a window in two, and a diamond's tip would stay open. |
 
 ### Masks
 
 | Name | Value | Reason |
 |---|---|---|
-| `viewBound` step (`mural-geometry.js`) | about 1/8 of the view, a power of two | A small pan keeps the same rect, so the mask stands. A directional mask over the whole scene gave 8 px a texel where one over the view gives 2. |
+| `viewBound` step (`core/shadow/mask-layout.js`) | about 1/8 of the view, a power of two | A small pan keeps the same rect, so the mask stands. A directional mask over the whole scene gave 8 px a texel where one over the view gives 2. |
 
 ### Patterns
 
 | Name | Value | Reason |
 |---|---|---|
-| Period size in `patternSize` (`pattern.js`) | 64 to 256 px; 32 to 128 px in a random tile | One small tile draws in about 2 to 12 ms. A picture the size of the wall, redrawn on every change with its blurred copies, lagged. |
-| Splatter density in `patternSize` (`pattern.js`) | 40 px a period | Blobs are about a period across, so this is enough detail over an 8 × 8 tile. |
-| Thin solids in `patternSize` (`pattern.js`) | 4 px across | Keeps a thin bar visible in its tile, up to the period's cap. |
-| `RANDOM_CELLS`, `SPLATTER_CELLS` (`pattern.js`) | 4, 8 | The randomness repeats every so many periods, so the tile's edges meet. |
+| Period size in `patternSize` (`core/pattern.js`) | 64 to 256 px; 32 to 128 px in a random tile | One small tile draws in about 2 to 12 ms. A picture the size of the wall, redrawn on every change with its blurred copies, lagged. |
+| Splatter density in `patternSize` (`core/pattern.js`) | 40 px a period | Blobs are about a period across, so this is enough detail over an 8 × 8 tile. |
+| Thin solids in `patternSize` (`core/pattern.js`) | 4 px across | Keeps a thin bar visible in its tile, up to the period's cap. |
+| `RANDOM_CELLS`, `SPLATTER_CELLS` (`core/pattern.js`) | 4, 8 | The randomness repeats every so many periods, so the tile's edges meet. |
 
 ## The shaders and the view through glass
 
@@ -108,11 +108,11 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `EYE_CUT_W` (`mural-render.js`) | 0.05 | Half the width of the ramp around `SIGHT.limited`. Sight below Limited counts as none, as the token test and fog have it. When the mask hid in proportion, a Fill Opacity of 0.9 let 10 % of sight by and drew a light, soft grey. |
-| Overlay ramp in `wallRead` (`mural-render.js`) | `SIGHT.limited` − 2 × `EYE_CUT_W` to `SIGHT.limited` | A texel the eye cannot see through is seen round (1), and one it sees through shows its colour. A hard switch at Limited made the look jump as Alpha Gain changed: the mask half opened onto an undimmed floor and the lead flashed grey. The ramp closes with the mask's own cut. |
-| Reads across the eye's span in `wallRead` (`mural-render.js`) | 9 (3 × 3, a third of the span apart) from a copy whose block is a sixth of the span (`log2(6.0)`) | Neighbouring reads reach each other, so together they cover the span. The clearest read wins. Averaging over the eye let a thin rail at eye height hide the whole far floor and left bright rims along the bars' shadows. |
-| Ghost cut-off in `wallRead` (`mural-render.js`) | `smoothstep(0.1, 0.3)` on alpha | Smoothing leaves a faint ghost of a bar at a hole's edge. The clearest read took it for a dark pane, so faint alpha reads as clear. |
-| Supersamples in `main` (`mural-render.js`) | 4, on a rotated grid | One sample a texel is seen or hidden: a staircase that the texture's smoothing turns to rope once a mask texel exceeds a screen pixel. Four samples give the edge in-between greys, at four times the shader work. |
+| `EYE_CUT_W` (`core/sight/runs.js`) | 0.05 | Half the width of the ramp around `SIGHT.limited`. Sight below Limited counts as none, as the token test and fog have it. When the mask hid in proportion, a Fill Opacity of 0.9 let 10 % of sight by and drew a light, soft grey. |
+| Overlay ramp in `wallRead` (`core/shader/wall-texel.js`) | `SIGHT.limited` − 2 × `EYE_CUT_W` to `SIGHT.limited` | A texel the eye cannot see through is seen round (1), and one it sees through shows its colour. A hard switch at Limited made the look jump as Alpha Gain changed: the mask half opened onto an undimmed floor and the lead flashed grey. The ramp closes with the mask's own cut. |
+| Reads across the eye's span in `wallRead` (`core/shader/wall-texel.js`) | 9 (3 × 3, a third of the span apart) from a copy whose block is a sixth of the span (`log2(6.0)`) | Neighbouring reads reach each other, so together they cover the span. The clearest read wins. Averaging over the eye let a thin rail at eye height hide the whole far floor and left bright rims along the bars' shadows. |
+| Ghost cut-off in `wallRead` (`core/shader/wall-texel.js`) | `smoothstep(0.1, 0.3)` on alpha | Smoothing leaves a faint ghost of a bar at a hole's edge. The clearest read took it for a dark pane, so faint alpha reads as clear. |
+| Supersamples in `main` (`core/shader/mask.js`) | 4, on a rotated grid | One sample a texel is seen or hidden: a staircase that the texture's smoothing turns to rope once a mask texel exceeds a screen pixel. Four samples give the edge in-between greys, at four times the shader work. |
 
 - The vision mask says seen or hidden, and the overlay carries how much a pane lets by. Foundry's lighting and fog both read the vision mask, so a grey in it darkens twice: a pane that let a third by came out near black, darker still in a dark scene.
 - The eye is one disc. Several eye points made odd shapes and made the shadow jump as a token moved along a wall.
@@ -123,8 +123,8 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| Sharp read in `wallRead` (`mural-render.js`) | on when `gSharp` > 1.5 and the four alphas differ by more than 0.02 | A magnified image blends each alpha step across a whole image texel, which drew dark glows round the panes and round a clear hole. The sharp read narrows the step to about one mask texel. |
-| Solid image in `throughRay` (`mural-render.js`) | `smoothstep(0.0, 0.03)` on the brightest channel let through | An image that lets almost nothing by counts as wall, as Fill does. Otherwise Penumbra's shadow darkness lightens it, and Alpha Lift 1 leaves the floor past the window lit. |
+| Sharp read in `wallRead` (`core/shader/wall-texel.js`) | on when `gSharp` > 1.5 and the four alphas differ by more than 0.02 | A magnified image blends each alpha step across a whole image texel, which drew dark glows round the panes and round a clear hole. The sharp read narrows the step to about one mask texel. |
+| Solid image in `throughRay` (`core/shader/ray.js`) | `smoothstep(0.0, 0.03)` on the brightest channel let through | An image that lets almost nothing by counts as wall, as Fill does. Otherwise Penumbra's shadow darkness lightens it, and Alpha Lift 1 leaves the floor past the window lit. |
 
 - The image's edge blends into Fill from the edge outwards. A blend half inside the image laid a door's solid Fill over the image's last stretch and drew a dark line where the door meets the next wall.
 - In a blurred read, the sharp copy decides whether colour counts (`paneW`, `holeW`). A blur between a black bar and a hole has part alpha in the bar's colour, and it darkened every soft edge as a dark pane, even at Alpha Gain 0.

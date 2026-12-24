@@ -1,5 +1,5 @@
 export default async function ([steps, thicken]) {
-  const G = await import("/scripts/mural-geometry.js");
+  const G = await import("/test/support/core.js");
   const R = await import("/scripts/mural-render.js");
   const img = new Image(); img.src = "http://t/assets/broken-stone-wall.webp"; await img.decode();
   // As the module does: a copy at Quality 3's size (512 px), no mipmaps.

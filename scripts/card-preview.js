@@ -1,10 +1,15 @@
 /**
- * The card uses the shadows' own maths (mural-geometry.js), so it shows what casts. It reads a small copy of the image
+ * The card uses the shadows' own maths (core/), so it shows what casts. It reads a small copy of the image
  * to stay cheap enough to redraw on every slider step.
  */
 
-import { imageUv, imageRead, gradeTexel, lookFrom, placeLook, animatedLook, texelTransmission, fillTransmission, paneTint, alphaGrade, tileMode, paneMap, drawScaled } from "./mural-geometry.js";
-import { isPatternSrc, patternCanvas } from "./pattern.js";
+import { paneMap } from "./core/image-copies/panes.js";
+import { lookFrom, paneTint } from "./core/look/look.js";
+import { animatedLook } from "./core/look/motion.js";
+import { imageUv, imageRead, placeLook, tileMode } from "./core/look/placement.js";
+import { gradeTexel, texelTransmission, fillTransmission, alphaGrade } from "./core/look/texel.js";
+import { isPatternSrc } from "./core/pattern.js";
+import { drawScaled, patternCanvas } from "./host/picture.js";
 
 /** Px, the longest side. */
 const READ_MAX = 192;

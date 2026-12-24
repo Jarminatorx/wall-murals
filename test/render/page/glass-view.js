@@ -5,7 +5,7 @@ export default async function () {
   window.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f), callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a)) };
   window.game = { user: { isGM: true } };
   const V = await import("/scripts/mural-glass-view.js");
-  const G = await import("/scripts/mural-geometry.js");
+  const G = await import("/test/support/core.js");
 
   const W = 200, H = 160;
   const renderer = new PIXI.Renderer({ width: W, height: H, backgroundColor: 0x000000, preserveDrawingBuffer: true, antialias: false });

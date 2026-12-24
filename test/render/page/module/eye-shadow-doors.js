@@ -61,7 +61,7 @@ export default async function () {
       // sees averaged over it (0.27.0: what its clearest part sees). Pickets 10 px wide every 20 px; the eye 4 px from
       // the fence, in front of a picket: from one point blocked, from the eye's clearest part seen.
       {
-        const G = await import("/scripts/mural-geometry.js");
+        const G = await import("/test/support/core.js");
         const W = 64, px = { data: new Uint8ClampedArray(W * 8 * 4), w: W, h: 8 };
         for (let y = 0; y < 8; y++) for (let x = 0; x < W; x++) if (x % 2 === 0) px.data[(y * W + x) * 4 + 3] = 255;
         const m = G.muralFrom({ ax: 0, ay: 200, bx: 640, by: 200, bottom: 0, top: 150 });

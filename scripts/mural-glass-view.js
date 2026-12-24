@@ -3,7 +3,11 @@
  * each pane. The copy holds only what is already on screen, so it can reveal nothing hidden.
  */
 
-import { MODULE_ID, throughRegion, paneSpans, frostViewPx, paneTint, castBottom, castTop } from "./mural-geometry.js";
+import { MODULE_ID } from "./core/ids.js";
+import { paneTint } from "./core/look/look.js";
+import { castBottom, castTop } from "./core/shadow/mural.js";
+import { paneSpans } from "./core/sight/runs.js";
+import { throughRegion, frostViewPx } from "./core/sight/through-glass.js";
 
 let deps = null;
 let node = null;

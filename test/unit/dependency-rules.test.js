@@ -39,8 +39,8 @@ describe("the rule checker", () => {
   });
 
   it("rule 1: a file in a layer imports one that has not moved yet", () => {
-    expect(breaches({ "core/ray.js": 'import "../mural-geometry.js";', "mural-geometry.js": "" }).layers)
-      .toEqual(["core/ray.js -> mural-geometry.js (core -> root)"]);
+    expect(breaches({ "core/ray.js": 'import "../mural-list.js";', "mural-list.js": "" }).layers)
+      .toEqual(["core/ray.js -> mural-list.js (core -> root)"]);
   });
 
   it("rule 2: a host global in core/, and none where a local binding carries the name", () => {

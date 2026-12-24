@@ -1,7 +1,15 @@
 // Draws what a mural hides from the viewing token as a shadow cast from its eyes, for this client only.
 // While it runs it is a mural's only sight: mural-sight.js puts no flat pieces on the wall, since they would hide a second wedge.
 
-import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE, SIGHT, castBottom, castTop, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES } from "./mural-geometry.js";
+import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE } from "./core/ids.js";
+import { pixelReader } from "./core/image-copies/panes.js";
+import { relevant, footprint } from "./core/shadow/footprint.js";
+import { maskLayout } from "./core/shadow/mask-layout.js";
+import { castBottom, castTop, faceLight } from "./core/shadow/mural.js";
+import { transmissionAt } from "./core/shadow/ray.js";
+import { pointRig } from "./core/shadow/rig.js";
+import { MAX_SAMPLES } from "./core/shadow/steps.js";
+import { SIGHT } from "./core/sight/runs.js";
 import { MuralPainter, multiplyBlend } from "./mural-render.js";
 import { viewer, viewers, eyeLevelOf } from "./mural-sight.js";
 import { floorUnder, wallBounds, tokenHeight, leanPoint, leanFade } from "./host/heights.js";
