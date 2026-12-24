@@ -1,8 +1,9 @@
 import * as fx from "../../../node_modules/panel-kit/fx.js";
 import { patternOf } from "../pattern.js";
+import { isBaseAlone } from "../picture.js";
 
 /** True for the `height` Fit. Callers exclude doors. */
-export const heightFromImageOn = f => !patternOf(f) && f?.fit === "height";
+export const heightFromImageOn = f => !patternOf(f) && !isBaseAlone(f) && f?.fit === "height";
 
 /** The wall height that leaves a w × h image unstretched on a wall `length` long. */
 export const heightFromImage = (length, w, h) => (length > 0 && w > 0 && h > 0 ? length * h / w : null);

@@ -41,6 +41,17 @@ test("the status line counts the lights a mural casts for, and says when the wal
   await expect(sheet.locator(".wm-status.wm-warn")).toHaveText(await localized(gmPage, "LightNote"));
 });
 
+test("ticking Mural on a wall with a Base alone leaves its Image empty, and the wall casts its Base", async ({ gmPage, moduleId }) => {
+  await openScene(gmPage, { walls: [wallWith(moduleId, { enabled: false, baseColor: "#ff0000", baseTransparency: 0.5 })], lights: [LAMP] });
+  const { sheet, mural, save } = await openWallWindow(gmPage, moduleId);
+  await sheet.locator(".wm-mural .wm-legend-toggle").check();
+  expect(await mural("image").evaluate(el => el.value)).toBe("");
+  await expect(sheet.locator(".wm-status")).toHaveText(await localized(gmPage, "StatusCasting", { n: 1 }));
+
+  await save();
+  await expect.poll(async () => (await lightAt(gmPage, moduleId, [BEHIND]))?.[0]).toBeCloseTo(0.5, 1);
+});
+
 test("ticking Mural on a plain wall fills in the default picture and lets light through, and saves so", async ({ gmPage, moduleId }) => {
   await openScene(gmPage, { walls: [{ c: WALL }] });
   const { sheet, field, mural, save } = await openWallWindow(gmPage, moduleId);

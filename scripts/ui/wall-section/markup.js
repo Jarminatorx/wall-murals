@@ -1,5 +1,5 @@
 import { LOOK_FLAGS, PATTERN_FLAGS, readFlag, WALL_FLAGS } from "../../core/flag-schema.js";
-import { patternOf } from "../../core/pattern.js";
+import { hasContent } from "../../core/picture.js";
 import { muralField, savedMotion, savedMural } from "../../host/flags.js";
 import { isDoor } from "../../murals/doors/pieces.js";
 import { kit } from "../panel.js";
@@ -7,8 +7,8 @@ import { preview } from "../preview-window/index.js";
 import { alphaRows, colourRows, imageRow, motionRows, muralRows, placementRows, slider, tickRow, unitsHtml } from "../rows.js";
 import { text } from "../text.js";
 
-/** A macro may leave out `enabled`: the mural is then on when it has an image or a pattern. */
-const isOn = saved => readFlag(WALL_FLAGS.enabled, saved.enabled) ?? (!!patternOf(saved) || !!saved.image?.trim());
+/** A macro may leave out `enabled`: the mural is then on when it has an image, a pattern or a base. */
+const isOn = saved => readFlag(WALL_FLAGS.enabled, saved.enabled) ?? hasContent(saved);
 
 const shownValues = saved => ({ ...saved, patternGapY: saved.patternGapY ?? saved.patternGap });
 

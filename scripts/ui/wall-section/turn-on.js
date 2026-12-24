@@ -1,4 +1,5 @@
 import { DOOR_IMAGE, MODULE_ID } from "../../core/ids.js";
+import { isBaseAlone } from "../../core/picture.js";
 import { EYE_IMAGE } from "../../features/eye-shadow/index.js";
 import { imageFor } from "../../murals/images/copies.js";
 import { quality } from "../../murals/quality.js";
@@ -33,10 +34,11 @@ function lightFollower(form) {
 /** Wires the Mural tick, the door-image button, and the first image picked for a wall, which turns the mural on. */
 export function wireTurnOn({ form, section, card }) {
   const tick = fieldOf(section, "enabled"), image = fieldOf(section, "image");
-  const hasImage = () => !!String(image.value ?? "").trim(), followLight = lightFollower(form);
+  const hasImage = () => !!String(image.value ?? "").trim(), baseTransparency = fieldOf(section, "baseTransparency");
+  const baseAlone = () => isBaseAlone({ image: String(image.value ?? ""), baseTransparency: baseTransparency.value }), followLight = lightFollower(form);
   let had = hasImage();
   tick.addEventListener("change", () => {
-    if (tick.checked && !hasImage()) card.set({ image: DEFAULT_IMAGE });
+    if (tick.checked && !hasImage() && !baseAlone()) card.set({ image: DEFAULT_IMAGE });
     followLight(tick.checked);
   });
   section.querySelector(".wm-door-image")?.addEventListener("click", () => card.set({ image: DOOR_IMAGE }));

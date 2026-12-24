@@ -1,5 +1,5 @@
 import { DOOR_IMAGE } from "../../core/ids.js";
-import { patternOf } from "../../core/pattern.js";
+import { hasContent } from "../../core/picture.js";
 import { castersOf } from "../../features/light-masks/index.js";
 import { doorMoving, doorOpenClear } from "../../murals/doors/pieces.js";
 import { imageState } from "../../murals/images/copies.js";
@@ -18,7 +18,7 @@ const note = key => ({ tone: "note", words: text(key) });
 
 function imageProblem(doc, values) {
   const image = values.image.trim(), src = imageSrc(doc, values);
-  if (!image && !patternOf(values)) return warning("StatusNoImage");
+  if (!hasContent(values)) return warning("StatusNoImage");
   if (src) return imageState(src) === "error" ? warning("StatusImageError") : null;
   return warning(image === DOOR_IMAGE ? "StatusNoDoorImage" : "StatusNoBarsImage");
 }

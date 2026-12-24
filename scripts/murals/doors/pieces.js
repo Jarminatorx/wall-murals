@@ -26,16 +26,16 @@ function clipDoorway(doorway, wall) {
 
 /**
  * A door's pieces, each with the slice `u` of the picture it carries. Without Slow Doors, core's door at rest stands in.
- * `doorway` null: the leaves fill the whole wall. `endless`: Slow Doors gives the doorway no top. Elevations are in scene units.
+ * `bars`: Slow Doors' own bars. `doorway` null: the leaves fill the whole wall. `endless`: Slow Doors gives the doorway no top. Elevations are in scene units.
  */
 export function doorOf(doc, heights) {
   const door = doorPiecesOf(doc);
   if (door) {
     const doorway = doorwayNow(doc, door), top = given(doorway?.top);
-    return { pieces: door.pieces.filter(carriesImage), doorway: clipDoorway(doorway, heights), endless: top !== null && !Number.isFinite(top) };
+    return { pieces: door.pieces.filter(carriesImage), bars: door.bars ?? [], doorway: clipDoorway(doorway, heights), endless: top !== null && !Number.isFinite(top) };
   }
   const { OPEN } = CONST.WALL_DOOR_STATES, raised = coreDoorHeights(doc, heights.bottom, heights.top, OPEN);
-  return { pieces: coreDoorLeaves(doc, OPEN).filter(carriesImage).map(piece => ({ ...piece, ...raised })), doorway: null, endless: false };
+  return { pieces: coreDoorLeaves(doc, OPEN).filter(carriesImage).map(piece => ({ ...piece, ...raised })), bars: [], doorway: null, endless: false };
 }
 
 /** Tests the door's state: core's open leaves still count as pieces, though drawing clips them away. */

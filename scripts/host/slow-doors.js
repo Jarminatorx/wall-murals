@@ -9,7 +9,8 @@ function slowDoors() {
 export const slowDoorsRuns = () => !!slowDoors();
 
 /**
- * A door as Slow Doors has it now: { state, open, live, doorway, pieces: [{ segment, u, bottom?, top? }] }, in scene units.
+ * A door as Slow Doors has it now: { state, open, live, doorway, pieces: [{ segment, u, bottom?, top? }], bars: [{ segment, bottom?, top? }] }, in scene units.
+ * An older Slow Doors gives no `bars`.
  * Null without Slow Doors, for a wall that is no door, and where Slow Doors failed, so that core's door stands in.
  */
 export function doorPiecesOf(wallDoc) {

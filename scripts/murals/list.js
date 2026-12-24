@@ -1,7 +1,9 @@
 import { DOOR_IMAGE } from "../core/ids.js";
 import { readFlag, WALL_FLAGS } from "../core/flag-schema.js";
 import { animatedLook, fxMovingLook, fxOn, motionTime } from "../core/look/motion.js";
+import { lookFrom } from "../core/look/look.js";
 import { patternOf, patternSrc } from "../core/pattern.js";
+import { CLEAR_SRC, hasContent, isBaseAlone } from "../core/picture.js";
 import { errorOnce } from "../core/report.js";
 import { EDGE_SOFT } from "../core/shadow/edges.js";
 import { lineGroups, muralFrom } from "../core/shadow/mural.js";
@@ -36,7 +38,7 @@ export function previewMural(id, values) {
 export function muralFlags(doc) {
   const f = previews.get(doc?.id) ?? savedMural(doc);
   // A macro may leave out `enabled`.
-  return f && f.enabled !== false && (patternOf(f) || f.image?.trim()) ? f : null;
+  return f && f.enabled !== false && hasContent(f) ? f : null;
 }
 
 /** Sight on this wall comes from its mural's picture; elsewhere from the wall. */
@@ -51,6 +53,7 @@ export function doorImageOf(doc, image) {
 }
 
 export function imageSrc(doc, f = muralFlags(doc)) {
+  if (isBaseAlone(f)) return CLEAR_SRC;
   const pattern = patternOf(f);
   return pattern ? patternSrc(pattern) : doorImageOf(doc, (f?.image ?? "").trim()) || null;
 }
@@ -116,29 +119,45 @@ function pieceEntry(w, piece, i, fades) {
   };
 }
 
-/** The wall below or above the doorway, which casts as Fill. */
-function surroundEntry(w, tag, bottom, top) {
-  const { doc, k, look } = w;
-  const mural = muralFrom({ line: doc.c, bottom: bottom * k, top: top * k, thickness: w.thickness, soft: { width: w.softWidth }, solid: true, look });
+/** A part of the door that is all Fill, whatever the picture shows there. */
+function fillEntry(w, tag, { line, bottom, top, look }) {
+  const { doc, k } = w;
+  const mural = muralFrom({ line, bottom: bottom * k, top: top * k, thickness: w.thickness, soft: { width: w.softWidth }, solid: true, look });
   if (!mural) return null;
   return {
     id: `${doc.id}#${tag}`, wall: doc.id, doc, mural, texture: w.texture, doorLen: w.lengthPx, sway: null, phase: 0, face: false,
-    base: [`${doc.id}#${tag}`, doc.c, [bottom, top], mural.half, [look.fillR, look.fillG, look.fillB, look.fillTransparency]].join(":")
+    base: [`${doc.id}#${tag}`, line.map(rounded), [bottom, top], mural.half, [look.fillR, look.fillG, look.fillB, look.fillTransparency]].join(":")
   };
+}
+
+/** The wall below or above the doorway. */
+const surroundEntry = (w, tag, bottom, top) => fillEntry(w, tag, { line: w.doc.c, bottom, top, look: w.look });
+
+const SOLID_LOOK = Object.freeze(lookFrom({ fillTransparency: 0 }));
+
+/** One of Slow Doors' own bars. A rising or sinking bar shows only within the doorway. */
+function barEntry(w, { segment, bottom, top }, i) {
+  const { band } = w;
+  return fillEntry(w, `bar${i}`, { line: segment, bottom: Math.max(band.bottom, bottom ?? band.bottom), top: Math.min(band.top, top ?? band.top), look: SOLID_LOOK });
+}
+
+/** Entries on one wall line add up what they stop and enter the mask as one, so no strip of light shows between them. */
+function groupLines(entries, tag) {
+  lineGroups(entries.map(entry => entry.mural)).forEach((group, g) => {
+    for (const i of group) {
+      entries[i].group = `${entries[i].wall}:${tag}${g}`;
+      entries[i].base += `:${tag}${g}`;
+    }
+  });
+  return entries;
 }
 
 function doorEntries(w) {
   const { door, wall, band } = w, entries = door.pieces.map((piece, i) => pieceEntry(w, piece, i, {}));
   if (door.doorway) entries.push(surroundEntry(w, "below", wall.bottom, band.bottom), surroundEntry(w, "above", band.top, wall.top));
-  const mine = entries.filter(Boolean);
-  // Pieces on one wall line add up what they stop and enter the mask as one, so no strip of light shows between them.
-  lineGroups(mine.map(entry => entry.mural)).forEach((group, g) => {
-    for (const i of group) {
-      mine[i].group = `${w.doc.id}:${g}`;
-      mine[i].base += `:g${g}`;
-    }
-  });
-  return mine;
+  // Bars stand in front of the picture on its own line, so the two multiply and need groups of their own.
+  const bars = door.bars.map((bar, i) => barEntry(w, bar, i));
+  return [...groupLines(entries.filter(Boolean), "g"), ...groupLines(bars.filter(Boolean), "b")];
 }
 
 function wallEntries(w, isFree) {

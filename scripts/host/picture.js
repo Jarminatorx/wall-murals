@@ -1,4 +1,5 @@
 import { parsePatternSrc, patternSize, makePattern } from "../core/pattern.js";
+import { CLEAR_SRC } from "../core/picture.js";
 
 /** Shrinks in halving steps: a browser's one-step downscale aliases slanted edges, and the eye shadow magnifies the steps. */
 export function drawScaled(img, w, h) {
@@ -26,8 +27,17 @@ function patternCanvas(src) {
   return c;
 }
 
-/** The loaded image at `src`, or a canvas with a pattern's tile. */
+const CLEAR_SIDE = 8;
+
+function clearCanvas() {
+  const c = document.createElement("canvas");
+  c.width = c.height = CLEAR_SIDE;
+  return c;
+}
+
+/** The loaded image at `src`, or a canvas with a pattern's tile or the clear picture of a Base alone. */
 export async function openPicture(src) {
+  if (src === CLEAR_SRC) return clearCanvas();
   const tile = patternCanvas(src);
   if (tile) return tile;
   return new Promise((resolve, reject) => {

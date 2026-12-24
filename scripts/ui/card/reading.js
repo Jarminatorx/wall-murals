@@ -4,6 +4,7 @@ import { heightFromImage, heightFromImageOn } from "../../core/look/placement.js
 import { phaseOf, swaying, swayOffset } from "../../core/sway.js";
 import { fxTime } from "../../../node_modules/panel-kit/fx.js";
 import { gridDistance } from "../../host/canvas.js";
+import { effectiveFlags } from "../../murals/effective-look.js";
 import { pixelsFor } from "../../murals/images/copies.js";
 import { imageSrc } from "../../murals/list.js";
 import { sightOnCard, wallOnCard } from "./wall.js";
@@ -15,7 +16,7 @@ import { sightOnCard, wallOnCard } from "./wall.js";
 export function readCard(doc, unsaved, { now = null, onLoad }) {
   const { door } = unsaved, size = wallOnCard(doc, unsaved), pixels = pixelsFor(imageSrc(doc, unsaved), onLoad);
   if (pixels && !door && heightFromImageOn(unsaved)) size.height = heightFromImage(size.length, pixels.w, pixels.h) ?? size.height;
-  const look = door ? { ...unsaved, fillTransparency: unsaved.fillTransparency ?? 0 } : unsaved;
+  const look = effectiveFlags(unsaved, door);
   const { sway } = unsaved.motion, moving = swaying(sway) || fxMovingLook(lookFrom(look));
   // The shadows use the same clock and per-wall phase, so the card moves in step with them.
   const t = moving && now !== null ? fxTime({ now, id: doc.id }) : null;
