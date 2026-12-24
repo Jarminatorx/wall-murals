@@ -135,10 +135,10 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `softPx` (`mural-glass-view.js`) | 2.5 × `canvas.blur.strength`, at least 3 screen px | About the width of Foundry's own vision blur. A hard stencil edge stood out against the soft shadows of the neighbouring walls. |
-| Seen cut in `REGION_FRAG` (`mural-glass-view.js`) | `uSeenCut` ± 0.03 | The view draws only where the eye shadow lets the floor be seen, so Frost leaves the eye shadow's edge crisp. |
-| Overlay blur taps in `REGION_FRAG` (`mural-glass-view.js`) | 16 on a disc of Frost's radius, weighted by what is seen | The overlay must blur as the copy did, so that the sharp overlay over the blurred one restores each pane's edge. Unweighted, the hidden lead darkened the blur and left bright rims inside the panes. |
-| `S.blur.resolution` (`mural-glass-view.js`) | 0.5 above 8 px, else 1 | A big blur looks the same at half resolution and costs less. |
+| `softPx` (`features/glass-view/view.js`) | 2.5 × `canvas.blur.strength`, at least 3 screen px | About the width of Foundry's own vision blur. A hard stencil edge stood out against the soft shadows of the neighbouring walls. |
+| Seen cut in `REGION_FRAG` (`core/shader/glass-view.js`) | `uSeenCut` ± 0.03 | The view draws only where the eye shadow lets the floor be seen, so Frost leaves the eye shadow's edge crisp. |
+| Overlay blur taps in `REGION_FRAG` (`core/shader/glass-view.js`) | 16 on a disc of Frost's radius, weighted by what is seen | The overlay must blur as the copy did, so that the sharp overlay over the blurred one restores each pane's edge. Unweighted, the hidden lead darkened the blur and left bright rims inside the panes. |
+| `blur.resolution` (`features/glass-view/view.js`) | 0.5 above 8 px, else 1 | A big blur looks the same at half resolution and costs less. |
 
 - The soft edge lies inside the region. When half of it lay outside, the frosted average drew a light line over the dark beyond, along the side of the view.
 - The overlay is corrected after Frost's blur. Dividing the copy by the overlay before the blur brightened what Foundry draws after the overlay (fog, the edge of vision) and left a white glow.
@@ -155,39 +155,39 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `EYE_IMAGE` (`mural-eye-shadow.js`) | 1024 | At 512, a lead line two or three texels wide in a 1024 image shrinks to one part-alpha texel, and sight passes part way through it. 1024 gives sight the same lines as light. The value ignores the Quality setting, so Quality leaves what a token sees unchanged. |
-| `EYE_MASK` (`mural-eye-shadow.js`) | `minTexel` 1, `maxSide` 3072 | At 2048 a side, a wide screen zoomed out past about 0.9 got texels of 4 world px and rope-like, stepped edges. The fog's mask uses this layout with four samples a texel. |
-| `EYE_SCREEN` (`mural-eye-shadow.js`) | `minTexel` 0.25, `maxSide` 4096, `step` 2^¼ | A texel stays about one screen px at any zoom. Texels in world px, doubling with the area drawn, reached over two screen px, and the shadow's edge looked blurred and eroded beside a wall's. Quarter-octave steps let a zoom change the texel a little at a time. |
-| `VIEW_MARGIN`, `VIEW_SNAP` (`mural-eye-shadow.js`) | 0.15, 256 world px | The mask covers the view and this margin, so its texels stay fine; a mask over the whole scene had ropy edges. The snap keeps the mask through small pans. |
-| Supersampling threshold in `update` (`mural-eye-shadow.js`) | 1.01 screen px a texel | Four samples a texel smooth the staircase when the GPU's size limit makes texels coarser than a screen px. At one screen px the staircase is too fine to see, and four samples would cost four times as much. |
+| `EYE_IMAGE` (`features/eye-shadow/casters.js`) | 1024 | At 512, a lead line two or three texels wide in a 1024 image shrinks to one part-alpha texel, and sight passes part way through it. 1024 gives sight the same lines as light. The value ignores the Quality setting, so Quality leaves what a token sees unchanged. |
+| `EYE_MASK` (`features/eye-shadow/plan.js`) | `minTexel` 1, `maxSide` 3072 | At 2048 a side, a wide screen zoomed out past about 0.9 got texels of 4 world px and rope-like, stepped edges. The fog's mask uses this layout with four samples a texel. |
+| `EYE_SCREEN` (`features/eye-shadow/plan.js`) | `minTexel` 0.25, `maxSide` 4096, `step` 2^¼ | A texel stays about one screen px at any zoom. Texels in world px, doubling with the area drawn, reached over two screen px, and the shadow's edge looked blurred and eroded beside a wall's. Quarter-octave steps let a zoom change the texel a little at a time. |
+| `VIEW_MARGIN`, `VIEW_SNAP` (`features/eye-shadow/plan.js`) | 0.15, 256 world px | The mask covers the view and this margin, so its texels stay fine; a mask over the whole scene had ropy edges. The snap keeps the mask through small pans. |
+| Supersampling threshold in `draw` (`features/eye-shadow/drawing.js`) | 1.01 screen px a texel | Four samples a texel smooth the staircase when the GPU's size limit makes texels coarser than a screen px. At one screen px the staircase is too fine to see, and four samples would cost four times as much. |
 
 ### What counts as hidden
 
 | Name | Value | Reason |
 |---|---|---|
-| `SOLID_CUT` (`mural-eye-shadow.js`) | 0.05 | Lead and a solid Fill pass 0, and the densest pane of the glass lab test image passes 0.15. The cut between them hides solid parts and keeps every pane visible. The token test uses the same cut, so a token behind a visible pane is visible too. |
-| Ramp in `SOLID_FRAG` (`mural-eye-shadow.js`) | ±0.02 | The ramp spans about one texel, which keeps the cut sharp. |
-| `SIGHT.limited` in the old build (`mural-eye-shadow.js`, `seenCut`) | 0.15 | The old build hides what passes less than Foundry's Limited cut, so a Fill Opacity of 0.9 hides fully, as a wall does. |
-| Ramp in `FOG_FRAG` (`mural-eye-shadow.js`) | ±0.03 round `SIGHT.limited` | Fog records seen or hidden. A 10 % share adds up over about 30 commits a second while a door moves, and the floor counts as explored within frames. |
+| `SOLID_CUT` (`core/sight/runs.js`) | 0.05 | Lead and a solid Fill pass 0, and the densest pane of the glass lab test image passes 0.15. The cut between them hides solid parts and keeps every pane visible. The token test uses the same cut, so a token behind a visible pane is visible too. |
+| Ramp in `SOLID_FRAG` (`core/shader/eye-shadow.js`) | ±0.02 | The ramp spans about one texel, which keeps the cut sharp. |
+| `SIGHT.limited` in the old build (`features/eye-shadow/paint.js`, `seenCut`) | 0.15 | The old build hides what passes less than Foundry's Limited cut, so a Fill Opacity of 0.9 hides fully, as a wall does. |
+| Ramp in `FOG_FRAG` (`core/shader/eye-shadow.js`) | ±0.03 round `SIGHT.limited` | Fog records seen or hidden. A 10 % share adds up over about 30 commits a second while a door moves, and the floor counts as explored within frames. |
 
 ### Soft edges
 
 | Name | Value | Reason |
 |---|---|---|
-| `EYE_OUTLINE_MATCH` (`mural-eye-shadow.js`) | 1 | The rebuild's outline takes the width of Foundry's own blur, so it meets a plain wall's edge. Jar checked 1 in Foundry and it looked right. `api.eyeDebug({ outline: k })` tries other widths live. |
-| `EYE_BLUR_SHARE` (`mural-eye-shadow.js`) | 0.5 | Old build only. At Foundry's full blur, each small pane's patch gets a dark ring over unexplored black. Unblurred, a visible step appears where the shadow meets Foundry's own sight edge. Half the blur halves the ring and shows no hard step. |
-| `GAUSS_TAPS` (`mural-eye-shadow.js`) | 12 a side, over 3 sigma | The taps sit one texel apart while 3 sigma fits in 12 texels and spread wider past that, so the cost stays fixed. |
-| Mask padding in `plan` (`mural-eye-shadow.js`) | 3.5 sigma | The blurred outline reaches past the shadow's bounds. A mask that ended at those bounds cut off the outer half of the soft edge and left a gap. |
+| Outline width in `outlineBlurPx` (`features/eye-shadow/paint.js`) | 1 | The rebuild's outline takes the width of Foundry's own blur, so it meets a plain wall's edge. Jar checked 1 in Foundry and it looked right. `api.eyeDebug({ outline: k })` tries other widths live. |
+| `EYE_BLUR_SHARE` (`features/eye-shadow/old-build.js`) | 0.5 | Old build only. At Foundry's full blur, each small pane's patch gets a dark ring over unexplored black. Unblurred, a visible step appears where the shadow meets Foundry's own sight edge. Half the blur halves the ring and shows no hard step. |
+| `GAUSS_TAPS` (`core/shader/eye-shadow.js`) | 12 a side, over 3 sigma | The taps sit one texel apart while 3 sigma fits in 12 texels and spread wider past that, so the cost stays fixed. |
+| Mask padding in `plan` (`features/eye-shadow/plan.js`) | 3.5 sigma | The blurred outline reaches past the shadow's bounds. A mask that ended at those bounds cut off the outer half of the soft edge and left a gap. |
 
 ### The eyes
 
 | Name | Value | Reason |
 |---|---|---|
-| `EYE_RADIUS` (`mural-eye-shadow.js`) | 1 scene unit | One foot gives a head room to bob. With a point eye, a rail at eye height hides everything beyond it. The size fades with Wall Profile's lean: a full-size eye at every distance turned the shadows of bars into spikes near the wall and eroded them from further off. |
-| `EYE_POINTS` (`mural-eye-shadow.js`) | 13 points: the middle, six half way out, six at the rim | The clearest point decides whether the eye sees a token. Three heights or five points gave odd shapes that popped as a token moved along a wall, and a token beyond a fence stayed hidden. |
-| `MAX_EYES` (`mural-eye-shadow.js`) | 4 | Each eye costs a full eye shadow. Four eyes need eight textures in one combining pass. |
-| Tie-break in `PICK_FRAG` (`mural-eye-shadow.js`) | 0.5 × the overlay's brightest channel | Where two eyes both see a texel, the first eye used to win and the view kept a far token's tint and lead. The half weight picks the eye that sees the texel clearest. |
-| Token sample points in `hidesToken` (`mural-eye-shadow.js`) | heights 0.05, 0.5 and 1 of the eye's height; the centre and a third of the width either side | A token is hidden when murals block the lines to all nine points, so one visible part shows the token. |
+| `EYE_RADIUS` (`features/eye-shadow/eyes.js`) | 1 scene unit | One foot gives a head room to bob. With a point eye, a rail at eye height hides everything beyond it. The size fades with Wall Profile's lean: a full-size eye at every distance turned the shadows of bars into spikes near the wall and eroded them from further off. |
+| `EYE_POINTS` (`core/sight/eye-rays.js`) | 13 points: the middle, six half way out, six at the rim | The clearest point decides whether the eye sees a token. Three heights or five points gave odd shapes that popped as a token moved along a wall, and a token beyond a fence stayed hidden. |
+| `MAX_EYES` (`core/shader/eye-shadow.js`) | 4 | Each eye costs a full eye shadow. Four eyes need eight textures in one combining pass. |
+| Tie-break in `PICK_FRAG` (`core/shader/eye-shadow.js`) | 0.5 × the overlay's brightest channel | Where two eyes both see a texel, the first eye used to win and the view kept a far token's tint and lead. The half weight picks the eye that sees the texel clearest. |
+| Token sample points in `hidesToken` (`features/eye-shadow/hiding.js`) | heights 0.05, 0.5 and 1 of the eye's height; the centre and a third of the width either side | A token is hidden when murals block the lines to all nine points, so one visible part shows the token. |
 
 ### Approaches that failed
 
@@ -217,9 +217,9 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | `QUALITY_LEVELS` `maxSteps` (`murals/quality.js`) | 6–24 | Steps through a thick mural. A stone wall at 6 steps showed comb streaks and 24 steps were clean, so the thickened image copies fill the gaps at low Quality. |
 | `QUALITY_LEVELS` `motionMs` (`murals/quality.js`) | 100–16 ms | The shortest time between draws of a changing shadow. |
 | `QUALITY_LEVELS` `lightSamples` (`murals/quality.js`) | 4–16 | Points of the bulb averaged into a soft edge. More points cost more; thick murals take fewer steps per point because the blur covers the gaps. |
-| `DRAW_BUDGET_MS` (`murals.js`) | 4 ms | Mask drawing allowed per frame. The lights left over draw in the next frame from their latest state, so shadows never queue up behind the lights. |
-| `viewRect(0.15)` for a directional light (`murals.js`) | 15 % margin | One mask over the whole scene gave 8 px a texel at Quality 3 on a 48-square scene, and a lattice came out chunky. The mask covers the view with a margin, and its rectangle snaps so small pans keep it. |
-| Mask ticker priority (`murals.js`, `queue`) | `LOW + 2` | At `LOW + 1` other modules' drawing could go first and use the last frame's mask, and the shadow of a moving light flickered. |
+| `DRAW_BUDGET_MS` (`features/light-masks/index.js`) | 4 ms | Mask drawing allowed per frame. The lights left over draw in the next frame from their latest state, so shadows never queue up behind the lights. |
+| `viewRect(0.15)` for a directional light (`features/light-masks/mask.js`) | 15 % margin | One mask over the whole scene gave 8 px a texel at Quality 3 on a 48-square scene, and a lattice came out chunky. The mask covers the view with a margin, and its rectangle snaps so small pans keep it. |
+| Mask ticker priority (`host/ticker.js`) | `LOW + 2` | At `LOW + 1` other modules' drawing could go first and use the last frame's mask, and the shadow of a moving light flickered. |
 
 - A changing shadow always draws at full Quality, at most once per `motionMs`, with a trailing draw for the last change. Drawing cheaply during a change and at full Quality afterwards showed as a pop when a door settled or a mural was edited.
 
@@ -237,8 +237,8 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | Name | Value | Reason |
 |---|---|---|
 | `SOLID` (`murals/see-through.js`) | density 0.999 | Only a fully dense mural may stop light as a plain wall does. |
-| `defaultHeight` (`murals.js`) | 20 | The height of a mural on a wall with no top, in scene units. Raised from 10 by eye. |
-| `floorLampHeight` (`murals.js`) | 10 | A lamp at floor level needs a height to cast from, in scene units. Raised from 5 by eye. |
+| `defaultHeight` (`host/settings.js`) | 20 | The height of a mural on a wall with no top, in scene units. Raised from 10 by eye. |
+| `floorLampHeight` (`host/settings.js`) | 10 | A lamp at floor level needs a height to cast from, in scene units. Raised from 5 by eye. |
 
 - A mural that lets no light by stops light on its wall's own edge. With the wall's Light restriction at None, the floor behind counts as inside the light, and a token saw it lit but dark.
 - Such a mural casts no mask. The wall's shadow and the mask drawn together looked thicker and blurrier than the neighbouring walls' shadows.
@@ -250,7 +250,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 |---|---|---|
 | `DOOR_MOVING_MS` (`murals/doors/pieces.js`) | 2500 ms | Core reports no door movement. The sheet warned "No light casts it" while a door closed, so a door counts as moving for this long after its state changes. |
 | Second look after a wall is created or deleted (`murals.js`) | 60 ms | Foundry may still list a deleted wall while the hook runs, and its shadow stayed as a ghost until the view refreshed. |
-| `glassChanged` pacing (`murals.js`) | 100 ms | A slider drag in the sheet would otherwise ask Slow Doors to read the door again at every step. |
+| `glassChanged` pacing (`murals/doors/announce.js`) | 100 ms | A slider drag in the sheet would otherwise ask Slow Doors to read the door again at every step. |
 
 - The wall below and above a doorway casts as Fill, solid by default. The image fills the doorway at rest and in motion, so its scale stays the same as the door settles.
 - The pieces on one wall line add up what they stop before they enter the mask. Multiplying their separate averages let a thin strip of light through between a doorway and the wall above it, and up the middle of a double door.
@@ -259,7 +259,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 | Name | Value | Reason |
 |---|---|---|
-| `frostHides` (`murals.js`) | 0.3 | A token behind frost above this is hidden and cannot be targeted. Targets seen through heavier frost showed in pieces. Lowered from 0.5 by eye. |
+| `frostHides` (`host/settings.js`) | 0.3 | A token behind frost above this is hidden and cannot be targeted. Targets seen through heavier frost showed in pieces. Lowered from 0.5 by eye. |
 
 - The wall's own edge stops blocking sight only on this client, and nothing is saved. With the module off, the wall blocks sight and reveals nothing.
 - The flat sight edges stand down while the eye shadow runs. Together they blocked a flat wedge over the 3D shadow, where eyes should see under a raised disc.
