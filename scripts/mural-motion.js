@@ -1,27 +1,15 @@
 /**
- * Motions for murals, written the way Penumbra's motion.js writes them, so they fold into it later: one
- * small flag, each client's own clock, nothing saved while it moves (no network traffic; every client sees
- * the same thing).
- *
- * flags[MODULE_ID].motion = { <type>: { ...params, epoch } | null, ... }   (on the mural's Wall)
- *   sway  (murals)  the mural bends along its wall, its foot still, its top moving most: trees, banners,
- *                   reeds. { amount: scene units the top leans (0 = still), speed: swings per second (higher
- *                   is faster; 0.10.2, was period: seconds per swing, still read), gust: 0–1 (0 steady, 1 gusty) }
- *
- * The maths is pure (exported for tests). Where it's applied: murals.js reads motionsOf(wall).sway, sets
- * each mural's lean on a ticker at Quality's motion pace (motionMs) and redraws only the masks of lights
- * that reach a swaying mural; the shadow's image is leaned in mural-geometry.js imageUv (and the shader).
- *
- * Into Penumbra later: MOTION_TYPES gains "sway", MOTION_DEFAULTS.sway and swayOffset sit beside
- * breatheScales, and api.motion.start(wall, "sway", { amount: 1 }) works on walls as it does on lights.
+ * Wall motions, stored as flags[moduleId].motion = { <type>: { ...params, epoch } | null }. Each client works out the
+ * position from its own clock, so nothing is saved or sent while a mural moves.
  */
 
 export const MOTION_TYPES = ["sway"];
 export const MOTION_DEFAULTS = {
+  // amount: scene units the top leans; speed: swings per second; gust: 0 steady to 1 gusty.
   sway: { amount: 1, speed: 0.25, gust: 0.5 }
 };
 
-/** A wall document's active motions: { type: params } (defaults filled in). Same as Penumbra's motionsOf. */
+/** A wall document's active motions, with the defaults filled in. */
 export function motionsOf(doc, moduleId) {
   const m = doc?.flags?.[moduleId]?.motion;
   if (!m || typeof m !== "object") return {};
@@ -33,20 +21,18 @@ export function motionsOf(doc, moduleId) {
 const num = (v, d) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
 const seconds = (m, now) => (now - num(m.epoch, 0)) / 1000;
 
-/** Sway's speed (swings per second) from a flag: its own speed, else 1 ÷ an older period (0.10.2). */
+/** Older murals saved sway as `period`, seconds per swing. */
 export function withSpeed(m) {
   if (!m || num(m.speed, null) !== null || num(m.period, null) === null) return m;
   const { period, ...rest } = m;
   return { ...rest, speed: 1 / Math.max(0.2, num(period, 4)) };
 }
 
-/** Is this sway moving at all (an amount other than 0)? */
 export const swaying = m => !!m && Math.abs(num(m.amount, 0)) > 1e-6;
 
 /**
- * Sway: how far the mural's top leans along its wall (scene units, + towards its end b) at time `now` (ms).
- * A slow swing, with gusts mixed in by `gust` (sums of sines: smooth, never repeating exactly), never past
- * ±amount. `phase` (0–1) keeps neighbouring murals out of step.
+ * How far the mural's top leans (scene units, + towards end b) at `now` (ms), within ±amount. The gusts are sines at
+ * unrelated rates, so the sum never settles into a visible repeat.
  */
 export function swayOffset(m, now = Date.now(), phase = 0) {
   m = withSpeed(m);
@@ -58,7 +44,7 @@ export function swayOffset(m, now = Date.now(), phase = 0) {
   return amount * ((1 - 0.6 * gust) * swing + 0.6 * gust * gusts);
 }
 
-/** A steady phase (0–1) from an id, so each mural sways out of step with its neighbours. */
+/** A steady phase (0–1) from an id, so neighbouring murals sway out of step. */
 export function phaseOf(id) {
   let h = 7;
   for (const ch of String(id ?? "")) h = (h * 31 + ch.charCodeAt(0)) % 100003;
@@ -66,12 +52,12 @@ export function phaseOf(id) {
 }
 
 /* -------------------------------------------- */
-/*  API (macros), as Penumbra's                 */
+/*  API (macros)                                */
 /* -------------------------------------------- */
 
 const docOf = wall => wall?.document ?? wall;
 
-/** The API, for a module id: api.motion.start(wall, "sway", { amount: 1 }), stop(wall, type?), toggle, of. */
+/** For example: api.motion.start(wall, "sway", { amount: 1 }). */
 export function motionApi(moduleId) {
   const start = async (wall, type, params = {}) => {
     const doc = docOf(wall);

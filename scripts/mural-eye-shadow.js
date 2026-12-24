@@ -1,33 +1,5 @@
-/**
- * Penumbra – Wall Murals: the eye shadow (0.14.0). What a mural hides from the viewer, in 3D.
- *
- * Foundry's sight is flat: an edge blocks a whole line of sight or it doesn't. Sight from the image (mural-sight.js)
- * reads the mural along one row at eye level, which is all Foundry can use. But a disc on a window hides an ellipse of
- * floor behind it, not a wedge: it's the disc's shadow cast from the viewer's eyes. The maths is a light's: a lamp at
- * the eyes (mural-geometry.js pointRig, transmissionAt; MuralPainter draws it).
- *
- * - Whose eyes: the controlled token (else, for a player, their first token with vision), at its vision source and eye
- *   level (mural-sight.js viewer / eyeLevel). The floor: the token's elevation.
- * - Which murals: regular walls with Sight from the image (not doors yet). What sight gets past a texel is its
- *   brightest channel, the image's colours counting only with Glass on (as sightProfile reads it). 0.15.0: its edge
- *   is the image's outline (its alpha, crisp; Foundry's vision blur softens it as every sight edge), and its colours
- *   and Opacity darken the inside in proportion (half Opacity: half hidden). 0.14.1 thresholded the light let
- *   through instead: dark glass near the cut-off went ragged, and Opacity hid all or nothing (none from 0.6).
- *   No soft edges of its own (0.14.1: the light's fade at the wall's line left a seen strip there), but a narrow fade
- *   across the wall's line (0.14.2, EYE_SOFT), reaching a little onto the viewer's side to hide the seam with the light.
- * - Where: a grey mask (white = seen) multiplied into Foundry's vision mask (canvas.masks.vision), the last thing drawn
- *   in it, so the floor hidden behind the mural shows as Foundry's fog does. It only ever darkens.
- * - Over what's on screen (0.14.1), a little round it, snapped to a coarse grid so small pans keep it: a fine grid
- *   (1 px texels at most 2048 a side) instead of the whole scene's coarse one (the edge came out ropy).
- * - While it runs (active()), it's the only sight a mural has (0.14.1): mural-sight.js puts no flat pieces on its
- *   wall (they blocked a second, flat wedge on top: a rectangle where the eyes see under the image). With it off or
- *   unable to run (no vision mask, no viewer), the flat pieces are back: never more seen than Foundry's flat sight.
- * - Tokens (0.14.1): one is hidden when every line from the eyes to it (its feet, middle and head, at its middle and
- *   either side) is blocked by the murals (Foundry's testVisibility, wrapped: it can only hide).
- * - What a player can make out, so never Quality's (shared rule 1): a fixed image copy (EYE_IMAGE) and steps; tokens
- *   read the card's fixed copy, as sight runs do.
- * This client only; nothing saved. Setting: Eye shadows (client, on).
- */
+// Draws what a mural hides from the viewing token as a shadow cast from its eyes, for this client only.
+// While it runs it is a mural's only sight: mural-sight.js puts no flat pieces on the wall, since they would hide a second wedge.
 
 import { MODULE_ID, DOOR_IMAGE, BARS_IMAGE, SIGHT, castBottom, castTop, pointRig, relevant, footprint, maskLayout, faceLight, transmissionAt, pixelReader, MAX_SAMPLES } from "./mural-geometry.js";
 import { MuralPainter, multiplyBlend } from "./mural-render.js";
@@ -35,24 +7,15 @@ import { viewer, viewers, eyeLevelOf } from "./mural-sight.js";
 import { floorUnder, wallBounds, tokenHeight, leanPoint, leanFade } from "./host/heights.js";
 import { pixelsFor } from "./card-preview.js";
 
-/** Fixed, whatever the Quality (shared rule 1): the image copy, the mask's finest texel and longest side. */
-// 0.46.0 (the user: thin lead lines lighter than the thick lead in sight, from 25 ft, where the eye has no size): at 512
-// a line two or three texels wide in a 1024 image came down to one part-alpha texel, so sight saw part way through
-// it. 1024, as Quality 4–5 give the light: the same lines for light and sight.
+// Fixed whatever the Quality setting, so Quality leaves what a token sees unchanged.
 export const EYE_IMAGE = 1024;
-// 0.15.15: 3072 (was 2048): a wide screen zoomed out past ~0.9 had 4 px texels; now 2 (with 4 samples each, above).
-// The fog's copy (over the whole vision) keeps this; on screen, see screenMask.
+// minTexel is in world px. The fog's mask over the whole vision uses this; screenMask() lays out the on-screen one.
 export const EYE_MASK = Object.freeze({ minTexel: 1, maxSide: 3072 });
-/**
- * On screen (0.15.16, the user: the eye shadow's edge "a tiny bit blurry and eroded" beside a wall's): a texel of
- * about one screen px (CSS), whatever the zoom, in quarter-octave steps (so a zoom changes it a little at a time), at
- * most 4096 a side (or the GPU's limit). It was world px in powers of two: 2 world px at zoom 1.1 (2.2 screen px).
- */
+// minTexel is in world px. screenMask() holds a texel at about one screen px.
 export const EYE_SCREEN = Object.freeze({ minTexel: 0.25, maxSide: 4096, step: 2 ** 0.25 });
-/** The drawn area: the view and this share of it round it, snapped out to this many world px (small pans keep it). */
+// The mask covers the view plus this share a side, snapped out to VIEW_SNAP world px so that small pans keep it.
 const VIEW_MARGIN = 0.15, VIEW_SNAP = 256;
 
-/** The on-screen mask's layout options: its finest texel one screen px, its longest side what the GPU takes. */
 function screenMask() {
   const zoom = canvas?.stage?.scale?.x, gl = canvas?.app?.renderer?.gl;
   let maxSide = EYE_SCREEN.maxSide;
@@ -62,109 +25,76 @@ function screenMask() {
   return { minTexel: Math.max(EYE_SCREEN.minTexel, 2 ** q), maxSide, step: EYE_SCREEN.step };
 }
 
-let deps = null;   // from murals.js: { currentMurals, muralFlags, imageSrc, imageFor, pxPerUnit, enabled, wrap, onActiveChange }
+let deps = null;
 const state = { rt: null, sprite: null, painter: null, key: null, layout: null, on: false, ticker: null, active: false, failed: false, prerender: null,
-  ort: null, overlay: null,     // 0.20.0: the overlay (what each pane lets by, in its colour) and its sprite
-  prt: null, paint: null };       // the paint the view shows on the mural (added after the overlay) and its sprite
+  ort: null, overlay: null,     // what each pane lets by, multiplied into the view
+  prt: null, paint: null };       // the mural's own colour, added after the overlay
 export const stats = { draws: 0, kept: 0, attached: 0, noMask: 0, tokensHidden: 0, doorsHidden: 0, fogCommits: 0, fogApplied: 0, fogDraws: 0, fogHeld: 0, doorSightChanged: 0, doorsAnnounced: 0, prerender: 0, edgeRedraws: 0, reattached: 0, error: null };
-/** The timing probe (0.15.1, timeEyeShadow): off unless a probe runs. */
 const timing = { on: false, force: false, every: 0, sync: false, last: 0, update: [], plan: [], paint: [], tv: null };
 
 const isDoor = doc => Number(doc?.door) > 0;
 const gridDist = () => Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 5;
 
-/**
- * Several eyes (0.29.0, the user: next after the eye's size): every token whose vision this client draws (mural-sight
- * viewers(): the controlled ones with vision, else a player's own), at most MAX_EYES. Each gets its own eye shadow;
- * a point is seen where any of them sees it, counting only the eyes whose line of sight (their vision's los) reaches
- * it, as Foundry's own vision is the union of its sources'.
- */
+/** At most four: PICK_FRAG and TAKE_FRAG hold four slots and store the eye in quarters. */
 export const MAX_EYES = 4;
 export function eyeRigs() {
   if (canvas?.visibility?.tokenVision === false) return [];
   return viewers().slice(0, MAX_EYES).map(t => eyeRig(t)).filter(Boolean);
 }
 
-/** An eye as a lamp: { rig, eye: { x, y, z } (px), token } or null (no viewer, or Token Vision off). The first viewer's by default. */
+/** A token's eye as a lamp, in world px; null with no viewer or with Token Vision off. */
 export function eyeRig(t = viewer()) {
   if (!t || canvas?.visibility?.tokenVision === false) return null;
   const k = deps.pxPerUnit(), d = t.document ?? {};
-  // Where its vision is drawn from (the vision source follows the token as it animates), else its centre.
+  // The vision source follows the token as it animates.
   const vd = t.vision?.data;
   const c = Number.isFinite(vd?.x) && Number.isFinite(vd?.y) ? { x: vd.x, y: vd.y } : t.center ?? { x: (Number(d.x) || 0) + (Number(d.width) || 1) * (canvas.dimensions?.size ?? 100) / 2, y: (Number(d.y) || 0) + (Number(d.height) || 1) * (canvas.dimensions?.size ?? 100) / 2 };
-  // The floor the eyes look down on (0.15.6): the level's floor, not the token's own elevation. A token raised 5 ft
-  // sees the same ground through a low window, from higher up (the user: with the floor at its elevation, a window
-  // low on the wall sank under it and only its top corner let sight by). Never above the token's feet.
+  // The level's floor: with the floor at a raised token's own elevation, a low window would sink under it.
   const floor = Math.min(floorUnder(t.vision), Number(d.elevation) || 0) * k, z = Math.max(eyeLevelOf(t) * k, floor + 1);
   const dims = canvas.dimensions ?? {}, reach = Math.hypot(dims.width ?? 4000, dims.height ?? 4000);
   return { rig: pointRig({ x: c.x, y: c.y, z, floor, radius: reach }), eye: { x: c.x, y: c.y, z }, token: t };
 }
 
-/**
- * The eye has a size (0.25.0; replaces 0.21.1's three heights and 0.24.0's five points, the clearest winning: the user,
- * "odd shapes", popping as a token moved along a wall, a token beyond a fence still blocked). 0.27.0 (the user): a
- * radius of EYE_RADIUS scene units (ft), room for a head to bob; and what it sees of a floor point is what its clearest
- * part sees (the shader: the image's opened copies read over the eye's span on the wall, EYE_RADIUS × 2 × the share
- * of the way to the eye where the rays cross it; the token test: thirteen points over the disc, the clearest). A rail
- * thinner than the eye no longer hides the far floor; pressed to a fence it's see-through; a few feet back the stripes
- * are crisp; it changes smoothly as the eye moves. Still cut seen-or-not at Limited.
- */
+/** Scene units. The token test and the old build look from a disc of this radius; the rebuild draws from a point. */
 export const EYE_RADIUS = 1;
 const eyeSizePx = () => 2 * EYE_RADIUS * (deps?.pxPerUnit?.() ?? 1);
 
-/**
- * How big the eye is for one mural, as a diameter in px. It fades with Wall Profile's lean: full against the wall, and a
- * point out of the lean's range, with Lean off or for a token with no sight.
- */
+/** The eye's diameter for one mural, in world px. It fades with Wall Profile's lean, to a point out of the lean's range. */
 export const eyeSizeAt = (visionSource, doc) => (visionSource ? eyeSizePx() * leanFade(visionSource, doc.c) : 0);
 
-/** Where the viewer looks over walls from: its lean point, or its own place for a token with no sight. */
+/** Where the viewer looks over walls from; its own place for a token with no sight. */
 function leanOf(er) {
   return (er.token.vision && leanPoint(er.token.vision)) || { x: er.eye.x, y: er.eye.y };
 }
 
-/** A mural as sight sees it: its colours only with Glass on (sightProfile's rule); soft only across its line. */
 function forSight(m) {
   const look = m.look ?? {};
   const out = { ...m, soft: 0, softA: false, softB: false, softZ: false };
-  // 0.14.4 / 0.15.0: Frost and Ripple change what's seen beyond the glass, not the image on it: neither here (Frost
-  // spread the image's sight shadow like light and wore it away: the user, at 5 %). The user: it "should sit on top
-  // of the glass and not be affected by frost or ripples".
-  // 0.19.0: sight reads the density only (wallTexel's eye texel); Frost and Ripple not on it.
-  // 0.38.0 (the user: Swirl bent the light's shadow, not sight's; Ripple bent the whole view, grid and tokens, not the
-  // shadow): the motions bend sight's shadow as the light's (Swirl and Ripple, the warp `fx`); Frost still not.
+  // Frost blurs the view beyond the glass and leaves the image on it sharp. Swirl and Ripple bend sight as they bend light.
   out.look = { ...look, frost: 0 };
-  out.frostSeen = Number(look.frost ?? 0);   // 0.73.0: kept for the fog (fogLook), not drawn
+  out.frostSeen = Number(look.frost ?? 0);   // for fogLook
   return out;
 }
 
-/** Murals the eye shadow speaks for: [{ e, f, src }] (Sight from the image, regular walls). */
 function sightMurals() {
   const out = [];
   for (const e of deps.currentMurals()) {
     const f = deps.muralFlags(e.doc);
     if (f?.sight !== "image" || (isDoor(e.doc) ? !barsDoor(e.doc, f) : e.group)) continue;
-    if (deps.solidSight?.(e.doc)) continue;   // 0.67.0: a solid mural: the plain wall's sight (mural-sight.js)
+    if (deps.solidSight?.(e.doc)) continue;   // it keeps the plain wall's sight
     const src = deps.imageSrc(e.doc, f);
     if (src) out.push({ e, f, src });
   }
   return out;
 }
 
-/**
- * 3D bars on Slow Doors' doors (0.15.5; 0.16.1 for Slow Doors 1.47.28): a door whose mural has Sight from the image,
- * with Slow Doors running (doorPieces). Its pieces (each with its own bottom / top) cast the eye shadow; while they do,
- * coversDoorSight(wallId, viewer) tells Slow Doors to take the door's pieces out of that viewer's sight sweep. Its
- * edges stay Slow Doors': no flat pieces of ours on doors. Since Slow Doors 1.47.28 the bars picture is the mural's own
- * Image (any picture, @door too); Slow Doors' Bars Image (`@bars`) is read only while an older Slow Doors still has it.
- */
+/** A door casts an eye shadow only from the pieces Slow Doors' doorPieces gives. */
 function barsDoor(doc, f) {
   const sd = game.modules?.get?.("slow-doors");
   if (!sd || sd.active === false || typeof sd.api?.doorPieces !== "function") return false;
   return !!barsPicture(doc, f);
 }
 
-/** The door mural's picture: "@door", "@bars", "image" (a path of its own), or null (none). */
 function barsPicture(doc, f) {
   const img = String(f?.image ?? "").trim();
   if (img === DOOR_IMAGE || img === BARS_IMAGE) return img;
@@ -172,23 +102,18 @@ function barsPicture(doc, f) {
 }
 
 /**
- * Does the eye shadow draw every piece Slow Doors has for this door now (0.16.1, Slow Doors 1.47.27: while
- * coversDoorSight is true it drops all of the door's pieces from the viewer's sweep, a swung leaf too)? Each piece
- * must carry a slice of the picture (`u`, as Swing, Swivel, Slide, Ascend and Descend do); an empty slice is a leaf
- * slid into the wall. A piece with no `u` (a door type murals can't map) means no: Slow Doors keeps its pieces.
+ * Slow Doors drops all of a door's pieces from the viewer's sweep while coversDoorSight is true, so every piece needs a
+ * slice of the picture (`u`). An empty slice is a leaf slid into the wall; a missing one is a door type murals can't map.
  */
 function piecesMapped(doc) {
   try {
     const got = game.modules?.get?.("slow-doors")?.api?.doorPieces?.(doc);
-    if (!got || typeof got !== "object") return true;   // core's door: murals' own leaves (coreDoorLeaves)
+    if (!got || typeof got !== "object") return true;   // a core door: murals draw their own leaves
     return (got.pieces ?? []).every(p => !Array.isArray(p?.segment) || (Array.isArray(p.u) && p.u.length >= 2 && p.u.every(Number.isFinite)));
   } catch { return false; }
 }
 
-/**
- * For diagnose (0.15.7): each door with a mural and Sight from the image, and why the eye shadow does or doesn't
- * cover it (so coversDoorSight's answer can be told apart from Slow Doors' side).
- */
+/** For diagnose: why the eye shadow does or doesn't cover each mural door. */
 export function doorReport() {
   if (!deps) return [];
   const sd = game.modules?.get?.("slow-doors"), sdOn = !!sd && sd.active !== false && typeof sd.api?.doorPieces === "function";
@@ -207,50 +132,37 @@ export function doorReport() {
   return out;
 }
 
-/**
- * What the eye shadow sees now (0.25.0), for the view through glass: { texture (grey, r), rect (world px), cut }. The
- * glass view frosts only what's seen, so Frost never blurs the eye shadow's edge (the user). Null when not running.
- */
+/** For the glass view, which frosts only what is seen, so that Frost leaves the shadow's edge sharp. `rect` is world px. */
 export function seenMask() {
   if (!deps || state.failed || !state.rt || state.rt.destroyed || !state.layout || !active()) return null;
   return { texture: state.rt, rect: state.layout.rect, cut: SIGHT.limited };
 }
 
-/**
- * 0.68.0 (the user: Frost mushed the lead and the panes' colours together): the overlay (what each pane lets by, in
- * its colour) for the glass view, { texture (rgb), rect (world px) }, so it can blur the view without the overlay in it
- * and put the overlay back sharp. Null when not running.
- */
+/** For the glass view, which blurs the view without the overlay and lays the overlay back sharp. `rect` is world px. */
 export function overlayMask() {
   if (!deps || state.failed || !state.ort || state.ort.destroyed || !state.layout || !active() || debugFlags.overlay === false) return null;
-  return { texture: state.ort, rect: state.layout.rect, paint: state.paintOn && state.prt && !state.prt.destroyed ? state.prt : null };   // 0.77.0: paint
+  return { texture: state.ort, rect: state.layout.rect, paint: state.paintOn && state.prt && !state.prt.destroyed ? state.prt : null };
 }
 
-/** Foundry's vision mask, if this Foundry has one we can draw into. */
 const visionMask = () => { const v = canvas?.masks?.vision; return v && typeof v.addChild === "function" ? v : null; };
 
-/** Is the eye shadow running now (on, a viewer, a vision mask to draw into)? Then it's a mural's only sight. */
 export function active() {
   return !!deps && deps.enabled?.() !== false && !!visionMask() && eyeRigs().length > 0;
 }
 
-/** Does the eye shadow speak for this wall's sight now (mural-sight.js then puts no flat pieces on it)? */
+/** mural-sight.js puts no flat pieces on a wall this covers. */
 export function covers(doc) {
   return !isDoor(doc) && active();
 }
 
-/**
- * Does the eye shadow's overlay tint the view through this wall's mural now (0.20.0)? Then the glass view leaves its
- * Tint out there (keeping Frost and Ripple), or it would tint twice. Walls: Sight from the image while the eye shadow
- * runs; doors: the doors it draws this frame.
- */
+/** The glass view leaves its Tint out where the overlay already tints, or the view would tint twice. */
 export function tintsView(doc) {
   if (!deps || state.failed || !doc || !active()) return false;
   if (isDoor(doc)) return coveredIds().has(doc.id);
   return deps.muralFlags(doc)?.sight === "image";
 }
 
-/** What's on screen in world px, with a margin, snapped out to VIEW_SNAP; null when it can't be told. */
+/** The view in world px, with its margin; null when the canvas can't tell. */
 function viewBound() {
   const stage = canvas?.stage, screen = canvas?.app?.renderer?.screen, zoom = stage?.scale?.x;
   if (!(zoom > 0) || !screen?.width || !stage?.pivot) return null;
@@ -260,11 +172,7 @@ function viewBound() {
   return [x0, y0, x1 - x0, y1 - y0];
 }
 
-/**
- * What the eye shadow draws now: { rig, items, layout, key, pending } or null (nothing to draw). `bound` (world px):
- * the area to cover instead of the view (the fog's commit, 0.15.4). `pending`: murals it should draw whose image
- * isn't loaded yet.
- */
+/** `bound` (world px) replaces the view, for the fog's commit. `pending` counts murals whose image is still loading. */
 export function plan({ bound: over = null } = {}) {
   if (!deps || deps.enabled?.() === false) return null;
   const ers = eyeRigs();
@@ -300,8 +208,7 @@ export function plan({ bound: over = null } = {}) {
     if (!(x1 > x0 && y1 > y0)) return null;
     bound = [x0, y0, x1 - x0, y1 - y0];
   }
-  // 0.49.1 (the user: a gap between the outline and its soft edge): the outline's soft edge reaches past the shadow's
-  // own bounds by its blur; the mask grows by 3.5 sigma round them (on screen only), so it isn't cut at the rect's side.
+  // The outline's blur reaches past the footprints, and the mask's edge would cut it off.
   const fps = all.map(i => i.footprint);
   const padPx = over ? 0 : 3.5 * outlineBlurPx() / Math.max(1e-3, canvas.stage?.scale?.x ?? 1);
   if (padPx > 0 && !fps.includes(null)) {
@@ -311,12 +218,11 @@ export function plan({ bound: over = null } = {}) {
   }
   const layout = maskLayout(fps, bound, over ? EYE_MASK : screenMask());
   if (!layout) return null;
-  const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|b${Math.round(outlineBlur(layout) * 2) / 2}|n${newBuild() ? 1 : 0}`;   // 0.49.0: the outline's blur is drawn in
-  // rig, items: the first eye's and every eye's murals (for the probe, timing and callers that ask "anything?").
+  const key = `${layout.rect.join(",")}|t${layout.texel}|${sigs.join(";")}|b${Math.round(outlineBlur(layout) * 2) / 2}|n${newBuild() ? 1 : 0}`;
+  // `rig` is the first eye's; `items` holds every eye's.
   return { rig: ers[0].rig, items: all, eyes, layout, key, pending };
 }
 
-/** A cheap signature of an eye's line of sight (its vision's los polygon), so the mask redraws when it changes. */
 function losSig(er) {
   const pts = er.token?.vision?.los?.points;
   if (!pts?.length) return "none";
@@ -325,22 +231,15 @@ function losSig(er) {
   return `${pts.length}:${a}`;
 }
 
-/*
- * Several eyes (0.29.0): each eye's masks are painted on their own and its line of sight (its vision's los polygon)
- * drawn into a texture of its own (white where it reaches); then one pass takes, at each texel, the eye that sees
- * most among those whose los reaches it (its mask), and writes which eye that was; a second pass takes that eye's
- * overlay and glass share. Where no eye's los reaches, 1 (Foundry's own vision decides: it hides that anyway). One
- * eye: painted straight in, as before.
- * 0.35.0 (the user: with two tokens selected, no vision blocking at all): 0.29.0 wrote the los into the mask's
- * alpha with custom blend modes on a Graphics; Foundry's own batch renderer drew it as a plain fill, painting every
- * mask white (all seen). Now only plain drawing and shaders: the los on its own texture, at most 8 textures a pass.
- */
+// Several eyes: each paints its own mask and its line of sight, then PICK_FRAG takes, at each texel, the eye that sees most
+// among those whose line of sight reaches it, and TAKE_FRAG takes that eye's overlay and paint. Where none reaches, the
+// result is 1 and Foundry's own vision hides the texel.
 const COMBINE_VERT = `
 attribute vec2 aVertexPosition; attribute vec2 aUvs;
 uniform mat3 projectionMatrix; uniform mat3 translationMatrix;
 varying vec2 vUv;
 void main() { vUv = aUvs; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`;
-// Pass 1: uOut 0, the best mask; uOut 1, which eye (k + 1) / 4, 0 for none.
+// uOut 0 writes the best mask; uOut 1 writes which eye, (k + 1) / 4, or 0 for none.
 const PICK_FRAG = `
 precision mediump float;
 varying vec2 vUv;
@@ -353,15 +252,12 @@ ${[0, 1, 2, 3].map(k => `  if (uN > ${k}.5 && texture2D(uL${k}, vUv).r > 0.5) { 
   if (uOut > 0.5) gl_FragColor = vec4(vec3(who / 4.0), 1.0);
   else gl_FragColor = best < 0.0 ? vec4(1.0) : vec4(vec3(val.r), 1.0);
 }`;
-// 0.59.0 (the user: two tokens, the view still through the last one's mural): where both eyes see a texel, the one
-// that sees it clearest wins, not the first: each mask carries its overlay's clearest channel in green (CLARITY_FRAG),
-// the pick scores seen + half that. (The old build's masks are grey, green = red: the same order as before.)
+// Green carries the overlay's brightest channel, so PICK_FRAG breaks a tie between two eyes for the one that sees clearest.
 const CLARITY_FRAG = `
 precision mediump float;
 varying vec2 vUv;
 uniform sampler2D uM; uniform sampler2D uO;
 void main() { float v = texture2D(uM, vUv).r; vec3 o = texture2D(uO, vUv).rgb; gl_FragColor = vec4(v, max(o.r, max(o.g, o.b)), v, 1.0); }`;
-// Pass 2: the chosen eye's value (overlay or glass share), 1 where none.
 const TAKE_FRAG = `
 precision mediump float;
 varying vec2 vUv;
@@ -374,7 +270,7 @@ ${[0, 1, 2, 3].map(k => `  if (who == ${k + 1}.0) val = texture2D(uV${k}, vUv);`
   gl_FragColor = vec4(val.rgb, 1.0);
 }`;
 
-const eyePool = [];   // [{ m, o, g, l }] render textures per eye
+const eyePool = [];   // render textures by name, one set per eye
 const combine = { pick: null, take: null, los: null, pickRt: null, clarity: null };
 
 function poolRt(i, k, layout) {
@@ -385,7 +281,7 @@ function poolRt(i, k, layout) {
   return rt;
 }
 
-/** An eye's line of sight into `rt`: white where its vision's los polygon reaches, black elsewhere (none known: everywhere). */
+/** White where the vision's los polygon reaches; all white with no polygon. */
 function losInto(rt, er, layout, renderer) {
   const g = (combine.los ??= new PIXI.Graphics());
   const [x, y, w, h] = layout.rect, sx = layout.tw / w, sy = layout.th / h;
@@ -412,7 +308,6 @@ function drawQuad(mesh, target, layout, renderer) {
   renderer.render(mesh, { renderTexture: target, clear: true });
 }
 
-/** Pass 1 into `target` (the best mask) and the pick texture (which eye). */
 function pickInto(target, masks, los, layout, renderer) {
   if (!combine.pick || combine.pick.destroyed) combine.pick = quad(PICK_FRAG, { uN: 0, uOut: 0 });
   const u = combine.pick.shader.uniforms;
@@ -426,7 +321,6 @@ function pickInto(target, masks, los, layout, renderer) {
   drawQuad(combine.pick, combine.pickRt, layout, renderer);
 }
 
-/** Pass 2: the picked eye's `values` (overlays or glass shares) into `target`. */
 function takeInto(target, values, layout, renderer) {
   if (!combine.take || combine.take.destroyed) combine.take = quad(TAKE_FRAG, {});
   const u = combine.take.shader.uniforms;
@@ -435,17 +329,8 @@ function takeInto(target, values, layout, renderer) {
   drawQuad(combine.take, target, layout, renderer);
 }
 
-/**
- * Paint what the plan asks into `out` ({ rt, ort?, prt? }): one eye straight in; several, each on its own and then
- * combined (above).
- */
-/*
- * 0.49.0 (the user: the mural's outline needs Foundry's soft edge, to meet a plain wall's, but the alpha inside it
- * (between the lead and the panes) came out eroded and blurred): the soft edge on the outline only. The mask is drawn
- * twice: as the image has it (A, sharp) and as if the mural were solid (B, its outline alone); B's hidden share is
- * blurred (0.49.1: our own Gaussian, below); the mask hides A × blurred B. Deep inside the outline, B hides all: A as it is,
- * sharp; at the outline, soft as a plain wall's; outside, nothing.
- */
+// The mural's outline is soft, to meet a plain wall's edge, and the holes inside it stay sharp. uA is the mask as the image
+// has it, uS the mask as if the mural were solid, uB the blurred hidden share of uS. Hidden = uB less what the image opens (uS − uA).
 const SOFT_FRAG = `
 precision mediump float;
 varying vec2 vUv;
@@ -453,23 +338,13 @@ uniform sampler2D uA; uniform sampler2D uS; uniform sampler2D uB;
 void main() {
   vec4 a = texture2D(uA, vUv), s = texture2D(uS, vUv);
   float hA = a.a * (1.0 - a.r), hS = s.a * (1.0 - s.r), hB = texture2D(uB, vUv).r;
-  // The blurred outline, less what the image lets be seen inside it (sharp): its soft edge reaches out past the
-  // wall as Foundry's does, and the holes inside keep their own edges.
   float v = 1.0 - clamp(hB - (hS - hA), 0.0, 1.0);
   gl_FragColor = vec4(v, v, v, 1.0);
 }`;
-/** The items as if each mural were solid where it stands (its outline): alpha 1 everywhere, Fill solid. */
 const solidItems = items => items.map(it => ({ ...it, mural: { ...it.mural, look: { ...(it.mural?.look ?? {}), alphaLift: 1, alphaGain: 1, alphaInvert: false, alphaGamma: 1, sightDensity: 1, fillOpacity: 1 } } }));
 const soft = { gauss: null, mesh: null, decode: null, solid: null, paint: null };
 
-/*
- * 0.49.1 (the user's look at 0.49.0: the lead's core no longer black, a gap between the outline and its soft edge,
- * the dark glow round the panes only a little less): Foundry's blur filter, drawn into a texture of our own, didn't
- * give the plain blur this needs. Our own instead: a Gaussian, two passes (across, then down), of what the solid
- * mural hides, as wide as the filter the eye shadow had on screen (0.43.0's half share of Foundry's strength, which
- * the user found right round the wall): PIXI's blur of strength s in p passes spreads by sigma s * sqrt(1.056 / p).
- */
-/** 0.50.0: the light's mask as the light shader reads it (mural-render.js injectMural): colour ÷ alpha, darkness 1. */
+// The light's mask as the light shader reads it (mural-render.js injectMural): colour ÷ alpha.
 const LIGHT_DECODE_FRAG = `
 precision mediump float;
 varying vec2 vUv;
@@ -479,7 +354,7 @@ void main() {
   vec3 t = m.a > 1e-4 ? clamp(m.rgb / m.a, 0.0, 1.0) : vec3(0.0);
   gl_FragColor = vec4(t, 1.0);
 }`;
-/** 0.77.0: the paint pass decoded: what it "stopped" (1 − t) is the paint, added to the view. */
+// In the paint pass, what the mural stops (1 − t) is its paint.
 const PAINT_DECODE_FRAG = `
 precision mediump float;
 varying vec2 vUv;
@@ -489,9 +364,9 @@ void main() {
   vec3 t = m.a > 1e-4 ? clamp(m.rgb / m.a, 0.0, 1.0) : vec3(1.0);
   gl_FragColor = vec4(vec3(1.0) - t, 1.0);
 }`;
-/** 0.51.0: what passes below this (0–1) is solid: hidden. Lead and Fill at 1 pass 0; the glass lab's densest pane 0.15. */
+/** Sight hides a texel that passes less than this share. */
 export const SOLID_CUT = 0.05;
-/** 0.60.0: what a token needs to see to be seen: the rebuild's solid cut, else SIGHT's Limited (the old build). */
+/** The share a token must pass to be seen: the cut of the build in use. */
 const seenCut = () => newBuild() ? SOLID_CUT : SIGHT.limited;
 const SOLID_FRAG = `
 precision mediump float;
@@ -503,7 +378,7 @@ void main() {
   float v = smoothstep(${(SOLID_CUT - 0.02).toFixed(3)}, ${(SOLID_CUT + 0.02).toFixed(3)}, max(t.r, max(t.g, t.b)));
   gl_FragColor = vec4(v, v, v, 1.0);
 }`;
-/** The rebuild (0.50.0 on): the client setting "Sight shadow" (new / current); the new one unless set to current. */
+/** The client setting "Sight shadow": the rebuild unless set to "current", the old build. */
 export function newBuild() {
   try { return deps?.build?.() !== "current"; } catch { return true; }
 }
@@ -525,12 +400,11 @@ void main() {
   gl_FragColor = vec4(h, h, h, 1.0);
 }`;
 
-/** The soft outline (above) into `target`, from the sharp mask `a` and the solid one `b`; sigma in texels. */
+/** `sigma` is in texels. */
 function softOutline(target, a, b, layout, renderer, sigma) {
   const gx = poolRt(0, "gx", layout), bh = poolRt(0, "bh", layout);
   if (!soft.gauss || soft.gauss.destroyed) soft.gauss = quad(GAUSS_FRAG, { uT: b, uStep: new Float32Array([0, 0]), uSigma: 1, uFirst: 1 });
-  // At most GAUSS_TAPS taps a side over 3 sigma: a tap a texel while it fits, wider apart past that (in sigma's units,
-  // so the weights stay a Gaussian).
+  // The taps reach 3 sigma: one a texel while they fit, wider apart past that, with sigma in tap units.
   const stepPx = Math.max(1, 3 * sigma / GAUSS_TAPS), sg = sigma / stepPx;
   const u = soft.gauss.shader.uniforms;
   u.uSigma = sg;
@@ -545,13 +419,12 @@ function softOutline(target, a, b, layout, renderer, sigma) {
   drawQuad(soft.mesh, target, layout, renderer);
 }
 
-/** The outline's blur as a Gaussian's sigma in screen px (0.49.1, above), or 0 without Foundry's blur. */
+/** The outline blur's sigma in screen px; 0 while Foundry's blur is off. */
 function outlineBlurPx() {
   const B = canvas?.blur;
   if (!B?.enabled || !(Number(B.strength) > 0)) return 0;
-  // 0.55.0, the rebuild: as wide as Foundry's own blur on its vision mask (its AlphaBlurFilter: blur in screen px,
-  // spread over canvas.blur.passes passes of a 7-tap kernel, sigma blur × sqrt(1.076 / passes)), so the mural's
-  // outline meets a plain wall's edge. Without that filter, Foundry's strength at the zoom.
+  // As wide as Foundry's AlphaBlurFilter on its vision mask, so the outline meets a plain wall's edge. That filter's blur is
+  // in screen px, and its 7-tap kernel over p passes spreads by sigma blur × sqrt(1.076 / p).
   if (newBuild()) {
     const f = (canvas.masks?.vision?.filters ?? []).find(x => Number(x?.blur) > 0);
     const px = f ? Number(f.blur) : Number(B.strength) * (canvas.stage?.scale?.x ?? 1);
@@ -560,26 +433,17 @@ function outlineBlurPx() {
   const passes = Math.max(1, Number(B.passes) || 2);
   return Number(B.strength) * EYE_BLUR_SHARE * Math.sqrt(1.056 / passes);
 }
-/** The same in the mask's texels. */
+/** The same sigma in the mask's texels. */
 const outlineBlur = layout => outlineBlurPx() / Math.max(1e-3, layout.texel * (canvas.stage?.scale?.x ?? 1));
 
-/** The rebuild (0.50.0–0.57.0, steps 1–4) for one eye: its overlay into `ort` (if any) and its mask into `rt`;
- *  pool slot `n` (0.58.0: one per eye, several eyes combined after). */
+/** One eye in the rebuild. `n` is the eye's slot in the texture pool. */
 function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0, prt = null) {
-  // 0.50.0, the rebuild, step 1 (the user, 12-15: "an eye shadow that is exactly the same as a light shadow (bulb
-  // size 0.0)"): the light's own drawing from the eyes, a point bulb, decoded as the light shader decodes it
-  // (colour ÷ alpha), multiplies the view.
   const it = items.map(i => ({ ...i, eyeSize: 0 }));
-  // Step 2 (0.51.0): hidden only where the mural is solid: the same drawing with the colour taken out (0.75.0: Gain 0,
-  // Lift 0: black, so no tint (0.76.0) and what passes is 1 − density, Fill and Thickness as the light has them), cut
-  // sharply at SOLID_CUT. Lead and a solid Fill hide; every pane, however dense or dark, is seen.
+  // Black and untinted, so what passes is 1 − density: a dense or dark pane is still seen, and only a solid part is cut.
   const pl = poolRt(n, "pl", layout);
   const plain = it.map(i => ({ ...i, mural: { ...i.mural, look: { ...(i.mural?.look ?? {}), colourGain: 0, colourGamma: 1, colourLift: 0, colourInvert: false, saturation: 1, tint: "#ffffff" } } }));
   P.paint(pl, layout, rig, plain, { ...o, grey: false, eyeSize: 0, lightSamples: 1, sharp: true });
-  // 0.77.0 (the user: sight as a painted sheet): what's behind the mural shows through by 1 − density, uncoloured
-  // (the overlay: the plain drawing, decoded), and the mural's own colour is painted over it by its density (the paint
-  // pass, added after). Lift 1 an all-white sheet; Sight tint how much paint (0: only darker). Was (0.50.0): the
-  // light's drawing from the eyes, multiplied in.
+  // The view behind shows through by 1 − density, uncoloured; the paint pass adds the mural's own colour by its density.
   if (ort) {
     if (!soft.decode || soft.decode.destroyed) soft.decode = quad(LIGHT_DECODE_FRAG, {});
     soft.decode.shader.uniforms.uL = pl;
@@ -593,11 +457,7 @@ function newEyeInto(P, o, rig, items, rt, ort, layout, renderer, fogOnly, n = 0,
     drawQuad(soft.paint, prt, layout, renderer);
   }
   if (!soft.solid || soft.solid.destroyed) soft.solid = quad(SOLID_FRAG, {});
-  // Step 3 (0.55.0): the soft edge on the mural's outline only, as wide as Foundry's own on its walls (its blur
-  // on the vision mask, which no longer touches ours since 0.54.0): the same cut drawn for the mural as if solid
-  // (its outline), blurred, less what the image lets be seen inside it, sharp (0.49.1's softOutline).
-  // Step 4 (0.57.0): the fog records the same cut, sharp (Foundry softens what it records itself): seen through
-  // every pane, not behind the lead or a solid Fill.
+  // The fog's mask stays sharp: Foundry softens what it records.
   const sig = debugFlags.soft !== false && !fogOnly ? outlineBlur(layout) : 0;
   if (sig > 0) {
     const A = poolRt(n, "sa", layout), Bs = poolRt(n, "sb", layout), pl2 = poolRt(n, "pl2", layout);
@@ -620,7 +480,6 @@ function paintEyes(p, layout, ss, out, renderer) {
   out.softDone = false;
   out.paintDone = false;
   if ((out.soft || out.fog) && newBuild()) {
-    // 0.58.0: several eyes too: each eye's own drawing, then the one that sees most (pickInto, takeInto), as before.
     if (p.eyes.length === 1) newEyeInto(P, o, p.rig, p.eyes[0].items, out.rt, out.ort ?? null, layout, renderer, !!out.fog, 0, out.prt ?? null);
     else {
       const M = [], L = [], O = [], A = [];
@@ -636,10 +495,10 @@ function paintEyes(p, layout, ss, out, renderer) {
       });
       pickInto(out.rt, M, L, layout, renderer);
       if (out.ort) takeInto(out.ort, O, layout, renderer);
-      if (out.prt && A.length) takeInto(out.prt, A, layout, renderer);   // 0.77.0: the same eye's paint
+      if (out.prt && A.length) takeInto(out.prt, A, layout, renderer);
     }
     out.paintDone = !!out.prt;
-    out.softDone = true;   // multiplied in unfiltered: its soft outline drawn in already
+    out.softDone = true;   // the outline is soft already, so the sprite needs no filter
     return;
   }
   if (p.eyes.length === 1) {
@@ -672,15 +531,15 @@ function paintEyes(p, layout, ss, out, renderer) {
   if (out.ort) takeInto(out.ort, O, layout, renderer);
 }
 
-/** Bring the eye shadow up to date (each frame, before the canvas renders; cheap when nothing changed). */
+/** Runs each frame; it redraws only when the plan's key changes. */
 export function update() {
   try {
-    // Running or not decides whether murals' flat sight pieces stand (mural-sight.js): tell it when that changes.
+    // mural-sight.js puts its flat pieces back when the eye shadow stops.
     const tu = timing.on ? performance.now() : 0;
     const act = active();
     if (act !== state.active) { state.active = act; try { deps.onActiveChange?.(act); } catch (err) { console.error(`${MODULE_ID} | eye shadow`, err); } }
     let p = act ? plan() : null;
-    if (p && !p.items) p = null;   // only images still loading
+    if (p && !p.items) p = null;   // images still loading
     if (timing.on) timing.plan.push(performance.now() - tu);
     const mask = visionMask();
     if (!p || !mask) {
@@ -690,7 +549,7 @@ export function update() {
       return off();
     }
     let redraw = p.key !== state.key || !state.rt || state.rt.destroyed;
-    // The probe: a redraw every frame (or `every` ms), as a moving door's pieces would ask.
+    // The timing probe redraws every frame, or every `every` ms.
     if (timing.on && timing.force) { const now = performance.now(); if (!timing.every || now - timing.last >= timing.every - 1) { redraw = true; timing.last = now; } }
     if (redraw) {
       const { layout } = p, renderer = canvas.app.renderer;
@@ -701,21 +560,17 @@ export function update() {
       else if (state.rt.width !== layout.tw || state.rt.height !== layout.th) state.rt.resize(layout.tw, layout.th);
       state.painter ??= new MuralPainter(renderer);
       const prev = renderer.renderTexture?.current ?? null;
-      // Four samples a texel (0.15.15) only where a texel is coarser than a screen px (the GPU's limit reached): at one
-      // screen px a texel's staircase is too fine to see, and four samples there would cost four times (0.15.16).
+      // Four samples a texel only where a texel is coarser than a screen px, at the GPU's size limit.
       const ss = layout.texel * (canvas.stage?.scale?.x ?? 1) > 1.01;
-      // 0.20.0: the overlay, over the same rect (same layout and samples, so its edges meet the mask's).
       if (!state.ort || state.ort.destroyed) state.ort = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
       else if (state.ort.width !== layout.tw || state.ort.height !== layout.th) state.ort.resize(layout.tw, layout.th);
-      // 0.77.0: the paint, over the same rect (the rebuild only; the old build leaves it unpainted).
       if (!state.prt || state.prt.destroyed) state.prt = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th, resolution: 1 });
       else if (state.prt.width !== layout.tw || state.prt.height !== layout.th) state.prt.resize(layout.tw, layout.th);
       try {
-        // 0.29.0: every eye's (paintEyes).
         const out = { rt: state.rt, ort: state.ort, prt: state.prt, soft: true };
         paintEyes(p, layout, ss, out, renderer);
-        state.paintOn = out.paintDone;   // 0.77.0
-        state.softDone = out.softDone;   // 0.49.0: the outline already soft (no blur on the sprite)
+        state.paintOn = out.paintDone;
+        state.softDone = out.softDone;
       }
       finally { try { renderer.renderTexture.bind(prev && !prev.destroyed ? prev : null); } catch { renderer.renderTexture.bind(null); } }
       if (gl) gl.finish();
@@ -738,18 +593,12 @@ export function update() {
   }
 }
 
-/* -------------------------------------------- */
-/*  Image bars: Slow Doors' doors (0.15.5)      */
-/* -------------------------------------------- */
-
-/** The doors the eye shadow drew this frame, and whose eyes it drew them from. */
 const doors = { ids: new Set(), viewer: null, announced: new Set() };
 
-/** What's covered changed (doors in or out, or another token's eyes): Slow Doors refreshes perception. */
+/** Fires doorSightChanged for each door whose cover changed; Slow Doors refreshes perception on it. */
 function setDoors(ids, viewer) {
   const next = new Set(ids ?? []), was = doors.ids;
   const changed = new Set();
-  // 0.29.0: `viewer` is the eyes' tokens (a list): the same eyes if the same tokens, in order.
   const idsOf = v => (Array.isArray(v) ? v : v ? [v] : []).map(t => t?.document?.id ?? t?.id ?? "").join(",");
   const sameViewer = idsOf(doors.viewer) === idsOf(viewer);
   for (const id of next) if (!was.has(id) || !sameViewer) changed.add(id);
@@ -763,10 +612,8 @@ function setDoors(ids, viewer) {
     try { Hooks.callAll("penumbraWallMurals.doorSightChanged", doc); } catch (err) { console.error(`${MODULE_ID} | doorSightChanged hook`, err); }
     if (next.has(id) && !doors.announced.has(id)) { doors.announced.add(id); fresh.push(doc); }
   }
-  // 0.21.0 (the user: after a reload a mural door blocked the whole view until it was opened or a value changed):
-  // the first time a door comes under the eye shadow after the canvas is drawn, tell the other modules what a value
-  // change tells them (deps.doorsCovered: glassChanged / doorLightChanged, so Slow Doors reads the door again) and
-  // ask for one vision refresh. Once per door per canvas; later changes are doorSightChanged's as before.
+  // A door's first cover after the canvas is drawn also needs what a changed value sends: until Slow Doors reads the door
+  // again, it blocks the whole view after a reload.
   if (fresh.length) {
     stats.doorsAnnounced += fresh.length;
     try { deps.doorsCovered?.(fresh); } catch (err) { console.error(`${MODULE_ID} | doorsCovered`, err); }
@@ -774,7 +621,6 @@ function setDoors(ids, viewer) {
   }
 }
 
-/** A sight sweep's source (a Token, its vision source, its document) as a TokenDocument, or null. */
 function tokenDocOf(v) {
   if (!v) return null;
   if (v.documentName === "Token") return v;
@@ -783,50 +629,35 @@ function tokenDocOf(v) {
   return null;
 }
 
-/**
- * For Slow Doors (1.47.20): is the eye shadow drawing this door now, from this viewer's eyes? True only for the
- * token the eye shadow is drawn from (another vision source on this client keeps Slow Doors' flat bars), while the
- * setting is on, there's a vision mask, the door's image is loaded and its pieces were in this frame's eye shadow.
- * Cheap (a Set lookup); never keep the answer.
- */
+/** For Slow Doors: true only for a token the eye shadow draws from. Callers must ask each time and never keep the answer. */
 export function coversDoorSight(wall, viewer) {
   const id = typeof wall === "string" ? wall : wall?.document?.id ?? wall?.id;
   if (!id || !viewer || !deps || state.failed || !active()) return false;
-  // 0.29.0: any of the eyes' tokens (each has its own eye shadow in the mask).
   if (!eyeTokens().some(t => sameToken(viewer, t))) return false;
   return coveredNow(id);
 }
 
-/**
- * Is this door in the eye shadow as it will be drawn for this frame (0.15.8)? Worked out when asked, from the door's
- * murals as they stand now, not from a list filled by the last update (Slow Doors' probe: read between updates, the
- * answer flickered while a door opened). The frame's drawing follows them: update() runs again just before the
- * canvas renders (prerender), after every edge change of the frame.
- */
+/** Read from the murals as they stand: the last update's list is stale while a door opens, and the answer flickers. */
 function coveredNow(id) {
   for (const { e, src } of sightMurals()) {
-    // 0.15.14 (the user: with the door open its lintel's shadow was darker and crisp, shut lighter and soft): the
-    // wall round the doorway counts too. Open, the leaf gone, murals still draws the lintel, so the answer stays
-    // true and EWH (0.5.2) leaves Slow Doors' lintel edges to it, instead of stacking its own strip on ours.
+    // The wall round the doorway counts too: an open door has no leaf, but its lintel still casts, and Slow Doors must not
+    // stack its own lintel edge on ours.
     if (!isDoor(e.doc) || (e.wall ?? e.doc?.id) !== id) continue;
     if (deps.imageFor(src, EYE_IMAGE)?.texture) return piecesMapped(e.doc);
   }
   return false;
 }
 
-/** The tokens the eye shadow is drawn from now (0.29.0: several). */
 function eyeTokens() {
   return eyeRigs().map(er => er.token).filter(Boolean);
 }
 
-/** Every door coveredNow says yes to (for doorSightChanged). */
 function coveredIds() {
   const out = new Set();
   for (const { e, src } of sightMurals()) if (isDoor(e.doc) && deps.imageFor(src, EYE_IMAGE)?.texture && piecesMapped(e.doc)) out.add(e.wall ?? e.doc?.id);
   return out;
 }
 
-/** The eyes' token itself, its vision source (.object) or its document; else the same token by id. */
 function sameToken(viewer, t) {
   const d = t.document ?? null;
   if (viewer === t || viewer.object === t || (d && (viewer === d || viewer.document === d || viewer.object?.document === d))) return true;
@@ -834,11 +665,7 @@ function sameToken(viewer, t) {
   return !!a && d?.id != null && a.id === d.id;
 }
 
-/**
- * Foundry's vision mask, hooked (0.15.9): whenever Foundry renders it (in the frame's render or on its own during a
- * vision refresh), our sprite is in it, last and showing. No drawing here (the eye shadow is drawn before: on the
- * ticker, on edgesChanged and on prerender); this only makes sure a rebuild of the mask's children can't leave it out.
- */
+/** Foundry can rebuild the mask's children at any render, so the hook puts our sprite back as the last child. */
 function hookMask() {
   const mask = visionMask();
   if (!mask || mask._pwmHooked || typeof mask.render !== "function") return;
@@ -853,11 +680,8 @@ function hookMask() {
         if (sp.parent !== this || this.children[this.children.length - 1] !== sp) { this.addChild(sp); stats.reattached++; }
         sp.visible = debugFlags.mask !== false;
         probe.maskWithSprite++;
-        // 0.54.0 (found live in the user's Foundry: CanvasVisionMask carries Foundry's AlphaBlurFilter on the whole
-        // container, so our sprite, a child, was blurred with Foundry's sight: the lead's grey core, the dark glow
-        // round the panes and the hole, the soft rims): with the rebuild, the sprite sits out Foundry's filtered pass
-        // (renderable off: its transform still kept up to date as a child) and is drawn into the mask's texture
-        // straight after, unfiltered, the renderer's target put back as it was.
+        // Foundry's AlphaBlurFilter covers the whole vision mask and would blur our sharp edges. The sprite sits out the filtered
+        // pass (renderable off keeps its transform current), then draws into the mask's texture unfiltered.
         if (newBuild() && sp.visible && this.renderable && (this.autoRender || this.renderDirty) && this.renderTexture) { sp.renderable = false; after = sp; }
       }
     } catch (err) { stats.error = String(err); }
@@ -879,13 +703,8 @@ function hookMask() {
   };
 }
 
-/* -------------------------------------------- */
-/*  A probe for moving doors (0.15.9)           */
-/* -------------------------------------------- */
-
 const probe = { on: false, id: null, rows: [], last: "", t0: 0, maskRenders: 0, maskWithSprite: 0, draws: 0 };
 
-/** One frame of the probe, just before the canvas renders: kept only when something in it changed. */
 function probeRow() {
   const id = probe.id, doc = canvas?.scene?.walls?.get?.(id);
   let got = null;
@@ -894,7 +713,7 @@ function probeRow() {
   const r = v => Math.round(v);
   const row = {
     sd: got ? { state: got.state, open: Math.round((Number(got.open) || 0) * 100) / 100, live: !!got.live, doorway: got.doorway ?? null, pieces: (got.pieces ?? []).map(q => [...(q.segment ?? []).map(r), ...(q.u ?? []), q.bottom ?? null, q.top ?? null]) } : null,
-    // Each drawn piece: a, b, u0, u1, its bottom and top (ft), and "solid" for the wall round the doorway (0.15.10).
+    // a, b, u0, u1, bottom and top (scene units), and "solid" for the wall round the doorway.
     drawn: leaves.map(m => [r(m.ax), r(m.ay), r(m.bx), r(m.by), Math.round(m.u0 * 100) / 100, Math.round(m.u1 * 100) / 100, Math.round(m.bottom / deps.pxPerUnit() * 10) / 10, Math.round(m.top / deps.pxPerUnit() * 10) / 10, ...(m.solid ? ["solid"] : [])]),
     eye: (() => { const e = eyeRig(); return e ? [r(e.eye.x), r(e.eye.y), Math.round(e.eye.z / deps.pxPerUnit() * 10) / 10, Math.round(e.rig.floor / deps.pxPerUnit() * 10) / 10] : null; })(),
     current: !!p?.key && p.key === state.key,
@@ -910,11 +729,7 @@ function probeRow() {
   probe.rows.push({ ms: Math.round(performance.now() - probe.t0), ...row });
 }
 
-/**
- * Probe a door while it moves (0.15.9, for Slow Doors): each frame just before the render, what Slow Doors' doorPieces
- * says, the leaves the eye shadow drew, whether that drawing is current, coversDoorSight, whether our sprite is in
- * Foundry's vision mask, and how often Foundry rendered that mask (and with our sprite in it). Rows only on change.
- */
+/** Logs a door while it moves, one row per change: Slow Doors' pieces, the leaves drawn, the cover and the mask's renders. */
 export async function probeDoor(wallId, { seconds = 6 } = {}) {
   Object.assign(probe, { on: true, id: wallId, rows: [], last: "", t0: performance.now(), maskRenders: 0, maskWithSprite: 0, draws: stats.draws });
   hookMask();
@@ -925,7 +740,6 @@ export async function probeDoor(wallId, { seconds = 6 } = {}) {
   return out;
 }
 
-/** The mask's sprite, the last thing drawn in Foundry's vision mask, over its rect in the world. */
 function attach(mask) {
   const renderer = canvas.app.renderer;
   if (!state.sprite || state.sprite.destroyed) {
@@ -937,31 +751,20 @@ function attach(mask) {
   if (sp.texture !== state.rt) sp.texture = state.rt;
   sp.position.set(x, y);
   sp.width = w; sp.height = h;
-  // Foundry's own vision blur on it too (0.15.18), else multiplied in as it is.
   const f = state.softDone || debugFlags.soft === false ? null : eyeFilters(renderer);
   sp.filters = f;
   sp.blendMode = f ? PIXI.BLEND_MODES.NORMAL : multiplyBlend(renderer);
   sp.visible = debugFlags.mask !== false;
-  // Last child: Foundry may add or rebuild its own after ours.
   if (sp.parent !== mask || mask.children[mask.children.length - 1] !== sp) { mask.addChild(sp); stats.attached++; if ("renderDirty" in mask) mask.renderDirty = true; }
   attachOverlay(renderer);
   state.on = true;
 }
 
-/*
- * The overlay (0.20.0, the user: "there should be more levels of transparency"; "it should be irrelevant to the light in
- * the scene since it is sight"). Foundry's vision mask is read by its lighting and by its fog, so a grey in it was no
- * share of the view: a pane letting a third by came out near black, and darker the darker the scene. Foundry's mask
- * now gets only seen or not (the Limited cut); this sprite multiplies the finished picture, beyond the murals, by what
- * each pane lets by in its colour (step 2: the view through stained glass is tinted pane by pane), and is 1 where the
- * mask hides (Foundry's fog shows there as it would). 0.21.0: the environment group's last child (under the fog and the
- * interface: walls, doors, borders, rulers stay as they are); before, above the canvas groups, below the interface.
- */
+// The overlay multiplies the finished picture. Foundry's lighting and fog also read its vision mask, so a grey there would
+// darken more than its share; the mask gets only seen or hidden.
 function overlayPlace() {
-  // 0.21.0 (the user, v14: the overlay tinted wall lines, doors, drawings and icons, and a wedge past the window's
-  // end): the last thing in Foundry's environment group (the map, tokens and lighting), so under its fog and its
-  // interface. Foundry's own sight then hides what plain walls hide, whatever the overlay holds there (it can't see
-  // them: the wedge was the dark behind the next wall, tinted), and explored fog is no longer dimmed by it.
+  // Last in the environment group: under Foundry's fog and interface, so walls, doors and drawings stay untinted and Foundry's
+  // sight hides whatever the overlay holds behind plain walls.
   const env = canvas?.environment;
   if (Array.isArray(env?.children) && typeof env.addChildAt === "function") return { parent: env, at: env.children.length, z: env.sortableChildren ? 1e9 : null, last: true };
   const iface = canvas?.interface, parent = iface?.parent ?? canvas?.stage;
@@ -973,11 +776,7 @@ function overlayPlace() {
   return { parent, at, z: Number.isFinite(iface?.zIndex) ? iface.zIndex - 1e-3 : null, last: false };
 }
 
-/*
- * 0.56.0 (the user: tell our shadow apart from the edge of Foundry's vision and the fog): `api.eyeDebug({ pink: true })`
- * lays what our mask hides in pink over everything (above the fog, under the interface's buttons), so whatever is
- * dark without pink is Foundry's (its walls, its vision's edge, its fog), and pink is ours.
- */
+// api.eyeDebug({ pink: true }) lays what our mask hides in pink over everything; dark without pink is Foundry's.
 const PINK_FRAG = `
 varying vec2 vTextureCoord;
 uniform sampler2D uSampler;
@@ -998,10 +797,7 @@ function attachPink() {
   if (sp.parent !== parent) parent.addChildAt(sp, 0);
 }
 
-/**
- * 0.77.0: the paint sprite, added (ADD) right after the overlay: the view = what's behind × the overlay + the paint.
- * In the same place, so Foundry's fog and interface come after it as after the overlay.
- */
+/** Added right after the overlay: view × overlay + paint. */
 function attachPaintSprite() {
   const on = !!state.paintOn && state.prt && !state.prt.destroyed && debugFlags.overlay !== false && debugFlags.paint !== false;
   if (!on) { if (state.paint && !state.paint.destroyed) state.paint.visible = false; return; }
@@ -1049,10 +845,9 @@ function attachOverlayOnly(renderer) {
   const place = overlayPlace();
   if (!place) return;
   const { parent, z } = place;
-  if (z !== null) o.zIndex = z;   // a parent sorting by zIndex: last in the environment, else just under the interface
+  if (z !== null) o.zIndex = z;
   if (place.last) {
-    // The environment's last child: reinsert only when something came after it.
-    // (0.77.0: the paint sprite may follow it.)
+    // The paint sprite may follow the overlay.
     const kids = parent.children, n = kids.length;
     if (o.parent !== parent || !(kids[n - 1] === o || (kids[n - 1] === state.paint && kids[n - 2] === o))) {
       if (o.parent) o.parent.removeChild(o);
@@ -1061,7 +856,6 @@ function attachOverlayOnly(renderer) {
     }
     return;
   }
-  // Right before the interface (or the transition overlay): reinsert only when it isn't there already.
   const before = parent.children[place.at] ?? null;
   const i = o.parent === parent ? parent.getChildIndex(o) : -1;
   const next = parent.children[i + 1];
@@ -1073,22 +867,16 @@ function attachOverlayOnly(renderer) {
   }
 }
 
-/*
- * Foundry's vision blur (0.15.18, the user: "a visible transition point" where a mural's eye shadow runs on from
- * Foundry's own sight edge, at any zoom). Foundry softens its vision shapes with canvas.blur's filter before they
- * reach its vision mask; our sprite, added to that mask afterwards, wasn't: crisp beside soft, the dark reaching a
- * blur's width further. Now it's blurred by the same filter (canvas.createBlurFilter, which Foundry keeps at its
- * strength as the zoom changes). Blurred as what it hides (1 − seen), so the filter's transparent padding hides
- * nothing; the last pass then darkens the mask by it: mask × (1 − hidden).
- */
+// Foundry's vision blur for the old build with several eyes. The sprite is blurred as what it hides (1 − seen), so the
+// filter's transparent padding hides nothing, and the last pass takes that out of the mask.
 const INVERT_FRAG = `
 varying vec2 vTextureCoord;
 uniform sampler2D uSampler;
 void main() { vec4 c = texture2D(uSampler, vTextureCoord); float h = c.a * (1.0 - c.r); gl_FragColor = vec4(h, h, h, h); }`;
-const blurState = { invert: null, blur: null, out: null, strength: null, full: null };
-/** 0.43.0: the share of Foundry's vision blur the eye mask takes. */
+const blurState = { invert: null, blur: null, out: null };
+/** The share of Foundry's vision blur the old build takes. */
 export const EYE_BLUR_SHARE = 0.5;
-/** 0.55.0: the rebuild's outline blur × this (1: Foundry's own width; tuned against a plain wall's edge live). */
+/** The rebuild's outline blur as a multiple of Foundry's own. */
 export const EYE_OUTLINE_MATCH = 1;
 
 function eyeFilters(renderer) {
@@ -1096,12 +884,9 @@ function eyeFilters(renderer) {
   if (!B?.enabled || typeof canvas.createBlurFilter !== "function" || !(Number(B.strength) > 0)) return null;
   try {
     blurState.invert ??= new PIXI.Filter(undefined, INVERT_FRAG);
-    // 0.43.0 (the user: a dark glow inside each pane's patch, and in fog the panes grey inside a dark outline): a
-    // pane's patch is small, and the soft edge, drawn over unexplored black, rings each one. Half Foundry's blur:
-    // still no hard step where it meets Foundry's own sight edge (0.15.18), half the ring.
     if (!blurState.blur || blurState.blur.destroyed) blurState.blur = canvas.createBlurFilter(B.strength * EYE_BLUR_SHARE);
     if (!blurState.out) { blurState.out = new PIXI.Filter(); blurState.out.blendMode = hiddenBlend(renderer); }
-    // Foundry sets its blur filters back to its own strength as the zoom changes: ours, half of it, each time.
+    // Foundry resets its blur filters to its own strength as the zoom changes.
     const want = Number(B.strength) * EYE_BLUR_SHARE;
     if ("blur" in blurState.blur && blurState.blur.blur !== want) blurState.blur.blur = want;
     stats.blur = want;
@@ -1109,7 +894,7 @@ function eyeFilters(renderer) {
   } catch (err) { stats.error = String(err); return null; }
 }
 
-/** dst × (1 − src), colour and alpha alike: what a sprite hides, taken out of the mask. */
+/** dst × (1 − src), for colour and alpha. */
 function hiddenBlend(renderer) {
   if (renderer._penumbraMuralHidden != null) return renderer._penumbraMuralHidden;
   const gl = renderer.gl, id = 7275;
@@ -1122,7 +907,7 @@ function hiddenBlend(renderer) {
 
 function off() {
   if (state.overlay && !state.overlay.destroyed) state.overlay.visible = false;
-  if (state.paint && !state.paint.destroyed) state.paint.visible = false;   // 0.77.0
+  if (state.paint && !state.paint.destroyed) state.paint.visible = false;
   if (state.sprite && !state.sprite.destroyed && state.sprite.visible) {
     state.sprite.visible = false;
     const m = state.sprite.parent;
@@ -1132,38 +917,20 @@ function off() {
   state.key = null;
 }
 
-/* -------------------------------------------- */
-/*  Fog of war (0.15.3)                         */
-/* -------------------------------------------- */
-
-/*
- * The user (0.15.2): fog of war didn't follow the eye shadow. The eye shadow darkens Foundry's vision mask (what's
- * visible now), but fog exploration is committed from Foundry's own vision container (its sight shapes), and while
- * the eye shadow runs a mural wall has no flat pieces there: the floor the image hides was marked explored.
- * So while Foundry commits fog (FogManager#commit), the vision container gets the eye mask as its last child, and
- * a filter of its own so that mask darkens only the vision being committed, never what's already explored. The
- * mask scales colour and alpha alike (dst × g, below), so the vision lands on the exploration as
- * src + dst × (1 − src alpha): fog only ever gains what the eyes really saw. With no vision container, or a commit
- * that doesn't draw it, nothing changes (stats: fogCommits, fogApplied: commits that drew the mask).
- */
+// Foundry commits fog from its own vision container, where a mural wall has no flat pieces. For each commit the eye mask joins
+// that container as its last child, and a filter isolates the container so the mask scales only the vision being committed.
 const FOG_VERT = `
 attribute vec2 aVertexPosition; attribute vec2 aUvs;
 uniform mat3 projectionMatrix; uniform mat3 translationMatrix;
 varying vec2 vUv;
 void main() { vUv = aUvs; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`;
-// 0.15.11 (the user: a lintel at Fill Opacity 0.9 vanished from a raised token's view while a door moved): what fog
-// records is seen or not, by the same cut as a token (SIGHT.limited), not the eye shadow's share. A 10 % share added
-// up commit by commit (src + dst × (1 − src), 30 a second while a door moves) to fully explored within frames.
-/*
- * 0.42.0 grew the fog's seen patches by Foundry's softening (2–24 px); 0.43.0 (the user: then the lead's parts of the
- * fog came out blobby, half explored) took it out again: the outline was the live view's soft edge, not the fog's.
- */
+// Fog records seen or hidden: a partial share would add up over the commits until the floor counts as explored.
 const FOG_FRAG = `
 precision mediump float;
 varying vec2 vUv; uniform sampler2D uMask; uniform float uCut;
 void main() { float g = texture2D(uMask, vUv).r; gl_FragColor = vec4(smoothstep(uCut - 0.03, uCut + 0.03, g)); }`;
 
-/** A blend scaling everything drawn under it (colour and alpha) by the source's alpha. */
+/** dst × src alpha, for colour and alpha. */
 function scaleBlend(renderer) {
   if (renderer._penumbraMuralScale != null) return renderer._penumbraMuralScale;
   const gl = renderer.gl, id = 7274;
@@ -1176,19 +943,7 @@ function scaleBlend(renderer) {
 
 const fog = { node: null, filter: null, drawn: false, rt: null, layout: null, key: null };
 
-/**
- * The fog's own copy of the eye mask (0.15.4), over the whole vision being committed. The user saw dim (explored)
- * slices the image hid, and black slivers fanning out where it didn't: Foundry commits fog when vision changes,
- * which came before our ticker had moved the eye shadow (a frame behind the token; right after a fog reset or a
- * redraw, not drawn at all), and the on-screen mask covers only the view and a margin, while fog takes the whole
- * vision. So the commit draws its own mask, now, for the eyes as they are and over the vision's bounds.
- */
-/**
- * 0.73.0 (the user, choosing among the fog options: frosted glass past the Frost threshold explores nothing behind
- * it): for the fog only, where Frost × the texel's density is above the threshold (Frost hides tokens above), the
- * mural counts as solid, as Frost's look weighs it (0.72.0): a hole still explores, a dense pane not. Done with the
- * alpha grade: a Lift L such that density c = threshold ÷ Frost lands just past the solid cut (0.99: 1 % passes).
- */
+/** For the fog only: where Frost × density is above the threshold, the shader counts the texel as solid (uFogCut). */
 export function fogLook(m, thr) {
   const L = m?.look, f = Number(m?.frostSeen ?? L?.frost ?? 0);
   if (!L || !(thr < 1) || !(f > thr)) return m;
@@ -1211,7 +966,7 @@ function fogMask() {
   const s = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: 4000, height: 4000 };
   bound ??= [s.x, s.y, s.width, s.height];
   const p0 = plan({ bound });
-  if (!p0?.items) return p0;   // null, or only images still loading ({ pending })
+  if (!p0?.items) return p0;   // null, or { pending }
   const p = frostedForFog(p0, Number(deps.frostHides?.() ?? 0.3));
   if (p.key !== fog.key || !fog.rt || fog.rt.destroyed) {
     const { layout } = p, renderer = canvas.app.renderer;
@@ -1228,7 +983,6 @@ function fogMask() {
   return p;
 }
 
-/** The fog's mask as a mesh over its rect in the world (grey into alpha), for the commit. */
 function fogNode() {
   const renderer = canvas.app.renderer, [x, y, w, h] = fog.layout.rect;
   if (!fog.node || fog.node.destroyed) {
@@ -1246,20 +1000,14 @@ function fogNode() {
   return fog.node;
 }
 
-/**
- * FogManager#commit, wrapped: Foundry's vision with the eye mask in it, for this commit only.
- * 0.17.2 (EWH's report): Foundry's commit is called exactly once on every path, never skipped. 0.15.4 returned
- * without it while an image loaded, and libWrapper unregistered the wrapper (from inside EWH's own wrapper on
- * refreshVisibility, which then failed). The setup and the clean-up can fail on their own; the commit runs anyway.
- */
+/** Calls Foundry's commit exactly once on every path: libWrapper unregisters a wrapper that skips it. */
 function commitWithEye(wrapped, ...args) {
   const vision = canvas?.visibility?.vision;
   let node = null, before, set = false;
   try {
     const p = debugFlags.fog !== false && active() && typeof vision?.addChild === "function" ? fogMask() : null;
     const F = PIXI.AlphaFilter ?? PIXI.filters?.AlphaFilter;
-    // A mural that should hide part of this vision has its image still loading: this commit records nothing (the
-    // vision faded out for it), rather than what the mural will hide; Foundry commits again as vision changes.
+    // While a mural's image loads, the vision fades out so this commit records nothing; Foundry commits again as vision changes.
     if (p?.pending && !p.items && F) {
       fog.hold ??= new F(0);
       before = vision.filters;
@@ -1291,21 +1039,12 @@ function commitWithEye(wrapped, ...args) {
   }
 }
 
-/* -------------------------------------------- */
-/*  Tokens (0.14.1)                             */
-/* -------------------------------------------- */
-
-/**
- * Of the light let through, how much sight gets by from the eyes at height `ez` (px) to `p` (x, y, z px): the product
- * over murals, each from its own lean point (0.21.1: `eye` on each item, EWH's leanPoint, else the eye's x, y).
- */
+/** The share of sight from an eye at height `ez` to `p`, in world px. `side` and `up` place the eye on its disc, as shares of `r`. */
 function sightBetween(ez, p, list, side = 0, up = 0) {
   let t = 1;
   for (const { m, read, eye, r = 0 } of list) {
-    // 0.28.0: (up, side) a point of the eye's disc as a share of its radius here (eyeSizeAt: per mural).
     const sd = side * r, ezm = ez + up * r;
-    // The ray runs from the lower point (a lamp's floor) up to the higher (the lamp): symmetric, so either way round.
-    // 0.24.0: the eye moved `side` px across the line of sight (0.25.0: a point of its disc, EYE_RADIUS).
+    // pointRig needs its lamp above its floor, and the ray reads the same either way round.
     const dx = p.x - eye.x, dy = p.y - eye.y, dl = Math.hypot(dx, dy) || 1;
     const a = { x: eye.x - dy / dl * sd, y: eye.y + dx / dl * sd, z: ezm };
     const [lo, hi] = a.z <= p.z ? [a, p] : [p, a];
@@ -1318,10 +1057,7 @@ function sightBetween(ez, p, list, side = 0, up = 0) {
   return t;
 }
 
-/**
- * How much of the eye sees p (0.25.0; 0.27.0: its clearest part, as the shader): the light between them from thirteen
- * points of the eye's disc (EYE_RADIUS: its middle, six half way out, six at its rim), the most any lets by.
- */
+// Shares of the eye's radius: the middle, six half way out, six at the rim. The eye sees with its clearest point.
 const EYE_POINTS = [[0, 0], ...[0, 1, 2, 3, 4, 5].map(k => [Math.sin(k * Math.PI / 3) * 0.5, Math.cos(k * Math.PI / 3) * 0.5]),
   ...[0, 1, 2, 3, 4, 5].map(k => [Math.sin((k + 0.5) * Math.PI / 3), Math.cos((k + 0.5) * Math.PI / 3)])];
 const eyeSees = (ez, p, list) => {
@@ -1329,9 +1065,9 @@ const eyeSees = (ez, p, list) => {
   for (const [j, i] of EYE_POINTS) { best = Math.max(best, sightBetween(ez, p, list, i, j)); if (best >= 1) break; }
   return best;
 };
-const seenFrom = (ez, p, list) => eyeSees(ez, p, list) >= seenCut();   // 0.60.0: the rebuild's cut with New
+const seenFrom = (ez, p, list) => eyeSees(ez, p, list) >= seenCut();
 
-/** Does the segment lo → hi cross the mural's wall in plan (with its thickness)? A cheap test before the sums. */
+/** A cheap test before transmissionAt. */
 function crossesInPlan(m, a, b) {
   const da = (a.x - m.ax) * m.nx + (a.y - m.ay) * m.ny, db = (b.x - m.ax) * m.nx + (b.y - m.ay) * m.ny;
   if (Math.min(da, db) > m.half || Math.max(da, db) < -m.half) return false;
@@ -1339,15 +1075,10 @@ function crossesInPlan(m, a, b) {
   return Math.max(ua, ub) >= -1 && Math.min(ua, ub) <= m.len + 1;
 }
 
-/**
- * Is this token hidden from the viewer by murals, in 3D? Every line from the eyes to it blocked: to its feet, middle and
- * eye, at its middle and a third of its width either side, across the view. False when it can't be told (no viewer, the
- * viewer itself, nothing in the way).
- */
+/** True when murals block every line from the eyes to the token's feet, middle and eye, at its centre and either side. */
 export function hidesToken(token) {
   if (!deps || !active() || !token) return false;
   const ers = eyeRigs();
-  // One of the eyes itself: never hidden (it's where they look from).
   if (!ers.length || ers.some(er => er.token === token)) return false;
   const k = deps.pxPerUnit(), d = token.document ?? {};
   const size = canvas.dimensions?.size ?? 100;
@@ -1357,14 +1088,12 @@ export function hidesToken(token) {
   const murals = [];
   for (const { e, src } of sightMurals()) {
     const px = pixelsFor(src);
-    if (!px) return false;   // its image not read yet: Foundry's answer stands
+    if (!px) return false;   // image still loading: Foundry's answer stands
     murals.push({ e, read: pixelReader(px) });
   }
   if (!murals.length) return false;
-  // 0.29.0: hidden only if every eye whose line of sight reaches it is blocked (an eye that can't see it at all for
-  // plain walls doesn't count; none reaches it: Foundry hides it anyway, or something else shows it: leave it).
-  // 0.71.0 (the user: too blurry to target): murals frosted past the world's Frost threshold; a line through one
-  // doesn't see the token.
+  // Only eyes whose line of sight reaches the token count; with none, Foundry decides. A line through a mural frosted past
+  // the world's threshold doesn't see the token.
   const thr = Number(deps.frostHides?.() ?? 0.3);
   const frosted = thr < 1 ? murals.map(({ e }) => e.mural).filter(m => (m?.look?.frost ?? 0) > thr) : [];
   const throughFrost = (E, p) => frosted.some(m => {
@@ -1390,7 +1119,6 @@ export function hidesToken(token) {
   return reached > 0;
 }
 
-/** Does this eye's line of sight (its vision's los polygon) reach the point? Unknown: yes. */
 function losReaches(er, pt) {
   const los = er.token?.vision?.los;
   if (!los || typeof los.contains !== "function") return true;
@@ -1398,12 +1126,8 @@ function losReaches(er, pt) {
 }
 
 /**
- * Is this door's control (its icon) hidden from the viewer by murals (0.15.20)? The user: with Glass on (Slow Doors'
- * or the mural's) on a door the eyes look through, other doors' icons showed in the dark beyond it. Foundry shows a
- * door's icon when its flat sight reaches the door (testVisibility on the door's points); glass lets that flat sight
- * through, while what the mural's picture hides is only in our eye shadow. So a door Foundry would show is hidden
- * when the murals block every line from the eyes to that point, at its foot, middle and top. Murals on the door's own
- * wall don't count (its icon sits on them). False when it can't be told.
+ * Foundry shows a door's icon when its flat sight reaches the door, and that sight passes murals. Murals on the door's own
+ * wall don't count, since the icon sits on them.
  */
 export function hidesDoor(control, point) {
   const wall = control?.wall?.document ?? control?.wall ?? null;
@@ -1420,7 +1144,6 @@ export function hidesDoor(control, point) {
     murals.push({ e, read: pixelReader(px) });
   }
   if (!murals.length) return false;
-  // 0.29.0: as hidesToken, over every eye whose line of sight reaches it.
   let reached = 0;
   for (const er of ers) {
     if (!losReaches(er, point)) continue;
@@ -1443,7 +1166,7 @@ function tearDown() {
   state.overlay?.destroy();
   state.ort?.destroy(true);
   state.overlay = state.ort = null;
-  state.paint?.parent?.removeChild(state.paint); state.paint?.destroy(); state.prt?.destroy(true); state.paint = state.prt = null; state.paintOn = false;   // 0.77.0
+  state.paint?.parent?.removeChild(state.paint); state.paint?.destroy(); state.prt?.destroy(true); state.paint = state.prt = null; state.paintOn = false;
   state.painter?.destroy();
   fog.node?.destroy(); fog.node = null;
   fog.rt?.destroy(true); fog.rt = null; fog.key = fog.layout = null;
@@ -1462,17 +1185,11 @@ function tearDown() {
   state.active = false;
 }
 
-/** Install (murals.js, at init). */
-/*
- * 0.49.2: tests for the user (the lead's core part seen and a dark glow round the panes in Foundry, while headless
- * the sight mask is sharp and the lead fully hidden). `api.eyeDebug({ mask, overlay, soft, fog })` turns each part
- * off (false) or back on (true) and returns what Foundry's vision mask, blur and fog are set to;
- * `api.saveEyeMask()` downloads the eye shadow's own mask (top) and overlay (bottom) as one picture.
- */
-const debugFlags = { mask: true, overlay: true, soft: true, fog: true, outline: 0, pink: false };   // outline (0.55.0): the outline blur × this for tuning (0: EYE_OUTLINE_MATCH)
+// `outline` multiplies the rebuild's outline blur for tuning; 0 means EYE_OUTLINE_MATCH.
+const debugFlags = { mask: true, overlay: true, soft: true, fog: true, outline: 0, pink: false };
 export function eyeDebug(opts = {}) {
   for (const k of Object.keys(debugFlags)) if (k in opts) debugFlags[k] = k === "outline" ? Math.max(0, Number(opts[k]) || 0) : k === "pink" ? opts[k] === true : opts[k] !== false;
-  state.key = null;   // drawn afresh
+  state.key = null;   // forces a redraw
   try { canvas.perception?.update?.({ refreshVision: true, initializeVision: true }); } catch { /* next frame */ }
   const size = t => t ? { w: t.width, h: t.height, res: t.resolution ?? t.baseTexture?.resolution } : null;
   const v = canvas?.masks?.vision, B = canvas?.blur, r = canvas?.app?.renderer;
@@ -1511,9 +1228,7 @@ export function installEyeShadow(d) {
     if (!ticker || state.ticker) return;
     state.ticker = update;
     ticker.add(update, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1);
-    // 0.15.8 (Slow Doors' probe: a see-through leaf while a barred door moved): once more just before the canvas
-    // renders to the screen, after the frame's edge changes and Foundry's vision rebuild (which can take our sprite
-    // out of its vision mask). Kept when nothing changed (its key); only renders to the screen, never re-entered.
+    // Once more just before the canvas renders to the screen, after the frame's edge changes and Foundry's vision rebuild.
     const renderer = canvas?.app?.renderer;
     if (renderer?.on && !state.prerender) {
       let busy = false;
@@ -1526,9 +1241,8 @@ export function installEyeShadow(d) {
     }
     hookMask();
   });
-  // 0.15.9 (Slow Doors' probe: a moving barred door showed its rest state, not the leaf): when Slow Doors places a
-  // door's pieces, the eye shadow is redrawn there and then (murals.js has marked the murals dirty, its hook coming
-  // first), before Slow Doors' sight sweep and Foundry's vision redraw that follow. Slow Doors' option 1.
+  // Redraw before the sight sweep and vision redraw that follow, or a moving door shows its old pieces. The hook in murals.js
+  // runs first and marks the murals dirty, so installEyeShadow must register after it.
   Hooks.on("slowDoors.edgesChanged", door => {
     const doc = door?.document ?? door;
     if (!isDoor(doc) || !deps.muralFlags(doc)) return;
@@ -1536,7 +1250,6 @@ export function installEyeShadow(d) {
     update();
   });
   Hooks.on("canvasTearDown", tearDown);
-  // Tokens: Foundry's own test first; a token it shows is hidden if the murals block every line to it.
   const path = ["foundry.canvas.groups.CanvasVisibility.prototype.testVisibility", "CanvasVisibility.prototype.testVisibility"]
     .find(p => typeof p.split(".").reduce((o, k) => o?.[k], globalThis) === "function");
   if (path && d.wrap) d.wrap(path, function (wrapped, point, options = {}, ...rest) {
@@ -1549,25 +1262,20 @@ export function installEyeShadow(d) {
     let hidden = false;
     try {
       if (obj?.document?.documentName === "Token" && hidesToken(obj)) { stats.tokensHidden++; hidden = true; }
-      // 0.15.20: a door's icon (DoorControl: its wall, no document of its own) seen only past a mural.
+      // A DoorControl has a wall and no document of its own.
       else if (obj?.wall?.document && obj.document?.documentName !== "Token" && hidesDoor(obj, point)) { stats.doorsHidden++; hidden = true; }
     } catch (err) { stats.error = String(err); }
     if (T && obj?.document?.documentName === "Token") { T.tokenCalls++; T.ours += performance.now() - t1; }
     return hidden ? false : seen;
   });
   else console.warn(`${MODULE_ID} | eye shadow: CanvasVisibility#testVisibility not found; tokens in a mural's shadow stay visible`);
-  // Fog of war (0.15.3): what's committed to fog is what the eye shadow lets through.
   const fogPath = ["CONFIG.Canvas.fogManager.prototype.commit", "foundry.canvas.perception.FogManager.prototype.commit", "FogManager.prototype.commit"]
     .find(p => typeof p.split(".").reduce((o, k) => o?.[k], globalThis) === "function");
   if (fogPath && d.wrap) d.wrap(fogPath, commitWithEye);
   else console.warn(`${MODULE_ID} | eye shadow: FogManager#commit not found; fog of war may record floor a mural hides`);
 }
 
-/* -------------------------------------------- */
-/*  Timing probe (0.15.1)                       */
-/* -------------------------------------------- */
-
-/** min / mean / p95 / max of a list of ms, rounded. */
+/** In ms. */
 function summary(list) {
   if (!list.length) return null;
   const s = [...list].sort((a, b) => a - b), r = v => Math.round(v * 1000) / 1000;
@@ -1583,14 +1291,9 @@ function onScreenTokens() {
 }
 
 /**
- * Time the eye shadow (for Slow Doors' image bars, which would redraw it as a door moves). Four phases of `seconds`
- * each, with the canvas running as usual (walk a token past the mural meanwhile):
- *   asNow: redrawn only when something changed; everyFrame: redrawn each frame (a door moving, unpaced);
- *   paced: redrawn `every` ms (slowDoors.edgesChanged, about 30 a second); gpu: each frame again, with gl.finish()
- *   round the paint, so its time includes the GPU's (the fps of that phase is lowered by the stall: ignore it).
- * Then a bench: Foundry's testVisibility and our hidesToken on each token on screen, `bench` times each.
- * testVisibility in the phases: how often Foundry calls it per frame and what it costs (its own, ours on top).
- * Returns (and logs) a report; ms throughout.
+ * Times the eye shadow in ms over four phases of `seconds` each: asNow redraws on change, everyFrame each frame, paced each
+ * `every` ms, and gpu each frame with gl.finish() round the paint, which counts GPU time and lowers that phase's fps.
+ * Then a bench runs Foundry's testVisibility and hidesToken `bench` times on each token on screen.
  */
 export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50, onPhase } = {}) {
   if (!deps || !canvas?.ready) return null;
@@ -1629,7 +1332,6 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
   out.phases.push(await phase("everyFrame", true, 0, false));
   out.phases.push(await phase("paced", true, every, false));
   out.phases.push(await phase("gpu", true, 0, true));
-  // The bench: each token on screen, Foundry's test and ours.
   onPhase?.("bench");
   const vis = canvas.visibility, toks = onScreenTokens(), fo = [], ours = [];
   for (const t of toks) {
@@ -1643,10 +1345,9 @@ export async function timeEyeShadow({ seconds = 5, every = 1000 / 30, bench = 50
   }
   out.bench = { tokens: toks.length, testVisibilityMsPerToken: summary(fo), hidesTokenMsPerToken: summary(ours),
     note: "testVisibility includes hidesToken (wrapped) for tokens Foundry sees" };
-  state.key = null;   // drawn afresh after the probe
+  state.key = null;   // forces a redraw
   console.log(`${MODULE_ID} | eye shadow timing ${JSON.stringify(out)}`);
   return out;
 }
 
-/** For tests and diagnose. */
 export const _test = { fogLook, eyeDebug, stats, eyePool, eyeSizeAt, eyeRigs, losReaches, state, plan, eyeRig, update, hidesToken, active, covers, timing, fog, doors, sightBetween, seenFrom, eyeSees, overlayMask };

@@ -1,31 +1,10 @@
 /**
- * Penumbra – Wall Murals (prototype): an image on a wall casts its shadow from
- * every light, with or without Penumbra.
- *
- * - A mural is a wall with flags["penumbra-wall-murals"].mural = { image,
- *   glass, thickness, height }. It stands from the wall's bottom to its top
- *   (Wall Profile's; without a top: the world's Mural height), along the wall from its end a to its end b, centred on the
- *   wall's line and `thickness` deep.
- * - Each light that reaches a mural gets a small mask (mural-render.js): how
- *   much light, and what colour, gets past its murals to each floor point.
- *   Its shaders multiply their output by it. Only lights with a mural in reach
- *   have one; it's redrawn when the light changes (moves, orbits) or a mural
- *   does, just before the canvas renders.
- * - Visual only: Foundry's vision, movement and lighting rules never see it.
- *   The wall itself keeps whatever restrictions it has (for the image's shadow
- *   to show, its Light restriction should be None).
- * - Works on every PointLightSource: ambient and token lights, and Penumbra's
- *   spotlights (lamp at the light, floor at its target) and directional
- *   lights (parallel, at their altitude). With Penumbra's Soft Shadows on, a
- *   light's shadow darkness applies to its mural shadows too.
- *
- * Settings (world): Mural height (walls with no top), Height of lights on the
- * floor (a light at floor level is treated as this high).
- * API: game.modules.get("penumbra-wall-murals").api = { refresh, diagnose, eyeDebug, saveEyeMask, tintsLight, glassOf, maskFor, shadowMaskFor, motion, quality, timeEyeShadow, coversDoorSight, castsDoorLight, drawsDoorSight }.
+ * Each light with a mural in reach multiplies its shaders by a small mask of what its murals let by.
+ * The wall's own Light restriction still applies: it must be None for the image's shadow to show.
  */
 
 import * as fx from "../kit/fx.js";
-import { bleedColour, fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, openPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, paneTint, alphaGrade, LOOK_DEFAULTS, MODULE_ID, DOOR_IMAGE, BARS_IMAGE, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, drawScaled, eyeRow } from "./mural-geometry.js";
+import { bleedColour, fxOn, fxMovingLook, animatedLook, texelTransmission, gradeTexel, faceLight, heightFromImage, heightFromImageOn, blurPyramid, openPyramid, pyramidLayout, placeLook, coreDoorLeaves, coreDoorHeights, carriesImage, lineGroups, alphaGrade, LOOK_DEFAULTS, MODULE_ID, DOOR_IMAGE, BARS_IMAGE, LEVELS, dilate, segDist, muralFrom, lookFrom, EDGE_SOFT, pointRig, directionalRig, relevant, footprint, maskLayout, viewBound, glassGain, paneRow, drawScaled, eyeRow } from "./mural-geometry.js";
 import { MuralPainter, injectMural, MURAL_UNIFORMS, warmUp, warm, firstPaint } from "./mural-render.js";
 import { addWallSection, kit, doorImageOf, DEFAULT_IMAGE } from "./wall-sheet.js";
 import { motionsOf, swayOffset, swaying, phaseOf, motionApi } from "./mural-motion.js";
@@ -42,17 +21,9 @@ const CLASS_PATH = "foundry.canvas.sources.PointLightSource";
 const setting = k => game.settings.get(MODULE_ID, k);
 
 /*
- * Quality, as Penumbra does it: Auto follows Foundry's Performance Mode (Low → 2, Medium → 3, High → 4,
- * Maximum → 5), or a fixed level 1–5. With Penumbra running, its own Quality setting decides (one setting for
- * both); this module's is hidden then. Each level (written as a QUALITY_LEVELS entry would be in Penumbra's
- * shared.js, to fold in as its `murals` key later):
- * - minTexel / maxSide: a mask's coarsest grid (world px per texel at least, texels a side at most);
- * - viewSide: a directional light's mask, texels a side at most (0.17.1: it covers the view, not the scene);
- * - maxSteps: steps through a thick mural at most (thin murals take one);
- * - image: the longest side of the image copy a mural reads;
- * - motionMs: how often a swaying mural's shadows move (Penumbra's motion pace);
- * - lightSamples: points of a light's bulb each shadow is averaged over (0.7.0; soft edges, with Penumbra).
- * Visual only (shared rule 1): lower quality is coarser and slower, never hiding or showing anything.
+ * Auto follows Foundry's Performance Mode; Penumbra's own Quality setting decides while it runs.
+ * minTexel: fewest world px a mask texel covers. maxSide, viewSide: most texels a side, for a lamp's and a directional light's mask.
+ * image: longest side of the image copy, px. lightSamples: points of the light's bulb averaged into a soft edge.
  */
 export const QUALITY_LEVELS = {
   1: { minTexel: 4, maxSide: 512, viewSide: 1024, maxSteps: 6, image: 256, motionMs: 100, lightSamples: 4 },
@@ -62,10 +33,8 @@ export const QUALITY_LEVELS = {
   5: { minTexel: 1, maxSide: 2048, viewSide: 3072, maxSteps: 24, image: 1024, motionMs: 16, lightSamples: 16 }
 };
 const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
-/** Does Penumbra's Quality setting decide (Penumbra running, its setting registered)? */
 const penumbraQuality = () => !!game.modules?.get?.("penumbra")?.active && !!game.settings?.settings?.has?.("penumbra.general.quality");
 
-/** This client's quality level, 1–5. */
 export function qualityLevel() {
   let v = "auto";
   try { v = penumbraQuality() ? game.settings.get("penumbra", "general.quality") : setting("quality"); } catch { /* not registered (tests) */ }
@@ -77,7 +46,7 @@ export function qualityLevel() {
 }
 export const quality = () => QUALITY_LEVELS[qualityLevel()];
 
-/** Mask drawing per frame (ms): past it, the remaining lights are drawn next frame (from their latest state). */
+/** Mask drawing per frame (ms); the lights left over draw next frame, from their latest state. */
 const DRAW_BUDGET_MS = 4;
 
 /* -------------------------------------------- */
@@ -86,7 +55,6 @@ const DRAW_BUDGET_MS = 4;
 
 function registerSettings() {
   const redraw = () => { murals.dirty = true; queueAll(); };
-  // Hidden while Penumbra runs: its own Quality setting decides then.
   game.settings.register(MODULE_ID, "quality", {
     name: "PENUMBRA_MURALS.Quality.Name", hint: "PENUMBRA_MURALS.Quality.Hint",
     scope: "client", config: !game.modules?.get?.("penumbra")?.active, type: String, default: "auto",
@@ -97,21 +65,19 @@ function registerSettings() {
     name: "PENUMBRA_MURALS.DefaultHeight.Name", hint: "PENUMBRA_MURALS.DefaultHeight.Hint",
     scope: "world", config: true, type: Number, default: 20, range: { min: 1, max: 100, step: 1 }, onChange: redraw
   });
-  // The eye shadow (0.14.0): what a mural with Sight from the image hides from the viewer, in 3D.
   game.settings.register(MODULE_ID, "eyeShadow", {
     name: "PENUMBRA_MURALS.EyeShadow.Name", hint: "PENUMBRA_MURALS.EyeShadow.Hint",
     scope: "client", config: true, type: Boolean, default: true
   });
-  // 0.50.0: the sight shadow rebuilt step by step (the user, 12-15); the one before kept as "current".
+  // "current" is the older sight shadow, kept beside its replacement.
   game.settings.register(MODULE_ID, "eyeBuild", {
     name: "PENUMBRA_MURALS.EyeBuild.Name", hint: "PENUMBRA_MURALS.EyeBuild.Hint",
     scope: "client", config: true, type: String, default: "new",
     choices: { new: "PENUMBRA_MURALS.EyeBuild.New", current: "PENUMBRA_MURALS.EyeBuild.Current" }
   });
-  // 0.71.0 (the user): a token seen only through a mural frosted past this can't be seen or targeted (too blurry).
   game.settings.register(MODULE_ID, "frostHides", {
     name: "PENUMBRA_MURALS.FrostHides.Name", hint: "PENUMBRA_MURALS.FrostHides.Hint",
-    scope: "world", config: true, type: Number, default: 0.3, range: { min: 0, max: 1, step: 0.05 },   // 0.72.0: 0.3 (the user)
+    scope: "world", config: true, type: Number, default: 0.3, range: { min: 0, max: 1, step: 0.05 },
     onChange: () => { try { canvas?.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ } }
   });
   game.settings.register(MODULE_ID, "floorLampHeight", {
@@ -126,28 +92,26 @@ function registerSettings() {
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const pxPerUnit = () => { const d = canvas.dimensions; return d.distancePixels ?? (d.size / (d.distance || 1)); };
-/** Unsaved values from an open wall sheet (live preview), by wall id; dropped when the sheet closes. */
+/** Unsaved values from an open wall sheet, by wall id. */
 const previews = new Map();
 
-/** A wall's mural settings: the open sheet's unsaved values first, else its flags (raw: getFlag throws while this module's scope isn't registered). */
+/** The open sheet's unsaved values first, else the wall's flags, read raw: getFlag throws until this module's scope is registered. */
 export const muralFlags = doc => {
   const f = previews.get(doc?.id) ?? doc?.flags?.[MODULE_ID]?.[FLAG];
-  // Off (0.11.0, the box in the section's legend): a plain wall. No flag (saved before 0.11.0): on.
-  // 0.19.0: an image makes a mural (no Glass box, no plain pane).
+  // Older saves carry no `enabled`, and count as on.
   const has = typeof f?.image === "string" && f.image.trim();
   return f && typeof f === "object" && f.enabled !== false && has ? f : null;
 };
 
-/** How tall a mural stands on a wall with no top. */
 const muralHeight = () => Number(setting("defaultHeight")) || 20;
 
-/** A wall's bounds with the sheet's unsaved wallTop and wallBottom in place of the saved ones. */
+/** The wall's bounds with the sheet's unsaved values in place of the saved ones; a wallTop of Infinity is an emptied field. */
 function boundsWith(doc, { wallBottom, wallTop }) {
   const saved = wallBounds(doc), bottom = wallBottom ?? saved.bottom;
   return { bottom, top: wallTop === Infinity ? topWithoutOwn(bottom) : wallTop ?? saved.top };
 }
 
-/** A wall's length and the mural's height (scene units) for the sheet's card, with the sheet's values. */
+/** Length and height in scene units; `band` is the doorway as shares of the height, from the top. */
 function cardSizeOf(doc, values = {}) {
   const c = doc?.c ?? [], k = pxPerUnit();
   const length = c.length >= 4 ? Math.hypot(c[2] - c[0], c[3] - c[1]) / k : 0;
@@ -155,11 +119,10 @@ function cardSizeOf(doc, values = {}) {
   const finiteTop = Number.isFinite(ownTop);
   const top = finiteTop ? ownTop : bottom + muralHeight();
   const out = { length, height: Math.max(0, top - bottom), units: canvas?.scene?.grid?.units ?? "", endless: finiteTop ? null : "wall", band: null };
-  // A door: its doorway (Door Bottom / Top), as shares of the wall from its top; an endless one is said so too.
   if (values.door !== false && isDoor(doc)) {
     const d = doorOf(doc, { bottom, top });
     if (d.rawDoorway && d.rawDoorway.top !== undefined && d.rawDoorway.top !== null && !Number.isFinite(Number(d.rawDoorway.top))) out.endless = "door";
-    // On a Slow Doors door the card stands to Door Top, not Wall Top (0.10.2): the doorway's band within it.
+    // The card stands to Door Top on a Slow Doors door.
     if (d.doorway && d.doorway.top > bottom) {
       const t = d.doorway.top;
       out.height = t - bottom;
@@ -170,7 +133,7 @@ function cardSizeOf(doc, values = {}) {
   return out;
 }
 
-/** Could this light reach this door (or does it already cast it)? Directional lights reach every door. */
+/** A swung leaf stands up to a door's length off the wall line, so the light's radius grows by that much. */
 function nearDoor(src, doc) {
   if (src?.[KEY]?.walls?.has(doc.id)) return true;
   const d = src?.data;
@@ -179,7 +142,7 @@ function nearDoor(src, doc) {
   return segDist(d.x, d.y, c[0], c[1], c[2], c[3]) <= r + reach;
 }
 
-/** The sheet's live preview: these values for this wall until saved or closed (null: back to its flags). */
+/** `values` null: back to the wall's saved flags. */
 export function setPreview(id, values) {
   if (!id) return;
   if (values) previews.set(id, values); else if (!previews.delete(id)) return;
@@ -189,29 +152,22 @@ export function setPreview(id, values) {
   sightWall(id);
 }
 
-/**
- * Sight from the image (0.12.0) for the sheet's card: the runs at eye level with the sheet's values (its edited
- * heights too), or null. { eye, v, bottom, top, runs }.
- */
+/** The sight runs on the sheet's card. eyeOnly: the eye's height alone, for Sight as the wall or an image still loading. */
 function sightPreview(doc, values) {
   const f = { ...(doc?.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values };
   const src = imageSrc(doc, { ...f, enabled: true });
   const own = boundsWith(doc, values), { bottom } = own;
   const top = Number.isFinite(own.top) ? own.top : bottom + muralHeight();
-  // 0.21.0: the card's eye: the selected token's, else the one selected last (the Walls layer releases it).
   const { eye, token } = cardEye();
   const who = token?.name ?? token?.document?.name ?? null;
-  // 0.31.0 (the user: the card's eye line vanished as soon as Door was set): on a door too, over the card as it
-  // stands (from its bottom to Door Top), what sight does along the eye line.
   const size = cardSizeOf(doc, values);
   const t = size.height > 0 ? bottom + size.height : top;
   const s = f.sight === "image" ? sightFor(doc, f, pixelsFor(src), { bottom, top: t }, eye) : null;
   if (s) return { ...s, who };
-  // 0.25.0: Sight as the wall, or the image still loading: the eye's height alone (eyeOnly).
   return Number.isFinite(eye) && t > bottom ? { eye, v: eyeRow(eye, bottom, t), runs: [], who, eyeOnly: true } : null;
 }
 
-/** The API's sightOf(wall): its sight runs at this client's eye level now, or null (not from its image). */
+/** The wall's sight runs at this client's eye level, or null on a door or a wall with Sight as the wall. */
 function sightOf(wall) {
   const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
   const f = muralFlags(doc);
@@ -220,32 +176,29 @@ function sightOf(wall) {
 }
 
 /**
- * For Slow Doors (0.11.0): tintsLight / glassOf of these door walls may have changed without an updateWall (the
- * image finished loading, or the sheet's live preview). "penumbraWallMurals.glassChanged"(wallDoc) asks it to read
- * them again. Previews are told at most every 100 ms per wall (a slider drag).
+ * The glassChanged hook tells Slow Doors to read tintsLight again when an image loads or a sheet previews, since no
+ * updateWall follows. `paced`: at most every 100 ms a wall, for a slider drag.
  */
 const glassTold = new Map();
 function glassChangedFor(test, paced = false) {
   const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
   for (const doc of walls) {
     if (!(Number(doc?.door) > 0) || !test(doc)) continue;
-    // 0.15.5: castsDoorLight may have changed with it (an image loaded, the mural previewed on or off).
     const tell = () => { glassTold.delete(doc.id); for (const h of ["glassChanged", "doorLightChanged"]) { try { Hooks.callAll(`penumbraWallMurals.${h}`, doc); } catch (err) { console.error(`${MODULE_ID} | ${h} hook`, err); } } };
     if (!paced) { tell(); continue; }
     if (!glassTold.has(doc.id)) glassTold.set(doc.id, setTimeout(tell, 100));
   }
 }
 
-/** Where a mural stands on its wall: a wall with no top gives it the world's Mural height. */
+/** A wall with no top gets the world's Mural height. */
 export function wallHeights(doc) {
   const { bottom, top } = wallBounds(doc);
   return { bottom, top: Number.isFinite(top) ? top : bottom + muralHeight() };
 }
 
 /**
- * Fit "Wall height from image" sets the wall's Wall Top (0.26.0, the user): the wall's bottom + its length × the
- * image's height ÷ width (scene units, to 0.01), or null (not that Fit, a door, no image size yet: `onLoad` runs once
- * there is one). `f`: the mural's settings (saved, or the sheet's); `bottom`: the wall's bottom if not as saved.
+ * The Wall Top that Fit "Wall height from image" sets (an elevation, to 0.01), or null. `bottom`: the wall's bottom where
+ * it differs from the saved one. `onLoad` runs once the image's size is known.
  */
 export function imageTopOf(doc, f, bottom = null, onLoad = null) {
   if (!f || f.enabled === false || !heightFromImageOn(f) || isDoor(doc) || !Array.isArray(doc?.c) || doc.c.length < 4) return null;
@@ -256,10 +209,7 @@ export function imageTopOf(doc, f, bottom = null, onLoad = null) {
   return Math.round((b + h) * 100) / 100;
 }
 
-/**
- * Keep a wall's top on its image's height, saved once by the active GM's client. The save comes back through updateWall
- * with the same top, which ends it.
- */
+/** The active GM's client saves. The save returns through updateWall with the same top, which ends the loop. */
 function syncImageTop(doc) {
   if (!doc?.id || deletedWalls.has(doc.id) || !heightsApply(doc.parent)) return;
   const gm = game.users?.activeGM;
@@ -270,13 +220,9 @@ function syncImageTop(doc) {
 }
 
 const murals = { list: [], dirty: true, level: null };
-const images = new Map();   // src -> { texture, promise, error }
+const images = new Map();   // "src|max" -> { src, max, texture, pixels, promise, error }
 
-/** The image's small copy (≤ Quality's image size, no mipmaps), loaded once per path and size. */
-/**
- * Patterns' pictures kept (0.36.0): each setting draws a new one (dragging a slider, many), so only the last few stay;
- * an older one goes (its textures freed) once no mural draws it.
- */
+/** Each step of a slider drag draws a new pattern, so only the last few stay. */
 const PATTERNS_KEPT = 12;
 function dropOldPatterns() {
   const ids = [...images.keys()].filter(id => isPatternSrc(id));
@@ -288,6 +234,7 @@ function dropOldPatterns() {
   }
 }
 
+/** Loaded once per path and size; `max` is the copy's longest side, px. */
 function imageFor(src, max = quality().image) {
   const id = `${src}|${max}`;
   let e = images.get(id);
@@ -297,7 +244,6 @@ function imageFor(src, max = quality().image) {
   if (isPatternSrc(src)) dropOldPatterns();
   e.asked = performance.now();
   e.promise = new Promise(resolve => {
-    // 0.36.0: a pattern (pattern.js) is drawn here, in place of a file loaded; then the same as an image.
     const pat = isPatternSrc(src) ? patternCanvas(src) : null;
     const img = pat ?? new Image();
     if (!pat) img.crossOrigin = "anonymous";
@@ -307,16 +253,14 @@ function imageFor(src, max = quality().image) {
       try {
         const s = Math.min(1, max / Math.max(img.width, img.height));
         const w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s));
-        // 0.24.0: shrunk in well-filtered steps (drawScaled): a one-step downscale aliased slanted edges (the rope).
         const c = drawScaled(img, w, h);
         const g = c.getContext("2d", { willReadFrequently: true });
-        // The image and its thickened copies (mural-geometry.js dilate), stacked: one texture, one read a step.
+        // The image and its thickened copies (dilate), then the pane map as the last row: one texture, one read a step.
         const straight = g.getImageData(0, 0, w, h).data;
-        bleedColour(straight, w, h);           // 0.52.0: the panes' colour runs under the lead (no light lines)
-        e.pixels = { data: straight, w, h };   // for glassOf (0.10.0)
+        bleedColour(straight, w, h);           // the panes' colour runs under the lead, or light lines show beside it
+        e.pixels = { data: straight, w, h };
         const levels = dilate(straight, w, h, LEVELS);
         const atlas = document.createElement("canvas");
-        // 0.24.0: and the pane map (mural-geometry.js paneMap) as the last row.
         atlas.width = w; atlas.height = h * (levels.length + 1);
         const ag = atlas.getContext("2d");
         levels.forEach((l, k) => ag.putImageData(new ImageData(l.data, w, h), 0, k * h));
@@ -324,13 +268,13 @@ function imageFor(src, max = quality().image) {
         e.texture = PIXI.Texture.from(atlas, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP });
         e.texture.penumbraLevels = levels.length;
         e.texture.penumbraRows = levels.length + 1;
-        // Its blurred copies (0.7.0, soft edges from a light's bulb): one atlas, level 0 left, the rest on its right.
+        // Blurred copies, for soft edges from a light's bulb.
         const pyr = blurPyramid(new Uint8ClampedArray(straight), w, h), lay = pyramidLayout(pyr);
         const bc = document.createElement("canvas");
         bc.width = lay.W; bc.height = lay.H;
         pyr.forEach((l, k) => bc.getContext("2d").putImageData(new ImageData(l.data, l.w, l.h), lay.rects[k][0], lay.rects[k][1]));
         e.texture.penumbraBlur = { texture: PIXI.Texture.from(bc, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP }), ...lay };
-        // 0.27.0: its opened copies (the clearest of each four; Invert's clearest too), for the eye shadow's eye.
+        // Opened copies (each texel the clearest of the four it covers) and Invert's, for the eye shadow.
         for (const inv of [false, true]) {
           const opy = openPyramid(straight, w, h, inv), olay = pyramidLayout(opy);
           const oc = document.createElement("canvas");
@@ -339,7 +283,6 @@ function imageFor(src, max = quality().image) {
           e.texture[inv ? "penumbraOpenInv" : "penumbraOpen"] = { texture: PIXI.Texture.from(oc, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES?.OFF ?? 0, wrapMode: PIXI.WRAP_MODES.CLAMP }), ...olay };
         }
       } catch (err) { e.error = String(err); console.error(`${MODULE_ID} | image ${src}`, err); }
-      // 0.75.0: how long it took (diagnose().images): loading the file, then preparing its copies here.
       e.loadMs = Math.round(tLoaded - e.asked); e.prepMs = Math.round(performance.now() - tLoaded);
       murals.dirty = true;
       queueAll();
@@ -352,12 +295,10 @@ function imageFor(src, max = quality().image) {
   return e;
 }
 
-/** A mural's lean now (sway), as a share of its wall, and its signature with it (masks redraw when it moves). */
+/** Sets the mural's sway (a share of its wall's length) and its look now, and the signature that decides a redraw. */
 function lean(e, now = Date.now()) {
   e.mural.sway = e.sway ? swayOffset(e.sway, now, e.phase) * pxPerUnit() / (e.doorLen || e.mural.len) : 0;
   let sig = e.sway ? `${e.base}:${e.mural.sway.toFixed(5)}` : e.base;
-  // The motions (0.22.0: the panel kit's fx.js, shared with Penumbra's gobos): the look at this moment, from each
-  // client's own clock (fx.fxTime: small numbers, each wall a little out of step with its neighbours).
   if (e.anim) {
     const L = animatedLook(e.look0, fx.fxTime({ id: e.wall }), e.anim);
     e.mural.look = L;
@@ -367,17 +308,16 @@ function lean(e, now = Date.now()) {
   e.sig = sig;
 }
 
-/** The scene's murals: [{ id, mural (px), texture, sway, sig }] (those whose image is loaded). */
-/** Walls deleted on this canvas (ids are never reused; cleared with the canvas). */
+/** Foundry may still list a wall's placeable while its deleteWall hook runs. */
 const deletedWalls = new Set();
 
+/** The murals whose image has loaded, a door's pieces one each. Lengths and heights in world px. */
 function currentMurals() {
   if (!murals.dirty) return murals.list;
   murals.dirty = false;
   const k = pxPerUnit(), out = [];
   const walls = canvas.walls?.placeables?.map(w => w.document) ?? [...(canvas.scene?.walls ?? [])];
-  // Soft edges (0.13.3): a mural wall's end is free unless another mural wall ends there too (two soft ends
-  // overlapping would make a dark seam).
+  // An end two mural walls share stays hard: two soft ends overlapping make a dark seam.
   const endKey = (x, y) => `${Math.round(x)},${Math.round(y)}`, ends = new Map();
   for (const doc of walls) {
     if (deletedWalls.has(doc?.id) || doc?.object?.destroyed || !Array.isArray(doc?.c) || doc.c.length < 4 || !muralFlags(doc)) continue;
@@ -391,34 +331,30 @@ function currentMurals() {
     const src = imageSrc(doc, f);
     if (!src) continue;
     const img = imageFor(src);
-    // While a new size loads (Quality changed), the copy already loaded at another size stands in.
+    // While a new size loads, the copy at another size stands in.
     const texture = img.texture ?? [...images.values()].find(x => x.src === img.src && x.texture)?.texture;
     if (!texture) continue;
     const doorLen = Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]);
     const imgH = (texture.height || 1) / (texture.penumbraRows ?? texture.penumbraLevels ?? 1);
     let { bottom, top } = wallHeights(doc);
-    // Height from the image (0.8.0): as tall as the image is for the wall's length (not on doors: a door is its wall).
     const fromImage = heightFromImageOn(f) && !isDoor(doc) ? heightFromImage(doorLen / k, texture.width || 1, imgH) : null;
     if (fromImage) top = bottom + fromImage;
-    // Sway: the sheet's unsaved values first, else the wall's motion flag (mural-motion.js).
     const sway = previews.get(doc.id)?.motion?.sway ?? motionsOf(doc, MODULE_ID).sway ?? null;
-    // A door: its pieces as they stand (one mural each, carrying its slice of the image); else the whole wall.
     const door = isDoor(doc) ? doorOf(doc, { bottom, top }) : null;
     const pieces = door ? door.pieces : [{ segment: doc.c, u: [0, 1] }];
-    // A door's leaves fill its doorway (Door Bottom / Top); the image is on the leaves, so its band is the doorway's.
+    // A door's image is on its leaves, which fill the doorway.
     const band = door?.doorway ?? { bottom, top };
-    // Fill on a door defaults to solid (the wall round a doorway, and a leaf outside its image, stop light).
+    // Fill on a door defaults to solid, so the wall round the doorway stops light.
     const ff = door && (f.fillOpacity === undefined || f.fillOpacity === null || f.fillOpacity === "") ? { ...f, fillOpacity: 1 } : f;
-    // Fit / Cover (0.6.0): the image's shape against the whole door's (its leaves sharing it), or the wall's.
+    // A door's leaves share one image, so Fit and Cover measure the whole door.
     const look = placeLook(lookFrom(ff), doorLen / Math.max(1e-6, (band.top - band.bottom) * k), (texture.width || 1) / imgH, { w: doorLen / k, h: band.top - band.bottom });
     const mine = [], add = e => mine.push(e);
     pieces.forEach((p, i) => {
-      // A leaf's own heights when it has them (a rising leaf), else the doorway's: the same band moving or at rest.
+      // A rising or sinking leaf has heights of its own.
       const pb = num(p.bottom) ?? band.bottom, pt = num(p.top) ?? band.top;
       const [ax, ay, bx, by] = p.segment;
-      // A door's piece casts only within its doorway (a rising leaf goes into the wall above, a sinking one into
-      // the floor); its image stays fixed to the leaf.
-      // Soft edges (0.13.3): on a plain wall its free ends, top and bottom; a door's pieces only fade in behind it.
+      // A piece casts only within the doorway: a rising leaf goes into the wall above, a sinking one into the floor.
+      // Only a plain wall's edges fade; a door's pieces meet, so theirs stay hard.
       const sf = door ? {} : { softA: ends.get(endKey(doc.c[0], doc.c[1])) === 1, softB: ends.get(endKey(doc.c[2], doc.c[3])) === 1, softZ: true };
       const m = muralFrom({ ...look, ...sf, soft, ax, ay, bx, by, bottom: pb * k, top: pt * k, clipBottom: band.bottom * k, clipTop: band.top * k, thickness: (num(f.thickness) ?? 0) * k, u0: p.u[0], u1: p.u[1] });
       if (!m) return;
@@ -428,16 +364,15 @@ function currentMurals() {
       add({
         id: pieces.length > 1 || door ? `${doc.id}#${i}` : doc.id, wall: doc.id, doc, mural: m, texture, doorLen,
         sway: swaying(sway) ? sway : null, phase: phaseOf(doc.id),
-        // The motions (fx.js): what the image is on, for grid squares (the whole door, its leaves sharing it). Moving
-        // ones redraw (anim); a still Swirl or Ripple bends the image once.
+        // A still Swirl or Ripple bends the image once; only a moving one redraws.
         anim: fxMovingLook(m.look) ? fxArgs : null,
         look0,
-        // Turn to face each light (0.8.0; not doors: a door's leaves stand where the door puts them).
+        // A door's leaves stand where the door puts them.
         face: f.face === true && !door,
         base: `${doc.id}#${i}:${p.segment.map(v => Math.round(v * 10) / 10).join(",")}:${p.u.join(",")}:${pb},${pt}:${band.bottom},${band.top}:${m.half}:${Object.values(look0).join(",")}:${src}:${f.face === true ? "face" : ""}:s${m.soft},${+m.softA}${+m.softB}${+m.softZ}`
       });
     });
-    // The wall round a doorway (0.9.0): solid stretches below and above it, cast as Fill (solid by default).
+    // The wall below and above the doorway casts as Fill.
     if (door?.doorway) for (const [lo, hi, tag] of [[bottom, band.bottom, "below"], [band.top, top, "above"]]) {
       if (!(hi - lo > 1e-6)) continue;
       const m = muralFrom({ ...look, soft, ax: doc.c[0], ay: doc.c[1], bx: doc.c[2], by: doc.c[3], bottom: lo * k, top: hi * k, thickness: (num(f.thickness) ?? 0) * k, solid: true });
@@ -445,8 +380,7 @@ function currentMurals() {
       add({ id: `${doc.id}#${tag}`, wall: doc.id, doc, mural: m, texture, doorLen, sway: null, phase: 0, face: false,
         base: `${doc.id}#${tag}:${doc.c.join(",")}:${lo},${hi}:${m.half}:${look.fillR},${look.fillG},${look.fillB},${look.fillOpacity}` });
     }
-    // Seams (0.12.0): a door's pieces on its wall line (the doorway, the wall above and below it, closed leaves)
-    // add up what they stop, then multiply into the mask as one (lineGroups): no strip of light between them.
+    // Pieces on one wall line add up what they stop and enter the mask as one, so no strip of light shows between them.
     if (mine.length > 1) lineGroups(mine.map(e => e.mural)).forEach((g, k) => g.forEach(i => { mine[i].group = `${doc.id}:${k}`; mine[i].base += `:g${k}`; }));
     for (const e of mine) { lean(e); out.push(e); }
   }
@@ -454,23 +388,8 @@ function currentMurals() {
   return out;
 }
 
-/*
- * Doors (agreed with Slow Doors; 1.44.1's answer, wall-mural/HANDOFF.md). A mural on a door wall casts from the
- * door's leaves where they stand, open or shut (an open glass door doesn't vanish: it stands swung):
- * - Slow Doors active: api.doorPieces(doc) → { state, open, live, pieces: [{ segment, u, bottom?, top? }] } for every
- *   door wall (null only for "not a door"). live: as laid down now (moving); else the door at rest. Each piece
- *   casts its slice of the image (a double door's two leaves: one continuous image); a piece with an empty u
- *   (slid into the wall) or u null casts nothing. bottom / top, when given, are the piece's own (a raised or sunk
- *   leaf), clipped to the wall's height. Destroyed: no pieces.
- * - Otherwise (no Slow Doors, or an older one returning null): core's door at rest (coreDoorLeaves, Slow Doors' own
- *   leaf layout), jumping on click as core's walls do; an open Ascend / Descend raised or sunk by its height.
- * Redrawn on slowDoors.edgesChanged (only lights near it) and on updateWall.
- * 0.9.0: the image is on the doorway (Slow Doors' Door Bottom / Top, `doorway` in doorPieces' answer; the whole
- * wall without it), the same band whether Slow Doors reports a moving door or one at rest (no jump as it settles).
- * The wall below and above the doorway casts as Fill, solid by default on doors.
- */
 const isDoor = doc => Number(doc?.door) > 0;
-/** Each door's last doorway from Slow Doors (0.15.10), for a moving answer that leaves it out. */
+/** Each door's last doorway from Slow Doors, for a moving answer that leaves it out. */
 const lastDoorway = new Map();
 const OPEN_STATE = () => CONST.WALL_DOOR_STATES?.OPEN ?? 1;
 function doorPieces(doc, heights) {
@@ -478,9 +397,9 @@ function doorPieces(doc, heights) {
 }
 
 /**
- * A door as murals see it (0.9.0): its pieces, and its doorway, the band its leaves fill (Slow Doors' Door Bottom /
- * Door Top, absolute, from doorPieces' `doorway`; null: the whole wall, as for core doors). The wall outside the
- * doorway is a solid stretch.
+ * Slow Doors' api.doorPieces gives { state, open, live, doorway, pieces: [{ segment, u, bottom?, top? }] }: each piece casts
+ * its slice `u` of the image, and a piece without one casts nothing. Without Slow Doors, core's door at rest stands in.
+ * `doorway` null: the leaves fill the whole wall. Elevations are in scene units.
  */
 function doorOf(doc, heights) {
   let got = null;
@@ -490,8 +409,7 @@ function doorOf(doc, heights) {
   } catch (err) { console.warn(`${MODULE_ID} | slow-doors doorPieces failed for ${doc?.id}`, err); got = null; }
   if (got && typeof got === "object") {
     const pieces = Array.isArray(got.pieces) ? got.pieces.filter(p => Array.isArray(p?.segment) && p.segment.length >= 4 && carriesImage(p)) : [];
-    // 0.15.10 (the user: a raised token saw the lintel vanish and flash while a door swung): a moving door's answer
-    // without its doorway keeps the last doorway it had, so the wall above it (the lintel) doesn't drop out mid-swing.
+    // Without its doorway the wall above a moving door drops out mid-swing.
     let raw = got.doorway ?? got.band ?? null;
     if (raw) lastDoorway.set(doc.id, raw);
     else if (got.live || got.state === "moving") { raw = lastDoorway.get(doc.id) ?? null; if (raw) stats.doorwayKept++; }
@@ -501,20 +419,12 @@ function doorOf(doc, heights) {
   return { pieces: coreDoorLeaves(doc, OPEN_STATE()).filter(carriesImage).map(p => (raised ? { ...p, ...raised } : p)), doorway: null };
 }
 
-/**
- * An open door (0.32.0, the user: an open Ascend / Descend / Slide door said "No light casts it yet"): when nothing
- * casts, the sheet says the door's open instead. 0.33.0: any open door (core's open leaves are raised, lowered or slid
- * out of the wall and clipped away when drawn, so asking for pieces in the doorway missed them).
- */
+/** Tests the door's state: core's open leaves still count as pieces, though drawing clips them away. */
 function doorOpenClear(doc) {
   return isDoor(doc) && doc?.ds === OPEN_STATE();
 }
 
-/**
- * Is this door swinging, sliding or rising now (0.34.0, the user: "No light casts it" showed while a door closed)?
- * Slow Doors' doorPieces says so (live, or state "moving"); else for a short while after its state changed (core's
- * own animation), DOOR_MOVING_MS.
- */
+/** Core reports no door movement, so a door counts as moving for this long after its state changes (ms). */
 const DOOR_MOVING_MS = 2500;
 const doorChanged = new Map();
 function doorMoving(doc) {
@@ -523,12 +433,12 @@ function doorMoving(doc) {
     const sd = game.modules?.get?.("slow-doors");
     const got = sd?.active !== false && typeof sd?.api?.doorPieces === "function" ? sd.api.doorPieces(doc) : null;
     if (got && (got.live || got.state === "moving")) return true;
-  } catch { /* as below */ }
+  } catch { /* the timer decides */ }
   const t = doorChanged.get(doc.id);
   return t !== undefined && performance.now() - t < DOOR_MOVING_MS;
 }
 
-/** A doorway band { bottom, top } within the wall's heights, or null (none given, or the whole wall). */
+/** The doorway clipped to the wall's heights; null when none is given or it fills the wall. */
 function bandOf(b, heights) {
   const lo = num(b?.bottom), hi = num(b?.top);
   if (lo === null && hi === null) return null;
@@ -537,13 +447,11 @@ function bandOf(b, heights) {
   return bottom <= heights.bottom + 1e-6 && top >= heights.top - 1e-6 ? null : { bottom, top };
 }
 
-/** A mural's image: its own, or ("@door") the door's own image (core's door animation texture). */
+/** "@door" and "@bars" name the door's own pictures. */
 export function imageSrc(doc, f = muralFlags(doc)) {
-  // 0.36.0: a pattern stands in for the image (0.37.0: one tile, the same on any wall).
   const ps = patternOf(f);
   if (ps) return patternSrc(ps);
   const img = String(f?.image ?? "").trim();
-  // 0.15.7: "@bars", Slow Doors' Bars Image for this door (doorPieces' barsImage).
   if (img === DOOR_IMAGE || img === BARS_IMAGE) return doorImageOf(doc, img) || null;
   return img || null;
 }
@@ -555,7 +463,7 @@ export function imageSrc(doc, f = muralFlags(doc)) {
 const sourceRadius = s => s?.radius || Math.max(Number(s?.data?.bright) || 0, Number(s?.data?.dim) || 0);
 const isDirectional = s => s?.constructor?.penumbraSizeUnit === "deg" || /Directional/.test(s?.constructor?.name ?? "");
 
-/** How a light sees murals (mural-geometry rig), or null for lights that ignore them. */
+/** The light as murals see it, in world px, or null for a light that ignores them. */
 export function rigFor(source) {
   const d = source?.data ?? {};
   if (!source || d.walls === false || d.disabled) return null;
@@ -573,7 +481,7 @@ export function rigFor(source) {
     z = eyeOf(doc);
   } else {
     z = Number(doc?.elevation ?? d.elevation ?? 0) || 0;
-    const target = source.object?._penumbraSpot?.target;   // a Penumbra spotlight: its floor is its target's
+    const target = source.object?._penumbraSpot?.target;   // a Penumbra spotlight's floor is its target's
     if (target) floor = Number(target.elevation) || 0;
   }
   if (!(z > floor + 1e-6)) z = floor + (Number(setting("floorLampHeight")) || 10);
@@ -581,10 +489,8 @@ export function rigFor(source) {
 }
 
 /**
- * The light's bulb as Penumbra's Soft Shadows has it (0.7.0), so a mural's shadow softens exactly as the walls'
- * do: its size (a radius in grid units; for a directional light an angle in degrees, its angular radius), capped
- * at 0.95 × the light's radius as Penumbra caps it. None without Penumbra, or with its soft shadows off for this
- * light: hard, as before.
+ * The bulb of Penumbra's Soft Shadows, so a mural's shadow softens as a wall's does. Its size is a radius in grid squares,
+ * or an angular radius in degrees for a directional light.
  */
 function withBulb(source, rig) {
   try {
@@ -597,9 +503,8 @@ function withBulb(source, rig) {
 }
 
 /**
- * From Penumbra, read live (0.18.0; Penumbra 0.50.13 / 0.50.15): how bright the light shows (api.lightAppears, for
- * glass glow) and how much of an image filter its background layer shows (api.filterLevel: none at Brightness 0, so
- * glass doesn't colour the map with no light to filter). 1 without Penumbra or without the name.
+ * Penumbra's api.lightAppears (how bright the light shows) or api.filterLevel (how much of an image filter its
+ * background layer shows); 1 without it.
  */
 function penumbraLevel(name, source) {
   try {
@@ -609,7 +514,7 @@ function penumbraLevel(name, source) {
   } catch { return 1; }
 }
 
-/** Penumbra's shadow darkness for this light (its mural shadows match its wall shadows); 1 without it. */
+/** Penumbra's shadow darkness for this light, so mural and wall shadows match; 1 without it. */
 function darknessOf(source) {
   try {
     const api = game.modules.get("penumbra")?.api?.softShadows;
@@ -620,24 +525,12 @@ function darknessOf(source) {
 
 let painter = null;
 
-/** Work out (and draw if it changed) this light's mask. */
-/*
- * The cost guard (0.9.0; 0.8.0 drew cheaply while things changed, and the switch back to full quality showed as
- * a pop): a light's shadows are always drawn at full Quality, but while they keep changing (the light moving, a
- * door swinging, a mural swaying or being edited) at most once per Quality's motion pace (motionMs: 16–100 ms).
- * The last change is always drawn (a trailing draw), so they never stay behind.
- */
-/*
- * Levels (0.8.1): a mural casts for a light only if core puts its wall on that light's level, the same rule core
- * uses for the walls a light sees. No level logic of its own: which floor, light from a balcony and the rest are
- * Penumbra's and core's (the user, 2026-10-31). The light's level: its own (source.level), else the level viewed.
- * No levels in the scene: every mural.
- */
+/** Core's rule for the walls a light sees: its own level, else the viewed one. */
 function lightLevel(source) {
   return source?.level ?? canvas?.level ?? null;
 }
 
-/** Is this wall on this level, by core's own test (CanvasDocument#includedInLevel; no levels listed = every level)? */
+/** Core's own test, or the same rule by hand where it is missing: a wall that lists no levels is on every level. */
 export function onLevel(doc, level) {
   if (!level || !doc) return true;
   try {
@@ -653,25 +546,20 @@ export function onLevel(doc, level) {
   } catch { return true; }
 }
 
-/** This light's view of a mural: turned to face it when the mural asks (0.8.0). */
 const muralFor = (e, rig) => (e.face ? faceLight(e.mural, rig) : e.mural);
 
-/** Work out (and draw if it changed) this light's mask. */
 function updateMask(source) {
   const st = (source[KEY] ??= {});
   const rig = rigFor(source);
   const level = lightLevel(source);
-  // 0.67.0: a mural letting no light by stops light on its wall (mural-sight.js), so it casts nothing of its own: the
-  // light's shadow is the plain wall's (the user: thicker and blurrier than its neighbours with both drawn).
+  // A wall whose mural blocks all light stops it itself (mural-sight.js); a mask too makes the shadow thicker and blurrier.
   const list = rig ? currentMurals().filter(e => onLevel(e.doc, level) && !(Number(e.doc?.door) > 0 ? false : blocksLight(e.doc))).map(e => ({ e, m: muralFor(e, rig) })).filter(x => relevant(x.m, rig)) : [];
   if (!list.length) return setOff(source);
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
   let bound = [sx, sy, 2 * r, 2 * r];
   const q = quality();
   let maxSide = q.maxSide;
-  // A directional light (0.17.1): one mask for every mural in the scene made it coarse on a big scene (4–8 px a
-  // texel on the 48-square test scene, the lattice chunky: the user). It covers the view now (snapped: small
-  // pans keep it), at its own size cap; panning draws it again (canvasPan).
+  // One mask over a big scene is coarse, so a directional light's covers the view, snapped so small pans keep it.
   if (rig.kind === "directional") {
     const s = canvas.dimensions.sceneRect;
     bound = viewBound(viewRect(0.15), [s.x, s.y, s.width, s.height]);
@@ -682,13 +570,13 @@ function updateMask(source) {
   if (!layout) return setOff(source);
   const rk = [...(rig.kind === "point" ? [rig.x, rig.y, rig.z, rig.floor, rig.radius] : [rig.dx, rig.dy, rig.dz, rig.floor]), rig.bulb ?? 0];
   const base = `${qualityLevel()}|${rk.map(v => v.toFixed(4)).join(",")}|${layout.rect.join(",")}|${items.map(i => i.sig).join(";")}`;
-  // The cost guard: changed, and drawn less than motionMs ago → draw it a little later (a trailing draw).
+  // A changing mask redraws at most once per motionMs, always at full Quality; a trailing draw catches the last change.
   const key = base;
   const now = performance.now();
   if (pacing.on && st.key && st.key !== key && st.rt && !st.rt.destroyed && now - (st.drawnAt ?? -Infinity) < q.motionMs) {
     stats.paced++;
     drawLater(source, st, q.motionMs - (now - st.drawnAt));
-    // Meanwhile the last mask stays where it was in the world (the light's square moves with it).
+    // The last mask stays put in the world while the light's square moves.
     if (st.layout) {
       const [rx, ry, rw, rh] = st.layout.rect;
       st.uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
@@ -714,18 +602,15 @@ function updateMask(source) {
   st.walls = new Set(list.map(x => x.e.wall));
   st.on = true;
   st.darkness = darknessOf(source);
-  // Glass glow (0.18.0): one gain a light, so the strongest Glow of its murals (Glow lives on the mural).
+  // A light has one glow gain: the strongest Glow of its murals.
   st.glow = Math.max(0, ...list.filter(x => !x.e.mural.solid).map(x => x.e.mural.look?.glow ?? 1));
   applyUniforms(source);
   if (st.changed) { st.changed = false; maskChanged(source); }
 }
 
 /**
- * The Penumbra hook (0.11.0): Penumbra's soft-shadow overlay darkens the canvas by the light each light is
- * missing, from its own wall masks. It doesn't see murals, so a mural's shadow came out lighter than a
- * wall's whenever the scene's darkness was below 1. shadowMaskFor(source) hands Penumbra this light's mask
- * (format "penumbra-mural-v1": premultiplied RGB = what passes × A, A = 1 − solid/2, over `rect` in world
- * px); the hook tells it to compose again.
+ * The light's mask for another module's shadow overlay. Format "penumbra-mural-v1": premultiplied RGB = what passes × A,
+ * A = 1 − solid / 2, over `rect` in world px.
  */
 function shadowMaskFor(source) {
   const st = source?.[KEY];
@@ -736,17 +621,16 @@ function maskChanged(source) {
   try { Hooks.callAll("penumbraWallMurals.maskChanged", source); } catch (err) { console.error(`${MODULE_ID} | maskChanged hook`, err); }
 }
 
-/** How many lights cast this wall's mural now (the sheet's status line). */
 function castersOf(id) {
   let n = 0;
   for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on && src[KEY].walls?.has(id)) n++;
   return n;
 }
 
-/** The cost guard's pacing (tests turn it off to see each change drawn at once). */
+/** Tests turn this off to see each change drawn at once. */
 const pacing = { on: true };
 
-/** Draw this light again in `ms` (once: a later change replaces the timer). */
+/** A timer already set stays: its draw reads the latest state. */
 function drawLater(source, st, ms) {
   if (st.later) return;
   st.later = setTimeout(() => { st.later = null; if (!source.destroyed) queue(source); }, Math.max(1, ms) + 1);
@@ -770,7 +654,7 @@ function release(source) {
   pending.delete(source);
 }
 
-/** The shaders a source's layers use now (v14: on the layer or its mesh). */
+/** The shader sits on the layer or on its mesh. */
 function layerShaders(source) {
   const out = [];
   for (const layer of Object.values(source?.layers ?? {})) {
@@ -780,13 +664,12 @@ function layerShaders(source) {
   return out;
 }
 
-/** Which layer of a source a shader belongs to ("illumination", "coloration", "background"…). */
 function layerOf(source, shader) {
   for (const [k, l] of Object.entries(source?.layers ?? {})) if (l?.shader === shader || l?.mesh?.shader === shader) return k;
   return null;
 }
 
-/** A colour as [r, g, b] (0–1): a Color, an array, a Float32Array or a number. */
+/** From a Color, an array or a number, to [r, g, b] 0–1. */
 function rgbOf(c) {
   if (!c && c !== 0) return null;
   if (Array.isArray(c?.rgb)) return c.rgb;
@@ -795,7 +678,7 @@ function rgbOf(c) {
   return Number.isFinite(n) ? [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] : null;
 }
 
-/** 0.65.0: whether Penumbra's soft shadows patched this light shader too (its fragment source holds penumbraVisibility). */
+/** Whether Penumbra's soft shadows patched this shader: its source then calls penumbraVisibility. */
 const softShadedCache = new WeakMap();
 function softShaded(sh) {
   const prog = sh?.program;
@@ -805,10 +688,8 @@ function softShaded(sh) {
 }
 
 /**
- * What the illumination layer is drawn over: canvas.colors.background, the daylight colour mixed towards the
- * darkness colour by the scene's darkness (seen in v14: darkness 0.65 gives 0.447 from 0.933 and 0.188).
- * Not the light shader's colorBackground uniform: in v14 that's white (as are colorDim and colorBright), and
- * shading towards it erased the shadow (0.1.1). Without a background colour: the darkness colour.
+ * What the illumination layer is drawn over. In v14 the shader's own colorBackground uniform is white, and shading
+ * towards it erases the shadow.
  */
 function floorColour() {
   return rgbOf(canvas?.colors?.background) ?? rgbOf(canvas?.colors?.ambientDarkness) ?? [0, 0, 0];
@@ -824,14 +705,12 @@ function applyUniforms(source, shaders = layerShaders(source), layerId = null) {
     u.penumbraMuralMask = on ? st.rt : PIXI.Texture.WHITE;
     u.penumbraMuralRect = on ? st.uvRect : new Float32Array([0, 0, 1, 1]);
     u.penumbraMuralDarkness = on ? st.darkness ?? 1 : 1;
-    // 0.18.0: glass glow on the illumination and coloration layers; the background fades by Brightness instead.
+    // Glow applies to illumination and coloration; the background layer fades by Brightness.
     const layer = layerId ?? layerOf(source, sh), bg = layer === "background";
     if ("penumbraMuralGain" in u) u.penumbraMuralGain = on && !bg ? glassGain(penumbraLevel("lightAppears", source), st.glow ?? 1) : 1;
     if ("penumbraMuralLevel" in u) u.penumbraMuralLevel = on && bg ? penumbraLevel("filterLevel", source) : 1;
-    // The illumination layer (blended MAX over the darkness): the shadow scales the light towards the darkness.
-    // 0.65.0 (the user: Alpha Lift 1 still lit the floor past the window; found live): with Penumbra's soft shadows
-    // in the same shader (penumbraVisibility), a shadow takes the light away (colour and alpha), as Penumbra does
-    // for its own walls; shading towards the background colour drew that mid grey over the darkness.
+    // Illumination blends MAX over the darkness, so a shadow scales the light towards the floor colour. Where Penumbra's
+    // soft shadows share the shader, the shadow takes the light away as theirs does: the floor colour would lie grey over the darkness.
     const illum = layer === "illumination" && !softShaded(sh);
     u.penumbraMuralFloorOn = illum ? 1 : 0;
     if (illum) {
@@ -852,8 +731,7 @@ let tickerOn = false;
 function queue(source) {
   pending.add(source);
   const ticker = canvas?.app?.ticker;
-  // LOW + 2 (0.15.0): before Penumbra's soft shadows (LOW + 1), which compose our masks into their overlay; at the
-  // same priority Penumbra could go first and use the last frame's mask (a moving light flickered: the user).
+  // LOW + 2 draws the masks before the eye shadow and Penumbra draw, both at LOW + 1.
   if (!tickerOn && ticker) { ticker.add(flush, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 2); tickerOn = true; }
 }
 
@@ -863,13 +741,12 @@ function queueAll() {
 }
 
 /* -------------------------------------------- */
-/*  Sway: running (as Penumbra's motion.js)     */
+/*  Sway                                        */
 /* -------------------------------------------- */
 
 const run = { ticker: null, last: 0 };
 let swayAgain = 0;
 
-/** At Quality's motion pace: lean each swaying mural, and redraw only the lights that reach one. */
 function swayTick() {
   const now = performance.now();
   if (now - run.last < (quality().motionMs ?? 33)) return;
@@ -879,7 +756,7 @@ function swayTick() {
   const t = Date.now();
   for (const e of moving) lean(e, t);
   stats.swayTicks++;
-  // Only lights whose mural shadows are on screen (0.11.0): one out of view keeps its last mask until it's back.
+  // A light whose mural shadows are off screen keeps its last mask until the view reaches it.
   const view = viewRect();
   for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
     const st = src?.[KEY];
@@ -889,7 +766,7 @@ function swayTick() {
   }
 }
 
-/** What's on screen, in world px ([x, y, w, h], a little margin round it); null when it can't be told. */
+/** The view in world px, with `margin` as a share of its size on each side; null without a stage. */
 function viewRect(margin = 0.1) {
   const stage = canvas?.stage, screen = canvas?.app?.renderer?.screen, zoom = stage?.scale?.x;
   if (!(zoom > 0) || !screen?.width || !stage.pivot) return null;
@@ -901,7 +778,6 @@ function stopSway() {
   if (run.ticker) globalThis.canvas?.app?.ticker?.remove?.(run.ticker);
   run.ticker = null;
 }
-/** The sway ticker runs only while some mural sways. */
 export function updateSway() {
   if (!canvas?.dimensions) return;
   if (currentMurals().some(e => e.sway || e.anim)) {
@@ -909,7 +785,7 @@ export function updateSway() {
   } else stopSway();
 }
 
-/** Draw the masks of lights that changed (render textures are drawn outside Foundry's own render). */
+/** Runs on the ticker, because render textures must be drawn outside Foundry's own render. */
 export function flush() {
   if (!pending.size) return;
   const renderer = canvas?.app?.renderer;
@@ -918,7 +794,6 @@ export function flush() {
   pending.clear();
   const prev = renderer.renderTexture?.current ?? null;
   try {
-    // Never trail: past the frame's budget the rest wait for the next frame (each keeps only its latest state).
     const t0 = performance.now();
     for (let i = 0; i < list.length; i++) {
       if (i > 0 && performance.now() - t0 > DRAW_BUDGET_MS) { for (const s of list.slice(i)) pending.add(s); stats.deferred += list.length - i; break; }
@@ -969,7 +844,7 @@ function muralShaderFor(Base) {
   return Derived;
 }
 
-/** After Foundry draws a layer mesh: a mural-aware shader of the same class (uniform values copied), then the mask. */
+/** Swaps in a mural-aware shader of the same class, with its uniform values copied. */
 function ensureShader(source, layerId, mesh) {
   const sh = mesh?.shader;
   if (!sh?.uniforms) return;
@@ -986,7 +861,6 @@ function ensureShader(source, layerId, mesh) {
   applyUniforms(source, [mesh.shader], typeof layerId === "string" ? layerId : null);
 }
 
-/** Wrap a method by dotted path (libWrapper when there, a plain wrapper otherwise). */
 function wrap(path, fn) {
   const parts = path.split("."), method = parts.pop();
   const owner = parts.reduce((o, k) => o?.[k], globalThis);
@@ -1031,23 +905,15 @@ function patch() {
 
 const touchesMural = (doc, changes) => !!muralFlags(doc) || foundry.utils?.hasProperty?.(changes ?? {}, `flags.${MODULE_ID}`);
 
-/**
- * For Slow Doors (its See-through doors): does this wall's mural let light through somewhere? 0.19.0 (no Glass box):
- * true while the mural is on and its picture, after the alpha grade, has see-through parts (a texel at most
- * SEE_THROUGH dense), or Fill shows round it and isn't solid. Then Slow Doors treats the door as see-through and the
- * mural shades the light and the view. A fully solid picture (a painting): false, as before with the Glass box off.
- * False while the picture loads; `penumbraWallMurals.glassChanged` asks Slow Doors to read it again.
- */
+/** For tintsLight, a texel at most this dense is see-through. */
 const SEE_THROUGH = 0.95;
-/**
- * 0.66.0 (the user: Alpha Lift 1 still showed the floor past the window; found live): whether nothing of the mural
- * lets light by (every texel fully dense, no glass, no see-through Fill round it). Then its wall stops light as a
- * plain wall does (mural-sight.js, this client), so a token doesn't see the floor beyond as inside the light either.
- * False while the image loads (onLoad is called once it has).
- */
-/** 0.67.0: and nothing lets sight by either (Sight density 1 or more): the wall's own sight, no eye shadow. */
+/** Nothing lets light or sight by, so the wall keeps its own sight and has no eye shadow. */
 export const solidSight = doc => !(Number(doc?.door) > 0) && blocksLight(doc) && (Number(muralFlags(doc)?.sightDensity ?? 1) >= 1);
 const blocksCache = new Map();
+/**
+ * Whether every texel and any Fill round the image is solid. The wall then stops light itself (mural-sight.js), so a
+ * token does not see the floor beyond as lit. False while the image loads; onLoad runs once it has.
+ */
 export function blocksLight(doc, onLoad) {
   const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
   if (!src) return false;
@@ -1067,13 +933,15 @@ export function blocksLight(doc, onLoad) {
 }
 
 const seeThroughCache = new Map();
+/**
+ * Slow Doors reads this and treats the door as see-through while it is true: light passes the mural somewhere.
+ * False while the image loads; glassChanged then asks for another read. `wall`: a document, a placeable or an id.
+ */
 export function tintsLight(wall) {
-  // A WallDocument (what Slow Doors passes), its placeable or its id.
   const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
   const f = muralFlags(doc), src = f ? imageSrc(doc, f) : null;
   if (!src) return false;
   const look = lookFrom(f);
-  // Fill round the picture, not solid.
   const framed = !(look.tile ? look.tile !== "off" : look.repeat) && (look.fit !== "stretch" || Math.abs(look.scaleX) < 0.999 || Math.abs(look.scaleY) < 0.999 || Math.abs(look.offsetX) > 1e-3 || Math.abs(look.offsetY) > 1e-3 || Math.abs(look.rotation) > 1e-3);
   if (framed && look.fillOpacity < SEE_THROUGH) return true;
   const px = imageFor(src).pixels ?? [...images.values()].find(x => x.src === src && x.pixels)?.pixels;
@@ -1088,13 +956,8 @@ export function tintsLight(wall) {
 }
 
 /**
- * What the mural does to the light through it, as one glass (0.10.0; for Slow Doors' door glass): `{ color:
- * "#rrggbb", strength: 0–1, transmission: 0–1, mean: [r, g, b], diffusion, glass, tint, tintStrength, frost, ripple }`
- * (0.19.0: glass = tintsLight; tint the colour grade's Tint, tintStrength 1 when it isn't white), or null (no mural,
- * or its image still loading). `mean`: the light let through, averaged over the image (its look: the colour and alpha
- * grades). `color`: that light at full brightness (its brightest channel 1). `strength`: how coloured it is (0 grey,
- * 1 one colour only). `transmission`: how much gets through (its brightest channel). Redrawn with the wall: read it
- * again on updateWall.
+ * The mural as one sheet of glass, averaged over its image; null while the image loads. color: the light let through, at
+ * full brightness. strength: 0 grey to 1 a single colour. transmission: the brightest channel. diffusion: Frost.
  */
 export function glassOf(wall) {
   const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
@@ -1110,18 +973,14 @@ export function glassOf(wall) {
   }
   const hi = Math.max(...mean), lo = Math.min(...mean);
   const hex = hi > 1e-6 ? `#${mean.map(v => Math.round(v / hi * 255).toString(16).padStart(2, "0")).join("")}` : "#000000";
-  // diffusion (0.12.0): Frost, as edge-conventions' lightFilter has it (frosted glass softens what lies beyond).
-  // 0.19.0: glass = tintsLight (see-through somewhere); tint the colour grade's Tint (tintStrength 1 when it's set).
   const tint = f.tint || LOOK_DEFAULTS.tint;
   return { color: hex, strength: hi > 1e-6 ? 1 - lo / hi : 0, transmission: hi, mean, diffusion: look.frost,
     glass: tintsLight(doc), tint, tintStrength: /^#?f{6}$/i.test(tint) ? 0 : 1, frost: look.frost, ripple: look.ripple };
 }
 
 /**
- * For Slow Doors' image bars (0.15.5): does murals cast this door's shadow now? True only while its mural is on, its
- * image is loaded and its pieces are being cast (they stand where Slow Doors put them): then Slow Doors' image bars
- * let light by, and the mural shades it. Otherwise false, and Slow Doors' flat bars block light as before. Read it
- * when the door's pieces are placed; `penumbraWallMurals.doorLightChanged`(wallDoc) says it may have changed.
+ * Offered to Slow Doors, whose current version does not call it: whether murals cast this door's shadow now.
+ * The doorLightChanged hook says the answer may have changed.
  */
 export function castsDoorLight(wall) {
   const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
@@ -1129,12 +988,7 @@ export function castsDoorLight(wall) {
   return currentMurals().some(e => e.wall === doc.id && !e.mural.solid);
 }
 
-/**
- * For Slow Doors (1.47.24's ask): does murals draw this door's sight? True while the door's mural is on with Sight
- * from the image. Slow Doors then hands the door's glass to murals (its tint follows its own pieces, and can't see the
- * eye shadow's shape): with a Tint, Frost or Ripple, murals draws the view through it; without, plain see-through
- * glass, tinted by neither. Read it live each time, as tintsLight.
- */
+/** Slow Doors reads this live: while true, murals draw the view through the door, and it stays solid in Slow Doors' flat view. */
 export function drawsDoorSight(wall) {
   const doc = typeof wall === "string" ? canvas?.scene?.walls?.get?.(wall) : wall?.document ?? wall;
   if (!isDoor(doc)) return false;
@@ -1148,7 +1002,7 @@ function diagnose(source) {
   const out = {
     murals: currentMurals().map(e => ({ wall: e.id, length: Math.round(e.mural.len), bottom: Math.round(e.mural.bottom), top: Math.round(e.mural.top), thickness: e.mural.half * 2 })),
     images: [...images].map(([src, e]) => ({ src, loaded: !!e.texture, error: e.error, loadMs: e.loadMs ?? null, prepMs: e.prepMs ?? null })),
-    firstDraw: { warm: { ...warm }, firstPaintMs: firstPaint.ms },   // 0.75.0: the shader's warm-up, the first draw
+    firstDraw: { warm: { ...warm }, firstPaintMs: firstPaint.ms },
     light: source ? { id: source.sourceId, rig: rigFor(source), on: !!st?.on, murals: st?.murals ?? 0, mask: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none", texel: st?.layout?.texel ?? null, darkness: st?.darkness ?? null } : null,
     quality: { level: qualityLevel(), from: penumbraQuality() ? "penumbra" : "this module", ...quality() },
     swaying: currentMurals().filter(e => e.sway).map(e => e.id),
@@ -1158,8 +1012,6 @@ function diagnose(source) {
   return out;
 }
 
-// 0.66.0 (the user: a line at the top of the console, as Penumbra and EWH have): which version is running, and the
-// settings that change what's drawn. 0.70.0: at init, beside theirs (at ready it came far down, after Foundry's own).
 function logVersion() {
   try {
     const v = game.modules?.get?.(MODULE_ID)?.version ?? "?";
@@ -1172,21 +1024,18 @@ Hooks.once("init", () => {
   registerSettings();
   logVersion();
   patch();
-  // The panel kit's look (prefix pwm), once.
   try { kit.installStyles(); } catch (err) { console.error(`${MODULE_ID} | panel kit styles`, err); }
-  // The scene's images start loading as soon as it's drawn (each light is drawn again once they're in).
+  // currentMurals starts the images loading.
   Hooks.on("canvasReady", () => { deletedWalls.clear(); murals.dirty = true; currentMurals(); queueAll(); warmUp(canvas.app?.renderer); });
-  // 0.75.0 (the user: a 3 second wait the first time a wall becomes a mural): when a wall sheet opens on a wall
-  // with no mural yet, the default image (what ticking Mural puts in) is got ready while the sheet is read, at both
-  // sizes (the light's and sight's), in idle time.
+  // The first image takes about a second to prepare, so a sheet opened on a wall with no mural starts the default one,
+  // at the light's size and at sight's.
   Hooks.on("renderWallConfig", app => {
     const doc = app?.document ?? app?.object;
     if (muralFlags(doc)) return;
     const go = () => { try { imageFor(DEFAULT_IMAGE); imageFor(DEFAULT_IMAGE, EYE_IMAGE); } catch { /* not yet */ } };
     if (typeof requestIdleCallback === "function") requestIdleCallback(go, { timeout: 1500 }); else setTimeout(go, 200);
   });
-  // Swaying lights skipped while off screen (0.11.0) catch up as soon as the view comes to them.
-  // A directional light's mask covers the view (0.17.1): look again (drawn only if its snapped rect moved).
+  // Swaying lights skipped off screen catch up at once, and a directional light's mask follows the view.
   Hooks.on("canvasPan", () => {
     if (run.ticker) run.last = 0;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY] && isDirectional(src)) queue(src);
@@ -1200,8 +1049,7 @@ Hooks.once("init", () => {
     painter?.destroy(); painter = null;
     murals.list = []; murals.dirty = true;
   });
-  // 0.13.1: a deleted wall is gone at once (Foundry may still list its placeable while the hook runs, so the redraw
-  // kept it: a ghost until the view was refreshed), and everything is looked at again a moment later.
+  // Foundry may still list the wall while deleteWall runs, so everything is looked at again a moment later.
   for (const h of ["createWall", "deleteWall"]) Hooks.on(h, doc => {
     if (h === "deleteWall") deletedWalls.add(doc.id);
     if (!muralFlags(doc)) return;
@@ -1211,25 +1059,20 @@ Hooks.once("init", () => {
   Hooks.on("updateWall", (doc, changes) => {
     if (touchesMural(doc, changes) || murals.list.some(e => e.wall === doc.id)) { murals.dirty = true; queueAll(); }
     if (changes && "ds" in changes) { doorChanged.set(doc.id, performance.now()); setTimeout(() => { murals.dirty = true; updateSway(); }, DOOR_MOVING_MS + 100); }
-    // 0.26.0: its length, bottom, image or Fit changed: Wall Top follows the image (dragging an end on the canvas too).
     if (changes?.c || changes?.flags?.[MODULE_ID] || heightsChanged(changes)) syncImageTop(doc);
   });
   Hooks.on("createWall", doc => syncImageTop(doc));
   Hooks.on("canvasReady", () => { for (const w of canvas?.walls?.placeables ?? []) syncImageTop(w.document); });
-  // A door moving (Slow Doors): its pieces again, and only the lights near it (or casting it) redrawn.
   Hooks.on("slowDoors.edgesChanged", door => {
     const doc = door?.document ?? door ?? null;
     if (!doc || !muralFlags(doc)) return;
     murals.dirty = true;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (nearDoor(src, doc)) queue(src);
-    // 0.39.0 (the user: after a door opened or closed its mural's motions froze till a knob was touched): the motion
-    // ticker stops while no mural moves (an open door casts nothing); start it again once the door has pieces.
+    // An open door casts nothing, which stops the motion ticker; start it again once the door has pieces.
     updateSway();
     clearTimeout(swayAgain); swayAgain = setTimeout(updateSway, 150);
   });
-  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, imageTopOf, doorOpenClear, doorMoving, srcOf: (doc, values) => imageSrc(doc, { ...(doc.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values, enabled: true }) }));
-  // Panel kit 1.6: this module's rows in Game Settings, one compact line each (description behind a (?), the
-  // `.Short` description after the title).
+  Hooks.on("renderWallConfig", (app, element) => addWallSection(app, element, { preview: setPreview, sizeOf: cardSizeOf, castersOf, sightOf: sightPreview, doorOpenClear, doorMoving, srcOf: (doc, values) => imageSrc(doc, { ...(doc.flags?.[MODULE_ID]?.[FLAG] ?? {}), ...values, enabled: true }) }));
   Hooks.on("renderSettingsConfig", (app, element) => {
     try { kit.settings.compact(element instanceof HTMLElement ? element : element?.[0] ?? app?.element, { module: MODULE_ID }); }
     catch (err) { console.error(`${MODULE_ID} | settings layout`, err); }
@@ -1237,33 +1080,29 @@ Hooks.once("init", () => {
   const reheight = () => { murals.dirty = true; queueAll(); sightAll(); };
   onDefaultWallHeightChanged(reheight);
   Hooks.on("updateScene", (scene, changes) => { if (scene === canvas.scene && heightsChanged(changes)) reheight(); });
-  // Sight from the image (0.12.0): mural-sight.js.
   installSight({ muralFlags, imageSrc, wallHeights, pxPerUnit, wrap, eyeCovers, blocksLight, solidSight });
-  // The view through glass (0.13.0): mural-glass-view.js.
   installGlassView({ currentMurals, pxPerUnit, sightOf, eyeLevel, eyeCovers, eyeTints, eyeSeenMask, eyeOverlayMask });
-  // The eye shadow (0.14.0): mural-eye-shadow.js.
   installEyeShadow({ frostHides: () => { try { return Number(setting("frostHides")); } catch { return 0.3; } }, solidSight, currentMurals, muralFlags, imageSrc, imageFor, doorImageOf, pxPerUnit, wrap, onActiveChange: () => sightAll(), doorsCovered: docs => { const ids = new Set(docs.map(d => d.id)); glassChangedFor(w => ids.has(w.id)); }, enabled: () => { try { return setting("eyeShadow") !== false; } catch { return true; } }, build: () => { try { return setting("eyeBuild"); } catch { return "new"; } } });
-  // Quality: Penumbra's setting changing (its hook), or Foundry's Performance Mode (Auto follows it).
   const requality = () => { murals.dirty = true; queueAll(); };
   Hooks.on("penumbraQuality", requality);
-  // 0.18.0: Penumbra's Lighting Multiplier (general.brightnessAt) changes how bright lights show: glow and level again.
+  // Penumbra's Lighting Multiplier (general.brightnessAt) changes how bright lights show, and so the glow and level.
   const reglow = key => { if (/general\.brightnessAt$/.test(String(key ?? "")) || key === null) for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src); };
   Hooks.on("updateSetting", st => reglow(st?.key));
   Hooks.on("clientSettingChanged", reglow);
   Hooks.on("penumbraSettingsPreview", reglow);
   Hooks.on("clientSettingChanged", key => { if (key === "core.performanceMode" || key === "penumbra.general.quality") requality(); });
-  // Closed (saved or not): the wall's own flags again (a save has already written them).
+  // A save has already written the flags.
   Hooks.on("closeWallConfig", app => setPreview(app?.document?.id, null));
-  // The scene's darkness changing (its colour is the illumination layer's floor): uniforms again, nothing redrawn.
+  // The illumination layer's floor colour follows the scene's darkness.
   Hooks.on("lightingRefresh", () => {
-    // The level viewed changed: lights on every level now see that level's murals.
+    // A light with no level of its own sees the viewed level's murals.
     const lv = canvas?.level?.id ?? null;
     if (lv !== murals.level) { murals.level = lv; queueAll(); }
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]?.on) applyUniforms(src);
   });
+  // Slow Doors and Wall Profile read coversDoorSight in every sight sweep.
   const mod = game.modules.get(MODULE_ID);
   if (mod) mod.api = { refresh: () => { murals.dirty = true; queueAll(); flush(); }, diagnose, tintsLight, glassOf, maskFor: s => s?.[KEY]?.rt ?? null, shadowMaskFor, motion: motionApi(MODULE_ID), sightOf, eyeLevel, timeEyeShadow, eyeDebug, saveEyeMask, coversDoorSight, castsDoorLight, drawsDoorSight, probeDoor, quality: () => ({ level: qualityLevel(), ...quality(), from: penumbraQuality() ? "penumbra" : "this module" }) };
 });
 
-/** For tests. */
 export const _test = { eyeTest, glassRegions, sightPreview, sightOf, doorPieces, nearDoor, swayTick, run, viewRect, castersOf, shadowMaskFor, QUALITY_LEVELS, currentMurals, updateMask, muralShaderFor, stateOf: s => s?.[KEY] ?? null, images, murals, stats, previews, onLevel, pacing, cardSizeOf, imageTopOf, syncImageTop, doorOpenClear, doorMoving };

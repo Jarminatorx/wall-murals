@@ -1,33 +1,17 @@
 /**
- * Penumbra – Wall Murals: sight from the image (0.12.0). A window in a mural is a window for vision.
- *
- * Foundry's sight is flat, so a mural is read along one row, the viewer's eye level on the wall
- * (mural-geometry.js sightProfile / sightRuns). Where the image lets sight by there, it passes; where it lets
- * some by, it's Limited; elsewhere it's blocked. Eyes over the wall's top or under its bottom see past it.
- *
- * How (this client only; nothing saved): on a wall whose mural says Sight "From the image", the wall's own edge
- * stops blocking sight, and short sight-only edges stand where the image blocks at eye level (light, sound and
- * movement stay the wall's own). If this module is off, the wall blocks sight as it always did: nothing is revealed.
- * v14: a wall's edge belongs to its WallDocument (initializeEdge re-creates it when the wall changes) and each Level
- * has its own edges; pieces go into every edge set that holds the wall's own edge.
- *
- * Eye level: the controlled token's (else, for a player, the first token they own that has vision), from
- * Wall Profile; with none, the viewed level's floor + 0.9 squares. Read from a fixed small copy of the image (the card's), never Quality's, so Quality can't
- * change what a token sees (shared rule 1). Sway, Spin and Drift don't move it (vision isn't redrawn per frame).
- * Frosted glass (0.13.0): with Glass on and Frost from FROST_LIMITS, what would be open is Limited (shapes, no detail).
- * Doors: not yet (Slow Doors' edges); the sheet says so.
- * 0.14.1: while the eye shadow runs (mural-eye-shadow.js), it is the wall's sight: the own edge still lets sight by,
- * but no flat pieces stand (the eye shadow hides what the image hides, in 3D). Without it, the pieces are back.
+ * Sight through a mural, on this client only: the wall's own edge lets sight by, and short sight-only edges stand where
+ * the image blocks at eye level. While the eye shadow runs, it is the wall's sight and no such edges stand.
+ * It reads the card's small image copy, which is the same at every Quality, so Quality never changes what a token sees.
  */
 
 import { MODULE_ID, SIGHT, FROST_LIMITS, lookFrom, placeLook, sightProfile, sightRuns, eyeRow, pixelReader, heightFromImage, heightFromImageOn } from "./mural-geometry.js";
 import { pixelsFor } from "./card-preview.js";
 import { eyeOf, floorOf } from "./host/heights.js";
 
-/** With no token to look from, the eye stands this many squares above the floor. */
+/** Grid squares above the floor, with no token to look from. */
 const DEFAULT_EYE = 0.9;
 
-let deps = null;   // from murals.js: { muralFlags, imageSrc, wallHeights, pxPerUnit, wrap, previewOf }
+let deps = null;
 const pieces = new Map();   // wall id → [{ E (an edge set), edge }]
 const touched = new Set();  // edge sets changed since the last refresh
 let refreshQueued = false;
@@ -38,12 +22,11 @@ const gridDist = () => Number(canvas?.scene?.grid?.distance ?? canvas?.dimension
 const isDoor = doc => Number(doc?.door) > 0;
 const wantsSight = f => f?.sight === "image";
 
-/**
- * Whose eyes (0.29.0, several, as Foundry's own vision): the controlled tokens that have vision (if none of them has,
- * the first controlled one, as before); with none controlled, for a player, every token they own that has vision;
- * else none. In that order (the first is viewer()).
- */
 const sees = t => t?.hasSight ?? !!t?.document?.sight?.enabled;
+/**
+ * Whose eyes, first the main one: the controlled tokens with sight, else the first controlled. With none controlled, a
+ * player sees by every token they own with sight, and a GM by none.
+ */
 export function viewers() {
   const tokens = canvas?.tokens, controlled = tokens?.controlled ?? [];
   if (controlled.length) { const s = controlled.filter(sees); return s.length ? s : [controlled[0]]; }
@@ -51,7 +34,7 @@ export function viewers() {
   return (tokens?.placeables ?? []).filter(p => p.isOwner && p.document?.sight?.enabled);
 }
 
-/** The first of them: the eye level of sight's flat pieces and the card's eye line. */
+/** Sets the eye level of the flat edges and of the card's eye line. */
 export function viewer() {
   return viewers()[0] ?? null;
 }
@@ -60,31 +43,26 @@ export function eyeLevel() {
   return eyeLevelOf(viewer());
 }
 
-/** The token controlled last (0.21.0): the card's eye line keeps it while the Walls layer has it released. */
+/** Selecting a wall releases the token, so the card keeps the one controlled last. */
 let lastViewer = null;
 const alive = t => !!t && !t.destroyed && (canvas?.tokens?.placeables ?? []).includes(t);
-/**
- * The card's eye (0.21.0, the user: "the Eye line based on the eye height of a selected token"): the viewer's, else
- * the token controlled last on this scene (selecting a wall releases it), else the default. { eye, token }.
- */
 export function cardEye() {
   const t = viewer() ?? (alive(lastViewer) ? lastViewer : null);
   return { eye: eyeLevelOf(t), token: t };
 }
 
-/** A token's eye level (scene units, absolute); with none, the default eye over the viewed level. */
+/** An elevation, in scene units. */
 export const eyeLevelOf = t => (t ? eyeOf(t) : floorOf() + DEFAULT_EYE * gridDist());
 
 /**
- * A wall's sight runs for these mural settings `f` (saved or the sheet's): { eye, v, runs, lengthUnits } or null
- * (no image yet). `pixels`: a { data, w, h } copy (the card's, ≤ 192 px). `heights`: { bottom, top } (scene units).
+ * A wall's sight runs for the mural settings `f` (saved or the sheet's), or null with no image yet.
+ * `heights` and `eye` are elevations in scene units.
  */
 export function sightFor(doc, f, pixels, heights, eye = eyeLevel()) {
   if (!pixels || !Array.isArray(doc?.c) || doc.c.length < 4) return null;
   const k = deps?.pxPerUnit?.() ?? 1;
   const lenUnits = Math.hypot(doc.c[2] - doc.c[0], doc.c[3] - doc.c[1]) / k;
   let { bottom, top } = heights;
-  // Height from the image (0.8.0): as tall as the image for the wall's length, as the shadows have it.
   const fromImage = heightFromImageOn(f) && !isDoor(doc) ? heightFromImage(lenUnits, pixels.w, pixels.h) : null;
   if (fromImage) top = bottom + fromImage;
   if (!(top > bottom) || !(lenUnits > 0)) return null;
@@ -93,7 +71,7 @@ export function sightFor(doc, f, pixels, heights, eye = eyeLevel()) {
   const columns = Math.max(32, Math.min(512, Math.ceil(lenUnits / g * 16)));
   const profile = sightProfile(look, pixelReader(pixels), { columns, v, vBand: SIGHT.eyeBand * g / (top - bottom) });
   let runs = sightRuns(profile, lenUnits / g);
-  // Frosted glass (0.13.0): from FROST_LIMITS up, shapes but no detail: what would be open is Limited.
+  // Frosted glass shows shapes without detail.
   const L0 = lookFrom(f);
   if (L0.frost >= FROST_LIMITS) {
     runs = runs.map(r => (r.kind === "open" ? { ...r, kind: "limited" } : r))
@@ -102,15 +80,12 @@ export function sightFor(doc, f, pixels, heights, eye = eyeLevel()) {
   return { eye, v, bottom, top, lengthUnits: lenUnits, runs, frosted: L0.frost >= FROST_LIMITS };
 }
 
-/**
- * The key a wall's own edge is stored under. v14 doesn't key it by the wall's id (0.13.3: Foundry showed
- * murals' sight doing nothing at all: every lookup by doc.id missed). Taken from the edge itself, as Slow Doors does.
- */
+/** The key a wall's own edge is stored under: v14 keys it by the edge's id, which differs from the wall's. */
 export function ownEdgeId(doc) {
   return doc?.edge?.id ?? doc?.object?.edge?.id ?? doc?.id;
 }
 
-/** Every edge collection on the scene: v14 keeps one per Level (canvas.edges is the viewed one). */
+/** v14 keeps one edge collection per Level; canvas.edges is the viewed one. */
 function allEdgeSets() {
   const sets = new Set();
   const add = E => { if (E && typeof E.get === "function") sets.add(E); };
@@ -120,22 +95,20 @@ function allEdgeSets() {
   return [...sets];
 }
 
-/** Is this edge the wall's own (not one of our pieces)? */
 const isOwn = (edge, doc) => !!edge && !edge._pwmPiece && (edge.object === doc.object && !!doc.object || edge.object === doc || edge.object?.document === doc);
 
-/** Edge sets holding this wall's own edge, each with its key: [{ E, id }]. By the edge's own id, else by its wall. */
+/** The edge sets that hold this wall's own edge, with its key. `scan` walks every edge, so only a wall being updated asks for it. */
 function edgeSets(doc, scan = true) {
   const out = [], id = ownEdgeId(doc);
   for (const E of allEdgeSets()) {
     if (E.get(id) && !E.get(id)._pwmPiece) { out.push({ E, id }); continue; }
     if (E.get(doc.id) && !E.get(doc.id)._pwmPiece) { out.push({ E, id: doc.id }); continue; }
-    // Last resort: the edge whose wall this is (only for a wall being brought up to date, never every wall).
     if (scan) for (const [k, edge] of E.entries?.() ?? []) if (isOwn(edge, doc)) { out.push({ E, id: k }); break; }
   }
   return out;
 }
 
-/** Foundry's sight sweep splits walls only where it knows they cross, learnt when walls are drawn: tell it. */
+/** Foundry's sight sweep splits edges only at crossings it recorded when it drew the walls. */
 function linkCrossings(edge, sets) {
   if (typeof edge?.recordIntersections !== "function") return;
   const minX = Math.min(edge.a.x, edge.b.x) - 1, maxX = Math.max(edge.a.x, edge.b.x) + 1;
@@ -156,7 +129,7 @@ function linkCrossings(edge, sets) {
   }
 }
 
-/** Set an edge's sight (a plain field in v13 / v14; defined over it if it's read-only). 0.66.0: or its light. */
+/** Redefines the field where this Foundry makes it read-only. */
 function setField(edge, key, value) {
   try { edge[key] = value; } catch { /* read-only */ }
   if (edge[key] !== value) Object.defineProperty(edge, key, { value, writable: true, configurable: true, enumerable: true });
@@ -174,26 +147,25 @@ function clearPieces(id) {
   pieces.delete(id);
 }
 
-/** Bring one wall's sight up to date: its own edge, and its pieces. */
 export function applyWall(doc) {
   if (!doc?.id || !deps) return;
   clearPieces(doc.id);
   const f = deps.muralFlags(doc);
   const sets = edgeSets(doc);
   const { NONE = 0, LIMITED = 10, NORMAL = 20 } = SENSE();
+  // Slow Doors and the eye shadow handle a door's sight.
   const on = wantsSight(f) && !isDoor(doc);
   const runs = on ? sightFor(doc, f, pixelsFor(deps.imageSrc(doc, f), () => queueWall(doc.id)), deps.wallHeights(doc))?.runs : null;
-  // 0.67.0: nothing lets sight by: the wall's own sight, as a plain wall (no pieces, no eye shadow).
+  // A mural that lets no sight by leaves the wall its own.
   const take = on && !!runs && !deps.solidSight?.(doc);
-  // The wall's own edge stops blocking sight while its image decides (put back when that's turned off): every copy
-  // perception might read, the entry in each collection and the wall's own reference (as Slow Doors does).
+  // Perception may read any copy of the edge: each collection's entry or the wall's own reference.
   const copies = new Set(sets.map(({ E, id }) => E.get(id)));
   for (const e of [doc.edge, doc.object?.edge]) if (e && !e._pwmPiece) copies.add(e);
   for (const own of copies) {
     if (take) { if (own._pwmSight === undefined) { own._pwmSight = own.sight; setSight(own, NONE); } }
     else if (own._pwmSight !== undefined) { setSight(own, own._pwmSight); delete own._pwmSight; }
   }
-  // 0.66.0: a mural that lets no light by anywhere stops light as a plain wall does (this client; put back after).
+  // A mural that lets no light by stops it on the wall's own edge.
   const blocks = !isDoor(doc) && !!deps.blocksLight?.(doc, () => queueWall(doc.id));
   for (const own of copies) {
     if (blocks) { if (own._pwmLight === undefined) { own._pwmLight = own.light; setField(own, "light", NORMAL); lightTouched = true; } }
@@ -201,7 +173,6 @@ export function applyWall(doc) {
   }
   for (const { E, id } of sets) { const own = E.get(id); try { E.set(id, own); } catch { /* read-only */ } touched.add(E); }
   const Edge = foundry?.canvas?.geometry?.edges?.Edge;
-  // 0.14.1: while the eye shadow runs it's this wall's sight, in 3D (mural-eye-shadow.js): no flat pieces on top.
   const eye = take && !!deps.eyeCovers?.(doc);
   if (eye) stats.eyeCovered++;
   if (take && !eye && Edge && sets.length) {
@@ -215,7 +186,7 @@ export function applyWall(doc) {
       const edge = new Edge(P ? new P(a.x, a.y) : a, P ? new P(b.x, b.y) : b, { id: pid, object: own.object ?? doc.object ?? doc, type: "wall", direction: own.direction ?? 0,
         light: NONE, sight: r.kind === "limited" ? LIMITED : NORMAL, sound: NONE, move: NONE });
       edge._pwmPiece = true;
-      // One edge in every collection holding the wall (as Slow Doors shares one across Levels).
+      // One edge, shared by every collection that holds the wall.
       for (const { E } of sets) { E.set(pid, edge); list.push({ E, edge }); }
       linkCrossings(edge, sets.map(s => s.E));
       stats.pieces++;
@@ -226,7 +197,6 @@ export function applyWall(doc) {
   queueRefresh();
 }
 
-/** Every wall again (the eye moved, the canvas was drawn). */
 export function applyAll() {
   const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
   for (const id of [...pieces.keys()]) if (!walls.some(w => w.id === id)) clearPieces(id);
@@ -235,7 +205,6 @@ export function applyAll() {
 
 const queuedWalls = new Set();
 let wallTimer = 0;
-/** This wall soon (its image loaded, the sheet's preview changed). */
 export function queueWall(id) {
   queuedWalls.add(id);
   if (wallTimer) return;
@@ -247,20 +216,17 @@ export function queueWall(id) {
 }
 
 let eyeTimer = 0, lastEye = null;
-/** The eye may have moved (a token controlled or changed): every sight wall again, if it did. */
 function eyeMaybeMoved() {
   clearTimeout(eyeTimer);
   eyeTimer = setTimeout(() => { const e = eyeLevel(); if (e !== lastEye) { lastEye = e; applyAll(); } }, 50);
 }
 
-/** Edges changed: their intersections again, and vision. Once a frame. */
 function queueRefresh() {
   if (refreshQueued) return;
   refreshQueued = true;
   const go = () => {
     refreshQueued = false;
-    // 0.75.1 (the user: v14's warning "CanvasEdges#refresh has been deprecated"): v14 works the intersections out
-    // itself in getEdges after our set / delete; refresh only where there's no getEdges (before v14).
+    // v14 works the crossings out in getEdges and deprecates refresh.
     for (const E of touched) try { if (typeof E.getEdges !== "function") E.refresh?.(); } catch (err) { console.warn(`${MODULE_ID} | edges refresh`, err); }
     touched.clear();
     const light = lightTouched; lightTouched = false;
@@ -270,10 +236,9 @@ function queueRefresh() {
   if (globalThis.requestAnimationFrame) requestAnimationFrame(go); else setTimeout(go, 0);
 }
 
-/** Install (murals.js, at init). */
 export function installSight(d) {
   deps = d;
-  // A wall's edge made again (v14: WallDocument#initializeEdge, on any change): its sight again, at once.
+  // v14 makes a wall's edge again on any change to the wall.
   d.wrap("foundry.documents.WallDocument.prototype.initializeEdge", function (wrapped, ...args) {
     const out = wrapped(...args);
     try { if (!args[0]?.deleted) applyWall(this); else clearPieces(this.id); } catch (err) { console.error(`${MODULE_ID} | sight`, err); }
@@ -289,5 +254,4 @@ export function installSight(d) {
   Hooks.on("updateToken", eyeMaybeMoved);
 }
 
-/** For tests. */
 export const _test = { pieces, edgeSets, ownEdgeId };

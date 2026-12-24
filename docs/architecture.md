@@ -2,13 +2,13 @@
 
 ## Resume here
 
-Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. Steps 0 and 0b, the guardrails and the height repair, are done. `scripts/host/heights.js` is the first file in the new layers, and every height comes from Wall Profile through it. The next step is 1: dead features and switches go.
+Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. Steps 0, 0b and 1 are done: the guardrails, the height repair, and the removal of dead features and comment history. `scripts/host/heights.js` is the first file in the new layers, and every height comes from Wall Profile through it. `docs/tuned-numbers.md` holds the reason for each number set by eye. The next step is 2: the confirmed faults.
 
 - **Branch:** `main`, on the fork `rune-goblin/wall-murals`. `tests-vitest` was merged into it. A pull request to `Jarminatorx/wall-murals` comes when the work is ready.
-- **Tests:** `npm test` runs 975 tests in about 10 seconds. Two Penumbra comparisons are skipped. `npm run test:e2e` takes about 40 seconds.
-- **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `docs/code-health-baseline.md` holds the scores each step compares with. `test/e2e/` covers a door, fog, a hidden token and heights on a real Foundry.
+- **Tests:** `npm test` runs 972 tests in about 10 seconds. Two Penumbra comparisons are skipped. `npm run test:e2e` takes about 40 seconds.
+- **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `test/e2e/` covers a door, fog, a hidden token and heights on a real Foundry.
 - **Faults the e2e tests hold open:** `door.spec.js` marks the moving door (C1) as an expected failure, which turns red once step 6 repairs it. `sight.spec.js` and `heights.spec.js` ignore the error of m8 until step 2.
-- **Reference pictures:** `test/out/baseline-0.77.0/`, on Mark's Mac only, because git ignores it. To make a new set, run `npm test` at `9495d34` and copy the pictures from `test/out/`.
+- **Reference pictures:** `test/out/baseline-0.77.0/`, on Mark's Mac only, because git ignores it. To make a new set, run `npm test` at `9495d34` and copy the pictures from `test/out/`. `look.png` differs from that set in five panel titles, which named the Glass setting; its pictures match.
 - **CI:** none until the code is in shape. The shaders kill GitHub's Linux runner, even with one browser open. A Mac runner was set up in `4afa630` and cancelled before it ran a test.
 - **Stubbed Foundry:** the nine files in `test/render/module/` run on a stand-in for Foundry, carried over from the old suite. They hold the line while code moves. Each check about Foundry's own behaviour moves to `test/e2e/`, and its stub check goes. New coverage of documents, hooks, sheets or the canvas starts in `test/e2e/`. The stub answers for Wall Profile from its flags; `heights.spec.js` checks heights against the real module.
 - **`foundry-test`:** `package.json` pins a tag. The other modules leave the tag off and let the lock file hold the commit.
@@ -16,7 +16,7 @@ Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and
 
 Part 1 describes the system as it stands. Part 2 lists the constraints. Part 3 sets the target design. Part 4 orders the work. Part 5 lists the audit's findings by their C2 names, with a status to update as each one lands. Part 6 compares Murals with Penumbra 2.4.1.
 
-Decided 2026-12-24: Murals requires Penumbra. Penumbra requires Wall Profile and libWrapper, so Murals has all three.
+Decided 2026-12-24: Murals requires Penumbra. Penumbra requires Wall Profile and libWrapper, so Murals has all three. The Glass setting ("bars are glass", "gaps are glass") is removed; git keeps it.
 
 ## Part 1: The system as it stands
 
@@ -24,15 +24,15 @@ A mural is a picture on a wall, treated as an object in 3D. A ray from a floor p
 
 | File | Lines | Contents |
 |---|---|---|
-| `mural-eye-shadow.js` | 1,777 | What a mural hides from a token: plan, painting, mask attachment, fog, token and door hiding, probes |
-| `mural-geometry.js` | 1,444 | The maths, with no Foundry or PIXI: look, texels, rays, footprints, image copies, core door leaves, sight runs |
-| `murals.js` | 1,328 | Settings, wall reading, images, doors, the mural list, light masks, shader patches, hooks, the API |
-| `mural-render.js` | 804 | The mask shader, its painter, and the patch for Foundry's light shaders |
-| `wall-sheet.js` | 723 | The Mural section of the wall window |
-| `mural-glass-view.js` | 436 | The view through glass: tint and Frost |
-| `mural-sight.js` | 304 | Flat sight edges at eye level, and whose eyes they are |
-| `preview-window.js`, `card-preview.js` | 541 | The live preview |
-| `pattern.js`, `mural-motion.js`, `panel-kit.js` | 316 | Built-in patterns, sway, the panel kit's instance |
+| `mural-eye-shadow.js` | 1,353 | What a mural hides from a token: plan, painting, mask attachment, fog, token and door hiding, probes |
+| `mural-geometry.js` | 1,188 | The maths, with no Foundry or PIXI: look, texels, rays, footprints, image copies, core door leaves, sight runs |
+| `murals.js` | 1,108 | Settings, wall reading, images, doors, the mural list, light masks, shader patches, hooks, the API |
+| `mural-render.js` | 699 | The mask shader, its painter, and the patch for Foundry's light shaders |
+| `wall-sheet.js` | 594 | The Mural section of the wall window |
+| `mural-glass-view.js` | 348 | The view through glass: tint and Frost |
+| `mural-sight.js` | 257 | Flat sight edges at eye level, and whose eyes they are |
+| `preview-window.js`, `card-preview.js` | 454 | The live preview |
+| `pattern.js`, `mural-motion.js`, `panel-kit.js` | 267 | Built-in patterns, sway, the panel kit's instance |
 
 **A light's path.** `currentMurals` builds the list from walls and door pieces. `updateMask` finds the murals a light reaches and paints a mask, a texture of what gets past in each colour. The patched light shader multiplies by that mask. `flush` redraws changed masks, about 4 ms a frame.
 
@@ -42,7 +42,7 @@ A mural is a picture on a wall, treated as an object in 3D. A ray from a floor p
 
 | Reader | Names |
 |---|---|
-| Slow Doors | `tintsLight`, `coversDoorSight`, `drawsDoorSight`, `glassParts`; the hooks `glassChanged` and `doorSightChanged` |
+| Slow Doors | `tintsLight`, `coversDoorSight`, `drawsDoorSight`; `glassParts`, which Murals no longer offers, and whose absence Slow Doors reads as "bars", the answer it had before; the hooks `glassChanged` and `doorSightChanged` |
 | Wall Profile | `coversDoorSight`; it also looks for `castsEyeShadow`, which Murals lacks |
 | Penumbra | None. `provideShade` in its mask service waits for Murals, and Penumbra's API does not offer it yet |
 
@@ -50,7 +50,7 @@ A mural is a picture on a wall, treated as an object in 3D. A ray from a floor p
 
 1. **One call site for each heavy shader function.** GLSL inlines every call, and sixteen copies of the ray march once made a scene take minutes to open. A geometry test guards this.
 2. **The JavaScript and shader maths agree.** A change to one needs the same change in the other. `test/render/masks.test.js` compares them.
-3. **The tuned numbers stay.** Blurs, cut-offs and fades were set by eye in Foundry. `NOTES.md` records why.
+3. **The tuned numbers stay.** Blurs, cut-offs and fades were set by eye in Foundry. `docs/tuned-numbers.md` records why.
 4. **Murals requires Penumbra and works without Slow Doors.** Any Penumbra effect may be switched off in a world, Soft Shadows included.
 5. **Sight never depends on Quality.** Quality changes how a picture looks and never what a token sees.
 6. **Murals never reveals more than Foundry's own sight.** With the module off, the wall blocks sight as Foundry has it.
@@ -133,9 +133,9 @@ Every step keeps `npm test` passing and the pictures in `test/out/` identical to
 
 | Step | Work | Findings |
 |---|---|---|
-| 0 | Done 2026-12-24. Guardrails: the rule checker, a Code Health baseline, and e2e tests for a door, fog and a hidden token | |
+| 0 | Done 2026-12-24. Guardrails: the rule checker, and e2e tests for a door, fog and a hidden token | |
 | 0b | Done 2026-12-24. Heights from Wall Profile: walls, tokens, floors, the sheet's fields and Wall Top from the image. `module.json` requires Penumbra | C1 |
-| 1 | Dead features and switches go. The reasons behind tuned numbers move to `docs/`, and version history leaves the comments | M6, conventions, nits |
+| 1 | Done 2026-12-24. The Glass setting and the other dead switches are gone. `docs/tuned-numbers.md` holds the reasons behind tuned numbers, and version history has left the comments under `scripts/` | M6, conventions, nits |
 | 2 | Confirmed faults fixed, one commit each, each with a test that fails first | M1, M2, M4, m1, m2, m8 |
 | 3 | The old sight build goes, after its tests move to the new one | M5, M3 |
 | 4 | `core/`: the maths split by subject, and the flag schema | m7 |
@@ -147,6 +147,8 @@ Every step keeps `npm test` passing and the pictures in `test/out/` identical to
 | 10 | The composition root, each hook registered once, `api.debug`, and `_test` gone | M11, m6 |
 | 11 | The rename to `wall-murals`, with a migration for flags, settings and image paths | |
 | 12 | README, changelog, licence, CI and the release pipeline | |
+
+Code Health waits until these steps are done. A CodeScene snapshot then sets the baseline for the Code Health pass.
 
 Step 3 waits for Jar. Steps 4 to 8 can start without it, and the old build then moves along as its own file.
 
@@ -172,12 +174,11 @@ For Jeremy's notes. Each follows from Wall Profile owning heights.
 | Is the eye a point or a disc when Murals decides whether a token is hidden? | Jar | A point, as the new build draws it |
 | May Penumbra's API offer a light's description, a patch slot, `provideShade` and the quality level? | Jar | Yes. Murals drops its own copies of all four |
 | How high is a lamp that sits on the floor? Murals says 10 ft by a world setting; Penumbra treats the walls as endless | Jar | Follow Penumbra, so a mural's shadow and a wall's agree |
-| Does the Glass setting ("bars are glass", "gaps are glass") come back? | Jar | Remove it now. Git keeps it |
 | Which licence, and which author name in `module.json`? | Jar | |
 
 ## Part 5: Findings
 
-The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown by running the code.
+The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown by running the code. Line numbers are those of commit `ec19ada`.
 
 ### Critical
 
@@ -194,9 +195,9 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 - **M1. A door's solid Fill reads as see-through** — Once And Only Once `[local]`. Confirmed. Casting defaults Fill to solid on a door; `tintsLight`, which Slow Doors calls, defaults it to clear. `murals.js:450, 1121-1126`.
 - **M2. The glass view picks its own viewer** — Duplicated Rule `[local]`. Confirmed. With two tokens selected and the first blind, glass uses one token's position and the other's eye height. `mural-glass-view.js:43`; `mural-sight.js:47`.
 - **M3. Drawing and hiding use different eyes** — Inconsistent Rule `[local]`. The new build draws from a point; the token and door tests use an eye up to 2 ft wide. `mural-eye-shadow.js:679, 1503, 1551`.
-- **M4. Image textures are never freed** — Resource Leak `[local]`. Confirmed: 20 before canvas teardown, 20 after. `murals.js:312, 1256`.
+- **M4. Image textures are never freed** — Resource Leak `[local]`. Confirmed: 20 before canvas teardown, 20 after. `murals.js:312, 1256`. The eye shadow's `tearDown` also keeps `combine.clarity`, the `soft` meshes, `state.pink` and the fog filters.
 - **M5. Two sight builds** — Feature Flag past its purpose `[cross-cutting]`. `mural-eye-shadow.js:609, 731-785`; `mural-render.js:218-292`; `murals.js:373`.
-- **M6. Dropped features stay wired in** — Lava Flow `[local]`. `mural-geometry.js:261, 672-676, 715, 1074`; `mural-render.js:21, 159-161`; `mural-glass-view.js:25, 79`; `mural-eye-shadow.js:129, 595`.
+- **M6. Dropped features stay wired in** — Lava Flow `[local]`. Done in step 1: the Glass setting with its shader branches and render target, Frost's spread of the light, Ripple's bend of the view, the eye as a bulb, the eye shadow's fade at the wall line, and `PANE_RANGE`. Still to decide in step 6, because macros may read them: `castsDoorLight`, `glassOf`, `shadowMaskFor` and `maskChanged`, which Slow Doors and Penumbra no longer use, and the `@bars` image, which Slow Doors no longer supplies.
 - **M7. `addWallSection` is 465 lines** — Long Method `[local]`. `wall-sheet.js:194-658`.
 - **M8. `mural-eye-shadow.js` mixes six jobs over one mutable `state`** — Large Module, Temporary Field `[cross-cutting]`. `mural-eye-shadow.js:65, 360, 788, 961, 1324, 1467, 1720`.
 - **M9. The same rules are written several times** — Once And Only Once `[cross-cutting]`. Wall heights: `murals.js:182, 272`, `mural-eye-shadow.js:1534`. Token height: `murals.js:613`, `mural-sight.js:82`, `mural-eye-shadow.js:1475`. Image loading: `murals.js:330`, `card-preview.js:38`. Hiding: `mural-eye-shadow.js:1467, 1529`.
@@ -206,7 +207,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 ### Minor
 
 - **m1. A pattern needs an image it never uses** — Broken Invariant `[local]`. Confirmed. `murals.js:173`.
-- **m2. The status check reads a renamed field** — Stale Code `[local]`. `wall-sheet.js:476` reads `v.repeat`; the field is `tile`.
+- **m2. The status check reads a renamed field** — Stale Code `[local]`. `wall-sheet.js:476` reads `v.repeat`; the field is `tile`. A tiled mural with Fill above 0 therefore never shows the "clear" note.
 - **m3. A token's height change is missed** — Incomplete Condition `[local]`. Done in step 0b: every token update compares the eye level.
 - **m4. Bare strings and numbers carry meaning** — Primitive Obsession `[cross-cutting]`. `wall-sheet.js:44`; `mural-render.js:725`; `murals.js:462`.
 - **m5. Two sheet modules import each other** — Cyclic Dependency `[local]`. `wall-sheet.js:30`; `preview-window.js:24, 34`.
@@ -216,11 +217,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 
 ### Nits and conventions
 
-- Doc comments separated from their code `[local]`: `murals.js:314, 409, 668`; `mural-geometry.js:599, 1072`.
-- Exports nothing under `scripts/` uses `[local]`: `preview-window.js:31, 265, 269`.
-- `DOOR_IMAGE` exists beside `"@door"` literals `[local]`: `murals.js:580`.
-- About 650 version tags in comments `[cross-cutting]`.
-- File headers that describe removed or changed behaviour `[local]`: `mural-sight.js:19`, `wall-sheet.js:9`.
+Done in step 1: detached doc comments, unused exports in `preview-window.js`, the `"@door"` literals beside `DOOR_IMAGE`, version tags in comments, and file headers that described removed behaviour. Comments in `test/` still carry version tags; each file loses them when a step rewrites it.
 
 ## Part 6: Overlap with Penumbra
 
