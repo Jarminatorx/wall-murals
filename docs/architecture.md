@@ -205,7 +205,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 - **M1. A door's solid Fill reads as see-through** — Once And Only Once `[local]`. Done in step 2: `wallLook` holds the default, and `door.spec.js` checks the shadow against Slow Doors' answer. Casting defaulted Fill to solid on a door; `tintsLight`, which Slow Doors calls, defaulted it to clear.
 - **M2. The glass view picks its own viewer** — Duplicated Rule `[local]`. Done in step 2: the glass view asks `mural-sight.js` for the viewer. With two tokens selected and the first blind, glass used one token's position and the other's eye height.
 - **M3. Drawing and hiding use different eyes** — Inconsistent Rule `[local]`. The new build draws from a point; the token and door tests use an eye up to 2 ft wide. `mural-eye-shadow.js:679, 1503, 1551`.
-- **M4. Image textures are never freed** — Resource Leak `[local]`. Confirmed: 20 before canvas teardown, 20 after. `murals.js:312, 1256`. The eye shadow's `tearDown` also keeps `combine.clarity`, the `soft` meshes, `state.pink` and the fog filters.
+- **M4. Image textures are never freed** — Resource Leak `[local]`. Done in step 2: as a scene opens, the pictures it does not use are freed, and the eye shadow's `tearDown` frees the meshes and filters it kept. A picture replaced during play stays until the next scene opens.
 - **M5. Two sight builds** — Feature Flag past its purpose `[cross-cutting]`. `mural-eye-shadow.js:609, 731-785`; `mural-render.js:218-292`; `murals.js:373`.
 - **M6. Dropped features stay wired in** — Lava Flow `[local]`. Done in step 1: the Glass setting with its shader branches and render target, Frost's spread of the light, Ripple's bend of the view, the eye as a bulb, the eye shadow's fade at the wall line, and `PANE_RANGE`. Still to decide in step 6, because macros may read them: `castsDoorLight`, `glassOf`, `shadowMaskFor` and `maskChanged`, which Slow Doors and Penumbra no longer use, and the `@bars` image, which Slow Doors no longer supplies.
 - **M7. `addWallSection` is 465 lines** — Long Method `[local]`. `wall-sheet.js:194-658`.
@@ -257,7 +257,7 @@ Murals also copies three conventions: `defineFeature`, `errorOnce`, and the rule
 |---|---|
 | Shadow maths | Penumbra works out how much of a bulb a wall edge hides. Murals samples a picture along each ray. A plain wall cannot stand in for a picture |
 | Masks | Penumbra's holds darkness. Murals' holds colour and a solid share |
-| Image caches | The prepared copies differ. Murals takes Penumbra's rule: free the least recently used copies that nothing shows. That fixes M4 |
+| Image caches | The prepared copies differ. Penumbra frees the least recently used copies that nothing shows. Murals frees what the new scene does not use |
 | Sway, and a light's motions | Different movements on different documents. Murals' headers still plan a merge into Penumbra; those lines go |
 | Vision | Penumbra draws into `vision.light`. Murals draws into the vision mask and the fog commit. An e2e test covers both at once |
 

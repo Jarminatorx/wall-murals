@@ -1173,7 +1173,11 @@ function tearDown() {
   for (const e of eyePool) for (const rt of Object.values(e)) rt?.destroy?.(true);
   eyePool.length = 0;
   combine.pick?.destroy(); combine.take?.destroy(); combine.los?.destroy(); combine.pickRt?.destroy(true);
-  combine.pick = combine.take = combine.los = combine.pickRt = null;
+  combine.clarity?.destroy();
+  combine.pick = combine.take = combine.los = combine.pickRt = combine.clarity = null;
+  for (const k of Object.keys(soft)) { soft[k]?.destroy(); soft[k] = null; }
+  state.pink?.destroy(); state.pink = null;
+  fog.hold = fog.filter = null;
   doors.ids = new Set(); doors.viewer = null; doors.announced = new Set();
   state.sprite = state.rt = state.painter = null;
   if (state.ticker) canvas?.app?.ticker?.remove?.(state.ticker);

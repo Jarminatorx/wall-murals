@@ -181,7 +181,7 @@ function sightOf(wall) {
  */
 const glassTold = new Map();
 function glassChangedFor(test, paced = false) {
-  const walls = canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
+  const walls = sceneWalls();
   for (const doc of walls) {
     if (!(Number(doc?.door) > 0) || !test(doc)) continue;
     const tell = () => { glassTold.delete(doc.id); for (const h of ["glassChanged", "doorLightChanged"]) { try { Hooks.callAll(`penumbraWallMurals.${h}`, doc); } catch (err) { console.error(`${MODULE_ID} | ${h} hook`, err); } } };
@@ -219,6 +219,8 @@ function syncImageTop(doc) {
   saveWallTop(doc, top);
 }
 
+const sceneWalls = () => canvas?.walls?.placeables?.map(w => w.document) ?? [...(canvas?.scene?.walls ?? [])];
+
 const murals = { list: [], dirty: true, level: null };
 const images = new Map();   // "src|max" -> { src, max, texture, pixels, promise, error }
 
@@ -229,9 +231,20 @@ function dropOldPatterns() {
   for (const id of ids.slice(0, Math.max(0, ids.length - PATTERNS_KEPT))) {
     const e = images.get(id);
     if (murals.list.some(m => m.texture === e?.texture)) continue;
-    images.delete(id);
-    try { for (const t of [e?.texture?.penumbraBlur?.texture, e?.texture?.penumbraOpen?.texture, e?.texture?.penumbraOpenInv?.texture, e?.texture]) t?.destroy(true); } catch { /* gone */ }
+    dropImage(id);
   }
+}
+
+function dropImage(id) {
+  const t = images.get(id)?.texture;
+  images.delete(id);
+  for (const copy of [t?.penumbraBlur?.texture, t?.penumbraOpen?.texture, t?.penumbraOpenInv?.texture, t]) copy?.destroy(true);
+}
+
+/** Runs as a scene opens, so a picture two scenes share is prepared once. */
+function dropUnusedImages() {
+  const used = new Set(sceneWalls().map(doc => imageSrc(doc)));
+  for (const [id, e] of images) if (!used.has(e.src)) dropImage(id);
 }
 
 /** Loaded once per path and size; `max` is the copy's longest side, px. */
@@ -248,6 +261,8 @@ function imageFor(src, max = quality().image) {
     const img = pat ?? new Image();
     if (!pat) img.crossOrigin = "anonymous";
     img.onload = () => {
+      // Dropped while it loaded: a texture made now would have no owner to free it.
+      if (images.get(id) !== e) { resolve(); return; }
       const tLoaded = performance.now();
       naturalSizes.set(src, { w: img.width, h: img.height });
       try {
@@ -316,7 +331,7 @@ function currentMurals() {
   if (!murals.dirty) return murals.list;
   murals.dirty = false;
   const k = pxPerUnit(), out = [];
-  const walls = canvas.walls?.placeables?.map(w => w.document) ?? [...(canvas.scene?.walls ?? [])];
+  const walls = sceneWalls();
   // An end two mural walls share stays hard: two soft ends overlapping make a dark seam.
   const endKey = (x, y) => `${Math.round(x)},${Math.round(y)}`, ends = new Map();
   for (const doc of walls) {
@@ -1026,7 +1041,7 @@ Hooks.once("init", () => {
   patch();
   try { kit.installStyles(); } catch (err) { console.error(`${MODULE_ID} | panel kit styles`, err); }
   // currentMurals starts the images loading.
-  Hooks.on("canvasReady", () => { deletedWalls.clear(); murals.dirty = true; currentMurals(); queueAll(); warmUp(canvas.app?.renderer); });
+  Hooks.on("canvasReady", () => { deletedWalls.clear(); dropUnusedImages(); murals.dirty = true; currentMurals(); queueAll(); warmUp(canvas.app?.renderer); });
   // The first image takes about a second to prepare, so a sheet opened on a wall with no mural starts the default one,
   // at the light's size and at sight's.
   Hooks.on("renderWallConfig", app => {
