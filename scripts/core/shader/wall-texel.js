@@ -1,4 +1,4 @@
-import * as fx from "../../../kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/fx.js";
 import { HOLE_ALPHA, SOLID_EDGE } from "../look/texel.js";
 
 export const WALL_TEXEL = `/** ramp: a box filter's share of an edge "inside" px inside it, "width" wide (0: hard). */

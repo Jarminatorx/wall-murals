@@ -1,4 +1,4 @@
-import * as fx from "../../../kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/fx.js";
 import { tileMode, imageQ } from "./placement.js";
 import { fillTransmission, texelSight, texelTransmission, gradeTexel } from "./texel.js";
 

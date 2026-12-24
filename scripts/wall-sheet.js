@@ -11,7 +11,7 @@ import { oldRippleSize } from "./core/look/motion.js";
 import { heightFromImageOn } from "./core/look/placement.js";
 import { patternOf } from "./core/pattern.js";
 import { swayOffset, phaseOf, swaying } from "./core/sway.js";
-import * as fx from "../kit/fx.js";
+import * as fx from "../node_modules/panel-kit/fx.js";
 import { kit } from "./panel-kit.js";
 import { pv, PREVIEW_CSS } from "./preview-window.js";
 import { muralField as field, swayField, savedMural, savedMotion } from "./host/flags.js";
@@ -31,13 +31,13 @@ const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").
 const val = v => (v === null || v === undefined ? "" : v);
 const KEYS = Object.keys(MURAL_FLAGS);
 
-/** The kit's placement text keys, mapped onto this module's lang keys. */
-const PLACE_KEYS = { fit: "Fit", tile: "Fx_tile", scale: "Scale", offset: "Offset", rotation: "Rotation", fill: "Fill", opacity: "FillOpacity", linkScale: "LinkScale" };
-export function placeText(k) {
+/** Row words by the kit's text keys. */
+const PLACE_KEYS = { fit: "Fit", tile: "Fx_tile", scale: "Scale", offset: "Offset", rotation: "Rotation", fillColor: "Fill", fillOpacity: "FillOpacity" };
+function placeText(k) {
+  if (k === "scaleLink") return L("LinkScale");
   const m = /^(fit|tile)_(.+)$/.exec(k);
-  if (m) return L(`${m[1] === "fit" ? "Fit" : "Fx_tile"}_${m[2]}`);
-  const hint = k.endsWith("Hint"), base = hint ? k.slice(0, -4) : k;
-  return PLACE_KEYS[base] ? L(`${PLACE_KEYS[base]}${hint ? "Hint" : ""}`) : "";
+  if (m) return L(`${PLACE_KEYS[m[1]]}_${m[2]}`);
+  return k.endsWith("Hint") ? L(`${PLACE_KEYS[k.slice(0, -4)]}Hint`) : L(PLACE_KEYS[k]);
 }
 
 const CSS = `
@@ -542,7 +542,16 @@ function setFields(form, values) {
 const numOf = (form, k) => { const v = form.querySelector(`[name="${field(k)}"]`)?.value; return v === "" || v === undefined ? LOOK_DEFAULTS[k] : Number(v) || 0; };
 /** Shared by the sheet and the preview window. A door's Fill defaults to 1: the wall round the doorway is solid. */
 export function placementRows(f, fit, door) {
-  return kit.rows.placement(field(), { ...f, fit }, { fits: [...LOOK_FLAGS.fit.options], defaults: { fillOpacity: door ? 1 : 0 }, text: placeText });
+  const fields = [
+    { key: "fit", options: LOOK_FLAGS.fit.options, default: LOOK_DEFAULTS.fit },
+    { key: "tile", options: LOOK_FLAGS.tile.options, default: LOOK_DEFAULTS.tile },
+    { key: "scale", pair: ["scaleX", "scaleY"], step: 0.05, default: LOOK_DEFAULTS.scaleX, link: true },
+    { key: "offset", pair: ["offsetX", "offsetY"], step: 0.05, default: LOOK_DEFAULTS.offsetX },
+    { key: "rotation", min: -180, max: 180, step: 1, unit: "°", default: LOOK_DEFAULTS.rotation },
+    { key: "fillColor", colour: true, default: LOOK_DEFAULTS.fillColor, cls: "pwm-place-fill" },
+    { key: "fillOpacity", min: 0, max: 1, step: 0.05, default: door ? 1 : LOOK_DEFAULTS.fillOpacity, cls: "pwm-place-fill" }
+  ];
+  return kit.rows.fields(field(), { ...f, fit, tile: fx.tileOf(f.tile, f.repeat) }, fields, { text: placeText, group: "place" });
 }
 
 /** The kit's Reset: "" clears the field to its placeholder, undefined leaves the field alone. */
@@ -555,21 +564,17 @@ export function menuDefaultOf(el) {
   return el?.hasAttribute?.("placeholder") || box?.placeholder ? "" : undefined;
 }
 
-export const FX_SHOWN = ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint"];
+/** Tile sits with the placement rows. */
+const MOTION_FIELDS = fx.FX_FIELDS.filter(f => f.key !== "tile");
+export const FX_SHOWN = MOTION_FIELDS.map(f => f.key);
 /** Shared by the sheet and the preview window. */
 export function motionRows(f, sw, units) {
   const row = kit.ui.row;
   return `
-    ${kit.rows.fx(field(), f, { only: FX_SHOWN, text: fxText })}
+    ${kit.rows.fields(field(), f, MOTION_FIELDS, { text: k => L(`Fx_${k}`), group: "fx" })}
     ${row(L("Sway"), L("SwayHint"), range(swayField("amount"), sw.amount, 0, 5, 0.1, 0, units))}
     ${row(L("SwaySpeed"), L("SwaySpeedHint"), range(swayField("speed"), sw.speed ?? (Number(sw.period) > 0 ? Math.round(100 / Number(sw.period)) / 100 : ""), 0.05, 2, 0.05, 0.25), { cls: "pwm-row-sub", attrs: { "data-pwm-needs": swayField("amount") } })}
     ${row(L("Gust"), L("GustHint"), range(swayField("gust"), sw.gust, 0, 1, 0.05, 0.5), { cls: "pwm-row-sub", attrs: { "data-pwm-needs": swayField("amount") } })}`;
-}
-
-/** An empty string makes the kit use its own text. */
-function fxText(k) {
-  const key = `PENUMBRA_MURALS.Sheet.Fx_${k}`;
-  return game.i18n?.has?.(key) ? game.i18n.localize(key) : "";
 }
 
 export const _test = { readValues, KEYS, placeSection, DEFAULT_IMAGE };

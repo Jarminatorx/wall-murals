@@ -1,4 +1,4 @@
-import * as fx from "../../../kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/fx.js";
 import { readFlag, WALL_FLAGS } from "../flag-schema.js";
 import { patternOf } from "../pattern.js";
 

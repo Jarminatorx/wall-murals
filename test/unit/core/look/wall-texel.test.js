@@ -1,5 +1,5 @@
 import { describe } from "vitest";
-import * as FX from "../../../../kit/fx.js";
+import * as FX from "../../../../node_modules/panel-kit/fx.js";
 import { check } from "../../../support/checks.js";
 import * as G from "../../../support/core.js";
 import { mural, near } from "../../../support/shapes.js";

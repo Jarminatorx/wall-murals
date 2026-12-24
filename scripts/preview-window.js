@@ -10,7 +10,7 @@ import { gridDistance } from "./host/canvas.js";
 import { isMuralsField, swayField } from "./host/flags.js";
 import { drawCard } from "./card-preview.js";
 import { kit } from "./panel-kit.js";
-import * as fx from "../kit/fx.js";
+import * as fx from "../node_modules/panel-kit/fx.js";
 import { localize as L, fieldName, esc, val, placementRows, menuDefaultOf, motionRows, FX_SHOWN, colourRows } from "./wall-sheet.js";
 
 /** Scene units. The box keeps this height, so a change to the wall's top resizes the wall inside a steady card. */

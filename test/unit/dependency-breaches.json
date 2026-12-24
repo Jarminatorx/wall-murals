@@ -6,9 +6,9 @@
   "wraps": {},
   "rawFlags": {},
   "panelKit": [
-    "panel-kit.js -> ../kit/kit.js",
-    "preview-window.js -> ../kit/fx.js",
-    "wall-sheet.js -> ../kit/fx.js"
+    "panel-kit.js -> ../node_modules/panel-kit/kit.js",
+    "preview-window.js -> ../node_modules/panel-kit/fx.js",
+    "wall-sheet.js -> ../node_modules/panel-kit/fx.js"
   ],
   "cycles": [
     "preview-window.js <-> wall-sheet.js"

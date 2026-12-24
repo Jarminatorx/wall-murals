@@ -1,4 +1,4 @@
-import { FX_DEFAULTS, FX_RANGES } from "../../kit/fx.js";
+import { FX_DEFAULTS, FX_RANGES } from "../../node_modules/panel-kit/fx.js";
 
 const bool = () => ({ kind: "bool", default: false });
 const text = () => ({ kind: "text", default: "" });

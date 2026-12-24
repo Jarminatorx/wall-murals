@@ -18,8 +18,8 @@ const MODULE_HOMES = {
 };
 const WRAP_HOME = "host/wrap.js";
 const FLAG_HOME = "host/flags.js";
-const KIT = "../kit/";
-const KIT_MATHS = "../kit/fx.js";
+const KIT = "../node_modules/panel-kit/";
+const KIT_MATHS = `${KIT}fx.js`;
 
 export const RULES = {
   layers: "1. A file imports only from its own layer or a lower one.",
@@ -28,7 +28,7 @@ export const RULES = {
   moduleIds: "4. Another module's id appears only in its file under host/.",
   wraps: `5. libWrapper appears only in ${WRAP_HOME}.`,
   rawFlags: `6. Raw flag paths appear only in ${FLAG_HOME}.`,
-  panelKit: "7. The panel kit is imported only under ui/. core/ may import kit/fx.js.",
+  panelKit: "7. The panel kit is imported only under ui/. core/ may import its fx.js, which is pure.",
   cycles: "8. No import cycles."
 };
 

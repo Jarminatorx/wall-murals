@@ -128,7 +128,7 @@ export default async function () {
   check("window: Colour starts folded", winEl.querySelector('[data-pwm-key="pwm:pv:colour"]')?.classList.contains("pwm-collapsed"));
   // ---- 0.23.0: kit 1.9.0's items ----
   {
-    const PL = ["fit", "tile", "scale", "offset", "rotation", "fill", "opacity"];
+    const PL = ["fit", "tile", "scale", "offset", "rotation", "fillColor", "fillOpacity"];
     check("1.9 sheet: Placement is the kit's rows beside the card, in a kit grid; none of Murals' own", PL.every(k => form.querySelector(`[data-pwm-key="pwm:placement"] .pwm-pv-side.pwm-grid > .pwm-place-${k}`)) && !form.querySelector(".pwm-pgrid, .pwm-prow"));
     check("1.9 sheet: Fit keeps Wall height from image; Tile has Mirror", !!form.querySelector('[data-pwm-key="pwm:placement"] [name="flags.penumbra-wall-murals.mural.fit"] option[value="height"]') && !!form.querySelector('[data-pwm-key="pwm:placement"] [name="flags.penumbra-wall-murals.mural.tile"] option[value="mirror"]'));
     check("1.9 sheet: Sway's Speed and Gust sit in under Sway", ["speed", "gust"].every(k => form.querySelector(`[name="flags.penumbra-wall-murals.motion.sway.${k}"]`)?.closest(".pwm-row")?.classList.contains("pwm-row-sub")));
