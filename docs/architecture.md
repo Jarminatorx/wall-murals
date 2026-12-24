@@ -2,15 +2,16 @@
 
 ## Resume here
 
-Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. Steps 0, 0b, 1 and 2 are done: the guardrails, the height repair, the removal of dead features and comment history, and the confirmed faults. `scripts/host/heights.js` is the first file in the new layers, and every height comes from Wall Profile through it. `docs/tuned-numbers.md` holds the reason for each number set by eye. The next step is 2b: Penumbra's side of the light work, on our fork.
+Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. Steps 0 to 2c are done: the guardrails, the height repair, the removal of dead features and comment history, the confirmed faults, and the light work on both sides. `scripts/host/` holds the first files in the new layers: every height comes from Wall Profile through `heights.js`, and every light and the quality level come from Penumbra through `penumbra.js`. `docs/tuned-numbers.md` holds the reason for each number set by eye. The next step is 4, the maths in `core/`, because step 3 waits for Jar.
 
 - **Branch:** `main`, on the fork `rune-goblin/wall-murals`. `tests-vitest` was merged into it. A pull request to `Jarminatorx/wall-murals` comes when the work is ready.
-- **Tests:** `npm test` runs 975 tests in about 10 seconds, with none skipped. The soft-shadow comparison needs Penumbra's code at `../penumbra` or `PENUMBRA_PATH`, and fails without it. `npm run test:e2e` takes about 40 seconds.
-- **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `test/e2e/` covers doors, fog, a hidden token, heights, the view through glass, picture memory and the wall window's status line on a real Foundry.
+- **Penumbra:** Murals needs `readLight`, `provideShade` and `qualityLevel`, which are on `main` of `rune-goblin/penumbra` and in no release. `module.json` still asks for 2.0.0. Raise it to the release that carries them, before Murals is released.
+- **Tests:** `npm test` runs 922 tests in about 10 seconds, with none skipped. The soft-shadow comparison needs Penumbra's code at `../penumbra` or `PENUMBRA_PATH`, and fails without it. `npm run test:e2e` takes about 40 seconds.
+- **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `test/e2e/` covers doors, fog, a hidden token, heights, the view through glass, picture memory, the wall window's status line, and lights drawn by Penumbra on a real Foundry.
 - **Faults the e2e tests hold open:** `door.spec.js` marks the moving door (C1) as an expected failure, which turns red once step 6 repairs it.
 - **Reference pictures:** `test/out/baseline-0.77.0/`, on Mark's Mac only, because git ignores it. To make a new set, run `npm test` at `9495d34` and copy the pictures from `test/out/`. `look.png` differs from that set in five panel titles, which named the Glass setting; its pictures match.
 - **CI:** none until the code is in shape. The shaders kill GitHub's Linux runner, even with one browser open. A Mac runner was set up in `4afa630` and cancelled before it ran a test.
-- **Stubbed Foundry:** the nine files in `test/render/module/` run on a stand-in for Foundry, carried over from the old suite. They hold the line while code moves. Each check about Foundry's own behaviour moves to `test/e2e/`, and its stub check goes. New coverage of documents, hooks, sheets or the canvas starts in `test/e2e/`. The stub answers for Wall Profile from its flags; `heights.spec.js` checks heights against the real module.
+- **Stubbed Foundry:** the nine files in `test/render/module/` run on a stand-in for Foundry, carried over from the old suite. They hold the line while code moves. Each check about Foundry's own behaviour moves to `test/e2e/`, and its stub check goes. New coverage of documents, hooks, sheets or the canvas starts in `test/e2e/`. The stub answers for Wall Profile from its flags and for Penumbra from a plain lamp; `heights.spec.js` and `lights.spec.js` check the real modules.
 - **`foundry-test`:** `package.json` pins a tag. The other modules leave the tag off and let the lock file hold the commit.
 - **Open decisions:** work goes on by each recommendation, and Jar confirms afterwards. Deleting the old sight build is the exception, and waits for Jar.
 
@@ -24,17 +25,17 @@ A mural is a picture on a wall, treated as an object in 3D. A ray from a floor p
 
 | File | Lines | Contents |
 |---|---|---|
-| `mural-eye-shadow.js` | 1,353 | What a mural hides from a token: plan, painting, mask attachment, fog, token and door hiding, probes |
-| `mural-geometry.js` | 1,188 | The maths, with no Foundry or PIXI: look, texels, rays, footprints, image copies, core door leaves, sight runs |
-| `murals.js` | 1,108 | Settings, wall reading, images, doors, the mural list, light masks, shader patches, hooks, the API |
-| `mural-render.js` | 699 | The mask shader, its painter, and the patch for Foundry's light shaders |
+| `mural-eye-shadow.js` | 1,357 | What a mural hides from a token: plan, painting, mask attachment, fog, token and door hiding, probes |
+| `mural-geometry.js` | 1,174 | The maths, with no Foundry or PIXI: look, texels, rays, footprints, image copies, core door leaves, sight runs |
+| `murals.js` | 914 | Settings, wall reading, images, doors, the mural list, light masks, hooks, the API |
+| `mural-render.js` | 639 | The mask shader and its painter |
 | `wall-sheet.js` | 594 | The Mural section of the wall window |
 | `mural-glass-view.js` | 348 | The view through glass: tint and Frost |
 | `mural-sight.js` | 257 | Flat sight edges at eye level, and whose eyes they are |
 | `preview-window.js`, `card-preview.js` | 454 | The live preview |
 | `pattern.js`, `mural-motion.js`, `panel-kit.js` | 267 | Built-in patterns, sway, the panel kit's instance |
 
-**A light's path.** `currentMurals` builds the list from walls and door pieces. `updateMask` finds the murals a light reaches and paints a mask, a texture of what gets past in each colour. The patched light shader multiplies by that mask. `flush` redraws changed masks, about 4 ms a frame.
+**A light's path.** `currentMurals` builds the list from walls and door pieces. `updateMask` finds the murals a light reaches and paints a mask, a texture of what gets past in each colour. Penumbra multiplies the light by that mask. `flush` redraws changed masks, about 4 ms a frame.
 
 **A viewer's path.** `mural-sight.js` replaces the wall's sight edge with short edges read from the picture at eye level. While the eye shadow runs, it covers the wall in 3D and those edges go. It draws into Foundry's vision mask, tints the view with an overlay and a paint sprite, and takes part in the fog commit.
 
@@ -137,8 +138,8 @@ Every step keeps `npm test` passing and the pictures in `test/out/` identical to
 | 0b | Done 2026-12-24. Heights from Wall Profile: walls, tokens, floors, the sheet's fields and Wall Top from the image. `module.json` requires Penumbra | C1 |
 | 1 | Done 2026-12-24. The Glass setting and the other dead switches are gone. `docs/tuned-numbers.md` holds the reasons behind tuned numbers, and version history has left the comments under `scripts/` | M6, conventions, nits |
 | 2 | Done 2026-12-24. Confirmed faults fixed, one commit each, each with a test that fails first | M1, M2, M4, m1, m2, m8 |
-| 2b | Penumbra's side, made on `rune-goblin/penumbra`: the list under "Penumbra's side" in Part 6 | |
-| 2c | Lights and quality come from Penumbra. Murals hands Penumbra its mask and drops its light-shader patch, with an e2e test of both modules on | C3 |
+| 2b | Done 2026-12-24. Penumbra's side, made on `rune-goblin/penumbra`: the list under "Penumbra's side" in Part 6 | |
+| 2c | Done 2026-12-24. Lights and quality come from Penumbra. Murals hands Penumbra its mask and drops its light-shader patch, with an e2e test of both modules on | C1, C3 |
 | 3 | The old sight build goes, after its tests move to the new one | M5, M3 |
 | 4 | `core/`: the maths split by subject, and the flag schema | m7 |
 | 5 | `host/`: Foundry services, and one file for each other module | M9, M10 |
@@ -153,8 +154,6 @@ Every step keeps `npm test` passing and the pictures in `test/out/` identical to
 Code Health waits until these steps are done. A CodeScene snapshot then sets the baseline for the Code Health pass.
 
 The steps run in the table's order. Step 3 waits for Jar. Steps 4 to 8 can start without it, and the old build then moves along as its own file.
-
-Step 2c needs step 2b. Murals' patch stays until Penumbra draws the mask, because it is what puts a mural's shadow in a light.
 
 Step 11 needs Slow Doors and Wall Profile to accept both ids first.
 
@@ -177,14 +176,23 @@ For Jeremy's notes.
 - With several tokens selected, the view through glass starts from the first that has sight.
 - A pattern casts with the Image field empty. A wall saved that way, which cast nothing before, now casts.
 
+### Behaviour after step 2c
+
+For Jeremy's notes. Each follows from Penumbra describing and drawing the lights.
+
+- A directional light casts a mural's shadow in parallel again, and a spotlight's mural stands on the floor the spotlight shines on. Both were read as plain lamps.
+- Penumbra's Quality sets how fine mural shadows are. Murals' own Quality setting is gone.
+- A directional light's size counts up to 20°, as it does for walls. Murals allowed 30°.
+- A lamp on the floor keeps "Height of lights on the floor" (10 ft) for murals. Penumbra treats a plain wall as endless there. Drawn from the floor, every ray would cross the picture's lowest row, and a stained-glass window would lose its picture.
+
 ### Open decisions
 
 | Question | For | Recommendation |
 |---|---|---|
 | Can the old sight build go? | Jar | Yes. The new build is the default, and every picture pays for the old one's textures |
 | Is the eye a point or a disc when Murals decides whether a token is hidden? | Jar | A point, as the new build draws it |
-| How high is a lamp that sits on the floor? Murals says 10 ft by a world setting; Penumbra treats the walls as endless | Jar | Follow Penumbra, so a mural's shadow and a wall's agree |
-| Should Penumbra own the places where Murals wraps Foundry's sight: the wall's edge, the token visibility test, the fog commit and the vision mask's drawing? | Mark and Jar, at step 8 | Repair the lights first in step 2c. Decide when step 8 splits the sight code; Penumbra has nothing to replace these wraps with today |
+| How high is a lamp that sits on the floor? Murals says 10 ft by a world setting; Penumbra treats the walls as endless | Jar | Keep the setting. From floor level a picture would cast its lowest row alone |
+| Should Penumbra own the places where Murals wraps Foundry's sight: the wall's edge, the token visibility test, the fog commit and the vision mask's drawing? | Mark and Jar, at step 8 | Decide when step 8 splits the sight code; Penumbra has nothing to replace these wraps with today |
 | Which licence, and which author name in `module.json`? | Jar | |
 
 ## Part 5: Findings
@@ -196,10 +204,10 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 - **C1. Outdated integrations fail silently** — Error Hiding, missing Anti-Corruption Layer `[cross-cutting]`.
   - **Heights.** Done in step 0b. Murals read `flags["wall-height"]` and `enhanced-wall-height`. Wall Profile stores heights under `flags["wall-profile"]` and conflicts with Wall Height. So a mural ignored the wall's own top and bottom and stood 20 ft tall by default. Token heights, the sheet's height fields and the Fit "Wall height from image" failed for the same reason. `murals.js:139, 182, 272, 299, 613`; `mural-sight.js:80`; `mural-eye-shadow.js:111, 162, 179, 1475, 1534`; `wall-sheet.js:172, 501`.
   - **Moving doors.** `slowDoors.edgesChanged` is gone, so a moving door triggers no redraw. Confirmed in Foundry: after the door opens, the light mask and the hidden tokens stay as they were until something else refreshes the view. `murals.js:1282`; `mural-eye-shadow.js:1657`. Its replacement, `wallProfile.edgesChanged`, names no door, so Murals must work out which doors moved.
-  - **Lights.** `_penumbraDir` and `_penumbraSpot` are gone. A directional light is read as a lamp, and a spotlight loses its target's floor. `murals.js:596, 605, 621`.
+  - **Lights.** Done in step 2c. `_penumbraDir` and `_penumbraSpot` are gone. A directional light was read as a lamp, and a spotlight lost its target's floor. `murals.js:596, 605, 621`.
 - **C2. `murals.js` owns the application** — God Module, Divergent Change `[cross-cutting]`. `murals.js:87, 330, 413, 524, 599, 705, 1045, 1233`.
 
-- **C3. Penumbra can drop Murals' shader patch** — Inappropriate Intimacy, Sequential Coupling `[cross-cutting]`. Confirmed on the two modules' own patch functions. Both derive classes from Foundry's light shaders. If Penumbra patches a class, Murals patches the result, and Penumbra then adds another patch, Penumbra rebuilds from its own root and drops the mural. In the other order, both stay. Load order decides which happens. `murals.js:987, 1018`; Penumbra's `host/render/shader-patch.js:125`.
+- **C3. Penumbra can drop Murals' shader patch** — Inappropriate Intimacy, Sequential Coupling `[cross-cutting]`. Done in steps 2b and 2c: Penumbra draws the mask, and `lights.spec.js` checks a mural's shadow and a wall's in one light. Confirmed on the two modules' own patch functions. Both derive classes from Foundry's light shaders. If Penumbra patches a class, Murals patches the result, and Penumbra then adds another patch, Penumbra rebuilds from its own root and drops the mural. In the other order, both stay. Load order decides which happens. `murals.js:987, 1018`; Penumbra's `host/render/shader-patch.js:125`.
 
 ### Major
 
@@ -208,7 +216,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 - **M3. Drawing and hiding use different eyes** — Inconsistent Rule `[local]`. The new build draws from a point; the token and door tests use an eye up to 2 ft wide. `mural-eye-shadow.js:679, 1503, 1551`.
 - **M4. Image textures are never freed** — Resource Leak `[local]`. Done in step 2: as a scene opens, the pictures it does not use are freed, and the eye shadow's `tearDown` frees the meshes and filters it kept. A picture replaced during play stays until the next scene opens.
 - **M5. Two sight builds** — Feature Flag past its purpose `[cross-cutting]`. `mural-eye-shadow.js:609, 731-785`; `mural-render.js:218-292`; `murals.js:373`.
-- **M6. Dropped features stay wired in** — Lava Flow `[local]`. Done in step 1: the Glass setting with its shader branches and render target, Frost's spread of the light, Ripple's bend of the view, the eye as a bulb, the eye shadow's fade at the wall line, and `PANE_RANGE`. Still to decide in step 6, because macros may read them: `castsDoorLight`, `glassOf`, `shadowMaskFor` and `maskChanged`, which Slow Doors and Penumbra no longer use, and the `@bars` image, which Slow Doors no longer supplies.
+- **M6. Dropped features stay wired in** — Lava Flow `[local]`. Done in step 1: the Glass setting with its shader branches and render target, Frost's spread of the light, Ripple's bend of the view, the eye as a bulb, the eye shadow's fade at the wall line, and `PANE_RANGE`. Still to decide in step 6, because macros may read them: `castsDoorLight`, `glassOf` and `maskChanged`, which Slow Doors and Penumbra no longer use, and the `@bars` image, which Slow Doors no longer supplies.
 - **M7. `addWallSection` is 465 lines** — Long Method `[local]`. `wall-sheet.js:194-658`.
 - **M8. `mural-eye-shadow.js` mixes six jobs over one mutable `state`** — Large Module, Temporary Field `[cross-cutting]`. `mural-eye-shadow.js:65, 360, 788, 961, 1324, 1467, 1720`.
 - **M9. The same rules are written several times** — Once And Only Once `[cross-cutting]`. Wall heights: `murals.js:182, 272`, `mural-eye-shadow.js:1534`. Token height: `murals.js:613`, `mural-sight.js:82`, `mural-eye-shadow.js:1475`. Image loading: `murals.js:330`, `card-preview.js:38`. Hiding: `mural-eye-shadow.js:1467, 1529`.
@@ -238,17 +246,16 @@ Reviewed 2026-12-24 against Penumbra 2.4.1 (`5c31a10`). Paths in the Penumbra co
 
 | Subject | Murals | Penumbra | Notes |
 |---|---|---|---|
-| What a light is | `rigFor`, `isDirectional` | `light/descriptor.js`, each type's `softSpec` | Penumbra keeps this internal |
-| A light's height and floor | `lightFloor`, `rigFor` | `host/walls/heights.js` `lightHeights` | They differ for a lamp on the floor |
-| The bulb | `withBulb` | `api.softShadows.bulb(source)` | Public already. Penumbra caps a directional light at 20°, Murals at 30° |
-| Shadow darkness | `darknessOf` | `lightConfig` | Penumbra's answer is always 1, so this code goes |
-| Quality | the `quality` setting, `FROM_PERFORMANCE_MODE` | `host/settings/quality.js` | The setting goes. Murals keeps its own table of what each level costs |
+| What a light is | `rigFor` | `light/reading.js` | Read through `api.readLight` since step 2c |
+| A light's height and floor | `rigFor` | `light/reading.js` | They differ for a lamp on the floor |
+| The bulb | `rigFor` | `light/reading.js` | Penumbra's answer, capped at 20° for a directional light |
+| Quality | `QUALITY_LEVELS` | `host/settings/quality.js` | Penumbra sets the level. Murals keeps its own table of what each level costs |
 | Heights of walls, tokens and floors | `wallHeights`, `wallFloor`, `eyeLevelOf`, `groundOf` | `host/walls/heights.js` over Wall Profile | Murals calls Wall Profile itself |
-| Patching light shaders | `muralShaderFor`, `ensureShader`, `patch` | `host/render/shader-patch.js` | Murals' copy goes, and Penumbra applies the mural's texture. This ends C3 |
+| Patching light shaders | none | `host/render/shader-patch.js` | Penumbra applies the mural's texture |
 
 ### Same helper, written twice
 
-`pxPerUnit`, `gridSize`, `viewTransform`, `viewRect`, `sourceRadius`, `layerShaders`, `wrap` with its chain, render-texture sizing, restoring a render target, and placing a sprite first, last or beside another. Penumbra's versions are tested and stricter. Foundry modules have no build step to share them, and importing another module's internal files would break with each of its releases. Murals takes copies into `host/` under the same names. If Slow Doors comes to need them too, they become a small package, as the panel kit did.
+`pxPerUnit`, `gridSize`, `viewTransform`, `viewRect`, `wrap` with its chain, render-texture sizing, restoring a render target, and placing a sprite first, last or beside another. Penumbra's versions are tested and stricter. Foundry modules have no build step to share them, and importing another module's internal files would break with each of its releases. Murals takes copies into `host/` under the same names. If Slow Doors comes to need them too, they become a small package, as the panel kit did.
 
 Murals also copies three conventions: `defineFeature`, `errorOnce`, and the rule that a wrap states what the user loses without it.
 
@@ -268,9 +275,9 @@ Penumbra uses 2.0.0 and Murals 1.10. The two copies of `fx.js` hold the same mot
 
 ### Penumbra's side
 
-Decided 2026-12-24: these are made and pushed on the fork `rune-goblin/penumbra`, as step 2b. Jar hears about them when he is back.
+Done 2026-12-24 on the fork `rune-goblin/penumbra`. Jar hears about these when he is back.
 
-1. **A light's description in the API:** its type, x, y, height, floor, radius, direction and bulb. `rigFor` then becomes a short translation.
-2. **`provideShade` in the API,** with the texel format `penumbra-mural-v1` and a redraw signal. Bounce and Volumetrics can then read a mural's shade.
-3. **A `mural` patch of Penumbra's own** in `PATCH_ORDER`, which multiplies each light by the shade it is given. It takes over Murals' maths: colour, Glow, the background level and the scene's darkness colour. It must also run when Soft Shadows is off.
-4. **The quality level in the API.** Murals reads Penumbra's setting by name today.
+1. **`api.readLight(source)`** gives a light's type, x, y, height, floor, radius, direction and bulb, or null for the scene-wide light. The height is null for a lamp on its floor and for a directional light.
+2. **`api.provideShade(id, shadeOf)`** takes `{ texture, rect, format, glow }` for each light, with the texel format `penumbra-mural-v1`, and returns `changed(source)` and `withdraw()`. Bounce and Volumetrics do not read a mural's shade yet.
+3. **The `shade` patch,** last in Penumbra's `PATCH_ORDER`, multiplies each light by the shade it is given. It holds the maths Murals had: colour, Glow, the background level and the scene's darkness colour. It runs with Soft Shadows on and off.
+4. **`api.qualityLevel()`** gives 1 to 5, and the `penumbraQuality` hook says when it changes.
