@@ -167,10 +167,7 @@ Step 11 set these names. Penumbra owns the texel format `penumbra-mural-v1`, whi
 
 Slow Doors and Wall Profile read the new id alone, each under "Unreleased" in its changelog. Slow Doors dropped `legacyTintsLight`, which read the flags of murals before 0.10.0. The changelog of step 12 names the versions that work together, once those two have their numbers.
 
-Two uses of old names are left in other repositories:
-
-- Slow Doors still asks for `glassParts`, which no Murals offers. Its "gaps" branch (`glassGaps` in `core/shape.js`) never runs. It stays until Jar answers the question on glass in the gaps, under "Open decisions".
-- `foundry-test` lists `penumbra-wall-murals` among the modules of the world that `create-world` builds.
+Slow Doors still asks for `glassParts`, which no Murals offers. Its "gaps" branch (`glassGaps` in `core/shape.js`) never runs. It stays until Jar answers the question on glass in the gaps, under "Open decisions".
 
 ### Behaviour after step 0b
 
