@@ -2,10 +2,12 @@
 
 ## Resume here
 
-Recorded 2026-12-24 at `9495d34` (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. No code under `scripts/` has moved. The next step is 0: guardrails. Step 0b, the height repair, follows it, because every mural has the wrong height until then.
+Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and e2e tiers. Step 0, the guardrails, is done. No code under `scripts/` has moved. The next step is 0b, the height repair, because every mural has the wrong height until then.
 
 - **Branch:** `main`, on the fork `rune-goblin/wall-murals`. `tests-vitest` was merged into it. A pull request to `Jarminatorx/wall-murals` comes when the work is ready.
-- **Tests:** `npm test` runs 972 tests in about 10 seconds. Two Penumbra comparisons are skipped. `npm run test:e2e` takes about 40 seconds.
+- **Tests:** `npm test` runs 987 tests in about 10 seconds. Two Penumbra comparisons are skipped. `npm run test:e2e` takes about 40 seconds.
+- **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists today's breaches. `docs/code-health-baseline.md` holds the scores each step compares with. `test/e2e/` covers a door, fog and a hidden token on a real Foundry.
+- **Faults the e2e tests hold open:** `door.spec.js` marks the moving door (C1) as an expected failure, which turns red once step 6 repairs it. `sight.spec.js` ignores the error of m8 until step 2.
 - **Reference pictures:** `test/out/baseline-0.77.0/`, on Mark's Mac only, because git ignores it. To make a new set, run `npm test` at `9495d34` and copy the pictures from `test/out/`.
 - **CI:** none until the code is in shape. The shaders kill GitHub's Linux runner, even with one browser open. A Mac runner was set up in `4afa630` and cancelled before it ran a test.
 - **Stubbed Foundry:** the nine files in `test/render/module/` run on a stand-in for Foundry, carried over from the old suite. They hold the line while code moves. Each check about Foundry's own behaviour moves to `test/e2e/`, and its stub check goes. New coverage of documents, hooks, sheets or the canvas starts in `test/e2e/`. The stub also reads heights the old way, so it cannot catch the height fault.
@@ -131,10 +133,10 @@ Every step keeps `npm test` passing and the pictures in `test/out/` identical to
 
 | Step | Work | Findings |
 |---|---|---|
-| 0 | Guardrails: the rule checker, a Code Health baseline, and e2e tests for a door, fog and a hidden token | |
+| 0 | Done 2026-12-24. Guardrails: the rule checker, a Code Health baseline, and e2e tests for a door, fog and a hidden token | |
 | 0b | Heights from Wall Profile: walls, tokens, floors, the sheet's fields and Wall Top from the image. `module.json` requires Penumbra | C1 |
 | 1 | Dead features and switches go. The reasons behind tuned numbers move to `docs/`, and version history leaves the comments | M6, conventions, nits |
-| 2 | Confirmed faults fixed, one commit each, each with a test that fails first | M1, M2, M4, m1, m2, m3 |
+| 2 | Confirmed faults fixed, one commit each, each with a test that fails first | M1, M2, M4, m1, m2, m3, m8 |
 | 3 | The old sight build goes, after its tests move to the new one | M5, M3 |
 | 4 | `core/`: the maths split by subject, and the flag schema | m7 |
 | 5 | `host/`: Foundry services, and one file for each other module | M9, M10 |
@@ -171,7 +173,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 
 - **C1. Outdated integrations fail silently** — Error Hiding, missing Anti-Corruption Layer `[cross-cutting]`.
   - **Heights.** Murals reads `flags["wall-height"]` and `enhanced-wall-height`. Wall Profile stores heights under `flags["wall-profile"]` and conflicts with Wall Height. So a mural ignores the wall's own top and bottom and stands 20 ft tall by default. Token heights, the sheet's height fields and the Fit "Wall height from image" fail for the same reason. `murals.js:139, 182, 272, 299, 613`; `mural-sight.js:80`; `mural-eye-shadow.js:111, 162, 179, 1475, 1534`; `wall-sheet.js:172, 501`.
-  - **Moving doors.** `slowDoors.edgesChanged` is gone, so a moving door triggers no redraw. `murals.js:1282`; `mural-eye-shadow.js:1657`. Its replacement, `wallProfile.edgesChanged`, names no door, so Murals must work out which doors moved.
+  - **Moving doors.** `slowDoors.edgesChanged` is gone, so a moving door triggers no redraw. Confirmed in Foundry: after the door opens, the light mask and the hidden tokens stay as they were until something else refreshes the view. `murals.js:1282`; `mural-eye-shadow.js:1657`. Its replacement, `wallProfile.edgesChanged`, names no door, so Murals must work out which doors moved.
   - **Lights.** `_penumbraDir` and `_penumbraSpot` are gone. A directional light is read as a lamp, and a spotlight loses its target's floor. `murals.js:596, 605, 621`.
 - **C2. `murals.js` owns the application** — God Module, Divergent Change `[cross-cutting]`. `murals.js:87, 330, 413, 524, 599, 705, 1045, 1233`.
 
@@ -200,6 +202,7 @@ The audit of 2026-12-24 read all twelve files. "Confirmed" marks a fault shown b
 - **m5. Two sheet modules import each other** — Cyclic Dependency `[local]`. `wall-sheet.js:30`; `preview-window.js:24, 34`.
 - **m6. Debug tools sit in the public API** — Interface Segregation `[local]`. `murals.js:1324`.
 - **m7. `muralFrom` takes 16 named values and a look** — Long Parameter List `[local]`. `mural-geometry.js:217`.
+- **m8. The flat sight reads the grid before Foundry sets it** — Sequential Coupling `[local]`. Confirmed in Foundry. A scene that opens on a blank canvas, with its picture already loaded, logs a TypeError for each plain wall with Sight from the image. The pass at `canvasReady` then sets the sight. `murals.js:128`; `mural-sight.js:95, 290`.
 
 ### Nits and conventions
 

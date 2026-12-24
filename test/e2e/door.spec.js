@@ -1,0 +1,46 @@
+import { test, expect } from "foundry-test";
+import { openScene, deleteScenes, halfPicture, lightAt, visibleTokens, controlToken } from "../support/scene.js";
+
+const BEHIND_SOLID = { x: 550, y: 300 }, BEHIND_CLEAR = { x: 850, y: 300 };
+const CLOSED = 0, OPEN = 1;
+
+async function openDoorScene(page, moduleId, ds) {
+  const image = await halfPicture(page);
+  await openScene(page, {
+    tokenVision: true,
+    environment: { globalLight: { enabled: true } },
+    walls: [{ c: [400, 500, 1000, 500], door: 1, ds, animation: { type: "slide", duration: 200 }, flags: { [moduleId]: { mural: { image, sight: "image" } } } }],
+    tokens: [
+      { name: "viewer", x: 650, y: 750, sight: { enabled: true, range: 1000 } },
+      { name: "behind solid", x: 500, y: 250 },
+      { name: "behind clear", x: 800, y: 250 }
+    ],
+    lights: [{ x: 700, y: 600, elevation: 10, config: { dim: 60, bright: 30 } }]
+  });
+  await controlToken(page, "viewer");
+}
+
+test.afterEach(({ gmPage }) => deleteScenes(gmPage));
+
+test("a closed door's picture shades light and hides tokens by its solid part alone", async ({ gmPage, moduleId }) => {
+  await openDoorScene(gmPage, moduleId, CLOSED);
+  await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND_SOLID, BEHIND_CLEAR])).toEqual([0, 1]);
+  await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "viewer"]);
+});
+
+test("a door that stands open lets light and sight through its doorway", async ({ gmPage, moduleId }) => {
+  await openDoorScene(gmPage, moduleId, OPEN);
+  await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND_SOLID, BEHIND_CLEAR])).toEqual([1, 1]);
+  await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "behind solid", "viewer"]);
+});
+
+test("light and sight follow a door as it opens", async ({ gmPage, moduleId }) => {
+  // Finding C1: Slow Doors dropped the hook Murals listens to. Step 6 repairs it, and this line then goes.
+  test.fail();
+  await openDoorScene(gmPage, moduleId, CLOSED);
+  await expect.poll(() => visibleTokens(gmPage)).toEqual(["behind clear", "viewer"]);
+  await gmPage.evaluate(() => canvas.walls.placeables[0].document.update({ ds: 1 }));
+  await gmPage.waitForFunction(() => game.modules.get("slow-doors").api.doorPieces(canvas.walls.placeables[0].document).state === "open");
+  await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND_SOLID, BEHIND_CLEAR]), { timeout: 3000 }).toEqual([1, 1]);
+  await expect.poll(() => visibleTokens(gmPage), { timeout: 3000 }).toEqual(["behind clear", "behind solid", "viewer"]);
+});

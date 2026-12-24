@@ -1,19 +1,12 @@
 import { test, expect } from "foundry-test";
+import { openScene, deleteScenes } from "../support/scene.js";
 
-const SCENE = "__e2e_wall_murals_smoke";
 const IMAGE = "modules/penumbra-wall-murals/assets/stained-glass.webp";
 
-test.afterEach(async ({ gmPage }) => {
-  await gmPage.evaluate(async name => {
-    await Scene.deleteDocuments(game.scenes.filter(s => s.name === name).map(s => s.id));
-  }, SCENE);
-});
+test.afterEach(({ gmPage }) => deleteScenes(gmPage));
 
 test("a mural casts for a lamp and its section opens in the wall window", async ({ gmPage, moduleId }) => {
-  // Foundry refuses a scene switch while the first canvas loads, and that load may not have begun yet.
-  await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
-  await gmPage.evaluate(async name => { await (await Scene.create({ name, width: 1400, height: 1000, padding: 0 })).view(); }, SCENE);
-  await gmPage.waitForFunction(name => canvas.ready && canvas.scene?.name === name, SCENE);
+  await openScene(gmPage);
 
   const { sheetId, lightId } = await gmPage.evaluate(async ({ id, image }) => {
     const [wall] = await canvas.scene.createEmbeddedDocuments("Wall", [{ c: [500, 500, 900, 500], light: 0, flags: { [id]: { mural: { image } } } }]);
