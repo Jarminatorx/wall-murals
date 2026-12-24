@@ -26,11 +26,9 @@ function specFrom({ pattern, size, gap, gapY, random, seed }) {
   };
 }
 
-/** A mural's pattern settings from its flags or the sheet's values; null when its Source is the image. `patternOn` is an older flag. */
+/** A mural's pattern settings from its flags or the sheet's values; null when its Source is the image. */
 export function patternOf(f) {
-  if (!f) return null;
-  const on = f.source === "pattern" || (f.source === undefined && (f.patternOn === true || f.patternOn === "true"));
-  if (!on) return null;
+  if (f?.source !== "pattern") return null;
   return specFrom({ pattern: f.pattern, size: f.patternSize, gap: f.patternGap, gapY: f.patternGapY, random: f.patternRandom, seed: f.patternSeed });
 }
 

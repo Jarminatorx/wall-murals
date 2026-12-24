@@ -11,22 +11,16 @@ function deepFreeze(value) {
   return Object.freeze(value);
 }
 
-/** Saved with each mural as `blend`. An older look with a blank Ripple size has waves sized by the wall's height. */
-export const LOOK_VERSION = 5;
-
 // Limits are what a reader holds a value to. A slider may offer less.
 // `mid` is the value at the middle of a curved slider.
 export const WALL_FLAGS = deepFreeze({
   // Without a value, a mural is on when it has a picture or a pattern.
   enabled: { kind: "bool", default: null },
-  source: { kind: "choice", options: ["image", "pattern"], default: null },
+  source: choice(["image", "pattern"], "image"),
   image: text(),
-  // A mural saved without a value has Sight as the wall.
-  sight: choice(["wall", "image"], "wall"),
-  blend: number(0),
+  sight: choice(["wall", "image"], "image"),
   // Scene units.
   thickness: number(0, 0, 100, { mid: 5 }),
-  heightFromImage: bool(),
   face: bool()
 });
 

@@ -11,7 +11,7 @@ export default async function () {
     const dc = document.createElement("canvas"); dc.width = 128; dc.height = 128;
     const dg = dc.getContext("2d"); dg.fillStyle = "#300000"; dg.beginPath(); dg.arc(64, 64, 32, 0, 2 * Math.PI); dg.fill();
     const disc = dc.toDataURL("image/png");
-    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 20 } });
+    const ew = wallDoc("e1", [1200, 1200, 1600, 1200], { "penumbra-wall-murals": { mural: { image: disc, sight: "image" } }, "wall-profile": { bottom: 0, top: 20 } });
     addWall(walls, ew);
     // The viewer: eyes at 10.8 ft, 250 px in front of the wall.
     const viewer = { document: { x: 1350, y: 1400, elevation: 0, width: 1, height: 1, flags: { "wall-profile": { tokenHeight: 10.8 } }, sight: { enabled: true } }, isOwner: true, vision: { data: { x: 1400, y: 1450 } }, center: { x: 1400, y: 1450 } };
@@ -94,7 +94,7 @@ export default async function () {
     {
       const api = game.modules.get("penumbra-wall-murals").api;
       const bars = { id: "bars", c: [1700, 1200, 1900, 1200], door: 1, ds: 0, light: 0, animation: { texture: disc },
-        flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } } };
+        flags: { "penumbra-wall-murals": { mural: { image: "@door", sight: "image" } }, "wall-profile": { bottom: 0, top: 10 } } };
       addWall(walls, bars);
       const sdWas = mods["slow-doors"];
       mods["slow-doors"] = { active: true, api: { isDoorMoving: () => false, doorPieces: d => (d.id === "bars" ? { state: "closed", open: 0, pieces: [{ segment: [1700, 1200, 1900, 1200], u: [0, 1], bottom: 0, top: 10 }] } : null) } };
@@ -259,9 +259,7 @@ export default async function () {
       const rep = api.diagnose().eyeShadow.doors.find(r => r.wall === "bars");
       check("diagnose: doors is an array of { wall, image, picture, covered, viewer, why }", Array.isArray(api.diagnose().eyeShadow.doors) && rep && ["wall", "image", "picture", "covered", "viewer", "why"].every(k => k in rep));
       check("image bars: diagnose says it's covered and for whom", rep?.covered === true && rep.why === "covered", JSON.stringify(rep));
-      bars.flags["penumbra-wall-murals"].mural.image = "@bars";
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();
-      check("image bars: a door saved with @bars has no picture", api.coversDoorSight("bars", viewer) === false);
       // The mural off.
       bars.flags["penumbra-wall-murals"].mural.image = "@door"; bars.flags["penumbra-wall-murals"].mural.enabled = false;
       Hooks.callAll("updateWall", bars, { flags: bars.flags }); M.flush(); ES.update();

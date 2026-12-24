@@ -61,7 +61,7 @@ export async function start() {
   M._test.pacing.on = false;
 
   const wallDoc = (id, c, flags) => wallDocument({ id, c, light: 20, flags });
-  const mural = wallDoc("w1", [300, 500, 700, 500], { "penumbra-wall-murals": { mural: { image, thickness: 0 } }, "wall-profile": { bottom: 0, top: 10 } });
+  const mural = wallDoc("w1", [300, 500, 700, 500], { "penumbra-wall-murals": { mural: { image, sight: "wall", thickness: 0 } }, "wall-profile": { bottom: 0, top: 10 } });
   addWall(walls, mural);
   Hooks.callAll("canvasReady");
 

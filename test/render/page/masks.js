@@ -141,7 +141,7 @@ export default async function () {
   // 0.77.0 (sight as a painted sheet): the paint pass against the CPU's texelModel paint, on the red pane's texels
   // (found where the light pass lets by what the CPU says the pane does).
   {
-    const m = muralOf({ vivid: 0, ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150 });
+    const m = muralOf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150 });
     const items = [{ mural: m, texture: npm, footprint: G.footprint(m, lampHigh0) }];
     const layout = G.maskLayout(items.map(i => i.footprint), [-600, -600, 1600, 1600], { minTexel: 4, maxSide: 256 });
     const rL = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th }), rP = PIXI.RenderTexture.create({ width: layout.tw, height: layout.th });
@@ -159,7 +159,7 @@ export default async function () {
     rL.destroy(true); rP.destroy(true);
   }
   // 0.18.0: these are about where shadows fall: Vivid off (its own cases below).
-  const mf = o => muralOf({ vivid: 0, ...o });
+  const mf = o => muralOf({ ...o });
   const bound = [-600, -600, 1600, 1600];
   const thin = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 });
   const glass = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150 });
@@ -177,7 +177,7 @@ export default async function () {
   compare("directional, thick end on", along, [thick], npm, bound);
   compare("lamp, two murals multiply", lampHigh, [thin, second], npm, bound);
   // Every control set: the alpha grade, grading, repeat, scale (mirrored), offset.
-  const styled = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, alphaGain: 0.8, alphaLift: 0.1, brightness: 1.4, saturation: 0.6, contrast: 0.3, repeat: true, scaleX: -0.4, scaleY: 0.7, offsetX: 0.13, offsetY: -0.2 });
+  const styled = mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 20, top: 150, alphaGain: 0.8, alphaLift: 0.1, colourGain: 1.4, saturation: 0.6, tile: "repeat", scaleX: -0.4, scaleY: 0.7, offsetX: 0.13, offsetY: -0.2 });
   compare("lamp, glass with every control set", lampHigh, [styled], npm, bound);
   compare("lamp, every control set, premultiplied", lampHigh, [styled], pma, bound);
   const once = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, scaleX: 0.5, offsetX: 0.3, saturation: 0, alphaInvert: true });
@@ -195,7 +195,7 @@ export default async function () {
   compare("lamp, glass with every control set, thickened copies", lampHigh, [styled], stacked, bound, { maxSteps: 8 });
   // 0.18.0: Vivid (the colour at full strength), GPU against CPU, thin and thick, with grading.
   compare("lamp, glass, Vivid", lampHigh, [muralOf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150 })], npm, bound, { shadow: false });   // red light, not a shadow
-  compare("lamp, graded glass, Vivid half, thick", lampHigh, [muralOf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, vivid: 0.5, saturation: 0.6, contrast: 0.8 })], npm, bound);
+  compare("lamp, graded glass, thick", lampHigh, [muralOf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 30, saturation: 0.6, contrast: 0.8 })], npm, bound);
   // 0.74.0: Invert first, Gamma per channel, Gain past full towards white, Lift: GPU against CPU.
   compare("lamp, glass, Invert + Gamma 2.5 + Gain 4 + Lift 0.1", lampHigh, [muralOf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, colourInvert: true, colourGamma: 2.5, colourGain: 4, colourLift: 0.1 })], npm, bound, { shadow: false });
   compare("lamp, glass, Gamma 0.4 + Lift −0.2", lampHigh, [muralOf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, colourGamma: 0.4, colourLift: -0.2 })], npm, bound, { shadow: false });
@@ -359,7 +359,7 @@ export default async function () {
   {
     const rgba = [200, 60, 30, 153];
     const paneTex = PIXI.Texture.fromBuffer(new Uint8Array(8 * 8 * 4).map((_, i) => rgba[i % 4]), 8, 8, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NPM });
-    const look = { alphaGamma: 0.5, tint: "#e0ffff", vivid: 1 };
+    const look = { alphaGamma: 0.5, tint: "#e0ffff" };
     const wall = mf({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150, ...look });
     const eye = G.pointRig({ x: 250, y: 40, z: 60, floor: 0, radius: 2000 });
     const lay = G.maskLayout([null], [0, 0, 600, 600], { minTexel: 4, maxSide: 4096 });
@@ -368,7 +368,7 @@ export default async function () {
     painter.paint(rt, lay, eye, [{ mural: wall, texture: paneTex, footprint: null }], { maxSteps: 8, eye: true });
     const o = read(rt);
     rt.destroy(true);
-    const L = G.lookFrom(look), T = G.texelTransmission(G.gradeTexel(rgba.map(v => v / 255), { ...L, vivid: 0 }), L);
+    const L = G.lookFrom(look), T = G.texelTransmission(G.gradeTexel(rgba.map(v => v / 255), L), L);
     const d = G.alphaGrade(0.6, L).d;
     check("the eye's pass: Gamma 0.5 takes alpha 0.6 to a density of 0.36", Math.abs(d - 0.36) < 0.005, d.toFixed(3));
     const got = [0, 1, 2].map(c => at(o, 250, 300, c) / 255);
@@ -398,7 +398,7 @@ export default async function () {
   compare("lamp with a bulb, soft edges (the wider wins)", soft, [mf({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, ...softOn })], stacked, bound, { lightSamples: 16 });
   // 0.8.0: shadow tint (an opaque image's shade takes some of its colour) and a card turned to face the lamp.
   // 0.10.0: rotation on a wall that isn't square, with graded colour and part-opaque glass.
-  const turned = mf({ ...G.placeLook(G.lookFrom({ blend: 3, scaleX: 0.5, scaleY: 0.8, rotation: 30, opacity: 0.8, saturation: 1.6, contrast: 0.5, fillColor: "#40a0ff", fillOpacity: 0.4 }), 300 / 150, 2), ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 });
+  const turned = mf({ ...G.placeLook(G.lookFrom({ scaleX: 0.5, scaleY: 0.8, rotation: 30, opacity: 0.8, saturation: 1.6, fillColor: "#40a0ff", fillOpacity: 0.4 }), 300 / 150, 2), ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 150 });
   compare("lamp, rotated 30° with grading and a tinted Fill", lampHigh, [turned], stacked, bound);
   compare("lamp with a bulb, a card turned to face it", { ...lampLow, bulb: 25 }, [G.faceLight(mf({ ax: 250, ay: 150, bx: 250, by: 350, bottom: 0, top: 80 }), lampLow)], stacked, bound, { lightSamples: 8 });
   compare("lamp, a risen leaf clipped at the lintel", lampHigh, [risen], npm, bound);
@@ -439,13 +439,13 @@ export default async function () {
   }
   check("fx: the rippled test mural has its warp (standing, Ripple tint 1: kit 1.10.0)", !!rippled.look.fx && rippled.look.fx.B[3] === 1);
   compare("lamp with a bulb, rippled glass (an old mural's waves)", soft, [rippled], stacked, bound, { lightSamples: 8 });
-  const travelling = moved({ ax: 100, ay: 220, bx: 400, by: 250, bottom: 0, top: 140, ripple: 0.8, rippleSize: 0.7, rippleSpeed: 0.3, rippleAngle: 30, blend: 5, tint: "#a0e0ff" }, 2.2);
+  const travelling = moved({ ax: 100, ay: 220, bx: 400, by: 250, bottom: 0, top: 140, ripple: 0.8, rippleSize: 0.7, rippleSpeed: 0.3, rippleAngle: 30, tint: "#a0e0ff" }, 2.2);
   compare("lamp, a travelling Ripple", lampHigh, [travelling], stacked, bound);
-  const swirled = moved({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, swirl: 200, swirlRadius: 0.9, swirlSpeed: 40, spin: 20, pulse: 0.1, blend: 5 }, 1.3);
+  const swirled = moved({ ax: 100, ay: 200, bx: 400, by: 260, bottom: 0, top: 150, swirl: 200, swirlRadius: 0.9, swirlSpeed: 40, spin: 20, pulse: 0.1 }, 1.3);
   compare("lamp, Swirl with Spin and Pulse", lampHigh, [swirled], npm, bound);
-  const mirrored = moved({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, tile: "mirror", scaleX: 0.35, scaleY: -0.6, offsetX: 0.1, drift: 0.7, driftAngle: 20, swirl: 60, blend: 5 }, 4.4);
+  const mirrored = moved({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, tile: "mirror", scaleX: 0.35, scaleY: -0.6, offsetX: 0.1, drift: 0.7, driftAngle: 20, swirl: 60 }, 4.4);
   compare("directional, Mirror tile drifting, with Swirl", slant, [mirrored], npm, bound);
-  compare("directional, thick, Mirror and a Ripple", slant, [moved({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, tile: "mirror", scaleX: 0.4, ripple: 0.6, rippleSize: 0.5, blend: 5 }, 0.8)], stacked, bound, { maxSteps: 12 });
+  compare("directional, thick, Mirror and a Ripple", slant, [moved({ ax: 100, ay: 200, bx: 400, by: 200, bottom: 0, top: 120, thickness: 20, tile: "mirror", scaleX: 0.4, ripple: 0.6, rippleSize: 0.5 }, 0.8)], stacked, bound, { maxSteps: 12 });
   compare("directional, thick tinted glass at a slant", slant, [mf({ ax: 100, ay: 200, bx: 400, by: 230, bottom: 0, top: 120, thickness: 24, tint: "#40ff40" })], stacked, bound, { maxSteps: 12 });
   compare("lamp 22 ft up, 1 ft deep (stepped by texels)", G.pointRig({ x: -150, y: -350, z: 440, floor: 0, radius: 1400 }), [deep], npm, [-600, -600, 2400, 2400]);
   return out;

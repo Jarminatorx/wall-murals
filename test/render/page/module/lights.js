@@ -63,7 +63,7 @@ export default async function () {
   check("wall back: lamp's mask on", !!window.__shadeOf(lamp));
 
   // A missing image: an error, no mural.
-  const bad = wallDoc("w2", [300, 600, 700, 600], { "penumbra-wall-murals": { mural: { image: "http://t/missing.png" } } });
+  const bad = wallDoc("w2", [300, 600, 700, 600], { "penumbra-wall-murals": { mural: { sight: "wall", image: "http://t/missing.png" } } });
   addWall(walls, bad);
   Hooks.callAll("createWall", bad);
   M.flush();
@@ -89,7 +89,7 @@ export default async function () {
 
   // ---- 0.8.0: turning to face the light, height from the image, the cost guard, copy / paste ----
   {
-    const card = wallDoc("f1", [1100, 700, 1300, 700], { "penumbra-wall-murals": { mural: { image, blend: 2 } }, "wall-profile": { bottom: 0, top: 10 } });
+    const card = wallDoc("f1", [1100, 700, 1300, 700], { "penumbra-wall-murals": { mural: { image, sight: "wall" } }, "wall-profile": { bottom: 0, top: 10 } });
     addWall(walls, card);
     Hooks.callAll("createWall", card);
     const side = make("side", { x: 1700, y: 700, dim: 900, elevation: 15 }, { document: { documentName: "AmbientLight", elevation: 15 } });
@@ -101,7 +101,7 @@ export default async function () {
     const e = () => M._test.currentMurals().find(x => x.id === "f1");
     check("face: the wall itself stays as it is (each light turns its own copy)", e().face === true && e().mural.ay === 700 && e().mural.by === 700);
     // Height from the image: the mock image is 2 : 1, the card 200 px (10 ft) long: 5 ft tall, whatever its wall's top.
-    card.flags["penumbra-wall-murals"].mural.heightFromImage = true;
+    card.flags["penumbra-wall-murals"].mural.fit = "height";
     card.update = () => {};
     Hooks.callAll("updateWall", card, { flags: card.flags }); flushAll();
     check("height from image: 10 ft long, a 2 : 1 image, 5 ft tall", Math.abs(e().mural.top - 100) < 1e-6 && e().mural.bottom === 0, e().mural.top);
@@ -219,7 +219,7 @@ export default async function () {
     const mf = document.createElement("form");
     mf.innerHTML = `<footer class="form-footer"></footer>`;
     document.body.append(mf);
-    const mdoc = { id: "mv", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image, spin: 90, blend: 3 } } } };
+    const mdoc = { id: "mv", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image, spin: 90 } } } };
     const mapp = { document: mdoc };
     Hooks.callAll("renderWallConfig", mapp, mf);
     // 0.22.0: the kit's card plays only while it's in view.

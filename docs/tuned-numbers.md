@@ -72,7 +72,6 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 |---|---|---|
 | `FROST_VIEW` (`core/sight/through-glass.js`) | 0.32 squares | The same blur as Slow Doors' Frost at 100 %. |
 | `FROST_LIMITS` (`core/sight/through-glass.js`) | 0.6 | From here up the glass shows shapes without detail, which is Limited sight. |
-| `OLD_RIPPLE_WAVES` (`core/look/motion.js`) | 3 | Murals saved before Ripple had a size drew waves a third of the wall's height long. |
 
 - Only the coloured part of the light gets the gain, so clear floor and grey shadows stay at the light's own level.
 - An eye above the pane's top still sees the floor through the pane, out to where its line past the top lands. Giving no region there switches Frost off for a tall viewer.
@@ -271,7 +270,6 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | Eye line hooks (`followEyes` in `ui/wall-section/index.js`) | token control, update and refresh, and level change | The line once moved only after a control in the sheet was touched. |
 
 - An edit's preview waits for the next frame. A frame that landed after the sheet closed left the unsaved mural on the wall, so closing cancels it.
-- Older murals store Sway's `period` in seconds. The Speed row shows its inverse, in swings per second.
 - Reset must look for a curved slider's placeholder on the number box beside it. The named field has none, and Reset did nothing on Drift, Pulse Speed and Swirl Size.
 
 ### Card and preview window

@@ -16,7 +16,7 @@ export default async function () {
     wg.fillStyle = "#666"; wg.fillRect(0, 0, 128, 64);
     wg.globalCompositeOperation = "destination-out"; wg.beginPath(); wg.moveTo(64, 0.2 * 64); wg.lineTo(64 + 0.15 * 128, 32); wg.lineTo(64, 0.8 * 64); wg.lineTo(64 - 0.15 * 128, 32); wg.closePath(); wg.fill();
     const win = wc.toDataURL("image/png");
-    const sw = wallDoc("s1", [0, 1000, 400, 1000], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } });
+    const sw = wallDoc("s1", [0, 1000, 400, 1000], { "penumbra-wall-murals": { mural: { image: win, sight: "image" } }, "wall-profile": { bottom: 0, top: 10 } });
     sw.light = 0; sw.edge.light = 0;
     const own = sw.edge;
     addWall(walls, sw);
@@ -72,7 +72,7 @@ export default async function () {
     check("sight: mural off, the wall's own sight", own.sight === 20 && piecesNow().length === 0);
     // A wall's one edge stands in the collection of each of its levels, so its pieces do too.
     {
-      const sw2 = wallDoc("s2", [0, 1200, 400, 1200], { "penumbra-wall-murals": { mural: { image: win, sight: "image", blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } });
+      const sw2 = wallDoc("s2", [0, 1200, 400, 1200], { "penumbra-wall-murals": { mural: { image: win, sight: "image" } }, "wall-profile": { bottom: 0, top: 10 } });
       const own2 = sw2.edge, upper = { id: "upper", edges: new Map() };
       canvas.scene.levels = [canvas.level, upper];
       addWall(walls, sw2);
@@ -160,7 +160,7 @@ export default async function () {
   // ---- 0.13.1: a deleted wall's mural goes at once, even while Foundry still lists its placeable ----
   {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
-    const ghost = wallDoc("ghost", [0, 2000, 300, 2000], { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-profile": { bottom: 0, top: 10 } });
+    const ghost = wallDoc("ghost", [0, 2000, 300, 2000], { "penumbra-wall-murals": { mural: { image, sight: "wall" } }, "wall-profile": { bottom: 0, top: 10 } });
     addWall(walls, ghost);
     Hooks.callAll("createWall", ghost);
     M.flush();
@@ -220,7 +220,7 @@ export default async function () {
     await sleep(60);
     check("glass: no image is no mural (0.19.0: no plain pane)", !M._test.currentMurals().some(e => e.wall === "p1") && api.tintsLight(pane) === false);
     // 0.13.1: a Slow Doors door with Mural glass: Slow Doors still draws its view until its handshake says otherwise.
-    const gdoor = wallDoc("gd", [600, 1600, 800, 1600], { "penumbra-wall-murals": { mural: { image: mural.image, tint: "#ff0000" } }, "wall-profile": { bottom: 0, top: 10 } });
+    const gdoor = wallDoc("gd", [600, 1600, 800, 1600], { "penumbra-wall-murals": { mural: { sight: "wall", image: mural.image, tint: "#ff0000" } }, "wall-profile": { bottom: 0, top: 10 } });
     gdoor.door = 1; gdoor.ds = 0;
     addWall(walls, gdoor);
     canvas.tokens.controlled = [{ ...tok, vision: { data: { x: 700, y: 1800 } }, center: { x: 700, y: 1800 } }];

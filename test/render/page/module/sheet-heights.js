@@ -27,7 +27,7 @@ export default async function () {
     fh.innerHTML = `<fieldset><div class="form-group"><input type="number" name="flags.wall-profile.top" value="5"></div><div class="form-group"><input type="number" name="flags.wall-profile.bottom" value="2"></div></fieldset><footer class="form-footer"></footer>`;
     document.body.append(fh);
     // A 400 px (20 ft) wall, the 64 × 32 image: 10 ft tall, so Wall Top 2 + 10.
-    const hdoc = { id: "hfi", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3, fit: "height" } }, "wall-profile": { bottom: 2, top: 5 } } };
+    const hdoc = { id: "hfi", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, fit: "height" } }, "wall-profile": { bottom: 2, top: 5 } } };
     const happ = { document: hdoc };
     Hooks.callAll("renderWallConfig", happ, fh);
     await new Promise(r => setTimeout(r, 80)); await new Promise(r => requestAnimationFrame(r));
@@ -69,7 +69,7 @@ export default async function () {
     const fw = document.createElement("form");
     fw.innerHTML = `<fieldset><input type="number" name="flags.wall-profile.top" value="10"></fieldset><footer class="form-footer"></footer>`;
     document.body.append(fw);
-    const wapp = { document: { id: "hw", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-profile": { top: 10 } } } };
+    const wapp = { document: { id: "hw", c: [0, 0, 400, 0], flags: { "penumbra-wall-murals": { mural: { image } }, "wall-profile": { top: 10 } } } };
     Hooks.callAll("renderWallConfig", wapp, fw);
     await new Promise(r => setTimeout(r, 50)); await new Promise(r => requestAnimationFrame(r));
     const cv = fw.querySelector(".pwm-pv-card-canvas"), h10 = cv.height;
@@ -91,7 +91,7 @@ export default async function () {
       const fs = document.createElement("form");
       fs.innerHTML = `<fieldset><input type="hidden" name="flags.wall-profile.top" value="9"></fieldset><footer class="form-footer"></footer>`;
       document.body.append(fs);
-      const sdoc = { id: "st", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image, blend: 3 } }, "wall-profile": { top: 9 } } };
+      const sdoc = { id: "st", c: [0, 0, 200, 0], flags: { "penumbra-wall-murals": { mural: { image } }, "wall-profile": { top: 9 } } };
       Hooks.callAll("renderWallConfig", { document: sdoc }, fs);
       await new Promise(r => setTimeout(r, 30));
       sdoc.flags["wall-profile"].top = 30;

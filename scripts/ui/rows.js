@@ -1,9 +1,8 @@
 // The rows that the wall window and the preview window share. `values` holds a mural's settings, saved or from the form.
 
-import { FX_FIELDS, tileOf } from "../../node_modules/panel-kit/fx.js";
+import { FX_FIELDS } from "../../node_modules/panel-kit/fx.js";
 import { LOOK_FLAGS } from "../core/flag-schema.js";
 import { LOOK_DEFAULTS } from "../core/look/look.js";
-import { withSpeed } from "../core/sway.js";
 import { muralField, swayField } from "../host/flags.js";
 import { kit } from "./panel.js";
 import { rowText, text } from "./text.js";
@@ -37,9 +36,7 @@ const COLOUR_FIELDS = [
   { key: "tint", colour: true, default: LOOK_DEFAULTS.tint }
 ];
 
-/** Older murals saved Gain as `brightness`. */
-export const colourRows = values =>
-  muralRows({ ...values, colourGain: values.colourGain ?? values.brightness }, COLOUR_FIELDS, "colour") + tickRow(values, "colourInvert");
+export const colourRows = values => muralRows(values, COLOUR_FIELDS, "colour") + tickRow(values, "colourInvert");
 
 const ALPHA_FIELDS = ["alphaGain", "alphaGamma", "alphaLift"].map(key => slider(LOOK_FLAGS, key, 0.05));
 
@@ -56,10 +53,9 @@ const placementFields = onDoor => [
   { key: "fillOpacity", min: 0, max: 1, step: 0.05, default: onDoor ? 1 : LOOK_DEFAULTS.fillOpacity }
 ];
 
-export const placementRows = (values, onDoor) => muralRows({ ...values, tile: tileOf(values.tile, values.repeat) }, placementFields(onDoor), "place");
+export const placementRows = (values, onDoor) => muralRows(values, placementFields(onDoor), "place");
 
 const MOTION_FIELDS = FX_FIELDS.filter(({ key }) => key !== "tile");
-const rounded = value => (Number.isFinite(value) ? Math.round(value * 100) / 100 : value);
 
 /** `sway`: the saved motion, or the form's. */
 export function motionRows(values, sway = {}) {
@@ -69,7 +65,7 @@ export function motionRows(values, sway = {}) {
     { key: "gust", min: 0, max: 1, step: 0.05, default: 0.5, needs: "amount" }
   ];
   return muralRows(values, MOTION_FIELDS, "fx")
-    + kit.rows.fields(swayField, { ...sway, speed: rounded(withSpeed(sway).speed) }, fields, { text: key => text(`Sway${key[0].toUpperCase()}${key.slice(1)}`), group: "sway" });
+    + kit.rows.fields(swayField, sway, fields, { text: key => text(`Sway${key[0].toUpperCase()}${key.slice(1)}`), group: "sway" });
 }
 
 const COLOURS = ["tint", "fillColor"];

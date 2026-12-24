@@ -12,7 +12,6 @@ check("image source: no pattern", P.patternOf({ source: "image", pattern: "bars"
 const sp = P.patternOf({ source: "pattern" });
 check("pattern source: the defaults (Size 1, Gap 1, Gap Y as Gap, no randomness)", sp.pattern === "bars" && sp.size === 1 && sp.gap === 1 && sp.gapY === 1 && sp.random === 0 && sp.seed === 1 && !("angle" in sp), JSON.stringify(sp));
 check("Gap Y as Gap until set", P.patternOf({ source: "pattern", patternGap: 2 }).gapY === 2 && P.patternOf({ source: "pattern", patternGap: 2, patternGapY: 0.5 }).gapY === 0.5);
-check("0.36's box still reads as a pattern", !!P.patternOf({ patternOn: true }) && P.patternOf({ patternOn: true, source: "image" }) === null);
 check("an unknown pattern: bars", P.patternOf({ source: "pattern", pattern: "zebra" }).pattern === "bars");
 const src = P.patternSrc({ pattern: "grid", size: 0.5, gap: 1, seed: 1 });
 const back = P.parsePatternSrc(src);
@@ -71,7 +70,7 @@ check("fast: any tile in under 80 ms (0.36's wall-sized picture: ~half a second)
 
 // Placement: a pattern repeats (Tile forced), Fit plain, its tile sized in scene units on the wall.
 const L = lookFrom({ source: "pattern", pattern: "bars", patternSize: 0.25, patternGap: 0.75, fit: "cover", tile: "off", rotation: 30 });
-check("look: a pattern tiles, no Fit, Rotation kept", L.tile === "repeat" && L.repeat === true && L.fit === "stretch" && L.rotation === 30 && L.patternTile?.[0] === 1, JSON.stringify({ t: L.tile, f: L.fit }));
+check("look: a pattern tiles, no Fit, Rotation kept", L.tile === "repeat" && L.fit === "stretch" && L.rotation === 30 && L.patternTile?.[0] === 1, JSON.stringify({ t: L.tile, f: L.fit }));
 const placed = placeLook(L, 20 / 8, 1, { w: 20, h: 8 });
 check("place: one tile is 1 ft on a 20 × 8 ft wall (20 × 8 repeats)", Math.abs(placed.scaleX - 1 / 20) < 1e-9 && Math.abs(placed.scaleY - 1 / 8) < 1e-9, `${placed.scaleX} ${placed.scaleY}`);
 const placed2 = placeLook(lookFrom({ source: "pattern", patternSize: 0.25, patternGap: 0.75, scaleX: 2, scaleY: 2 }), 1, 1, { w: 10, h: 10 });

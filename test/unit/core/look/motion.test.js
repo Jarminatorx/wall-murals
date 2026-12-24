@@ -13,12 +13,11 @@ describe("rotation and motion", () => {
   check("rotation 90°: right of the middle on the wall is up the image, its shape kept", near(qr[0], 0.5) && near(qr[1], 0.25), qr);
   check("rotation: the middle stays put", G.imageQ(L2, 0.5, 0.5).every(v => near(v, 0.5)));
   // Spin and Drift, as Penumbra's gobos.
-  const base = G.lookFrom({ repeat: true, scaleX: 0.25, scaleY: 0.5, spin: 30, drift: 1, driftAngle: 0 });
+  const base = G.lookFrom({ tile: "repeat", scaleX: 0.25, scaleY: 0.5, spin: 30, drift: 1, driftAngle: 0 });
   const at2 = G.animatedLook(base, 2, { lenPx: 400, heightPx: 100, grid: 100 });
   check("spin: 30°/s turns it 60° in 2 s", near(at2.rotation, 60));
   check("drift: 1 square/s along the image, wrapped to one copy (100 px wide on a 400 px wall)", near(at2.offsetX, (200 % 100) / 400) && near(at2.offsetY, 0) && near(G.animatedLook(base, 0.5, { lenPx: 400, heightPx: 100, grid: 100 }).offsetX, 50 / 400));
-  check("drift: only when it tiles", G.animatedLook({ ...base, tile: "off", repeat: false, spin: 0 }, 2, { lenPx: 400, heightPx: 100 }) .offsetX === 0);
-  check("tile: the old Repeat box reads as repeat; off / mirror as set", G.lookFrom({ repeat: true }).tile === "repeat" && G.lookFrom({ repeat: true, tile: "off" }).tile === "off" && G.lookFrom({ tile: "mirror" }).repeat === true);
+  check("drift: only when it tiles", G.animatedLook({ ...base, tile: "off", spin: 0 }, 2, { lenPx: 400, heightPx: 100 }) .offsetX === 0);
   // Pulse scales the image about its middle; mirror tiles flip every other copy.
   const pl = G.animatedLook(G.lookFrom({ pulse: 0.2, pulseSpeed: 1 }), 0.25, { lenPx: 400, heightPx: 100, grid: 100 });
   check("pulse: a quarter beat in, the image 20 % bigger", near(pl.scaleX, 1.2) && near(pl.scaleY, 1.2), `${pl.scaleX}`);
@@ -26,7 +25,7 @@ describe("rotation and motion", () => {
   check("mirror: the second copy flipped (seamless)", near(G.imageUv(mir, 0.8, 0.5)[0], 0.9) && near(G.imageUv(G.lookFrom({ tile: "repeat", scaleX: 0.5 }), 0.8, 0.5)[0], 0.1), G.imageUv(mir, 0.8, 0.5));
   const sw = G.animatedLook(G.lookFrom({ swirl: 90, swirlRadius: 1 }), 0, { lenPx: 400, heightPx: 100, grid: 100 });
   check("swirl: still, its warp's uniforms set, centred on the image's middle", !!sw.fx && near(sw.fx.C[0], 0.5) && near(sw.fx.C[1], 0.5) && near(sw.fx.A[0], Math.PI / 2));
-  const swo = G.animatedLook(G.lookFrom({ swirl: 90, offsetX: 0.25, repeat: true, scaleX: 0.25, spin: 45 }), 1, { lenPx: 400, heightPx: 100, grid: 100 });
+  const swo = G.animatedLook(G.lookFrom({ swirl: 90, offsetX: 0.25, tile: "repeat", scaleX: 0.25, spin: 45 }), 1, { lenPx: 400, heightPx: 100, grid: 100 });
   check("swirl: on the still image's middle as Spin turns it", G.imageQ(swo, 0.75, 0.5).every((v, i) => near(v, swo.fx.C[i])));
   // Swirl speed turns the vortex (two readings, crossfaded); paused, the swirl as it stands.
   const spd = G.lookFrom({ swirl: 30, swirlRadius: 1, swirlSpeed: 60 }), sArgs = { lenPx: 400, heightPx: 400, grid: 100 };   // Swirl speed needs Swirl

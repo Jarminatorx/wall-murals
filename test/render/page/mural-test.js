@@ -30,7 +30,7 @@ export default async function (L) {
     const { t, aspect } = await textureOf(src);
     const [ax, ay, bx, by] = w.c.map(v => v * g), len = Math.hypot(bx - ax, by - ay);
     // Height from the image (0.8.0), as murals.js: as tall as the image is for the wall's length.
-    const top = w.mural.heightFromImage && !w.door ? w.bottom + len / pxPerFt / aspect : w.top;
+    const top = w.mural.fit === "height" && !w.door ? w.bottom + len / pxPerFt / aspect : w.top;
     const look = G.placeLook(G.lookFrom(w.mural), len / ((top - w.bottom) * pxPerFt), aspect);
     const pieces = w.door ? G.coreDoorLeaves({ c: [ax, ay, bx, by], ds: 0, animation: w.door }, 1) : [{ segment: [ax, ay, bx, by], u: [0, 1] }];
     for (const p of pieces) {

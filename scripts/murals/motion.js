@@ -1,12 +1,12 @@
 import { animatedLook, motionTime } from "../core/look/motion.js";
-import { MOTION_DEFAULTS, MOTION_TYPES, swayOffset, withSpeed } from "../core/sway.js";
+import { MOTION_DEFAULTS, MOTION_TYPES, swayOffset } from "../core/sway.js";
 import { pxPerUnit } from "../host/canvas.js";
 import { savedMotion } from "../host/flags.js";
 
 /** A wall document's active motions, with the defaults filled in. */
 export function motionsOf(doc) {
   const saved = savedMotion(doc) ?? {};
-  return Object.fromEntries(MOTION_TYPES.filter(type => saved[type]).map(type => [type, { ...MOTION_DEFAULTS[type], ...withSpeed(saved[type]) }]));
+  return Object.fromEntries(MOTION_TYPES.filter(type => saved[type]).map(type => [type, { ...MOTION_DEFAULTS[type], ...saved[type] }]));
 }
 
 export const moves = entry => !!(entry.sway || entry.anim);

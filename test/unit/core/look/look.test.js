@@ -11,7 +11,7 @@ describe("the look: grading, placement and Fill", () => {
   check("uv: half scale sits in the middle, clear past it", JSON.stringify(uv({ scaleX: 0.5 }, 0.5, 0.5)) === "[0.5,0.5]" && near(uv({ scaleX: 0.5 }, 0.3, 0.5)[0], 0.1) && uv({ scaleX: 0.5 }, 0.2, 0.5) === null && uv({ scaleX: 0.5 }, 0.8, 0.5) === null);
   check("uv: half scale both ways: a window in the middle", uv({ scaleX: 0.5, scaleY: 0.5 }, 0.5, 0.5) !== null && uv({ scaleX: 0.5, scaleY: 0.5 }, 0.5, 0.1) === null);
   check("uv: offset moves the middle", JSON.stringify(uv({ scaleX: 0.5, offsetX: 0.25 }, 0.75, 0.5)) === "[0.5,0.5]");
-  check("uv: repeat tiles", near(uv({ scaleX: 0.5, repeat: true }, 0.625, 0.5)[0], 0.75) && near(uv({ scaleX: 0.5, repeat: true }, 0.1, 0.5)[0], 0.7));
+  check("uv: repeat tiles", near(uv({ scaleX: 0.5, tile: "repeat" }, 0.625, 0.5)[0], 0.75) && near(uv({ scaleX: 0.5, tile: "repeat" }, 0.1, 0.5)[0], 0.7));
   // Fit / Cover keep the image's shape (a 20 × 10 wall, a square image).
   const P = (fit, ia = 1) => G.placeLook(L({ fit }), 2, ia);
   check("fit: a square image on a 2:1 wall fills its height, half its length", near(P("fit").scaleX, 0.5) && near(P("fit").scaleY, 1));
@@ -21,12 +21,11 @@ describe("the look: grading, placement and Fill", () => {
   check("fit keeps Scale: 0.5 halves it", near(G.placeLook(L({ fit: "fit", scaleX: 0.5, scaleY: 0.5 }), 2, 1).scaleX, 0.25));
   check("uv: offset moves it", near(uv({ offsetX: 0.25 }, 0.5, 0.5)[0], 0.25) && uv({ offsetX: 0.25 }, 0.1, 0.5) === null);
   check("uv: negative scale mirrors", near(uv({ scaleX: -1 }, 0.2, 0.5)[0], 0.8) && near(uv({ scaleY: -1 }, 0.5, 0.1)[1], 0.9));
-  check("uv: offset with repeat wraps", near(uv({ offsetX: 0.25, repeat: true }, 0.1, 0.5)[0], 0.85));
+  check("uv: offset with repeat wraps", near(uv({ offsetX: 0.25, tile: "repeat" }, 0.1, 0.5)[0], 0.85));
   const g = (o, t) => G.gradeTexel(t, L(o));
   check("grade: defaults leave it", JSON.stringify(g({}, [0.2, 0.4, 0.6, 0.8])) === JSON.stringify([0.2, 0.4, 0.6, 0.8]));
   const grey = g({ saturation: -1 }, [1, 0, 0, 1]);
   check("grade: saturation −1 is grey", near(grey[0], grey[1]) && near(grey[1], grey[2]) && near(grey[0], 0.2126));
-  check("grade: brightness", near(g({ brightness: 0.5 }, [0.8, 0.4, 0.2, 1])[0], 0.4) && near(g({ brightness: 2 }, [0.8, 0.4, 0.2, 1])[0], 1));
   // in^(1/Gamma) × Gain + Lift, Invert after.
   check("grade: Gamma 2 lightens a mid grey (0.25 → 0.5), black and white stay", near(g({ colourGamma: 2 }, [0.25, 0.25, 0.25, 1])[0], 0.5) && near(g({ colourGamma: 2 }, [0, 0, 0, 1])[0], 0) && near(g({ colourGamma: 2 }, [1, 1, 1, 1])[0], 1));
   // Gamma per channel (lighter, a little washed out); Gain keeps the hue, past full towards white
@@ -43,7 +42,7 @@ describe("the look: grading, placement and Fill", () => {
       check(`grade: Gain 10 brighter, never darker (Invert ${inv})`, (s0 => g({ colourGain: 10, colourInvert: inv }, red).slice(0, 3).every((v, i) => v >= s0[i] - 1e-9))(g({ colourInvert: inv }, red)));
     } }
   check("grade: Lift adds (0.2 + 0.3), and clamps", near(g({ colourLift: 0.3 }, [0.2, 0.9, 0, 1])[0], 0.5) && near(g({ colourLift: 0.3 }, [0.2, 0.9, 0, 1])[1], 1) && near(g({ colourLift: -0.3 }, [0.2, 0.9, 0, 1])[0], 0));
-  check("grade: Gain × (an old Brightness reads as Gain)", near(g({ colourGain: 3 }, [0.2, 0, 0, 1])[0], 0.6) && near(g({ brightness: 0.5 }, [0.8, 0, 0, 1])[0], 0.4));
+  check("grade: Gain ×", near(g({ colourGain: 3 }, [0.2, 0, 0, 1])[0], 0.6) && near(g({ colourGain: 0.5 }, [0.8, 0, 0, 1])[0], 0.4));
   check("grade: Invert before the grade", near(g({ colourInvert: true, colourGain: 0.5 }, [0.8, 0, 1, 1])[0], 0.1) && near(g({ colourInvert: true }, [0.8, 0, 1, 1])[1], 1));
   check("grade: Saturation up to 4", G.lookFrom({ saturation: 9 }).saturation === 4);
   // Saturation 0–2, 1 as it is.
@@ -64,8 +63,8 @@ describe("the look: grading, placement and Fill", () => {
   check("fill: pure red at 0.99 is red, not black", (t => t[0] > 0.99 && t[1] < 0.02 && t[2] < 0.02)(G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillOpacity: 0.99 }), rig, 350, 50, solid)));
   check("fill: black (the default colour) at 1 is solid", G.transmissionAt(wall({ scaleX: 0.5, fillOpacity: 1 }), rig, 350, 50, solid).every(v => near(v, 0)));
   check("fill: white at 0 is nothing there", G.transmissionAt(wall({ scaleX: 0.5 }), rig, 350, 50, solid).every(v => near(v, 1)));
-  check("fill: not with Repeat (the image covers the wall)", G.transmissionAt(wall({ scaleX: 0.5, repeat: true, fillColor: "#000000", fillOpacity: 1 }), rig, 350, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
+  check("fill: not with Repeat (the image covers the wall)", G.transmissionAt(wall({ scaleX: 0.5, tile: "repeat", fillColor: "#000000", fillOpacity: 1 }), rig, 350, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
   check("fill: the image itself unchanged", G.transmissionAt(wall({ scaleX: 0.5, fillColor: "#ff0000", fillOpacity: 0.3 }), rig, 200, 50, () => [0, 0, 0, 0]).every(v => near(v, 1)));
   check("a look read twice keeps its fill", near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillR, 0) && near(G.lookFrom(G.lookFrom({ fillColor: "#00ff00" })).fillG, 1));
-  check("scale 0.5, repeat: both halves", G.transmissionAt(wall({ scaleX: 0.5, repeat: true }), rig, 300, 50, solid)[0] < 1e-3);
+  check("scale 0.5, repeat: both halves", G.transmissionAt(wall({ scaleX: 0.5, tile: "repeat" }), rig, 300, 50, solid)[0] < 1e-3);
 });

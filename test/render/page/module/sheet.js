@@ -11,6 +11,7 @@ export default async function () {
   const form = document.createElement("form");
   form.innerHTML = `<div class="form-group"><select name="light"><option value="0">None</option><option value="20" selected>Normal</option></select></div><footer class="form-footer"><button type="submit">Save</button></footer>`;
   document.body.append(form);
+  mural.flags["penumbra-wall-murals"].mural.sight = "image";
   const app = { document: mural, setPosition() {} };
   Hooks.callAll("renderWallConfig", app, form);
   const field = key => form.querySelector(`[name="${FLAG}${key}"]`);

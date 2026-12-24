@@ -9,15 +9,6 @@ export const MOTION_TYPES = ["sway"];
 
 export const MOTION_DEFAULTS = Object.freeze({ sway: defaultsOf(SWAY_FLAGS) });
 
-/** Seconds per swing, which older murals saved in place of `speed`. */
-const PERIOD = { kind: "number", default: null, min: 0.2, max: Infinity };
-
-export function withSpeed(m) {
-  if (!m || readFlag(SWAY_FLAGS.speed, m.speed, null) !== null) return m;
-  const { period, ...rest } = m, seconds = readFlag(PERIOD, period);
-  return seconds === null ? m : { ...rest, speed: 1 / seconds };
-}
-
 /** A blank amount is still. */
 const amountOf = m => readFlag(SWAY_FLAGS.amount, m.amount, 0);
 
@@ -28,7 +19,6 @@ export const swaying = m => !!m && Math.abs(amountOf(m)) > 1e-6;
  * unrelated rates, so the sum never settles into a visible repeat.
  */
 export function swayOffset(m, now = Date.now(), phase = 0) {
-  m = withSpeed(m);
   const amount = amountOf(m), speed = readFlag(SWAY_FLAGS.speed, m.speed), gust = readFlag(SWAY_FLAGS.gust, m.gust);
   if (!amount) return 0;
   const t = (now - (Number(m.epoch) || 0)) / 1000 * speed + phase, w = 2 * Math.PI;

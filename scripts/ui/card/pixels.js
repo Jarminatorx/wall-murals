@@ -36,9 +36,9 @@ function imageColour({ pixels, look, sway }) {
 
 /** The wall as light comes through it: what casts. */
 function litWall({ pixels, look, sway }) {
-  const solid = fillTransmission({ ...look, repeat: false });
+  const solid = fillTransmission(look);
   if (!pixels) return (check, u, v, inDoorway) => (inDoorway ? CLEAR : solid).map(c => check * c);
-  const texelAt = texelReader(pixels, look), noImage = tileMode(look) !== "off" ? CLEAR : fillTransmission(look);
+  const texelAt = texelReader(pixels, look), noImage = tileMode(look) !== "off" ? CLEAR : solid;
   const passes = uv => (uv ? texelTransmission(texelAt(uv), look) : noImage);
   return (check, u, v, inDoorway) => {
     if (!inDoorway) return solid.map(c => check * c);

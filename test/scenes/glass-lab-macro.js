@@ -31,7 +31,7 @@
   const plain = (a, b) => ({ c: [a, 5, b, 5].map(px), move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, flags: heights });
   const windowWall = {
     c: [5.5, 5, 9.5, 5].map(px), move: M.NORMAL, sight: S.NONE, light: S.NONE, sound: S.NONE,
-    flags: { ...heights, [MOD]: { mural: { enabled: true, image: `modules/${MOD}/assets/test/glass-lab.webp`, blend: 4, sight: "image" } } }
+    flags: { ...heights, [MOD]: { mural: { enabled: true, image: `modules/${MOD}/assets/test/glass-lab.webp`, sight: "image" } } }
   };
   windowWall.flags["wall-profile"] = { bottom: 1, top: 11 };
   await scene.createEmbeddedDocuments("Wall", [plain(2, 5.5), windowWall, plain(9.5, 13)]);

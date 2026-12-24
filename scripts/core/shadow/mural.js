@@ -1,4 +1,3 @@
-import { LOOK_VERSION } from "../flag-schema.js";
 import { lookFrom } from "../look/look.js";
 
 /**
@@ -17,7 +16,7 @@ export function muralFrom({ line: [ax, ay, bx, by], bottom, top, clip = {}, slic
     half: Math.max(0, thickness) / 2,
     bottom, top, castBottom: lo, castTop: hi,
     u0: slice[0], u1: slice[1],
-    look: lookFrom({ blend: LOOK_VERSION, ...look }),
+    look: lookFrom(look),
     solid,
     soft: Math.max(0, soft.width ?? 0), softA: !!soft.start, softB: !!soft.end, softZ: !!soft.topAndBottom
   };

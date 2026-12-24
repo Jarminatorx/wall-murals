@@ -1,4 +1,4 @@
-import { BARS_IMAGE, DOOR_IMAGE } from "../core/ids.js";
+import { DOOR_IMAGE } from "../core/ids.js";
 import { readFlag, WALL_FLAGS } from "../core/flag-schema.js";
 import { animatedLook, fxMovingLook, fxOn, motionTime } from "../core/look/motion.js";
 import { patternOf, patternSrc } from "../core/pattern.js";
@@ -36,17 +36,19 @@ export function previewMural(id, values) {
 /** A wall's mural settings, an open sheet's unsaved ones first; null for a wall with no mural. */
 export function muralFlags(doc) {
   const f = previews.get(doc?.id) ?? savedMural(doc);
-  // Older saves carry no `enabled`, and count as on.
+  // A macro may leave out `enabled`.
   return f && f.enabled !== false && (patternOf(f) || f.image?.trim()) ? f : null;
 }
 
 /** Sight on this wall comes from its mural's picture; elsewhere from the wall. */
-export const sightFromImage = doc => muralFlags(doc)?.sight === "image";
+export function sightFromImage(doc) {
+  const f = muralFlags(doc);
+  return !!f && readFlag(WALL_FLAGS.sight, f.sight) === "image";
+}
 
 /** Resolved on every read, so a later change to the door's picture shows. */
 export function doorImageOf(doc, image) {
-  if (image === DOOR_IMAGE) return (doc.animation?.texture ?? "").trim();
-  return image === BARS_IMAGE ? "" : image;
+  return image === DOOR_IMAGE ? (doc.animation?.texture ?? "").trim() : image;
 }
 
 export function imageSrc(doc, f = muralFlags(doc)) {

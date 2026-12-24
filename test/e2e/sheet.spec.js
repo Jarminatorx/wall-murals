@@ -68,6 +68,15 @@ test("every label of the wall window and the preview window has its words", asyn
   for (const part of [sheet.locator(".pwm-mural"), preview]) expect(await part.evaluate(el => el.outerHTML.match(/PENUMBRA_MURALS[\w.]*/g))).toBeNull();
 });
 
+test("a mural that a macro made without Sight has it from the image, on the wall and in its window", async ({ gmPage, moduleId }) => {
+  const image = await solidPicture(gmPage);
+  await openScene(gmPage, { walls: [wallWith(moduleId, { image, sight: undefined })] });
+  const ownSight = () => gmPage.evaluate(() => canvas.walls.placeables[0].document.edge.sight);
+  const { mural } = await openWallWindow(gmPage, moduleId);
+  await expect(mural("sight")).toHaveValue("image");
+  await expect.poll(ownSight).toBe(0);
+});
+
 test("the first picture picked for a wall turns its mural on", async ({ gmPage, moduleId }) => {
   await openScene(gmPage, { walls: [{ c: WALL }] });
   const { sheet, setMural } = await openWallWindow(gmPage, moduleId);
