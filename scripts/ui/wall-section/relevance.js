@@ -13,16 +13,25 @@ const RULED_KEYS = [...PATTERN_KEYS, ...SIGHT_KEYS, ...FILL_KEYS, ...DRIFT_KEYS,
 export const fieldOf = (root, key) => root.querySelector(`[name="${muralField(key)}"]`);
 export const rowOf = (root, key) => fieldOf(root, key)?.closest(".wm-row") ?? null;
 
+const MOVES = ["spin", "pulse", "swirl", "ripple"];
+
+/** Whether the picture reaches every edge of the wall. Any motion may pull it off one. */
+function coversWall({ fit, scaleX, scaleY, offsetX, offsetY, rotation, motion, ...values }) {
+  if (fit === "fit" || rotation || motion?.sway?.amount || MOVES.some(key => values[key])) return false;
+  return [[scaleX, offsetX], [scaleY, offsetY]].every(([scale, offset]) => Math.abs(offset ?? 0) <= (Math.abs(scale ?? 1) - 1) / 2);
+}
+
 /**
- * The settings that cannot apply beside the other choices. A pattern tiles itself, a tiled picture leaves no wall for
- * Fill, bars run up the wall and have no gap that way, and a door's leaves stand where the door puts them.
+ * The settings that cannot apply beside the other choices. A pattern tiles itself, bars run up the wall and have no gap
+ * that way, and a door's leaves stand where the door puts them. A door always has Fill: the wall above and below its doorway.
  */
-export function unusedKeys({ source, tile, sight, pattern, door }) {
-  const isPattern = source === "pattern", tiled = isPattern || tile !== "off";
+export function unusedKeys(values) {
+  const { source, tile, sight, pattern, door } = values, isPattern = source === "pattern", tiled = isPattern || tile !== "off";
   return [
     ...(isPattern ? ["image", "fit", "tile", ...(pattern === "bars" ? ["patternGapY"] : [])] : PATTERN_KEYS),
     ...(sight === "image" ? [] : SIGHT_KEYS),
-    ...(tiled ? FILL_KEYS : DRIFT_KEYS),
+    ...(!door && (tiled || coversWall(values)) ? FILL_KEYS : []),
+    ...(tiled ? [] : DRIFT_KEYS),
     ...(door ? ["face"] : [])
   ];
 }

@@ -24,7 +24,7 @@ This will be 2.0.0, the first release of Wall Murals. The notes compare it with 
 - **A token or door icon is hidden from the same point the shadow is drawn from.** A viewer close to a thin post saw a token round it before.
 - A part of a mural hides when it lets less than 5 % by. The Sight shadow setting, which chose between two ways of drawing, is gone.
 - A viewer beside a low mural that tokens can walk through leans over it, as over a low wall.
-- **Rows that cannot apply are hidden:** a pattern's rows beside an image and an image's beside a pattern, Fill where the picture tiles, Drift where it does not, *Sight density* and *Sight tint* with Sight as the wall, and *Turn to face each light* on a door. A row that waits on another row's value stays greyed, can still be set, and takes effect once it applies.
+- **Rows that cannot apply are hidden:** a pattern's rows beside an image and an image's beside a pattern, Fill on a wall that the picture covers, Drift where it does not, *Sight density* and *Sight tint* with Sight as the wall, and *Turn to face each light* on a door. A row that waits on another row's value stays greyed, can still be set, and takes effect once it applies.
 - *Gap up the wall* left empty follows *Gap*, and the wall window no longer saves a value there by itself.
 - An edit made while Mural is unticked leaves the mural off.
 - Beside a Wall Profile or a Slow Doors from before the live window, the section keeps its place and each change saves once.

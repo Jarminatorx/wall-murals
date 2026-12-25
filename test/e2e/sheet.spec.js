@@ -143,10 +143,12 @@ test("a pattern hides the rows of an image, and an image those of a pattern; the
   await expect(row("patternSeed")).not.toHaveClass(/wm-na/);
 });
 
-test("Drift needs a picture that tiles, and Fill one that does not", async ({ gmPage, moduleId }) => {
+test("Drift needs a picture that tiles, and Fill one that leaves some wall bare", async ({ gmPage, moduleId }) => {
   const image = await solidPicture(gmPage);
   await openScene(gmPage, { walls: [wallWith(moduleId, { image })] });
   const { row, setMural } = await openWallWindow(gmPage, moduleId);
+  await expect(row("fillTransparency")).toHaveJSProperty("hidden", true);
+  await setMural("scaleX", "0.5");
   await expect(row("drift")).toHaveJSProperty("hidden", true);
   await expect(row("fillTransparency")).toHaveJSProperty("hidden", false);
   await setMural("tile", "repeat");
