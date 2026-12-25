@@ -94,7 +94,6 @@
       "SightDoorOff": "On doors, Sight from the image needs Slow Doors and a picture in Image. Until then the door's sight is Slow Doors' or Foundry's.",
       "WallEndless": "This wall has no top (Wall Profile): the mural stands the world's Mural height ({height} ft) tall. Give the wall a top to set it.",
       "DoorEndless": "This door's doorway has no top (Door Top): the image fills the wall to its top. Give the door a Door Top to set it.",
-      "DefaultChoice": "Default ({value})",
       "ResetPlacement": "Reset Fit, Tile, Scale, Offset and Rotation",
       "ScaleLink": "Keep X and Y the same size",
       "CardTip": "Drag to move · scroll to scale · Shift + scroll to turn",
