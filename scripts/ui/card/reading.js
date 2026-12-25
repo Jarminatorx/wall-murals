@@ -2,7 +2,7 @@ import { lookFrom } from "../../core/look/look.js";
 import { fxMovingLook } from "../../core/look/motion.js";
 import { heightFromImage, heightFromImageOn } from "../../core/look/placement.js";
 import { phaseOf, swaying, swayOffset } from "../../core/sway.js";
-import { fxTime } from "../../../node_modules/panel-kit/fx.js";
+import { fxTime } from "../../../node_modules/panel-kit/lib/motion.js";
 import { gridDistance } from "../../host/canvas.js";
 import { effectiveFlags } from "../../murals/effective-look.js";
 import { pixelsFor } from "../../murals/images/copies.js";

@@ -2,10 +2,6 @@ import { kit } from "./panel.js";
 
 // The kit owns the class names that start with `wm-pv-`.
 const CSS = `
-.wm-row > .wm-ctl { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
-.wm-row > .wm-ctl > file-picker { flex: 1 1 auto; min-width: 0; }
-.wm-row > .wm-ctl :is(input, button) { height: var(--wm-ctl-h); }
-.wm-row > .wm-ctl > button { flex: 0 0 auto; width: 28px; padding: 0; margin: 0; }
 .wm-section .wm-status { margin: 0.1rem 0 0; }
 .wm-section .wm-status.wm-warn { color: var(--color-level-warning, #ee9b3a); opacity: 1; }
 .wm-section [hidden] { display: none !important; }

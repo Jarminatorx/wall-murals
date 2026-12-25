@@ -14,7 +14,7 @@ describe("release zip", () => {
 
   it("refuses tests, package manifests and node_modules other than the panel kit", () => {
     for (const path of ["test/unit/a.test.js", "assets/test/tree.webp", "docs/architecture.md", "tools/release.mjs", "package.json", "package-lock.json", "node_modules/pixi.js/dist/pixi.js"]) expect(forbidden(path), path).toBe(true);
-    for (const path of ["scripts/murals.js", "assets/stained-glass.webp", "node_modules/panel-kit/kit.js", "node_modules/panel-kit/package.json"]) expect(forbidden(path), path).toBe(false);
+    for (const path of ["scripts/murals.js", "assets/stained-glass.webp", "node_modules/panel-kit/components/index.js", "node_modules/panel-kit/package.json"]) expect(forbidden(path), path).toBe(false);
   });
 
   it("holds every file that the manifest names and the scripts import", () => {
@@ -27,7 +27,7 @@ describe("release zip", () => {
     const scripts = readdirSync(join(ROOT, "scripts"), { recursive: true }).filter(path => path.endsWith(".js")).map(path => `scripts/${path}`);
     const imported = scripts.flatMap(path => [...readFileSync(join(ROOT, path), "utf8").matchAll(/\b(?:from|import)\s*\(?\s*["'](\.\.?\/[^"']+)["']/g)].map(([, to]) => posix.join(dirname(path), to)));
     const needed = [...esmodules, ...languages.map(({ path }) => path), ...scripts, ...imported, "assets/stained-glass.webp", "LICENSE"];
-    expect(imported).toContain("node_modules/panel-kit/kit.js");
+    expect(imported).toContain("node_modules/panel-kit/components/index.js");
     expect(needed.filter(path => !entries.has(path))).toEqual([]);
   });
 });

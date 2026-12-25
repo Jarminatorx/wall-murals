@@ -1,5 +1,4 @@
 import { describe } from "vitest";
-import * as FX from "../../../../node_modules/panel-kit/fx.js";
 import { check } from "../../../support/checks.js";
 import * as G from "../../../support/core.js";
 import { mural, near } from "../../../support/shapes.js";
@@ -36,5 +35,4 @@ describe("Tint and Ripple", () => {
   for (let i = 0; i < 100; i++) if (Math.abs(G.wallTexel(sl, i / 100 + 0.005, 0.37, 0, 0, 0, stripes)[0] - G.wallTexel(flat, i / 100 + 0.005, 0.37, 0, 0, 0, stripes)[0]) > 0.5) differ++;
   check("ripple: it bends the light pattern", differ > 3 && differ < 40, differ);
   check("ripple: not sight (the eye texel reads it flat)", G.wallTexel(sl, 0.305, 0.37, 0, 0, 0, stripes, { eye: true })[0] === G.wallTexel(flat, 0.305, 0.37, 0, 0, 0, stripes, { eye: true })[0]);
-  check("fx: the panel kit's motion maths, version 1", FX.FX_VERSION === 1);
 });

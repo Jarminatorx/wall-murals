@@ -15,7 +15,7 @@ import { text } from "../text.js";
 import { doorField, fieldOf, readForm } from "./form.js";
 import { keepAligned, keepPlaced, openWithoutFade } from "./layout.js";
 import { previewOnCanvas } from "./live-preview.js";
-import { sectionHtml } from "./markup.js";
+import { buildSection } from "./markup.js";
 import { lockForDoor, showRelevance } from "./relevance.js";
 import { statusLine } from "./status.js";
 import { lockTop } from "./top-lock.js";
@@ -24,7 +24,7 @@ import { readyDefaultImage, wireTurnOn } from "./turn-on.js";
 /** Aborted as a window closes, and as it is drawn again: Foundry keeps the form, so listeners on it would pile up. */
 const open = new WeakMap();
 
-const RESET = { fit: "stretch", tile: "off", scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: "" };
+const RESET = { fit: "", tile: "", scaleX: "", scaleY: "", offsetX: "", offsetY: "", rotation: "" };
 
 async function resetPlacement(card) {
   const sure = await foundry.applications.api.DialogV2.confirm({ window: { title: text("ResetTitle") }, content: `<p>${text("ResetWarning")}</p>`, modal: true });
@@ -84,13 +84,10 @@ function followEdits({ app, form, section, read, signal }, status, showOnCanvas)
 function build(app, form) {
   const doc = app.document, closing = new AbortController(), { signal } = closing;
   open.set(app, closing);
-  const section = document.createElement("fieldset"), card = preview.control(app), read = () => readForm(form, doc);
-  section.className = "wm-section wm-mural";
-  section.dataset.wmKey = "wm:main";
-  section.innerHTML = sectionHtml(doc);
+  const section = buildSection(doc), card = preview.control(app), read = () => readForm(form, doc);
   openWithoutFade(section);
   keepPlaced(form, section, signal);
-  kit.ui.finish(app, form, section);
+  kit.ui.finish(app, section);
   kit.menu.basic(section, { defaultOf: resetValueOf });
   keepAligned(form, section, signal);
 

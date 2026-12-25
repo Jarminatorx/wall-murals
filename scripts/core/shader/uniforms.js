@@ -1,4 +1,4 @@
-import * as fx from "../../../node_modules/panel-kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/lib/motion.js";
 import { BLUR_LEVELS } from "../image-copies/pyramids.js";
 
 export const UNIFORMS = `precision highp float;

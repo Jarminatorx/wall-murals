@@ -1,15 +1,11 @@
-import { FX_DEFAULTS, FX_RANGES } from "../../node_modules/panel-kit/fx.js";
+import { FX_DEFAULTS, FX_RANGES } from "../../node_modules/panel-kit/lib/motion.js";
+import { deepFreeze } from "../../node_modules/panel-kit/lib/freeze.js";
 
 const bool = () => ({ kind: "bool", default: false });
 const text = () => ({ kind: "text", default: "" });
 const colour = value => ({ kind: "colour", default: value });
 const choice = (options, value) => ({ kind: "choice", options, default: value });
 const number = (value, min = -Infinity, max = Infinity, more = {}) => ({ kind: "number", default: value, min, max, ...more });
-
-function deepFreeze(value) {
-  if (value && typeof value === "object") Object.values(value).forEach(deepFreeze);
-  return Object.freeze(value);
-}
 
 // Limits are what a reader holds a value to. A slider may offer less.
 // `mid` is the value at the middle of a curved slider.
