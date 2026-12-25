@@ -1,8 +1,9 @@
 const CONTROLS = ".form-group:not(.stacked) > .form-fields, .form-group:not(.stacked) > :is(select, input, range-picker)";
 
-/** The label column ends where the window's own rows start their inputs. The grid beside the card keeps its own width. */
+/** The label column ends where the window's own rows start their inputs: the boxed rows, or the pinned ones when none shows. The grid beside the card keeps its own width. */
 function alignLabels(form, section) {
-  const own = [...form.querySelectorAll(CONTROLS)].find(el => !section.contains(el) && el.getBoundingClientRect().width > 0);
+  const shown = [...form.querySelectorAll(CONTROLS)].filter(el => !section.contains(el) && el.getBoundingClientRect().width > 0);
+  const own = shown.find(el => el.closest("fieldset")?.querySelector(":scope > legend")) ?? shown[0];
   if (!own) return;
   const { left } = own.getBoundingClientRect();
   for (const grid of section.querySelectorAll(".wm-sub > .wm-grid")) {
