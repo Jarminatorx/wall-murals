@@ -14,6 +14,8 @@
   // The light falls on the map below the short window.
   const windowAt = position => ({ do: "sheet", type: "Wall", id: "wall", position });
   const open = windowAt({ left: 700, top: 40, height: 380 }), openTall = windowAt({ left: 700, top: 40 }), close = { do: "close" };
+  const needs = { "penumbra.softShadows.enabled": true, "slow-doors.globalDisable": false, "slow-doors.allDoors": true };
+  const features = Object.entries(needs).map(([key, value]) => ({ do: "setting", key, value, reload: true }));
   const field = (name, value) => ({ do: "field", name, value });
   const data = {
     width: 2000, height: 1400, padding: 0, grid: { size: 100, distance: 5, units: "ft" }, tokenVision: false, fog: { mode: CONST.FOG_EXPLORATION_MODES.DISABLED },
@@ -28,7 +30,7 @@
       await scene.createEmbeddedDocuments("Wall", [{ c: [400, 600, 1000, 600], light: 0, flags: { ...base, [ID]: { mural: { enabled: true, image: `modules/${ID}/assets/stained-glass.webp` } } } }]);
       await scene.createEmbeddedDocuments("AmbientLight", [lamp]);
     },
-    baseline: [close, { do: "update", type: "Wall", id: "wall", changes: { [mural("offsetX")]: null, [mural("tint")]: "", "flags.wall-profile.top": 15 } }, { do: "pan", x: 140, y: 100, scale: 0.5 }],
+    baseline: [close, ...features, { do: "update", type: "Wall", id: "wall", changes: { [mural("offsetX")]: null, [mural("tint")]: "", "flags.wall-profile.top": 15 } }, { do: "pan", x: 140, y: 100, scale: 0.5 }],
     steps: [
       {
         title: "The shadow follows a drag", conditions: "The wall's window is open. The stained glass throws coloured light above the wall.", you: "In Mural, find Placement. Drag the Offset X slider from side to side.",
@@ -36,12 +38,12 @@
         setup: [open]
       },
       {
-        title: "A height moves the shadow at once", conditions: "The wall is 15 ft tall and the lamp hangs at 20 ft.", you: "Under Heights, click Wall Top and hold the down arrow until it reads 5.",
+        title: "A height moves the shadow at once", conditions: "Wall Top reads 15, and the stained glass throws coloured light above the wall.", you: "Under Heights, click Wall Top and hold the down arrow until it reads 5.",
         expect: "The coloured light shortens as the number falls, and open light takes its place.", pass: "The light changes with each number.", fail: "The light changes only after you leave the box, or never.",
         setup: [open]
       },
       {
-        title: "Escape restores the wall", conditions: "Tint was set to red in the open window, so the light above the wall is red.", you: "Click the window's title bar, then press Escape.",
+        title: "Escape restores the wall", conditions: "Tint was set to red in the open window, so the light above the wall is red.", you: "First see that the light above the wall is red. If it is not, open Initial conditions and press Conditions are wrong. Then click the window's title bar and press Escape.",
         expect: "The window closes and the light takes back the glass's own colours.", pass: "The colours are back.", fail: "The light stays red.",
         setup: [open, field(mural("tint"), "#ff0000")]
       },
@@ -58,7 +60,7 @@
     make: async scene => {
       await scene.createEmbeddedDocuments("Wall", [{ c: [400, 600, 1000, 600], door: 1, animation: { type: "swing", texture: "modules/slow-doors/assets/door.webp" }, flags: { ...base, "slow-doors": { name: "Mill door" } } }]);
     },
-    baseline: [close, { do: "update", type: "Wall", id: "wall", changes: { [door("bars")]: 3 } }, { do: "pan", x: 850, y: 600, scale: 0.8 }],
+    baseline: [close, ...features, { do: "update", type: "Wall", id: "wall", changes: { [door("bars")]: 3 } }, { do: "pan", x: 850, y: 600, scale: 0.8 }],
     steps: [
       {
         title: "The sections stand in order", conditions: "The door's window is open.", you: "Scroll the window from top to bottom.",
@@ -66,12 +68,12 @@
         setup: [openTall]
       },
       {
-        title: "The close button restores the door", conditions: "The door is saved with 3 bars. Bars was set to 8 in the open window.", you: "Press Close the window, then Open the window, and look at Bars in the Slow Doors section.",
+        title: "The close button restores the door", conditions: "Bars, in the Slow Doors section, reads 8 in the open window. The door is saved with 3.", you: "First scroll to Bars, in the Slow Doors section: it reads 8. If it does not, open Initial conditions and press Conditions are wrong. Then press Close the window and Open the window, and look at Bars again.",
         expect: "Bars reads 3.", pass: "Bars reads 3.", fail: "Bars still reads 8.",
         setup: [openTall, field(door("bars"), 8)], press: [{ label: "Close the window", actions: [close], back: { label: "Open the window", actions: [openTall] } }]
       }
     ]
   };
 
-  return guided.api.build({ test, report: { modules: NEEDS, settings: [], calls: [] }, scenes: [window, doorway] });
+  return guided.api.build({ test, report: { modules: NEEDS, settings: Object.keys(needs), calls: [] }, scenes: [window, doorway] });
 })();
