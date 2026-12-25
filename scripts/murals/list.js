@@ -18,7 +18,7 @@ import { pictureSize } from "./images/textures.js";
 import { motionsOf, pose } from "./motion.js";
 import { quality } from "./quality.js";
 
-/** Unsaved values from an open wall sheet, by wall id. */
+/** Values of an open wall window that the wall does not hold yet, by wall id. */
 const previews = new Map();
 /** Foundry may still list a wall's placeable while its deleteWall hook runs. */
 const deleted = new Set();

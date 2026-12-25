@@ -86,7 +86,7 @@ A file imports from its own layer or a lower one. Features never import each oth
 | `host/` | `settings`, `flags`, `canvas`, `edges`, `ticker`, `wrap`, `gpu`, `blend-modes`, `hook-table`, `picture` (drawing to a 2D canvas), and one file for each other module: `penumbra` (lights, quality, the mural's shade), `heights` (Wall Profile), `slow-doors` | `game`, `canvas`, `CONFIG`, `CONST`, `foundry`, `Hooks`, `PIXI`; `document` in `picture` |
 | `murals/` | `list`, `images/` (`copies`, `textures`), `doors/` (`pieces`, `moving`, `announce`), `heights`, `sight-line`, `effective-look`, `see-through`, `motion`, `viewers`, `painter/` (`index`, `uniforms`, `warm-up`), `quality` | as `host/` |
 | `features/` | `light-masks/`, `flat-sight`, `eye-shadow/` (`plan`, `paint`, `attach`, `fog`, `hiding`, `doors` and their helpers), `glass-view/`, `motion`, `wall-top`, `mural-list` (the scene's hooks on the list), `api` (the API and `diagnose`, gathered from the features) | as `host/` |
-| `ui/` | `wall-section/` (markup, form, layout, relevance, status, turning on, the top's lock, live preview), `preview-window/`, `card/`, `rows`, `text`, `styles`, `panel` (the kit's instance) | as `host/`, plus `document` and the panel kit |
+| `ui/` | `wall-section/` (schema, values, markup, layout, relevance, status, turning on, the top's lock, live preview), `preview-window/`, `card/`, `rows`, `text`, `styles`, `panel` (the kit's instance) | as `host/`, plus `document` and the panel kit |
 
 ### Rules for single homes
 
@@ -236,6 +236,15 @@ For Jeremy's notes.
 - On a door, a pattern counts as a picture for Sight, as it does for the eye shadow. The row was greyed before.
 - Drift on a pattern plays on the card. A pattern tiles itself, but the card read the Tile field.
 - The preview window's note says that every change goes into the wall's window. It said that a change waits for a save, but Slow Doors ("liveWallConfig") or Wall Profile ("applyImmediately") saves each change at once by default.
+
+### The wall window on panel kit 4
+
+Panel kit 4's host places the Mural section after Foundry's own and its session holds every value: `schema.js` names the fields, `values.js` reads them, and the document's live source carries each edit to the canvas. The session saves a drag once it rests, keeps the edits on Update Wall and restores them on close.
+
+- `murals/list.js` keeps unsaved values only for a session that is not live, which happens beside a Slow Doors from before the kit's host. `host/slow-doors.js` recognises that Slow Doors, and the section then stands down from saving.
+- `host/heights.js` answers an older Wall Profile that this module saves the section's fields itself.
+- Fit "Wall height from image" makes the active GM's client save the wall's top. The fields that cause it name the top in `follows`, so close restores both.
+- The rows that cannot apply are hidden in the wall window and in the preview window. The seed waits for some randomness and stays greyed.
 
 ### Behaviour after step 10
 

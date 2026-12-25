@@ -10,6 +10,8 @@ This will be 2.0.0, the first release of Wall Murals. The notes compare it with 
 - **Update Penumbra, Wall Profile and Slow Doors with it.** Penumbra needs the version that draws other modules' shade. Slow Doors and Wall Profile need the versions that read the new id.
 
 ### New
+- **The wall window edits the mural live.** The shadow, the view and the card follow a slider as you drag it, and the wall saves once you let go. Update Wall keeps the changes. The close button and Escape put back what the window opened with, the wall's top included where Fit sets it.
+- **Another GM's change shows in the open window**, and stays when you close it.
 - **Base gives the clear parts of a picture a material.** Under Alpha, *Base* is a colour and *Base transparency* runs from 1, clear, to 0, solid. The gaps between bars become tinted glass, paper or cloth, for light and for sight. A Base needs no picture, and alone it covers the whole wall.
 - **Slow Doors' own bars mask the mural.** They stay solid in the light and in a token's view, open, shut and moving, and the mural shows between them. A barred door with a see-through mural showed the picture alone before; set the door's Bars to 0 for that.
 - **A pattern needs no image.** It casts with the Image field empty, and on a door it hides what it covers in 3D.
@@ -22,7 +24,10 @@ This will be 2.0.0, the first release of Wall Murals. The notes compare it with 
 - **A token or door icon is hidden from the same point the shadow is drawn from.** A viewer close to a thin post saw a token round it before.
 - A part of a mural hides when it lets less than 5 % by. The Sight shadow setting, which chose between two ways of drawing, is gone.
 - A viewer beside a low mural that tokens can walk through leans over it, as over a low wall.
-- A greyed row can still be set, and takes effect once it applies.
+- **Rows that cannot apply are hidden:** a pattern's rows beside an image and an image's beside a pattern, Fill where the picture tiles, Drift where it does not, *Sight density* and *Sight tint* with Sight as the wall, and *Turn to face each light* on a door. A row that waits on another row's value stays greyed, can still be set, and takes effect once it applies.
+- *Gap up the wall* left empty follows *Gap*, and the wall window no longer saves a value there by itself.
+- An edit made while Mural is unticked leaves the mural off.
+- Beside a Wall Profile or a Slow Doors from before the live window, the section keeps its place and each change saves once.
 
 ### Fixed
 - **A mural follows its door as it moves.** Light, sight and hidden tokens stayed as they were until the door stopped.

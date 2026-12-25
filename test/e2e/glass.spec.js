@@ -1,5 +1,6 @@
 import { test, expect } from "foundry-test";
 import { openScene, deleteScenes, coloursAt, halfPicture, plainPicture, setMural, setSetting, controlToken } from "../support/scene.js";
+import { storedWall } from "../support/wall-window.js";
 
 test.afterEach(({ gmPage }) => deleteScenes(gmPage));
 
@@ -43,10 +44,10 @@ test("the view through glass follows the Sight chosen in the wall window before 
       await sheet.render({ force: true });
       return sheet.id;
     });
-    // Input alone: Slow Doors saves the field on change.
+    // Input alone: the window saves the field on change.
     await gmPage.locator(`[id="${sheetId}"] [name="flags.${moduleId}.mural.sight"]`).evaluate(el => { el.value = "image"; el.dispatchEvent(new Event("input", { bubbles: true })); });
     await expect.poll(paneEnds).toEqual([[700, 1000]]);
-    expect(await gmPage.evaluate(id => canvas.walls.placeables[0].document.getFlag(id, "mural").sight, moduleId)).toBe("wall");
+    expect((await storedWall(gmPage)).flags[moduleId].mural.sight).toBe("wall");
   } finally {
     await setEyeShadow(true);
   }
@@ -92,7 +93,7 @@ test("Frost blurs the floor beyond a pane as much as the pane is dense, and noth
   const barOver = async ({ x, y }) => { const [[bar], [beside]] = await coloursAt(gmPage, [{ x, y }, { x: x + 15, y }]); return bar / beside; };
   const beyond = async () => (await coloursAt(gmPage, [BEYOND]))[0][0];
   await expect.poll(beyond).toBeLessThan(0.3);
-  expect(await barOver(BEYOND)).toBeGreaterThan(1.4);
+  await expect.poll(() => barOver(BEYOND)).toBeGreaterThan(1.4);
   await setMural(gmPage, moduleId, { frost: 0.6 });
   await expect.poll(() => barOver(BEYOND)).toBeLessThan(1.35);
   expect(await barOver(NEAR)).toBeGreaterThan(1.4);

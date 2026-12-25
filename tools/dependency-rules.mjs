@@ -29,7 +29,7 @@ export const RULES = {
   moduleIds: "4. Another module's id appears only in its file under host/.",
   wraps: `5. libWrapper appears only in ${WRAP_HOME}.`,
   rawFlags: `6. Raw flag paths appear only in ${FLAG_HOME}.`,
-  panelKit: "7. The panel kit's components are imported only under ui/, and its foundry/ only under host/. Its lib/ is pure.",
+  panelKit: "7. The panel kit's components and its window host are imported only under ui/, and its foundry/ only under host/. Its lib/ is pure.",
   cycles: "8. No import cycles.",
   hooks: `9. Only ${HOOK_HOME} listens to a hook.`
 };
@@ -158,7 +158,7 @@ function recordImport(breaches, file, target) {
 }
 
 const mayImportKit = (layer, target) =>
-  target.startsWith(KIT_LIB) || target.startsWith(`${KIT}${layer === "host" ? "foundry/" : layer === "ui" ? "components/" : "lib/"}`);
+  [KIT_LIB, ...({ host: [`${KIT}foundry/`], ui: [`${KIT}components/`, `${KIT}host/`] }[layer] ?? [])].some(part => target.startsWith(part));
 
 function recordSites(breaches, file, found) {
   if (layerOf(file) === "core") breaches.coreGlobals.push(...found.globals.map(name => `${file} uses ${name}`));

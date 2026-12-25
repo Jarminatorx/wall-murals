@@ -1,6 +1,6 @@
 import { test, expect } from "foundry-test";
 import { openScene, deleteScenes, lightAt, plainPicture, solidPicture } from "../support/scene.js";
-import { closeWindows, openWallWindow, saveAsMade } from "../support/wall-window.js";
+import { closeWindows, openWallWindow, storedWall } from "../support/wall-window.js";
 
 const DEFAULT_IMAGE = "modules/wall-murals/assets/stained-glass.webp";
 const WALL = [400, 500, 1000, 500];
@@ -8,15 +8,11 @@ const LAMP = { x: 700, y: 700, elevation: 20, config: { dim: 60, bright: 30 } };
 const BEHIND = { x: 700, y: 380 };
 
 const wallWith = (moduleId, mural, data = {}) => ({ c: WALL, light: 0, flags: { [moduleId]: { mural }, "wall-profile": { bottom: 0, top: 10 } }, ...data });
-const savedWall = page => page.evaluate(() => canvas.walls.placeables[0].document.toObject());
 const localized = (page, key, data) => page.evaluate(([key, data]) => game.i18n.format(`WALLMURALS.Sheet.${key}`, data), [key, data]);
-
-test.beforeEach(({ gmPage }) => saveAsMade(gmPage, false));
 
 test.afterEach(async ({ gmPage }) => {
   await closeWindows(gmPage);
   await deleteScenes(gmPage);
-  await saveAsMade(gmPage, true);
 });
 
 test("the status line says a tiled mural with Gain 0 is clear, whatever its Fill", async ({ gmPage, moduleId }) => {
@@ -37,29 +33,31 @@ test("the status line counts the lights a mural casts for, and says when the wal
 
 test("ticking Mural on a wall with a Base alone leaves its Image empty, and the wall casts its Base", async ({ gmPage, moduleId }) => {
   await openScene(gmPage, { walls: [wallWith(moduleId, { enabled: false, baseColor: "#ff0000", baseTransparency: 0.5 })], lights: [LAMP] });
-  const { sheet, mural, save } = await openWallWindow(gmPage, moduleId);
+  const { sheet, mural, update } = await openWallWindow(gmPage, moduleId);
   await sheet.locator(".wm-mural .wm-legend-toggle").check();
   expect(await mural("image").evaluate(el => el.value)).toBe("");
   await expect(sheet.locator(".wm-status")).toHaveText(await localized(gmPage, "StatusCasting", { n: 1 }));
 
-  await save();
+  await update();
   await expect.poll(async () => (await lightAt(gmPage, moduleId, [BEHIND]))?.[0]).toBeCloseTo(0.5, 1);
 });
 
 test("ticking Mural on a plain wall fills in the default picture and lets light through, and saves so", async ({ gmPage, moduleId }) => {
   await openScene(gmPage, { walls: [{ c: WALL }] });
-  const { sheet, field, mural, save } = await openWallWindow(gmPage, moduleId);
+  const { sheet, field, mural, update } = await openWallWindow(gmPage, moduleId);
   const tick = sheet.locator(".wm-mural .wm-legend-toggle");
   await expect(tick).not.toBeChecked();
 
   await tick.check();
-  expect([await field("light").inputValue(), await mural("image").evaluate(el => el.value)]).toEqual(["0", DEFAULT_IMAGE]);
+  const shown = async () => [await field("light").inputValue(), await mural("image").evaluate(el => el.value)];
+  await expect.poll(shown).toEqual(["0", DEFAULT_IMAGE]);
   await tick.uncheck();
-  expect(await field("light").inputValue()).toBe("20");
+  await expect.poll(shown).toEqual(["20", DEFAULT_IMAGE]);
   await tick.check();
+  await expect.poll(shown).toEqual(["0", DEFAULT_IMAGE]);
 
-  await save();
-  const { light, flags } = await savedWall(gmPage);
+  await update();
+  const { light, flags } = await storedWall(gmPage);
   expect([light, flags[moduleId].mural.enabled, flags[moduleId].mural.image]).toEqual([0, true, DEFAULT_IMAGE]);
 });
 
@@ -90,27 +88,30 @@ test("the first picture picked for a wall turns its mural on", async ({ gmPage, 
   await expect(sheet.locator(".wm-mural .wm-legend-toggle")).toBeChecked();
 });
 
-test("opening a mural's window and saving it changes no setting of an image mural", async ({ gmPage, moduleId }) => {
+test("opening a mural's window and pressing Update changes nothing that is stored", async ({ gmPage, moduleId }) => {
   const image = await solidPicture(gmPage);
   const mural = { image, enabled: true, fit: "cover", scaleX: 1.5, offsetY: -0.25, tint: "#336699", thickness: 2, spin: 30, driftAngle: 45, rippleTint: 0.5, colourInvert: true, sight: "image" };
   await openScene(gmPage, { walls: [wallWith(moduleId, mural)] });
-  const { save } = await openWallWindow(gmPage, moduleId);
-  await save();
-  expect((await savedWall(gmPage)).flags[moduleId].mural).toMatchObject(mural);
+  const before = await storedWall(gmPage), { update } = await openWallWindow(gmPage, moduleId);
+  await update();
+  expect(await storedWall(gmPage)).toEqual(before);
 });
 
 test("an edit shows on the canvas before it is saved, and closing the window takes it back", async ({ gmPage, moduleId }) => {
   const image = await solidPicture(gmPage);
   await openScene(gmPage, { walls: [wallWith(moduleId, { image })], lights: [LAMP] });
   await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND])).toEqual([0]);
-  const { setMural, close } = await openWallWindow(gmPage, moduleId);
+  const { mural, setMural, close } = await openWallWindow(gmPage, moduleId);
 
-  await setMural("alphaGain", "0");
+  const before = await storedWall(gmPage);
+  await mural("alphaGain").evaluate(el => { el.value = "0"; el.dispatchEvent(new Event("input", { bubbles: true })); });
   await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND])).not.toEqual([0]);
-  expect((await savedWall(gmPage)).flags[moduleId].mural.alphaGain).toBeUndefined();
+  expect(await storedWall(gmPage)).toEqual(before);
 
   await setMural("alphaGain", "0.5");
+  await expect.poll(async () => (await storedWall(gmPage)).flags[moduleId].mural.alphaGain).toBe(0.5);
   await close();
+  expect(await storedWall(gmPage)).toEqual(before);
   await expect.poll(() => lightAt(gmPage, moduleId, [BEHIND])).toEqual([0]);
 });
 
@@ -126,39 +127,42 @@ test("the section stands below the wall's own sections, and stays there on a doo
   await expect.poll(lastSection).toBe(true);
 });
 
-test("a pattern greys the rows of an image, and an image those of a pattern", async ({ gmPage, moduleId }) => {
+test("a pattern hides the rows of an image, and an image those of a pattern; the seed waits for some randomness", async ({ gmPage, moduleId }) => {
   const image = await solidPicture(gmPage);
   await openScene(gmPage, { walls: [wallWith(moduleId, { image })] });
   const { row, setMural } = await openWallWindow(gmPage, moduleId);
-  const greyed = async keys => (await Promise.all(keys.map(key => row(key).evaluate(el => el.classList.contains("wm-na"))))).map((is, i) => (is ? keys[i] : null)).filter(Boolean);
+  const hidden = async keys => (await Promise.all(keys.map(key => row(key).evaluate(el => el.hidden)))).map((is, i) => (is ? keys[i] : null)).filter(Boolean);
   const all = ["image", "fit", "tile", "pattern", "patternSize", "patternGapY", "patternSeed"];
 
-  expect(await greyed(all)).toEqual(["pattern", "patternSize", "patternGapY", "patternSeed"]);
+  await expect.poll(() => hidden(all)).toEqual(["pattern", "patternSize", "patternGapY", "patternSeed"]);
   await setMural("source", "pattern");
-  expect(await greyed(all)).toEqual(["image", "fit", "tile", "patternGapY", "patternSeed"]);
+  await expect.poll(() => hidden(all)).toEqual(["image", "fit", "tile", "patternGapY"]);
+  await expect(row("patternSeed")).toHaveClass(/wm-na/);
   await setMural("pattern", "splatter");
-  expect(await greyed(all)).toEqual(["image", "fit", "tile"]);
+  await expect.poll(() => hidden(all)).toEqual(["image", "fit", "tile"]);
+  await expect(row("patternSeed")).not.toHaveClass(/wm-na/);
 });
 
 test("Drift needs a picture that tiles, and Fill one that does not", async ({ gmPage, moduleId }) => {
   const image = await solidPicture(gmPage);
   await openScene(gmPage, { walls: [wallWith(moduleId, { image })] });
-  const { row, mural, setMural } = await openWallWindow(gmPage, moduleId);
-  await expect(row("drift")).toHaveClass(/wm-na/);
-  await expect(mural("fillTransparency")).toBeEnabled();
+  const { row, setMural } = await openWallWindow(gmPage, moduleId);
+  await expect(row("drift")).toHaveJSProperty("hidden", true);
+  await expect(row("fillTransparency")).toHaveJSProperty("hidden", false);
   await setMural("tile", "repeat");
-  await expect(row("drift")).not.toHaveClass(/wm-na/);
-  await expect(mural("fillTransparency")).toBeDisabled();
+  await expect(row("drift")).toHaveJSProperty("hidden", false);
+  await expect(row("fillTransparency")).toHaveJSProperty("hidden", true);
 });
 
-test("on a door, the turn to face each light and the height from the image are locked", async ({ gmPage, moduleId }) => {
+test("on a door, the turn to face each light is hidden and the height from the image is locked", async ({ gmPage, moduleId }) => {
   const image = await solidPicture(gmPage);
   await openScene(gmPage, { walls: [wallWith(moduleId, { image, fit: "height" })] });
-  const { mural, setField } = await openWallWindow(gmPage, moduleId);
-  await expect(mural("face")).toBeEnabled();
+  const { mural, row, setField } = await openWallWindow(gmPage, moduleId);
+  await expect(row("face")).toHaveJSProperty("hidden", false);
   await setField("door", "1");
-  await expect(mural("face")).toBeDisabled();
-  expect(await mural("fit").inputValue()).toBe("");
+  await expect(row("face")).toHaveJSProperty("hidden", true);
+  await expect(mural("fit")).toHaveValue("");
+  await expect(mural("fit").locator('option[value="height"]')).toBeDisabled();
 });
 
 test("the preview window writes into the wall window and follows it, and keeps nothing once that closes", async ({ gmPage, moduleId }) => {
@@ -188,7 +192,7 @@ test("the preview window writes into the wall window and follows it, and keeps n
 
   await close();
   await expect(preview.locator(".wm-pv-empty")).toBeVisible();
-  expect((await savedWall(gmPage)).flags[moduleId].mural.offsetX).toBeUndefined();
+  expect((await storedWall(gmPage)).flags[moduleId].mural.offsetX).toBeUndefined();
 });
 
 test("Reset puts the placement back once it is confirmed", async ({ gmPage, moduleId }) => {

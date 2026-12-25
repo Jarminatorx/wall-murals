@@ -27,6 +27,8 @@ Wall Murals requires three modules, and Foundry offers to install them with it:
 
 ## The Mural section
 
+Every change shows on your screen as you make it, and a slider saves once you let go. **Update Wall** keeps the changes; the close button and Escape put back what the window opened with. Rows that cannot apply to the picture, the pattern or the door are hidden.
+
 **Image.** An image file, or a pattern: bars, grid, dots or splatter. On a door, `@door` takes the door's own image.
 
 **Wall.** *Thickness* keeps the shadow solid when light comes along the wall. *Turn to face each light* suits a lone card such as a tree. *Sight* is From the image or As the wall. *Sight density* and *Sight tint* change what tokens see and leave the light alone. *Frost* blurs the view through the see-through parts.
