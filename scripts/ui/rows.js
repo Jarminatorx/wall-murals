@@ -52,7 +52,7 @@ const placementFields = onDoor => [
   { key: "tile", options: LOOK_FLAGS.tile.options, default: LOOK_DEFAULTS.tile },
   { key: "scale", pair: ["scaleX", "scaleY"], step: 0.05, default: LOOK_DEFAULTS.scaleX, link: true },
   { key: "offset", pair: ["offsetX", "offsetY"], step: 0.05, default: LOOK_DEFAULTS.offsetX },
-  { key: "rotation", min: -180, max: 180, step: 1, unit: "°", default: LOOK_DEFAULTS.rotation },
+  { key: "rotation", dial: true, min: -180, max: 180, step: 1, unit: "°", default: LOOK_DEFAULTS.rotation },
   { key: "fillColor", colour: true, default: LOOK_DEFAULTS.fillColor },
   { key: "fillTransparency", min: 0, max: 1, step: 0.05, default: onDoor ? 0 : LOOK_DEFAULTS.fillTransparency }
 ];
