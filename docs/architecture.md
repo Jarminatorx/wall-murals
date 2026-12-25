@@ -125,7 +125,7 @@ Each outside call has one file in `host/`.
 4. Another module's id appears only in its file under `host/`.
 5. `libWrapper` appears only in `host/wrap.js`.
 6. Raw flag paths appear only in `host/flags.js`.
-7. The panel kit is imported only under `ui/`. `core/` may import its `fx.js`, which is pure.
+7. The panel kit's `components/` are imported only under `ui/`, and its `foundry/` only under `host/`. Its `lib/` is pure, and any layer may import it.
 8. No import cycles.
 9. Only `host/hook-table.js` listens to a hook.
 
@@ -341,7 +341,7 @@ Reviewed 2026-12-24 against Penumbra 2.4.1 (`5c31a10`). Paths in the Penumbra co
 
 ### Same helper, written twice
 
-`pxPerUnit`, `gridSize`, `viewTransform`, `viewRect`, `wrap` with its chain, render-texture sizing, restoring a render target, and placing a sprite first, last or beside another. Penumbra's versions are tested and stricter. Foundry modules have no build step to share them, and importing another module's internal files would break with each of its releases. Murals takes copies into `host/` under the same names. If Slow Doors comes to need them too, they become a small package, as the panel kit did.
+Render-texture sizing, restoring a render target and placing a sprite beside another come from the panel kit's `foundry/render.js`, and failure reports from its `lib/report.js`. `pxPerUnit`, `gridSize`, `viewTransform`, `viewRect` and `wrap` keep Penumbra's names in `host/`, but their fallbacks differ, so each module has its own.
 
 `host/wrap.js` has no chain, because Murals wraps each method once.
 

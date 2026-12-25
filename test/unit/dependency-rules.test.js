@@ -22,10 +22,10 @@ describe("the rule checker", () => {
   it("accepts imports that run downward, and each module's id in its own file", () => {
     expect(breaches({
       "murals.js": 'import "./ui/card.js"; import "./features/eye-shadow/index.js";',
-      "ui/card.js": 'import "../../node_modules/panel-kit/kit.js"; import "../../node_modules/panel-kit/fx.js"; import "../features/eye-shadow/index.js";',
+      "ui/card.js": 'import "../../node_modules/panel-kit/components/index.js"; import "../../node_modules/panel-kit/lib/motion.js"; import "../features/eye-shadow/index.js";',
       "features/eye-shadow/index.js": 'import "./fog.js"; import "../../murals/list.js"; const load = () => import("../../host/canvas.js");',
       "features/eye-shadow/fog.js": 'import "../../host/slow-doors.js"; const format = "penumbra-mural-v1", hook = "wallMurals.maskChanged";',
-      "core/sway.js": 'import "../../node_modules/panel-kit/fx.js"; import "./look.js";',
+      "core/sway.js": 'import "../../node_modules/panel-kit/lib/motion.js"; import "./look.js";',
       "host/penumbra.js": 'game.modules.get("penumbra"); game.settings.get("penumbra", "general.quality");',
       "host/heights.js": 'game.modules.get("wall-profile");',
       "host/slow-doors.js": 'game.modules.get("slow-doors");',
@@ -78,9 +78,9 @@ describe("the rule checker", () => {
     }).rawFlags).toEqual({ "ui/card.js": 7 });
   });
 
-  it("rule 7: the panel kit outside ui/, its maths included", () => {
-    expect(breaches({ "features/motion.js": 'import "../../node_modules/panel-kit/fx.js";', "core/sway.js": 'import "../../node_modules/panel-kit/kit.js";' }).panelKit)
-      .toEqual(["core/sway.js -> ../node_modules/panel-kit/kit.js", "features/motion.js -> ../node_modules/panel-kit/fx.js"]);
+  it("rule 7: the panel kit outside its layers, apart from its pure library", () => {
+    expect(breaches({ "features/motion.js": 'import "../../node_modules/panel-kit/lib/motion.js"; import "../../node_modules/panel-kit/foundry/render.js";', "core/sway.js": 'import "../../node_modules/panel-kit/components/index.js";' }).panelKit)
+      .toEqual(["core/sway.js -> ../node_modules/panel-kit/components/index.js", "features/motion.js -> ../node_modules/panel-kit/foundry/render.js"]);
   });
 
   it("rule 8: a cycle, however long", () => {

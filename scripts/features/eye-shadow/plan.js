@@ -5,6 +5,7 @@ import { isDoor } from "../../murals/doors/pieces.js";
 import { eyeCopy, seenFrom, sightMurals } from "./casters.js";
 import { eyeRigs, leanRig } from "./eyes.js";
 import { outlineBlur, outlineBlurPx } from "./paint.js";
+import { intersectRect } from "../../../node_modules/panel-kit/lib/rect.js";
 
 // minTexel is in world px. The fog's mask over the whole vision uses this; screenMask() lays out the on-screen one.
 const EYE_MASK = Object.freeze({ minTexel: 1, maxSide: 3072 });
@@ -24,13 +25,6 @@ function snappedView() {
   const [x, y, w, h] = viewRect(VIEW_MARGIN), snap = (v, round) => round(v / VIEW_SNAP) * VIEW_SNAP;
   const x0 = snap(x, Math.floor), y0 = snap(y, Math.floor);
   return [x0, y0, snap(x + w, Math.ceil) - x0, snap(y + h, Math.ceil) - y0];
-}
-
-/** Null where the two do not meet. */
-function overlapOf(a, b) {
-  const x0 = Math.max(a[0], b[0]), y0 = Math.max(a[1], b[1]);
-  const x1 = Math.min(a[0] + a[2], b[0] + b[2]), y1 = Math.min(a[1] + a[3], b[1] + b[3]);
-  return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
 }
 
 /** The box round all the footprints, `pad` px wider on each side. */
@@ -74,7 +68,7 @@ export function plan({ bound = null } = {}) {
   const murals = sightMurals().map(({ e, src }) => ({ e, src, texture: eyeCopy(src).texture })).filter(({ texture }) => texture);
   const eyes = ers.map(er => ({ er, items: itemsFor(er, murals) })), items = eyes.flatMap(eye => eye.items);
   if (!items.length) return null;
-  const within = overlapOf(sceneRect(), bound ?? snappedView());
+  const within = intersectRect(sceneRect(), bound ?? snappedView());
   if (!within) return null;
   const footprints = items.map(item => item.footprint);
   // The outline's blur reaches past the footprints, and the mask's edge would cut it off.

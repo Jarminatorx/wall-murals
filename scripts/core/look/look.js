@@ -1,4 +1,4 @@
-import * as fx from "../../../node_modules/panel-kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/lib/motion.js";
 import { defaultsOf, LOOK_FLAGS, readFlag } from "../flag-schema.js";
 import { patternTileOf, patternOf } from "../pattern.js";
 

@@ -3,6 +3,7 @@
 
 import { PATTERN_FLAGS } from "../../core/flag-schema.js";
 import { slowDoorsRuns } from "../../host/slow-doors.js";
+import { kit } from "../panel.js";
 import { text } from "../text.js";
 import { fieldOf, rowOf } from "./form.js";
 
@@ -30,7 +31,7 @@ export function idleKeys(values) {
 
 export function showRelevance(section, values) {
   const idle = new Set(idleKeys(values));
-  for (const key of RULED_KEYS) rowOf(section, key).classList.toggle("wm-na", idle.has(key));
+  for (const key of RULED_KEYS) kit.dim(rowOf(section, key), "idle", idle.has(key));
   for (const key of ["fit", "tile"]) rowOf(section, key).title = idle.has(key) ? text("PatternTiles") : "";
   for (const key of FILL_KEYS) for (const control of rowOf(section, key).querySelectorAll("input, color-picker")) control.disabled = idle.has(key);
 }
@@ -44,13 +45,13 @@ function explain(row, words) {
 export function lockForDoor(section, { door, image, source }) {
   const fit = fieldOf(section, "fit"), height = fit.querySelector('option[value="height"]');
   height.disabled = door;
-  if (door && height.selected) fit.value = "stretch";
+  if (door && height.selected) fit.value = "";
   const face = rowOf(section, "face");
   fieldOf(section, "face").disabled = door;
-  face.classList.toggle("wm-na", door);
+  kit.dim(face, "door", door);
   explain(face, door && text("FaceDoorLocked"));
   // On a door, sight needs Slow Doors' pieces and a picture. The choice takes effect once both exist.
   const sight = rowOf(section, "sight"), works = slowDoorsRuns() && (source === "pattern" || !!image.trim());
-  sight.classList.toggle("wm-na", door && !works);
+  kit.dim(sight, "door", door && !works);
   explain(sight, door && text(works ? "SightDoor" : "SightDoorOff"));
 }

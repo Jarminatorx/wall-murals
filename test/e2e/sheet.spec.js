@@ -78,7 +78,8 @@ test("a mural that a macro made without Sight has it from the image, on the wall
   await openScene(gmPage, { walls: [wallWith(moduleId, { image, sight: undefined })] });
   const ownSight = () => gmPage.evaluate(() => canvas.walls.placeables[0].document.edge.sight);
   const { mural } = await openWallWindow(gmPage, moduleId);
-  await expect(mural("sight")).toHaveValue("image");
+  await expect(mural("sight")).toHaveValue("");
+  await expect(mural("sight")).toHaveAttribute("data-wm-default", "image");
   await expect.poll(ownSight).toBe(0);
 });
 
@@ -157,7 +158,7 @@ test("on a door, the turn to face each light and the height from the image are l
   await expect(mural("face")).toBeEnabled();
   await setField("door", "1");
   await expect(mural("face")).toBeDisabled();
-  expect(await mural("fit").inputValue()).toBe("stretch");
+  expect(await mural("fit").inputValue()).toBe("");
 });
 
 test("the preview window writes into the wall window and follows it, and keeps nothing once that closes", async ({ gmPage, moduleId }) => {
@@ -196,9 +197,9 @@ test("Reset puts the placement back once it is confirmed", async ({ gmPage, modu
   const { sheet, mural } = await openWallWindow(gmPage, moduleId);
   await sheet.locator('[data-wm-pv="reset"]').evaluate(el => el.click());
   await gmPage.locator('dialog button[data-action="yes"], .dialog button[data-action="yes"]').click();
-  await expect(mural("fit")).toHaveValue("stretch");
+  await expect(mural("fit")).toHaveValue("");
   const values = keys => Promise.all(keys.map(key => mural(key).evaluate(el => el.value)));
-  expect(await values(["tile", "scaleX", "scaleY", "offsetX", "rotation", "tint"])).toEqual(["off", "", "", "", "", "#336699"]);
+  expect(await values(["tile", "scaleX", "scaleY", "offsetX", "rotation", "tint"])).toEqual(["", "", "", "", "", "#336699"]);
 });
 
 test("a window drawn again handles each edit once and keeps its preview", async ({ gmPage, moduleId }) => {

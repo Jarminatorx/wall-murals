@@ -9,12 +9,14 @@ export const rowOf = (root, key) => fieldOf(root, key).closest(".wm-row");
 export const lightField = form => named(form, "light");
 export const doorField = form => named(form, "door");
 
+// A blank choice is its default.
 const READERS = {
   bool: field => field.checked,
+  choice: (field, flag) => field.value || flag.default,
   number: field => (isBlank(field.value) ? null : Number(field.value))
 };
 
-const read = (field, { kind }) => (READERS[kind] ?? (({ value }) => String(value ?? "")))(field);
+const read = (field, flag) => (READERS[flag.kind] ?? (({ value }) => String(value ?? "")))(field, flag);
 
 /** A setting without a row is left out. */
 function readFlags(form, flags, nameOf) {
