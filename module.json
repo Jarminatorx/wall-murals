@@ -1,17 +1,17 @@
 {
-  "id": "penumbra-wall-murals",
-  "title": "Penumbra – Wall Murals",
-  "description": "An image on a wall casts its shadow from every light. Alpha is the shadow, colour can pass through like stained glass, and a thickness keeps it solid from the side. With Sight from the image, what the picture hides is hidden from your token's eyes in 3D: floor, fog of war, tokens and door icons. Works with Foundry's own lights on its own; with Penumbra, also its spotlights, directional lights and soft shadows; with Slow Doors, on doors as 3D bars.",
+  "id": "wall-murals",
+  "title": "Wall Murals",
+  "description": "An image on a wall casts its shadow from every light. Alpha is the shadow, colour can pass through like stained glass, and a thickness keeps it solid from the side. With Sight from the image, what the picture hides is hidden from your token's eyes in 3D: floor, fog of war, tokens and door icons. Works with Foundry's own lights and Penumbra's spotlights, directional lights and soft shadows; with Slow Doors, on doors as 3D bars.",
   "version": "0.77.0",
-  "authors": [{ "name": "You" }],
+  "authors": [{ "name": "Jarminator", "url": "https://github.com/Jarminatorx" }],
   "compatibility": { "minimum": "14", "verified": "14" },
   "esmodules": ["scripts/murals.js"],
   "languages": [{ "lang": "en", "name": "English", "path": "lang/en.json" }],
   "relationships": {
-    "recommends": [
-      { "id": "wall-height", "type": "module", "reason": "A mural stands from its wall's bottom to its top." },
-      { "id": "penumbra", "type": "module", "reason": "Spotlights and directional lights cast mural shadows too, at each light's shadow darkness." },
-      { "id": "lib-wrapper", "type": "module", "reason": "Wraps light source methods cooperatively with other modules." }
+    "requires": [
+      { "id": "lib-wrapper", "type": "module", "reason": "Wraps light source and wall methods cooperatively with other modules." },
+      { "id": "wall-profile", "type": "module", "manifest": "https://github.com/Jarminatorx/wall-profile/releases/latest/download/module.json", "reason": "Holds every height a mural reads: its wall's bottom and top, token eyes, and each level's floor.", "compatibility": { "minimum": "2.0.0" } },
+      { "id": "penumbra", "type": "module", "manifest": "https://github.com/Jarminatorx/penumbra/releases/latest/download/module.json", "reason": "Its spotlights, directional lights and soft shadows cast mural shadows too.", "compatibility": { "minimum": "2.0.0" } }
     ]
   }
 }

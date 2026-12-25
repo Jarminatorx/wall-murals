@@ -1,0 +1,45 @@
+# Changelog
+
+## Unreleased
+This will be 2.0.0, the first release of Wall Murals. The notes compare it with 0.77.0, the last build shared before it.
+
+### Before you update
+- **The module has a new id, `wall-murals`.** Foundry sees a new module: install it, turn it on in each world, and remove the old one (`penumbra-wall-murals`).
+- **Murals are set up again.** Murals, their motions and the module's settings start from their defaults. Nothing saved by an earlier build is read.
+- **Penumbra, Wall Profile and libWrapper are required.** Wall Profile conflicts with Wall Height, whose heights are not read.
+- **Update Penumbra, Wall Profile and Slow Doors with it.** Penumbra needs the version that draws other modules' shade. Slow Doors and Wall Profile need the versions that read the new id.
+
+### New
+- **Base gives the clear parts of a picture a material.** Under Alpha, *Base* is a colour and *Base transparency* runs from 1, clear, to 0, solid. The gaps between bars become tinted glass, paper or cloth, for light and for sight. A Base needs no picture, and alone it covers the whole wall.
+- **Slow Doors' own bars mask the mural.** They stay solid in the light and in a token's view, open, shut and moving, and the mural shows between them. A barred door with a see-through mural showed the picture alone before; set the door's Bars to 0 for that.
+- **A pattern needs no image.** It casts with the Image field empty, and on a door it hides what it covers in 3D.
+
+### Changed
+- **Fill's Opacity is now Transparency.** 1 is nothing there and 0 is solid. A door's Fill starts at 0.
+- **Penumbra draws the murals' shadows in its lights.** Both modules patched the light shaders before, and the order they loaded in could drop a mural's shadow.
+- **Penumbra's Quality sets how fine the shadows are.** Wall Murals' own Quality setting is gone.
+- **Wall Profile gives every height:** walls, tokens' eyes, floors and how far a token leans. A mural on a wall with no top stands as high as Wall Profile's Default Wall Height, or the Mural height setting where that is 0.
+- **A token or door icon is hidden from the same point the shadow is drawn from.** A viewer close to a thin post saw a token round it before.
+- A part of a mural hides when it lets less than 5 % by. The Sight shadow setting, which chose between two ways of drawing, is gone.
+- A viewer beside a low mural that tokens can walk through leans over it, as over a low wall.
+- A greyed row can still be set, and takes effect once it applies.
+
+### Fixed
+- **A mural follows its door as it moves.** Light, sight and hidden tokens stayed as they were until the door stopped.
+- **A scene with many patterned murals opens.** With 14 of them and a viewer, Foundry froze.
+- A directional light casts a mural's shadow in parallel, and a spotlight's mural stands on the floor the spotlight shines on.
+- A closed door whose solid picture is smaller than the door blocks sight and light round the picture in Slow Doors, as the shadow shows.
+- With several tokens selected, the view through glass starts from the first that has sight.
+- Pictures that a new scene does not use leave the graphics card's memory.
+- Heavy Frost on a mural that turns to face its viewer hides the token beyond it.
+- Drift on a pattern plays on the card.
+- **A door's icon behind a mural is hidden.** It showed through the solid part on Foundry 14.
+- Fog of war records no floor behind a mural while its picture loads, and records what the picture shows once it has. This holds for a wall or door whose own Sight is None, and for a player who loads the page.
+- A wall with a mural stops sight while the picture loads, whatever the wall's own Sight, so tokens behind it stay hidden too.
+- A mural that lets nothing by hides what is behind it on a wall whose own Sight is None.
+- A key or wheel step in the preview window is kept when the window closes at once.
+
+### For macros and modules
+- Use `game.modules.get("wall-murals").api`. Hooks start with `wallMurals.`.
+- `diagnose`, `eyeDebug`, `probeDoor`, `saveEyeMask` and `timeEyeShadow` moved to `api.debug`.
+- `glassOf`, `castsDoorLight`, `maskFor` and the hook `doorLightChanged` are gone. `shadowMaskFor(source).texture` gives what `maskFor` gave, while the light casts a mural.

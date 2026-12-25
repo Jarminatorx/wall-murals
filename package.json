@@ -1,9 +1,23 @@
 {
-  "name": "penumbra-wall-murals",
+  "name": "wall-murals",
   "version": "0.77.0",
-  "description": "Penumbra – Wall Murals (Foundry VTT module): test dependencies only",
-  "scripts": { "test": "sh test/run-all.sh" },
+  "description": "Wall Murals (Foundry VTT module): the panel kit, and test dependencies",
+  "scripts": {
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
   "type": "module",
   "private": true,
-  "devDependencies": { "pixi.js": "^7.4.2" }
+  "dependencies": {
+    "panel-kit": "github:rune-goblin/panel-kit#3.0.0"
+  },
+  "devDependencies": {
+    "@foundryvtt/foundryvtt-cli": "^3.0.5",
+    "@playwright/test": "^1.66.1",
+    "acorn": "^8.19.2",
+    "eslint-scope": "^9.1.3",
+    "foundry-test": "github:rune-goblin/foundry-test#0.12.3",
+    "pixi.js": "^7.4.2",
+    "vitest": "^4.1.12"
+  }
 }

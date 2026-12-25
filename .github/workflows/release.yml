@@ -1,0 +1,101 @@
+name: Release Pipeline
+run-name: Release ${{ github.ref_type == 'tag' && github.ref_name || 'from the button' }}
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+  # The Run workflow button: releases main at the version in module.json, and makes the tag itself.
+  workflow_dispatch:
+
+# Two clicks on the button wait for each other, so the second finds the first one's tag.
+concurrency:
+  group: release
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Test, build and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Find the version to release
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          if [ "$GITHUB_REF_NAME" != main ]; then
+            echo "::error::Releases are made from main, not $GITHUB_REF_NAME"
+            exit 1
+          fi
+          version=$(jq -r '.version // empty' module.json)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=module.json::module.json has version '$version', which is not a release number"
+            exit 1
+          fi
+          tags=$(git ls-remote --tags origin "refs/tags/$version")
+          if [ -n "$tags" ]; then
+            echo "::error file=module.json::$version is already released. Raise the version first"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # Foundry compares module.json's version, so a tag that disagrees with it is a forgotten bump.
+      - name: Check the version in the files
+        run: |
+          for file in module.json package.json; do
+            version=$(jq -r '.version // empty' "$file")
+            if [ "$file" = package.json ] && [ -z "$version" ]; then continue; fi
+            if [ "$version" != "$VERSION" ]; then
+              echo "::error file=$file::$file has version '$version' and the release is '$VERSION'"
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # npm fetches github: dependencies over SSH and the runner has no key; the repos are public, so https works.
+      - name: Fetch git dependencies over https
+        run: |
+          for from in "ssh://git@github.com/" "git@github.com:"; do
+            git config --global --add url."https://github.com/".insteadOf "$from"
+          done
+
+      - run: npm ci
+      # The render tests' shaders kill this runner, so they and the e2e tests run on a Mac before a release.
+      - run: npx vitest run --project unit
+
+      # The URLs name the repository that ran the release, so a fork's manifest installs and updates from the fork.
+      - name: Stamp URLs in module.json
+        run: |
+          jq --arg v "$VERSION" --arg repo "https://github.com/$GITHUB_REPOSITORY" \
+            '.manifest = "\($repo)/releases/latest/download/module.json"
+              | .download = "\($repo)/releases/download/\($v)/wall-murals.zip"' \
+            module.json > module.tmp
+          mv module.tmp module.json
+
+      - name: Build zip
+        run: node tools/release.mjs wall-murals.zip
+
+      - name: Release notes from the changelog
+        run: |
+          awk -v h="## $VERSION" '$0 == h { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md has no section '## $VERSION'"
+            exit 1
+          fi
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # From the button there is no tag yet: gh makes it at the commit the tests ran on.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then at=(--verify-tag); else at=(--target "$GITHUB_SHA"); fi
+          gh release create "$VERSION" wall-murals.zip module.json \
+            --repo "$GITHUB_REPOSITORY" "${at[@]}" --title "$VERSION" --notes-file notes.md

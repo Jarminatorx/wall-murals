@@ -1,19 +1,16 @@
-// Penumbra – Wall Murals: eye shadow timing (0.15.1), for Slow Doors' image bars.
+// Wall Murals: eye shadow timing.
 // Paste into a Script macro. Before running it:
 //   - a wall with a mural and Sight from the image (a window, a grille) on screen, Eye shadows on;
 //   - a token with vision selected (it's the viewer), and a few other tokens on screen;
 //   - your usual window size and frame cap (Settings → Core → Maximum Framerate).
-// Run it, then walk the selected token past the mural with the keyboard for the whole ~20 s.
-// Four 5 s phases: asNow (redrawn only when something changes), everyFrame (redrawn every frame, as a moving
-// door would ask), paced (30 a second, as slowDoors.edgesChanged), gpu (every frame, timed with the GPU: its fps
-// is lowered by the timing itself, read its paintMs). Then a bench of testVisibility per token.
+// Run it, then walk the selected token past the mural with the keyboard for the whole ~20 s. timeEyeShadow describes the phases.
 // The report goes to the console (F12) and to a whisper to you: copy the JSON from either.
 (async () => {
-  const api = game.modules.get("penumbra-wall-murals")?.api;
-  if (!api?.timeEyeShadow) return ui.notifications.error("Eye shadow timing: needs Penumbra – Wall Murals 0.15.1 or later, turned on.");
+  const api = game.modules.get("wall-murals")?.api;
+  if (!api?.debug?.timeEyeShadow) return ui.notifications.error("Eye shadow timing: needs Wall Murals 2.0.0 or later, turned on.");
   const seconds = 5;
   ui.notifications.info(`Eye shadow timing: ${seconds * 4} s. Walk your token past the mural now.`);
-  const r = await api.timeEyeShadow({ seconds, onPhase: n => ui.notifications.info(`Eye shadow timing: ${n}…`) });
+  const r = await api.debug.timeEyeShadow({ seconds, onPhase: n => ui.notifications.info(`Eye shadow timing: ${n}…`) });
   if (!r) return ui.notifications.error("Eye shadow timing: the canvas isn't ready.");
   if (!r.active || !r.mask) ui.notifications.warn("Eye shadow timing: the eye shadow wasn't drawing (no viewer, no mural with Sight from the image on screen, or Eye shadows off). The numbers are of nothing.");
   const ms = s => (s ? `${s.mean} / ${s.p95} / ${s.max}` : "–");

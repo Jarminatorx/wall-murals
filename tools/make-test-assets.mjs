@@ -1,14 +1,11 @@
-// Writes assets/test/*.webp: the images the tests draw (test/look.mjs), at twice the size, for the test scene
+// Writes assets/test/*.webp: the images the tests draw (test/render/page/look.js), at twice the size, for the test scene
 // (test/scenes/mural-test.json). Run: node tools/make-test-assets.mjs
-import { createRequire } from "node:module";
-import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { chromium } from "@playwright/test";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || path.join(execSync("npm root -g").toString().trim(), "playwright"));
 const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.setContent("<!doctype html><html><body></body></html>");
@@ -18,7 +15,7 @@ const images = await page.evaluate(() => {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const S = 2;
   const canvasOf = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w * S; c.height = h * S; const g = c.getContext("2d"); g.scale(S, S); draw(g, w, h); return c; };
-  // The same drawings, in the same order (the same random numbers), as test/look.mjs.
+  // The same drawings, in the same order (the same random numbers), as test/render/page/look.js.
   const tree = canvasOf(192, 256, (g, w, h) => {
     g.fillStyle = "#5a3a1e"; g.fillRect(w / 2 - 12, 140, 24, h - 140);
     g.strokeStyle = "#5a3a1e"; g.lineWidth = 7;
