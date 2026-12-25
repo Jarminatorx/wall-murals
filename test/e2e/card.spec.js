@@ -132,8 +132,6 @@ test("in the preview window a drag snaps to the wall's middle, Alt drags freely,
   await expect.poll(offset).toBe(0.025);
   await gmPage.keyboard.press("Shift+ArrowRight");
   await expect.poll(offset).toBe(0.275);
-  // Panel kit commits a key's step 300 ms later, and throws if the window has closed by then.
-  await gmPage.waitForTimeout(400);
 });
 
 test("the preview window marks the wall's length, height and eye line, and shows the picture's own colours", async ({ gmPage, moduleId }) => {
