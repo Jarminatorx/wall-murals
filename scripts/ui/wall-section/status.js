@@ -6,7 +6,7 @@ import { imageState } from "../../murals/images/copies.js";
 import { imageSrc } from "../../murals/list.js";
 import { kit } from "../panel.js";
 import { format, text } from "../text.js";
-import { lightField } from "./form.js";
+import { LIGHT } from "./values.js";
 
 const ICONS = { warning: "fa-triangle-exclamation", note: "fa-circle-info", good: "fa-circle-check" };
 /** Lights update a frame or two after an edit (ms). */
@@ -37,16 +37,16 @@ function lightStatus(doc) {
 }
 
 /** The first thing that stops the shadow, or how many lights cast it. */
-function statusOf(doc, form, values) {
+function statusOf(doc, light, values) {
   if (!values.enabled) return note("StatusOff");
   const problem = imageProblem(doc, values);
   if (problem) return problem;
-  if (Number(lightField(form)?.value ?? doc.light) !== CONST.EDGE_SENSE_TYPES.NONE) return warning("LightNote");
+  if (Number(light) !== CONST.EDGE_SENSE_TYPES.NONE) return warning("LightNote");
   return isClear(values) ? note("StatusClear") : lightStatus(doc);
 }
 
 /** The line under the section's title. `show` updates it now, `showSoon` once the lights have settled. */
-export function statusLine({ app, doc, form, section, read, signal }) {
+export function statusLine({ host, section, read, signal }) {
   const line = section.querySelector(".wm-status");
   let timer = 0;
   const showIn = ms => {
@@ -54,11 +54,11 @@ export function statusLine({ app, doc, form, section, read, signal }) {
     timer = setTimeout(show, ms);
   };
   function show() {
-    const { tone, words, again } = statusOf(doc, form, read()), opens = line.hidden;
+    const { tone, words, again } = statusOf(host.document, host.session.get(LIGHT), read()), opens = line.hidden;
     line.hidden = false;
     line.innerHTML = `<i class="fa-solid ${ICONS[tone]}"></i>${kit.escapeHtml(words)}`;
     line.classList.toggle("wm-warn", tone === "warning");
-    if (opens) kit.refit(app);
+    if (opens) host.fit();
     if (again) showIn(again);
   }
   signal.addEventListener("abort", () => clearTimeout(timer));

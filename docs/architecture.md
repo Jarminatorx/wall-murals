@@ -6,7 +6,7 @@ Recorded 2026-12-24 (module 0.77.0). The tests run on Vitest in unit, render and
 
 - **Branch:** `main`, on the fork `rune-goblin/wall-murals`. `tests-vitest` was merged into it. Pull request 1 on `Jarminatorx/wall-murals` carries it.
 - **Setup:** run `npm install` after a pull. The panel kit comes from npm (`node_modules/panel-kit`), and Foundry loads it from there.
-- **Penumbra:** Murals needs `readLight`, `provideShade` and `qualityLevel`, which are on `main` of `rune-goblin/penumbra` and in no release. `module.json` asks for 2.0.0 or later, as Mark decided on 2026-12-24. Penumbra 2.0.0 to 2.6.0 meet that minimum and lack these three, so Murals fails on them.
+- **Minimum versions:** Penumbra 2.7.0 is the first release with `readLight`, `provideShade` and `qualityLevel`, and Wall Profile 2.1.0 the first that reads the id `wall-murals`. `module.json` asks for both.
 - **Tests:** `npm test` runs 487 tests in about 5 seconds, with none skipped, and e2e runs 101. The soft-shadow comparison needs Penumbra's code at `../penumbra` or `PENUMBRA_PATH`, and fails without it. `npm run test:e2e` takes about a minute and a half, and a little over a minute on a Foundry that `npx foundry-test start` keeps up. It uses port 30005 and joins any Foundry already there, another module's included. While another session runs its tests, use `TEST_FOUNDRY_PORT=30205 npm run test:e2e`.
 - **Guardrails:** `tools/dependency-rules.mjs` checks the rules in Part 3, and `test/unit/dependency-breaches.json` lists the recorded breaches, none since step 9. `test/e2e/` proves everything that touches Foundry, on a real Foundry: lights drawn by Penumbra, sight, fog, hidden tokens and door icons, doors at rest and in motion, levels, heights, motions, the view through glass, picture memory, the wall window, the card and the preview window.
 - **Reference pictures:** `npm test` writes four to `test/out/`, which git ignores: `look.png`, `stone-wall.png`, `glass-lab-eye.png` and `mural-test.png`. The `baseline-*` folders there, on Mark's Mac only, hold earlier sets to compare.
@@ -86,7 +86,7 @@ A file imports from its own layer or a lower one. Features never import each oth
 | `host/` | `settings`, `flags`, `canvas`, `edges`, `ticker`, `wrap`, `gpu`, `blend-modes`, `hook-table`, `picture` (drawing to a 2D canvas), and one file for each other module: `penumbra` (lights, quality, the mural's shade), `heights` (Wall Profile), `slow-doors` | `game`, `canvas`, `CONFIG`, `CONST`, `foundry`, `Hooks`, `PIXI`; `document` in `picture` |
 | `murals/` | `list`, `images/` (`copies`, `textures`), `doors/` (`pieces`, `moving`, `announce`), `heights`, `sight-line`, `effective-look`, `see-through`, `motion`, `viewers`, `painter/` (`index`, `uniforms`, `warm-up`), `quality` | as `host/` |
 | `features/` | `light-masks/`, `flat-sight`, `eye-shadow/` (`plan`, `paint`, `attach`, `fog`, `hiding`, `doors` and their helpers), `glass-view/`, `motion`, `wall-top`, `mural-list` (the scene's hooks on the list), `api` (the API and `diagnose`, gathered from the features) | as `host/` |
-| `ui/` | `wall-section/` (markup, form, layout, relevance, status, turning on, the top's lock, live preview), `preview-window/`, `card/`, `rows`, `text`, `styles`, `panel` (the kit's instance) | as `host/`, plus `document` and the panel kit |
+| `ui/` | `wall-section/` (schema, values, markup, layout, relevance, status, turning on, the top's lock, live preview), `preview-window/`, `card/`, `rows`, `text`, `styles`, `panel` (the kit's instance) | as `host/`, plus `document` and the panel kit |
 
 ### Rules for single homes
 
@@ -236,6 +236,15 @@ For Jeremy's notes.
 - On a door, a pattern counts as a picture for Sight, as it does for the eye shadow. The row was greyed before.
 - Drift on a pattern plays on the card. A pattern tiles itself, but the card read the Tile field.
 - The preview window's note says that every change goes into the wall's window. It said that a change waits for a save, but Slow Doors ("liveWallConfig") or Wall Profile ("applyImmediately") saves each change at once by default.
+
+### The wall window on panel kit 4
+
+Panel kit 4's host places the Mural section after Foundry's own and its session holds every value: `schema.js` names the fields, `values.js` reads them, and the document's live source carries each edit to the canvas. The session saves a drag once it rests, keeps the edits on Update Wall and restores them on close.
+
+- `murals/list.js` keeps unsaved values only for a session that is not live, which happens beside a Slow Doors from before the kit's host. `host/slow-doors.js` recognises that Slow Doors, and the section then stands down from saving.
+- `host/heights.js` answers an older Wall Profile that this module saves the section's fields itself.
+- Fit "Wall height from image" makes the active GM's client save the wall's top. The fields that cause it name the top in `follows`, so close restores both.
+- The rows that cannot apply are hidden in the wall window and in the preview window. The seed waits for some randomness and stays greyed.
 
 ### Behaviour after step 10
 

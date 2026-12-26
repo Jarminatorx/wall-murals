@@ -8,7 +8,7 @@ import { muralList } from "./features/mural-list.js";
 import { wallTop } from "./features/wall-top.js";
 import { start } from "./host/hook-table.js";
 import { lastViewer } from "./murals/viewers.js";
-import { wallSection, windows } from "./ui/index.js";
+import { offerWallWindow, wallSection, windows } from "./ui/index.js";
 
 // Every hook reaches the features in this order. The list comes first: the others read it as the canvas opens.
 const FEATURES = [
@@ -33,4 +33,5 @@ const FEATURES = [
   eyeShadow.feature({ activeChanged: applyFlatSight })
 ];
 
+offerWallWindow();
 start([...FEATURES, api(FEATURES)]);

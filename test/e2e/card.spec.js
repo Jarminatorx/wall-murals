@@ -1,6 +1,6 @@
 import { test, expect } from "foundry-test";
 import { openScene, deleteScenes, halfPicture, controlToken } from "../support/scene.js";
-import { closeWindows, openWallWindow, saveAsMade } from "../support/wall-window.js";
+import { closeWindows, openWallWindow } from "../support/wall-window.js";
 
 const WALL = [400, 500, 800, 500];
 
@@ -8,8 +8,9 @@ const wallWith = async (page, moduleId, mural = {}, data = {}) => ({ c: WALL, li
 
 /** What the card shows at shares of its width and height: "clear" for the checkerboard, else "black" or "picture". */
 const shownAt = (card, points) => card.evaluate((canvas, points) => points.map(([u, v]) => {
+  const CHECKS = [76, 97];   // the checkerboard's two greys
   const [r, g, b] = canvas.getContext("2d").getImageData(Math.floor(u * canvas.width), Math.floor(v * canvas.height), 1, 1).data;
-  return Math.max(r, g, b) < 4 ? "black" : r === g && g === b && r > 180 ? "clear" : "picture";
+  return Math.max(r, g, b) < 4 ? "black" : r === g && g === b && CHECKS.some(grey => Math.abs(r - grey) <= 1) ? "clear" : "picture";
 }), points);
 
 /** The row, as a share of the card, of the line at the viewer's eyes; null for none. */
@@ -32,15 +33,12 @@ async function openPreview(page, sheet) {
   return { preview, canvas };
 }
 
-test.beforeEach(({ gmPage }) => saveAsMade(gmPage, false));
-
 test.afterEach(async ({ gmPage }) => {
   await closeWindows(gmPage);
   await deleteScenes(gmPage);
-  await saveAsMade(gmPage, true);
 });
 
-test("the card shows what stops light, and grows with the wall's top before it is saved", async ({ gmPage, moduleId }) => {
+test("the card shows what stops light, and grows with the wall's top", async ({ gmPage, moduleId }) => {
   await openScene(gmPage, { walls: [await wallWith(gmPage, moduleId)] });
   const { sheet, setMural } = await openWallWindow(gmPage, moduleId), card = sheet.locator(".wm-pv-card-canvas"), size = sheet.locator(".wm-pv-card-size"), note = sheet.locator(".wm-pv-card-note");
   const [solidSide, clearSide, aboveWall] = [[0.25, 0.75], [0.75, 0.75], [0.75, 0.25]];

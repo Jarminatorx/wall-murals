@@ -1,10 +1,8 @@
-import { setSetting } from "./scene.js";
-
-/** Slow Doors, or else Wall Profile, saves each change of the wall window as it is made. With both off, a value stays in the window until Update Wall. */
-export async function saveAsMade(page, on) {
-  await setSetting(page, "slow-doors", "liveWallConfig", on);
-  await setSetting(page, "wall-profile", "applyImmediately", on);
-}
+/** The first wall as the server's database has it, past every edit that only this client shows. */
+export const storedWall = page => page.evaluate(async () => {
+  const [wall] = await foundry.documents.BaseWall.implementation.database.get(getDocumentClass("Wall"), { query: {}, parent: canvas.scene });
+  return wall.toObject();
+});
 
 export const closeWindows = page => page.evaluate(() => Promise.all([...foundry.applications.instances.values()].filter(app => app.id === "wm-preview" || app.document?.documentName === "Wall").map(app => app.close())));
 
@@ -26,7 +24,7 @@ export async function openWallWindow(page, moduleId) {
     sheet, field, mural, setField,
     setMural: (key, value) => setField(`flags.${moduleId}.mural.${key}`, value),
     row: key => mural(key).locator("xpath=ancestor-or-self::*[contains(concat(' ', @class, ' '), ' wm-row ')][1]"),
-    save: () => page.evaluate(() => canvas.walls.placeables[0].document.sheet.submit()),
+    update: () => page.evaluate(() => canvas.walls.placeables[0].document.sheet.submit()),
     close: () => page.evaluate(() => canvas.walls.placeables[0].document.sheet.close())
   };
 }
