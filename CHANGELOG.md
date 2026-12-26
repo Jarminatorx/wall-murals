@@ -1,7 +1,7 @@
 # Changelog
 
-## Unreleased
-This will be 2.0.0, the first release of Wall Murals. The notes compare it with 0.77.0, the last build shared before it.
+## 2.0.0
+The first release of Wall Murals. The notes compare it with 0.77.0, the last build shared before it.
 
 ### Before you update
 - **The module has a new id, `wall-murals`.** Foundry sees a new module: install it, turn it on in each world, and remove the old one (`penumbra-wall-murals`).
