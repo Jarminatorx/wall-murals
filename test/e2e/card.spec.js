@@ -8,8 +8,9 @@ const wallWith = async (page, moduleId, mural = {}, data = {}) => ({ c: WALL, li
 
 /** What the card shows at shares of its width and height: "clear" for the checkerboard, else "black" or "picture". */
 const shownAt = (card, points) => card.evaluate((canvas, points) => points.map(([u, v]) => {
+  const CHECKS = [76, 97];   // the checkerboard's two greys
   const [r, g, b] = canvas.getContext("2d").getImageData(Math.floor(u * canvas.width), Math.floor(v * canvas.height), 1, 1).data;
-  return Math.max(r, g, b) < 4 ? "black" : r === g && g === b && r > 180 ? "clear" : "picture";
+  return Math.max(r, g, b) < 4 ? "black" : r === g && g === b && CHECKS.some(grey => Math.abs(r - grey) <= 1) ? "clear" : "picture";
 }), points);
 
 /** The row, as a share of the card, of the line at the viewer's eyes; null for none. */
