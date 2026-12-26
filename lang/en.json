@@ -82,7 +82,7 @@
       "FillColorHint": "The wall outside the image (Tile off). The light takes this colour by Fill's Transparency: black is a solid wall, a colour a glass of that colour.",
       "FillTransparency": "Transparency",
       "FillTransparencyHint": "How much light passes Fill unchanged: 1 nothing there, 0 exactly the colour (black: as dark as a wall that stops light; pure red: only red gets through), tinted between. On a door it's also the wall above and below the doorway, solid by default.",
-      "Face": "Turn to face each light",
+      "Face": "Face each light",
       "FaceHint": "Each light sees the mural turned about its middle to face it, so a lone card (a tree) never shows its thin edge. Not on doors.",
       "Rotation": "Rotation",
       "RotationHint": "Turns the image about its middle, clockwise, keeping its shape. Shift + scroll on the card turns it.",

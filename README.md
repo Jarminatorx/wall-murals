@@ -31,7 +31,7 @@ Every change shows on your screen as you make it, and a slider saves once you le
 
 **Image.** An image file, or a pattern: bars, grid, dots or splatter. On a door, `@door` takes the door's own image.
 
-**Wall.** *Thickness* keeps the shadow solid when light comes along the wall. *Turn to face each light* suits a lone card such as a tree. *Sight* is From the image or As the wall. *Sight density* and *Sight tint* change what tokens see and leave the light alone. *Frost* blurs the view through the see-through parts.
+**Wall.** *Thickness* keeps the shadow solid when light comes along the wall. *Face each light* suits a lone card such as a tree. *Sight* is From the image or As the wall. *Sight density* and *Sight tint* change what tokens see and leave the light alone. *Frost* blurs the view through the see-through parts.
 
 **Colour.** A grade in Nuke's order: Invert, Saturation, Gamma, Gain and Lift. *Tint* colours the glass.
 
