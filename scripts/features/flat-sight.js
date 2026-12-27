@@ -91,6 +91,8 @@ export function queueWall(id) {
 
 let eyeTimer = 0, lastEye = null;
 function eyeMaybeMoved() {
+  // Tokens also change after canvasTearDown, when nothing would stop the timer. canvasReady reads the eye again.
+  if (!canvas.ready) return;
   clearTimeout(eyeTimer);
   eyeTimer = setTimeout(() => { const e = eyeLevel(); if (e !== lastEye) { lastEye = e; applyAll(); } }, 50);
 }

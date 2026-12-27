@@ -324,3 +324,14 @@ test("with Eye shadows off, a short sight edge stands where the picture is solid
     await gmPage.evaluate(id => game.settings.set(id, "eyeShadow", true), moduleId);
   }
 });
+
+test("a token that moves in another scene after the viewed one is deleted raises no error", async ({ gmPage }) => {
+  await gmPage.evaluate(async () => {
+    const viewed = canvas.scene;
+    await Scene.create({ name: viewed.name, width: 1400, height: 1000, padding: 0, tokens: [{ name: "elsewhere", x: 100, y: 100 }] });
+    await viewed.delete();
+  });
+  await gmPage.waitForFunction(() => !canvas.loading && !canvas.ready && canvas.dimensions === null);
+  await gmPage.evaluate(() => game.scenes.find(scene => scene.tokens.getName("elsewhere")).tokens.getName("elsewhere").update({ x: 300 }));
+  await gmPage.waitForTimeout(300);
+});
