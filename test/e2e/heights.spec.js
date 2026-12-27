@@ -95,12 +95,13 @@ for (const [owner, slowDoorsOff] of [["Slow Doors'", false], ["Wall Profile's", 
       const sheet = gmPage.locator(`[id="${sheetId}"]`);
       const top = sheet.locator(slowDoorsOff ? '[name="flags.wall-profile.top"]' : '[data-sd-height-row="wallTop"] input').first();
       const bottom = sheet.locator(slowDoorsOff ? '[name="flags.wall-profile.bottom"]' : '[data-sd-height-row="wallBottom"] input').first();
+      const notes = sheet.locator("p.hint:visible", { hasText: await gmPage.evaluate(() => game.i18n.localize("WALLMURALS.Sheet.TopLocked")) });
       await expect(top).toBeDisabled();
       await expect(bottom).toBeEnabled();
-      await expect(sheet.locator(".wm-top-note")).toHaveCount(1);
+      await expect(notes).toHaveCount(1);
       await sheet.locator(`[name="flags.${moduleId}.mural.fit"]`).evaluate(el => { el.value = "stretch"; el.dispatchEvent(new Event("change", { bubbles: true })); });
       await expect(top).toBeEnabled();
-      await expect(sheet.locator(".wm-top-note")).toHaveCount(0);
+      await expect(notes).toHaveCount(0);
     } finally {
       await setSetting(gmPage, "slow-doors", "globalDisable", false);
     }

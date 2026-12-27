@@ -1,3 +1,5 @@
+import { MODULE_ID } from "../core/ids.js";
+
 // Asked for at each call: Wall Profile attaches its api at init, and this module may load first.
 const wallProfile = () => game.modules.get("wall-profile").api;
 
@@ -19,12 +21,6 @@ export function wallBounds(wallDoc) {
   const level = lowestLevel(wallDoc);
   const { bottom, top } = wallProfile().sweepBounds(wallDoc, { level });
   return { bottom: Number.isFinite(bottom) ? bottom : floorOf(level), top };
-}
-
-/** The top of a wall whose own top is emptied: Default Wall Height above its bottom, or none. */
-export function topWithoutOwn(bottom) {
-  const height = wallProfile().defaultWallHeight();
-  return height > 0 ? bottom + height : Infinity;
 }
 
 /** A Token's or TokenDocument's eye, as an elevation. */
@@ -50,10 +46,8 @@ export const DEFAULT_WALL_HEIGHT_CHANGED = "wallProfile.defaultWallHeightChanged
 /** The hook that says an edge another module gave Wall Profile was added, moved or removed; once a tick, with no word of which. */
 export const EDGES_CHANGED = "wallProfile.edgesChanged";
 
-/** Wall Profile's section of a wall's window and its two fields; null where it adds none. */
-export function wallHeightFields(root) {
-  const section = wallProfile().wallConfigSection(root);
-  if (!section) return null;
-  const field = key => section.querySelector(`[name="flags.wall-profile.${key}"]`);
-  return { section, top: field("top"), bottom: field("bottom") };
-}
+export const WALL_TOP_FIELD = "flags.wall-profile.top";
+export const WALL_HEIGHT_FIELDS = Object.freeze([WALL_TOP_FIELD, "flags.wall-profile.bottom"]);
+
+/** Keeps a Wall Profile from before the panel kit's host from saving the wall window's fields a second time. */
+export const answerWallProfile = () => wallProfile().registerProvider(MODULE_ID, { appliesWallChanges: () => true, ownsConfigField: () => true });

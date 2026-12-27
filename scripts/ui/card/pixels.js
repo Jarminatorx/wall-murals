@@ -6,9 +6,14 @@ import { alphaGrade, baseShare, fillShare, fillTransmission, gradeTexel, texelTr
 const CLEAR = [1, 1, 1];
 /** How strongly the image shows past the wall's edges. */
 const PAST_WALL = 0.32;
-const CHECKS = [0.72, 0.9];
+const CHECKS = [{ clear: 0.3, tinted: 0.72 }, { clear: 0.38, tinted: 0.9 }];
 
-const over = (check, rgb, alpha) => rgb.map(c => check * (1 - alpha) + c * alpha);
+const over = (check, rgb, alpha) => rgb.map(c => check.clear * (1 - alpha) + c * alpha);
+/** What passes untinted stays dark, so the checkerboard sits behind the picture; a tint keeps the brightness that shows its colour. */
+const through = (check, light) => {
+  const untinted = Math.min(...light);
+  return light.map(c => check.clear * untinted + check.tinted * (c - untinted));
+};
 const between = (a, b, t) => a.map((c, i) => c + (b[i] - c) * t);
 
 /** Reads the graded image at a place in it, given as shares. */
@@ -39,14 +44,14 @@ function imageColour({ pixels, look, sway }) {
 /** The wall as light comes through it: what casts. */
 function litWall({ pixels, look, sway }) {
   const solid = fillTransmission(look);
-  if (!pixels) return (check, u, v, inDoorway) => (inDoorway ? CLEAR : solid).map(c => check * c);
+  if (!pixels) return (check, u, v, inDoorway) => through(check, inDoorway ? CLEAR : solid);
   const texelAt = texelReader(pixels, look), noImage = tileMode(look) !== "off" ? CLEAR : solid;
   const passes = uv => (uv ? texelTransmission(texelAt(uv), look) : noImage);
   return (check, u, v, inDoorway) => {
-    if (!inDoorway) return solid.map(c => check * c);
+    if (!inDoorway) return through(check, solid);
     // `k` is Ripple's shimmer. Swirl Speed blends two readings of the image.
     const { uv, uv2, mix, k } = imageRead(look, u, v, sway, look.fx ?? null), light = passes(uv);
-    return (mix > 0 ? between(light, passes(uv2), mix) : light).map(c => check * (c * k));
+    return through(check, (mix > 0 ? between(light, passes(uv2), mix) : light).map(c => c * k));
   };
 }
 
@@ -56,7 +61,7 @@ function picturedWall({ look }, colourAt) {
   return (check, u, v, inDoorway) => {
     const image = inDoorway ? colourAt(u, v) : null;
     if (image) return over(check, image.rgb, image.density);
-    return inDoorway && tiles ? [check, check, check] : over(check, fill, fillShare(look));
+    return inDoorway && tiles ? through(check, CLEAR) : over(check, fill, fillShare(look));
   };
 }
 

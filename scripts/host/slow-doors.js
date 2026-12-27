@@ -32,9 +32,8 @@ export function drawsDoorGlass() {
   return !!api && !api.leavesGlassViewToMurals;
 }
 
-/** Its parts of a wall's window: the heights it moved out of Wall Profile's section, the row of the wall's top there, and the door's own section. */
-export const slowDoorsSections = form => ({
-  heights: form.querySelector("fieldset.sd-height"),
-  wallTop: form.querySelector('[data-sd-height-row="wallTop"]'),
-  door: form.querySelector("fieldset.sd-section:not(.wm-section), fieldset.slow-doors-config-fieldset")
-});
+/** Its own row for the wall's top, by field name. */
+export const WALL_TOP_ROW = "sd-height-wallTop";
+
+/** A Slow Doors from before the panel kit's host saves every field of the wall window itself, and cannot be told to stop. */
+export const savesWallWindow = () => slowDoorsRuns() && game.settings.settings.has("slow-doors.liveWallConfig");

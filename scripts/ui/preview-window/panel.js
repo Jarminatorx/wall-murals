@@ -5,6 +5,7 @@ import { LOOK_DEFAULTS } from "../../core/look/look.js";
 import { kit } from "../panel.js";
 import { alphaRows, colourRows, imageRow, motionRows, placementRows } from "../rows.js";
 import { text } from "../text.js";
+import { hideUnused } from "../wall-section/relevance.js";
 import { rounded } from "./figures.js";
 
 const COLOUR_GROUP = "wm:pv:colour";
@@ -42,6 +43,7 @@ const alphaNote = v => [
 /** A folded group's title line shows its values. */
 export function panelRefresh(root, ctl) {
   const values = ctl.values();
+  hideUnused(root, values);
   for (const [key, parts] of [[COLOUR_GROUP, colourNote(values)], [ALPHA_GROUP, alphaNote(values)]]) {
     root.querySelector(`[data-wm-key="${key}"] .wm-sub-note`).textContent = parts.filter(Boolean).join(" · ");
   }
