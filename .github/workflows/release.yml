@@ -68,6 +68,12 @@ jobs:
           done
 
       - run: npm ci
+      # A unit test compares the shadows with Penumbra's own, at the oldest release that module.json accepts.
+      - name: Fetch Penumbra for the comparison
+        run: |
+          version=$(jq -r '.relationships.requires[] | select(.id == "penumbra") | .compatibility.minimum' module.json)
+          git clone --quiet --depth 1 --branch "$version" https://github.com/Jarminatorx/penumbra.git "$RUNNER_TEMP/penumbra"
+          echo "PENUMBRA_PATH=$RUNNER_TEMP/penumbra" >> "$GITHUB_ENV"
       # The render tests' shaders kill this runner, so they and the e2e tests run on a Mac before a release.
       - run: npx vitest run --project unit
 
