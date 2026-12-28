@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Panel kit 4.2.0: rows and sections that the wall window shows or hides slide open and shut. The window keeps its height and scrolls to reach them.
+
 ## 2.0.0
 The first release of Wall Murals. The notes compare it with 0.77.0, the last build shared before it.
 
