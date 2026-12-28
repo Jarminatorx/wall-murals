@@ -4,6 +4,7 @@
   "description": "Wall Murals (Foundry VTT module): the panel kit, and test dependencies",
   "scripts": {
     "test": "vitest run",
+    "pretest:e2e": "foundry-test upgrade --for-tests",
     "test:e2e": "playwright test"
   },
   "type": "module",
@@ -16,7 +17,7 @@
     "@playwright/test": "^1.66.1",
     "acorn": "^8.19.2",
     "eslint-scope": "^9.1.3",
-    "foundry-test": "github:rune-goblin/foundry-test#0.15.0",
+    "foundry-test": "github:rune-goblin/foundry-test",
     "pixi.js": "^7.4.2",
     "vitest": "^4.1.12"
   }
