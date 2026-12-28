@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Panel kit 4.3.0: Foundry's own numbers in the wall window drag sideways, and its range pickers are the kit's slider and box. A drag on a number box saves once, on release.
 - Panel kit 4.2.0: rows and sections that the wall window shows or hides slide open and shut. The window keeps its height and scrolls to reach them.
 
 ## 2.0.0
