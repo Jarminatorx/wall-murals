@@ -30,7 +30,7 @@
       await scene.createEmbeddedDocuments("Wall", [{ c: [400, 600, 1000, 600], light: 0, flags: { ...base, [ID]: { mural: { enabled: true, image: `modules/${ID}/assets/stained-glass.webp` } } } }]);
       await scene.createEmbeddedDocuments("AmbientLight", [lamp]);
     },
-    baseline: [close, ...features, { do: "update", type: "Wall", id: "wall", changes: { [mural("offsetX")]: null, [mural("tint")]: "", "flags.wall-profile.top": 15 } }, pan],
+    baseline: [close, ...features, { do: "update", type: "Wall", id: "wall", changes: { [mural("offsetX")]: null, [mural("offsetY")]: null, [mural("tint")]: "", "flags.wall-profile.top": 15 } }, pan],
     steps: [
       {
         title: "The shadow follows a drag", conditions: "The wall's window is open. The stained glass throws coloured light above the wall.", you: "In Mural, find Placement. Drag the picture in the preview from side to side.",
