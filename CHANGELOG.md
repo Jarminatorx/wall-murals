@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 - **A test library.** *Open test library* in the module's settings opens 11 scenes with 52 checks. A panel sets up each check, says what you should see, and records Pass or Fail. Slow Doors, Penumbra and Wall Profile have the same panel, and it lists the tests of all four.
 - Panel kit 4.3.0: Foundry's own numbers in the wall window drag sideways, and its range pickers are the kit's slider and box. A drag on a number box saves once, on release.
 - Panel kit 4.2.0: rows and sections that the wall window shows or hides slide open and shut. The window keeps its height and scrolls to reach them.
