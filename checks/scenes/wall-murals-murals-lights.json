@@ -1,0 +1,1232 @@
+{
+  "navigation": false,
+  "width": 1600,
+  "height": 1400,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": false,
+  "fog": {
+    "mode": 0,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 0,
+    "activeOnly": false
+  },
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!H2GwHqQzfD4atleN.defaultLevel0000"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "guided-test": {
+      "checks": {
+        "test": "Wall Murals – Murals",
+        "key": "lights",
+        "order": 4,
+        "baseline": [
+          {
+            "do": "setting",
+            "key": "penumbra.softShadows.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.eyeShadow",
+            "value": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.frostHides",
+            "value": 0.3
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.floorLampHeight",
+            "value": 10
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.defaultHeight",
+            "value": 20
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.spot.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.directional.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "wall",
+            "changes": {
+              "flags.wall-murals.mural.enabled": true,
+              "flags.wall-murals.mural.source": "image",
+              "flags.wall-murals.mural.image": "modules/wall-murals/assets/checks/tree.webp",
+              "flags.wall-murals.mural.sight": "image",
+              "flags.wall-murals.mural.thickness": 0,
+              "flags.wall-murals.mural.face": false,
+              "flags.wall-murals.mural.saturation": 1,
+              "flags.wall-murals.mural.tint": "#ffffff",
+              "flags.wall-murals.mural.alphaInvert": false,
+              "flags.wall-murals.mural.alphaGain": 1,
+              "flags.wall-murals.mural.alphaLift": 0,
+              "flags.wall-murals.mural.baseColor": "#ffffff",
+              "flags.wall-murals.mural.baseTransparency": 1,
+              "flags.wall-murals.mural.sightDensity": 1,
+              "flags.wall-murals.mural.frost": 0,
+              "flags.wall-murals.mural.fit": "stretch",
+              "flags.wall-murals.mural.scaleX": 1,
+              "flags.wall-murals.mural.scaleY": 1,
+              "flags.wall-murals.mural.offsetX": 0,
+              "flags.wall-murals.mural.offsetY": 0,
+              "flags.wall-murals.mural.rotation": 0,
+              "flags.wall-murals.mural.tile": "off",
+              "flags.wall-murals.mural.fillColor": "#000000",
+              "flags.wall-murals.mural.fillTransparency": 1,
+              "flags.wall-murals.mural.pattern": "bars",
+              "flags.wall-murals.mural.patternSize": 1,
+              "flags.wall-murals.mural.patternGap": 1,
+              "flags.wall-murals.mural.patternGapY": 1,
+              "flags.wall-murals.mural.spin": 0,
+              "flags.wall-murals.mural.drift": 0,
+              "flags.wall-murals.mural.pulse": 0,
+              "flags.wall-murals.mural.ripple": 0,
+              "flags.wall-profile.bottom": 0,
+              "flags.wall-profile.top": 12
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "lamp",
+            "changes": {
+              "x": 800,
+              "y": 1250,
+              "elevation": 25,
+              "hidden": false,
+              "flags.penumbra.shadows.bulb": 0.3
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "second",
+            "changes": {
+              "hidden": true
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "moon",
+            "changes": {
+              "hidden": true
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "spot",
+            "changes": {
+              "hidden": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "title": "Two lamps, two shadows",
+            "conditions": "One lamp shines from “Lamp”. The one at “Second lamp” is off.",
+            "you": "Press Light the second lamp, then Put it out.",
+            "expect": "With both lamps on, the tree has two shadows: one straight up, and one that leans to the left.",
+            "pass": "Two shadows show, both from the white line.",
+            "fail": "There is still one, or the second leans right.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Light the second lamp",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "second",
+                    "changes": {
+                      "hidden": false
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put it out",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "second",
+                      "changes": {
+                        "hidden": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A directional light's shadows are parallel",
+            "conditions": "The mural is a pattern of bars. The lamp shines on it, so the bars' shadows spread apart.",
+            "you": "Look at the bars, then press Change to a directional light.",
+            "expect": "Under the directional light, the bars' shadows run side by side and never spread.",
+            "pass": "They stay the same distance apart all along.",
+            "fail": "They still fan out, or there are none.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "wall",
+                "changes": {
+                  "flags.wall-murals.mural.source": "pattern",
+                  "flags.wall-murals.mural.patternSize": 1.8,
+                  "flags.wall-murals.mural.patternGap": 1.8
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Change to a directional light",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "hidden": true
+                    }
+                  },
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "moon",
+                    "changes": {
+                      "hidden": false
+                    }
+                  },
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "hidden": true
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Back to the lamp",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "hidden": false
+                      }
+                    },
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "moon",
+                      "changes": {
+                        "hidden": true
+                      }
+                    },
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "hidden": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A spotlight casts the mural",
+            "conditions": "The lamp shines on the tree. A spotlight stands at the same place, switched off.",
+            "you": "Press Change to the spotlight.",
+            "expect": "A pool of light lies round the white line, with the tree's shadow in it.",
+            "pass": "The tree shows in the pool, and the floor outside the pool is dark.",
+            "fail": "The pool has no tree in it, or the whole floor is lit.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Change to the spotlight",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "hidden": true
+                    }
+                  },
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "moon",
+                    "changes": {
+                      "hidden": true
+                    }
+                  },
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "hidden": false
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Back to the lamp",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "hidden": false
+                      }
+                    },
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "moon",
+                      "changes": {
+                        "hidden": true
+                      }
+                    },
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "hidden": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A bigger bulb, a softer shadow",
+            "conditions": "The mural is a pattern of bars. The lamp's bulb is small, so their edges are sharp.",
+            "you": "Press Use a big bulb, then Use a small bulb.",
+            "expect": "With the big bulb, the bars' edges blur more the further they are from the white line.",
+            "pass": "They are sharp at the line and blurred at the far end.",
+            "fail": "They stay sharp, or blur evenly all along.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "wall",
+                "changes": {
+                  "flags.wall-murals.mural.source": "pattern",
+                  "flags.wall-murals.mural.patternSize": 1.8,
+                  "flags.wall-murals.mural.patternGap": 1.8
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Use a big bulb",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "x": 800,
+                      "y": 1250,
+                      "elevation": 25,
+                      "hidden": false,
+                      "flags.penumbra.shadows.bulb": 1.5
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Use a small bulb",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "x": 800,
+                        "y": 1250,
+                        "elevation": 25,
+                        "hidden": false,
+                        "flags.penumbra.shadows.bulb": 0.3
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A tree turns to face the lamp",
+            "conditions": "The lamp stands at “Side”, in line with the wall, so it sees only the picture's edge. Face each light is off.",
+            "you": "Press Turn on Face each light, then Turn it off.",
+            "expect": "With Face each light on, a whole tree lies on the floor, from the middle of the white line to the right.",
+            "pass": "The tree's full shape appears, on its side.",
+            "fail": "There is only a thin line, or nothing.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "lamp",
+                "changes": {
+                  "x": 350,
+                  "y": 800,
+                  "elevation": 25,
+                  "hidden": false,
+                  "flags.penumbra.shadows.bulb": 0.3
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn on Face each light",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.face": true
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn it off",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.face": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Thickness gives the edge a shadow",
+            "conditions": "The lamp stands at “Side”, in line with the wall. Thickness is 0.",
+            "you": "Press Make it 3 ft thick, then Make it thin.",
+            "expect": "At 3 ft thick, a dark band lies on the floor to the right of the white line.",
+            "pass": "The band is wide at 3 ft, and a thin line or nothing at 0.",
+            "fail": "Nothing changes.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "lamp",
+                "changes": {
+                  "x": 350,
+                  "y": 800,
+                  "elevation": 25,
+                  "hidden": false,
+                  "flags.penumbra.shadows.bulb": 0.3
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Make it 3 ft thick",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.thickness": 3
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Make it thin",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.thickness": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A light on the floor still casts",
+            "conditions": "The lamp's elevation is 0. The mural is 5 ft tall, and Height of lights on the floor is 10.",
+            "you": "Press Set the height to 25, then Set it to 10.",
+            "expect": "The tree's shadow shows at both settings, and is shorter at 25.",
+            "pass": "The shadow is there, and shortens at 25.",
+            "fail": "There is no shadow, or its length stays the same.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "wall",
+                "changes": {
+                  "flags.wall-profile.top": 5
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "lamp",
+                "changes": {
+                  "x": 800,
+                  "y": 1250,
+                  "elevation": 0,
+                  "hidden": false,
+                  "flags.penumbra.shadows.bulb": 0.3
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Set the height to 25",
+                "actions": [
+                  {
+                    "do": "setting",
+                    "key": "wall-murals.floorLampHeight",
+                    "value": 25
+                  }
+                ],
+                "back": {
+                  "label": "Set it to 10",
+                  "actions": [
+                    {
+                      "do": "setting",
+                      "key": "wall-murals.floorLampHeight",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "wall-murals",
+            "wall-profile",
+            "penumbra",
+            "slow-doors",
+            "lib-wrapper"
+          ],
+          "settings": [
+            "wall-murals.eyeShadow",
+            "wall-murals.frostHides",
+            "wall-murals.floorLampHeight",
+            "wall-murals.defaultHeight",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "wall-murals:quality",
+            "wall-murals:debug.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "name": "Every kind of light",
+  "folder": "ZZx9WNOsL1JiyE7L",
+  "sort": 500000,
+  "walls": [
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 0,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {
+        "guided-test": {
+          "id": "wall"
+        },
+        "wall-profile": {
+          "bottom": 0,
+          "top": 12
+        },
+        "wall-murals": {
+          "mural": {
+            "enabled": true,
+            "source": "image",
+            "image": "modules/wall-murals/assets/checks/tree.webp",
+            "sight": "image",
+            "thickness": 0,
+            "face": false,
+            "saturation": 1,
+            "tint": "#ffffff",
+            "alphaInvert": false,
+            "alphaGain": 1,
+            "alphaLift": 0,
+            "baseColor": "#ffffff",
+            "baseTransparency": 1,
+            "sightDensity": 1,
+            "frost": 0,
+            "fit": "stretch",
+            "scaleX": 1,
+            "scaleY": 1,
+            "offsetX": 0,
+            "offsetY": 0,
+            "rotation": 0,
+            "tile": "off",
+            "fillColor": "#000000",
+            "fillTransparency": 1,
+            "pattern": "bars",
+            "patternSize": 1,
+            "patternGap": 1,
+            "patternGapY": 1,
+            "spin": 0,
+            "drift": 0,
+            "pulse": 0,
+            "ripple": 0
+          }
+        }
+      },
+      "_id": "DRBAIYLLeSAu0C3L",
+      "c": [
+        710,
+        800,
+        890,
+        800
+      ],
+      "_key": "!scenes.walls!H2GwHqQzfD4atleN.DRBAIYLLeSAu0C3L"
+    }
+  ],
+  "lights": [
+    {
+      "elevation": 0,
+      "walls": false,
+      "config": {
+        "dim": 5,
+        "bright": 0,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "volumes": {
+            "enabled": false
+          },
+          "bounce": {
+            "mode": "off"
+          },
+          "shadows": {
+            "bulb": 0.3
+          },
+          "spot": {
+            "role": "target"
+          }
+        },
+        "guided-test": {
+          "id": "aim"
+        }
+      },
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_id": "0YF8otSMc32tsTJY",
+      "name": "Spotlight target",
+      "x": 800,
+      "y": 650,
+      "_key": "!scenes.lights!H2GwHqQzfD4atleN.0YF8otSMc32tsTJY"
+    },
+    {
+      "elevation": 0,
+      "walls": true,
+      "config": {
+        "dim": 30,
+        "bright": 15,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "volumes": {
+            "enabled": false
+          },
+          "bounce": {
+            "mode": "off"
+          },
+          "shadows": {
+            "size": 0.3
+          },
+          "directional": {
+            "altitude": 35,
+            "orbit": "off",
+            "speed": 6,
+            "dayLength": 24,
+            "epoch": 0,
+            "worldEpoch": 0
+          }
+        },
+        "guided-test": {
+          "id": "moon"
+        }
+      },
+      "levels": [],
+      "rotation": 180,
+      "vision": false,
+      "hidden": true,
+      "locked": false,
+      "_id": "55yoPbxggEK2xNWC",
+      "name": "Directional light",
+      "x": 800,
+      "y": 1300,
+      "_key": "!scenes.lights!H2GwHqQzfD4atleN.55yoPbxggEK2xNWC"
+    },
+    {
+      "elevation": 25,
+      "walls": true,
+      "config": {
+        "dim": 10,
+        "bright": 5,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "volumes": {
+            "enabled": false
+          },
+          "bounce": {
+            "mode": "off"
+          },
+          "shadows": {
+            "bulb": 0.3
+          },
+          "spot": {
+            "role": "source",
+            "targetId": "0YF8otSMc32tsTJY",
+            "cone": 36,
+            "penumbra": 6,
+            "dropoff": 2,
+            "falloff": 0.5,
+            "range": 300,
+            "pool": "bright",
+            "dim": null
+          }
+        },
+        "guided-test": {
+          "id": "spot"
+        }
+      },
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": true,
+      "locked": false,
+      "_id": "kbI2VjVIlFCNrAUQ",
+      "name": "Spotlight",
+      "x": 800,
+      "y": 1250,
+      "_key": "!scenes.lights!H2GwHqQzfD4atleN.kbI2VjVIlFCNrAUQ"
+    },
+    {
+      "elevation": 25,
+      "walls": true,
+      "config": {
+        "dim": 80,
+        "bright": 50,
+        "color": "#ffffff",
+        "alpha": 0.3,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "volumes": {
+            "enabled": false
+          },
+          "bounce": {
+            "mode": "off"
+          },
+          "shadows": {
+            "bulb": 0.3
+          }
+        },
+        "guided-test": {
+          "id": "lamp"
+        }
+      },
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_id": "vuq0HClh88ClQbHA",
+      "name": "Lamp",
+      "x": 800,
+      "y": 1250,
+      "_key": "!scenes.lights!H2GwHqQzfD4atleN.vuq0HClh88ClQbHA"
+    },
+    {
+      "elevation": 25,
+      "walls": true,
+      "config": {
+        "dim": 80,
+        "bright": 50,
+        "color": "#ffffff",
+        "alpha": 0.3,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "volumes": {
+            "enabled": false
+          },
+          "bounce": {
+            "mode": "off"
+          },
+          "shadows": {
+            "bulb": 0.3
+          }
+        },
+        "guided-test": {
+          "id": "second"
+        }
+      },
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": true,
+      "locked": false,
+      "_id": "EeZvvEEQtCmUVGWL",
+      "name": "Second lamp",
+      "x": 1150,
+      "y": 1250,
+      "_key": "!scenes.lights!H2GwHqQzfD4atleN.EeZvvEEQtCmUVGWL"
+    }
+  ],
+  "tokens": [],
+  "drawings": [
+    {
+      "shape": {
+        "type": "r",
+        "width": 180,
+        "height": 6,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 1,
+      "fontSize": 40,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#ffffff",
+      "fillAlpha": 1,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "Upc5axGlQU2eiPqT",
+      "x": 710,
+      "y": 797,
+      "_key": "!scenes.drawings!H2GwHqQzfD4atleN.Upc5axGlQU2eiPqT"
+    },
+    {
+      "shape": {
+        "type": "r",
+        "width": 200,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 0,
+      "fontSize": 24,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#cc3f28",
+      "fillAlpha": 0.5,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "AVeVpognLZm8RNcV",
+      "x": 1050,
+      "y": 1230,
+      "text": "✛ Second lamp",
+      "_key": "!scenes.drawings!H2GwHqQzfD4atleN.AVeVpognLZm8RNcV"
+    },
+    {
+      "shape": {
+        "type": "r",
+        "width": 200,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 0,
+      "fontSize": 24,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#cc3f28",
+      "fillAlpha": 0.5,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "SBEeOki2kvborLis",
+      "x": 250,
+      "y": 780,
+      "text": "✛ Side",
+      "_key": "!scenes.drawings!H2GwHqQzfD4atleN.SBEeOki2kvborLis"
+    },
+    {
+      "shape": {
+        "type": "r",
+        "width": 200,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 0,
+      "fontSize": 24,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#cc3f28",
+      "fillAlpha": 0.5,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "5a84r5zIx8eNF6lO",
+      "x": 700,
+      "y": 1230,
+      "text": "✛ Lamp",
+      "_key": "!scenes.drawings!H2GwHqQzfD4atleN.5a84r5zIx8eNF6lO"
+    }
+  ],
+  "_id": "H2GwHqQzfD4atleN",
+  "_key": "!scenes!H2GwHqQzfD4atleN"
+}

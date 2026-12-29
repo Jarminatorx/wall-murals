@@ -1,0 +1,789 @@
+{
+  "navigation": false,
+  "width": 1600,
+  "height": 1400,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": false,
+  "fog": {
+    "mode": 0,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 0,
+    "activeOnly": false
+  },
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!ajBd55z5sCmNkmi9.defaultLevel0000"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "guided-test": {
+      "checks": {
+        "test": "Wall Murals – Murals",
+        "key": "door-light",
+        "order": 7,
+        "baseline": [
+          {
+            "do": "setting",
+            "key": "penumbra.softShadows.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.eyeShadow",
+            "value": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.frostHides",
+            "value": 0.3
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.floorLampHeight",
+            "value": 10
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.defaultHeight",
+            "value": 20
+          },
+          {
+            "do": "setting",
+            "key": "slow-doors.globalDisable",
+            "value": false
+          },
+          {
+            "do": "setting",
+            "key": "slow-doors.allDoors",
+            "value": true
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "door",
+            "changes": {
+              "flags.wall-murals.mural.enabled": true,
+              "flags.wall-murals.mural.source": "image",
+              "flags.wall-murals.mural.image": "modules/wall-murals/assets/checks/gate.webp",
+              "flags.wall-murals.mural.sight": "image",
+              "flags.wall-murals.mural.thickness": 0,
+              "flags.wall-murals.mural.face": false,
+              "flags.wall-murals.mural.saturation": 1,
+              "flags.wall-murals.mural.tint": "#ffffff",
+              "flags.wall-murals.mural.alphaInvert": false,
+              "flags.wall-murals.mural.alphaGain": 1,
+              "flags.wall-murals.mural.alphaLift": 0,
+              "flags.wall-murals.mural.baseColor": "#ffffff",
+              "flags.wall-murals.mural.baseTransparency": 1,
+              "flags.wall-murals.mural.sightDensity": 1,
+              "flags.wall-murals.mural.frost": 0,
+              "flags.wall-murals.mural.fit": "stretch",
+              "flags.wall-murals.mural.scaleX": 1,
+              "flags.wall-murals.mural.scaleY": 1,
+              "flags.wall-murals.mural.offsetX": 0,
+              "flags.wall-murals.mural.offsetY": 0,
+              "flags.wall-murals.mural.rotation": 0,
+              "flags.wall-murals.mural.tile": "off",
+              "flags.wall-murals.mural.fillColor": "#000000",
+              "flags.wall-murals.mural.fillTransparency": 0,
+              "flags.wall-murals.mural.pattern": "bars",
+              "flags.wall-murals.mural.patternSize": 1,
+              "flags.wall-murals.mural.patternGap": 1,
+              "flags.wall-murals.mural.patternGapY": 1,
+              "flags.wall-murals.mural.spin": 0,
+              "flags.wall-murals.mural.drift": 0,
+              "flags.wall-murals.mural.pulse": 0,
+              "flags.wall-murals.mural.ripple": 0,
+              "flags.wall-profile.bottom": 0,
+              "flags.wall-profile.top": 10,
+              "ds": 0
+            }
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "door",
+            "changes": {
+              "animation.type": "slide",
+              "flags.slow-doors.bars": 0
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "lamp",
+            "changes": {
+              "x": 800,
+              "y": 1250,
+              "elevation": 25,
+              "hidden": false,
+              "flags.penumbra.shadows.bulb": 0.3
+            }
+          }
+        ],
+        "steps": [
+          {
+            "title": "A gate casts its bars",
+            "conditions": "The scene is dark but for one lamp, at “Lamp”. A gate stands shut in the gap between the white lines.",
+            "you": "Look, and leave the door shut.",
+            "expect": "The shadow of a barred gate lies on the floor above the gap, with light between the bars.",
+            "pass": "Separate bars show.",
+            "fail": "The floor above the gap is all dark, or all lit.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              }
+            ]
+          },
+          {
+            "title": "The shadow slides with the door",
+            "conditions": "The gate is a sliding door, and it is shut.",
+            "you": "Press Open the door and watch the floor for two seconds. Then press Shut the door.",
+            "expect": "The bars' shadow slides aside with the gate, and leaves the floor above the gap lit.",
+            "pass": "The shadow moves along with the gate, and comes back with it.",
+            "fail": "It stays put, or jumps at the end.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Open the door",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "door",
+                    "changes": {
+                      "ds": 1
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Shut the door",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "door",
+                      "changes": {
+                        "ds": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "hold": 5
+          },
+          {
+            "title": "The shadow turns with a swing door",
+            "conditions": "The gate is a swing door, and it is shut.",
+            "you": "Press Open the door and watch the floor for two seconds. Then press Shut the door.",
+            "expect": "The bars' shadow turns with the gate as it swings open.",
+            "pass": "The shadow turns as the gate turns.",
+            "fail": "It stays put, or jumps at the end.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "door",
+                "changes": {
+                  "animation.type": "swing"
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Open the door",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "door",
+                    "changes": {
+                      "ds": 1
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Shut the door",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "door",
+                      "changes": {
+                        "ds": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "hold": 5
+          },
+          {
+            "title": "The door's own picture",
+            "conditions": "The mural's Image is @door, which means the picture on the door itself: the same gate.",
+            "you": "Look, then press Turn the mural off to compare.",
+            "expect": "The shadow of a barred gate lies on the floor above the gap.",
+            "pass": "The bars show, as with a picture of its own.",
+            "fail": "There is no shadow, or a plain block.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "door",
+                "changes": {
+                  "flags.wall-murals.mural.image": "@door"
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the mural off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "door",
+                    "changes": {
+                      "flags.wall-murals.mural.enabled": false
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the mural on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "door",
+                      "changes": {
+                        "flags.wall-murals.mural.enabled": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Red glass between a door's bars",
+            "conditions": "The door has three bars of its own, from Slow Doors. The mural has no picture. Base is red, and Base transparency is 0.7.",
+            "you": "Look, then press Make the Base solid.",
+            "expect": "Three dark bars lie on the floor above the gap, with red light between them.",
+            "pass": "The gaps are red, and go dark after the press.",
+            "fail": "The gaps are white, or the bars are red.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "door",
+                "changes": {
+                  "flags.wall-murals.mural.image": "",
+                  "flags.wall-murals.mural.baseColor": "#ff0000",
+                  "flags.wall-murals.mural.baseTransparency": 0.7,
+                  "flags.slow-doors.bars": 3,
+                  "flags.slow-doors.barRatio": 0.5,
+                  "flags.slow-doors.barRandomness": 0
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Make the Base solid",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "door",
+                    "changes": {
+                      "flags.wall-murals.mural.baseTransparency": 0
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Make it red glass",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "door",
+                      "changes": {
+                        "flags.wall-murals.mural.baseTransparency": 0.7
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "wall-murals",
+            "wall-profile",
+            "penumbra",
+            "slow-doors",
+            "lib-wrapper"
+          ],
+          "settings": [
+            "wall-murals.eyeShadow",
+            "wall-murals.frostHides",
+            "wall-murals.floorLampHeight",
+            "wall-murals.defaultHeight",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "wall-murals:quality",
+            "wall-murals:debug.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "name": "Doors and light",
+  "folder": "ZZx9WNOsL1JiyE7L",
+  "sort": 800000,
+  "walls": [
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 0,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 1,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": {
+        "type": "slide",
+        "duration": 2000,
+        "texture": "modules/wall-murals/assets/checks/gate.webp",
+        "direction": 1,
+        "double": false,
+        "flip": false,
+        "strength": 1
+      },
+      "flags": {
+        "guided-test": {
+          "id": "door"
+        },
+        "wall-profile": {
+          "bottom": 0,
+          "top": 10
+        },
+        "wall-murals": {
+          "mural": {
+            "enabled": true,
+            "source": "image",
+            "image": "modules/wall-murals/assets/checks/gate.webp",
+            "sight": "image",
+            "thickness": 0,
+            "face": false,
+            "saturation": 1,
+            "tint": "#ffffff",
+            "alphaInvert": false,
+            "alphaGain": 1,
+            "alphaLift": 0,
+            "baseColor": "#ffffff",
+            "baseTransparency": 1,
+            "sightDensity": 1,
+            "frost": 0,
+            "fit": "stretch",
+            "scaleX": 1,
+            "scaleY": 1,
+            "offsetX": 0,
+            "offsetY": 0,
+            "rotation": 0,
+            "tile": "off",
+            "fillColor": "#000000",
+            "fillTransparency": 0,
+            "pattern": "bars",
+            "patternSize": 1,
+            "patternGap": 1,
+            "patternGapY": 1,
+            "spin": 0,
+            "drift": 0,
+            "pulse": 0,
+            "ripple": 0
+          }
+        },
+        "slow-doors": {
+          "enabled": true,
+          "passThrough": false,
+          "proximity": false
+        }
+      },
+      "_id": "dsbYgZotx4hiWHk6",
+      "c": [
+        600,
+        800,
+        1000,
+        800
+      ],
+      "_key": "!scenes.walls!ajBd55z5sCmNkmi9.dsbYgZotx4hiWHk6"
+    },
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {},
+      "_id": "JnBtDvdX1C2N8F7F",
+      "c": [
+        0,
+        800,
+        600,
+        800
+      ],
+      "_key": "!scenes.walls!ajBd55z5sCmNkmi9.JnBtDvdX1C2N8F7F"
+    },
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {},
+      "_id": "oQVSMJaXp91dxpIi",
+      "c": [
+        1000,
+        800,
+        1600,
+        800
+      ],
+      "_key": "!scenes.walls!ajBd55z5sCmNkmi9.oQVSMJaXp91dxpIi"
+    }
+  ],
+  "lights": [
+    {
+      "elevation": 25,
+      "walls": true,
+      "config": {
+        "dim": 80,
+        "bright": 50,
+        "color": "#ffffff",
+        "alpha": 0.3,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "volumes": {
+            "enabled": false
+          },
+          "bounce": {
+            "mode": "off"
+          },
+          "shadows": {
+            "bulb": 0.3
+          }
+        },
+        "guided-test": {
+          "id": "lamp"
+        }
+      },
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_id": "0VH454mVijLF6s5V",
+      "name": "Lamp",
+      "x": 800,
+      "y": 1250,
+      "_key": "!scenes.lights!ajBd55z5sCmNkmi9.0VH454mVijLF6s5V"
+    }
+  ],
+  "tokens": [],
+  "drawings": [
+    {
+      "shape": {
+        "type": "r",
+        "width": 200,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 0,
+      "fontSize": 24,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#cc3f28",
+      "fillAlpha": 0.5,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "nqmGlYTPEJHRXNQB",
+      "x": 700,
+      "y": 1230,
+      "text": "✛ Lamp",
+      "_key": "!scenes.drawings!ajBd55z5sCmNkmi9.nqmGlYTPEJHRXNQB"
+    },
+    {
+      "shape": {
+        "type": "r",
+        "width": 600,
+        "height": 6,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 1,
+      "fontSize": 40,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#ffffff",
+      "fillAlpha": 1,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "pMOeD3U1o7NZEgs9",
+      "x": 0,
+      "y": 797,
+      "_key": "!scenes.drawings!ajBd55z5sCmNkmi9.pMOeD3U1o7NZEgs9"
+    },
+    {
+      "shape": {
+        "type": "r",
+        "width": 600,
+        "height": 6,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 1,
+      "fontSize": 40,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#ffffff",
+      "fillAlpha": 1,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "fks2qfO472YiyHof",
+      "x": 1000,
+      "y": 797,
+      "_key": "!scenes.drawings!ajBd55z5sCmNkmi9.fks2qfO472YiyHof"
+    }
+  ],
+  "_id": "ajBd55z5sCmNkmi9",
+  "_key": "!scenes!ajBd55z5sCmNkmi9"
+}

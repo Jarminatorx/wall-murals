@@ -1,0 +1,736 @@
+{
+  "navigation": false,
+  "width": 1600,
+  "height": 1400,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": false,
+  "fog": {
+    "mode": 0,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 0,
+    "activeOnly": false
+  },
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!E4k8hFqOJ7sqEGuQ.defaultLevel0000"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "guided-test": {
+      "checks": {
+        "test": "Wall Murals – Murals",
+        "key": "pictures",
+        "order": 0,
+        "baseline": [
+          {
+            "do": "setting",
+            "key": "penumbra.softShadows.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.eyeShadow",
+            "value": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.frostHides",
+            "value": 0.3
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.floorLampHeight",
+            "value": 10
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.defaultHeight",
+            "value": 20
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "wall",
+            "changes": {
+              "flags.wall-murals.mural.enabled": true,
+              "flags.wall-murals.mural.source": "image",
+              "flags.wall-murals.mural.image": "modules/wall-murals/assets/checks/tree.webp",
+              "flags.wall-murals.mural.sight": "image",
+              "flags.wall-murals.mural.thickness": 0,
+              "flags.wall-murals.mural.face": false,
+              "flags.wall-murals.mural.saturation": 1,
+              "flags.wall-murals.mural.tint": "#ffffff",
+              "flags.wall-murals.mural.alphaInvert": false,
+              "flags.wall-murals.mural.alphaGain": 1,
+              "flags.wall-murals.mural.alphaLift": 0,
+              "flags.wall-murals.mural.baseColor": "#ffffff",
+              "flags.wall-murals.mural.baseTransparency": 1,
+              "flags.wall-murals.mural.sightDensity": 1,
+              "flags.wall-murals.mural.frost": 0,
+              "flags.wall-murals.mural.fit": "stretch",
+              "flags.wall-murals.mural.scaleX": 1,
+              "flags.wall-murals.mural.scaleY": 1,
+              "flags.wall-murals.mural.offsetX": 0,
+              "flags.wall-murals.mural.offsetY": 0,
+              "flags.wall-murals.mural.rotation": 0,
+              "flags.wall-murals.mural.tile": "off",
+              "flags.wall-murals.mural.fillColor": "#000000",
+              "flags.wall-murals.mural.fillTransparency": 1,
+              "flags.wall-murals.mural.pattern": "bars",
+              "flags.wall-murals.mural.patternSize": 1,
+              "flags.wall-murals.mural.patternGap": 1,
+              "flags.wall-murals.mural.patternGapY": 1,
+              "flags.wall-murals.mural.spin": 0,
+              "flags.wall-murals.mural.drift": 0,
+              "flags.wall-murals.mural.pulse": 0,
+              "flags.wall-murals.mural.ripple": 0,
+              "flags.wall-profile.bottom": 0,
+              "flags.wall-profile.top": 12
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "lamp",
+            "changes": {
+              "x": 800,
+              "y": 1250,
+              "elevation": 25,
+              "hidden": false,
+              "flags.penumbra.shadows.bulb": 0.3
+            }
+          }
+        ],
+        "steps": [
+          {
+            "title": "A picture casts its shadow",
+            "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. Its picture is a tree.",
+            "you": "Look, then press Turn the mural off to compare.",
+            "expect": "A dark tree lies on the floor above the white line: its trunk starts at the line, and its crown is at the far end.",
+            "pass": "The shadow has the shape of a tree, and goes when the mural is off.",
+            "fail": "There is no shadow, it is a plain block, or it lies below the line.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the mural off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.enabled": false
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the mural on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.enabled": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "The shadow turns with the lamp",
+            "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. The lamp is straight below the line.",
+            "you": "Press Move the lamp left, then Move the lamp back.",
+            "expect": "With the lamp on the left, the tree's shadow leans to the right.",
+            "pass": "The crown swings right, and the trunk still starts at the white line.",
+            "fail": "The shadow stays put, leans left, or leaves the line.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Move the lamp left",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "x": 500,
+                      "y": 1250,
+                      "elevation": 25,
+                      "hidden": false,
+                      "flags.penumbra.shadows.bulb": 0.3
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Move the lamp back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "x": 800,
+                        "y": 1250,
+                        "elevation": 25,
+                        "hidden": false,
+                        "flags.penumbra.shadows.bulb": 0.3
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A higher lamp, a shorter shadow",
+            "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. The lamp is 25 ft up.",
+            "you": "Press Raise the lamp, then Lower the lamp.",
+            "expect": "With the lamp raised, the tree's shadow is less than half as long.",
+            "pass": "The shadow shortens towards the white line, and grows back.",
+            "fail": "Its length stays the same, or it grows as the lamp rises.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Raise the lamp",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "x": 800,
+                      "y": 1250,
+                      "elevation": 50,
+                      "hidden": false,
+                      "flags.penumbra.shadows.bulb": 0.3
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Lower the lamp",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "x": 800,
+                        "y": 1250,
+                        "elevation": 25,
+                        "hidden": false,
+                        "flags.penumbra.shadows.bulb": 0.3
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Half as dense, half as dark",
+            "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. Alpha Gain is 1, so the tree is solid.",
+            "you": "Press Set Gain to 0.5, then Set Gain to 1.",
+            "expect": "At Gain 0.5 the tree's shadow turns from dark to grey, and keeps its shape.",
+            "pass": "The shadow is clearly lighter at 0.5.",
+            "fail": "It stays as dark, or disappears.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Set Gain to 0.5",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.alphaGain": 0.5
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Set Gain to 1",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.alphaGain": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Invert swaps solid and clear",
+            "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. Alpha's Invert is off.",
+            "you": "Press Turn Invert on, then Turn Invert off.",
+            "expect": "With Invert on, a bright tree stands in a dark block.",
+            "pass": "The tree is lit, and the space round it is dark.",
+            "fail": "The tree stays dark, or the whole block is dark.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn Invert on",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.alphaInvert": true
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn Invert off",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.alphaInvert": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A pattern in place of a picture",
+            "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. Its Source is Pattern, and the pattern is Bars.",
+            "you": "Look, then press Change to dots.",
+            "expect": "Separate dark bars run up from the white line, with light between them.",
+            "pass": "There are separate bars, and rows of dots after the press.",
+            "fail": "The tree still shows, or the bars run together.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 433,
+                "y": 907,
+                "scale": 0.9
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "wall",
+                "changes": {
+                  "flags.wall-murals.mural.source": "pattern"
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Change to dots",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.pattern": "dots"
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Change to bars",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.pattern": "bars"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "wall-murals",
+            "wall-profile",
+            "penumbra",
+            "slow-doors",
+            "lib-wrapper"
+          ],
+          "settings": [
+            "wall-murals.eyeShadow",
+            "wall-murals.frostHides",
+            "wall-murals.floorLampHeight",
+            "wall-murals.defaultHeight",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "wall-murals:quality",
+            "wall-murals:debug.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "name": "A picture and its shadow",
+  "folder": "ZZx9WNOsL1JiyE7L",
+  "sort": 100000,
+  "walls": [
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 0,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {
+        "guided-test": {
+          "id": "wall"
+        },
+        "wall-profile": {
+          "bottom": 0,
+          "top": 12
+        },
+        "wall-murals": {
+          "mural": {
+            "enabled": true,
+            "source": "image",
+            "image": "modules/wall-murals/assets/checks/tree.webp",
+            "sight": "image",
+            "thickness": 0,
+            "face": false,
+            "saturation": 1,
+            "tint": "#ffffff",
+            "alphaInvert": false,
+            "alphaGain": 1,
+            "alphaLift": 0,
+            "baseColor": "#ffffff",
+            "baseTransparency": 1,
+            "sightDensity": 1,
+            "frost": 0,
+            "fit": "stretch",
+            "scaleX": 1,
+            "scaleY": 1,
+            "offsetX": 0,
+            "offsetY": 0,
+            "rotation": 0,
+            "tile": "off",
+            "fillColor": "#000000",
+            "fillTransparency": 1,
+            "pattern": "bars",
+            "patternSize": 1,
+            "patternGap": 1,
+            "patternGapY": 1,
+            "spin": 0,
+            "drift": 0,
+            "pulse": 0,
+            "ripple": 0
+          }
+        }
+      },
+      "_id": "pX11br874yaoEAkN",
+      "c": [
+        710,
+        800,
+        890,
+        800
+      ],
+      "_key": "!scenes.walls!E4k8hFqOJ7sqEGuQ.pX11br874yaoEAkN"
+    }
+  ],
+  "lights": [
+    {
+      "elevation": 25,
+      "walls": true,
+      "config": {
+        "dim": 80,
+        "bright": 50,
+        "color": "#ffffff",
+        "alpha": 0.3,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "volumes": {
+            "enabled": false
+          },
+          "bounce": {
+            "mode": "off"
+          },
+          "shadows": {
+            "bulb": 0.3
+          }
+        },
+        "guided-test": {
+          "id": "lamp"
+        }
+      },
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_id": "jDHmkPrfZCw9YXGv",
+      "name": "Lamp",
+      "x": 800,
+      "y": 1250,
+      "_key": "!scenes.lights!E4k8hFqOJ7sqEGuQ.jDHmkPrfZCw9YXGv"
+    }
+  ],
+  "tokens": [],
+  "drawings": [
+    {
+      "shape": {
+        "type": "r",
+        "width": 180,
+        "height": 6,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 1,
+      "fontSize": 40,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#ffffff",
+      "fillAlpha": 1,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "ngUGtE3iWkNw7ii9",
+      "x": 710,
+      "y": 797,
+      "_key": "!scenes.drawings!E4k8hFqOJ7sqEGuQ.ngUGtE3iWkNw7ii9"
+    },
+    {
+      "shape": {
+        "type": "r",
+        "width": 200,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 0,
+      "fontSize": 24,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#cc3f28",
+      "fillAlpha": 0.5,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "cWH6zODztOTyQkHk",
+      "x": 700,
+      "y": 1230,
+      "text": "✛ Lamp",
+      "_key": "!scenes.drawings!E4k8hFqOJ7sqEGuQ.cWH6zODztOTyQkHk"
+    }
+  ],
+  "_id": "E4k8hFqOJ7sqEGuQ",
+  "_key": "!scenes!E4k8hFqOJ7sqEGuQ"
+}

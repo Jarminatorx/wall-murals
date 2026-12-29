@@ -1,0 +1,1171 @@
+{
+  "navigation": false,
+  "width": 1400,
+  "height": 1100,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": true,
+  "fog": {
+    "mode": 0,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 0,
+    "globalLight": {
+      "enabled": true,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 0,
+    "activeOnly": false
+  },
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!evRuWQHzApGdxrO8.defaultLevel0000"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "guided-test": {
+      "checks": {
+        "test": "Wall Murals – Murals",
+        "key": "sight",
+        "order": 5,
+        "baseline": [
+          {
+            "do": "setting",
+            "key": "penumbra.softShadows.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.eyeShadow",
+            "value": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.frostHides",
+            "value": 0.3
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.floorLampHeight",
+            "value": 10
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.defaultHeight",
+            "value": 20
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "wall",
+            "changes": {
+              "flags.wall-murals.mural.enabled": true,
+              "flags.wall-murals.mural.source": "image",
+              "flags.wall-murals.mural.image": "modules/wall-murals/assets/checks/half.webp",
+              "flags.wall-murals.mural.sight": "image",
+              "flags.wall-murals.mural.thickness": 0,
+              "flags.wall-murals.mural.face": false,
+              "flags.wall-murals.mural.saturation": 1,
+              "flags.wall-murals.mural.tint": "#ffffff",
+              "flags.wall-murals.mural.alphaInvert": false,
+              "flags.wall-murals.mural.alphaGain": 1,
+              "flags.wall-murals.mural.alphaLift": 0,
+              "flags.wall-murals.mural.baseColor": "#ffffff",
+              "flags.wall-murals.mural.baseTransparency": 1,
+              "flags.wall-murals.mural.sightDensity": 1,
+              "flags.wall-murals.mural.frost": 0,
+              "flags.wall-murals.mural.fit": "stretch",
+              "flags.wall-murals.mural.scaleX": 1,
+              "flags.wall-murals.mural.scaleY": 1,
+              "flags.wall-murals.mural.offsetX": 0,
+              "flags.wall-murals.mural.offsetY": 0,
+              "flags.wall-murals.mural.rotation": 0,
+              "flags.wall-murals.mural.tile": "off",
+              "flags.wall-murals.mural.fillColor": "#000000",
+              "flags.wall-murals.mural.fillTransparency": 1,
+              "flags.wall-murals.mural.pattern": "bars",
+              "flags.wall-murals.mural.patternSize": 1,
+              "flags.wall-murals.mural.patternGap": 1,
+              "flags.wall-murals.mural.patternGapY": 1,
+              "flags.wall-murals.mural.spin": 0,
+              "flags.wall-murals.mural.drift": 0,
+              "flags.wall-murals.mural.pulse": 0,
+              "flags.wall-murals.mural.ripple": 0,
+              "flags.wall-profile.bottom": 0,
+              "flags.wall-profile.top": 20
+            }
+          },
+          {
+            "do": "viewer",
+            "id": "viewer",
+            "x": 650,
+            "y": 750
+          },
+          {
+            "do": "update",
+            "type": "Token",
+            "id": "viewer",
+            "changes": {
+              "flags.wall-profile.tokenHeight": null
+            }
+          }
+        ],
+        "steps": [
+          {
+            "title": "The solid half hides",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is solid on its left half and clear on its right.",
+            "you": "Look, then press Sight as the wall to compare.",
+            "expect": "Token B shows above the white line, and token A does not.",
+            "pass": "Only B shows, and neither shows after the press.",
+            "fail": "A shows, or B is hidden from the start.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 312,
+                "y": 591,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Sight as the wall",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.sight": "wall"
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Sight from the image",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.sight": "image"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "The view changes as you move",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is solid on its left half and clear on its right.",
+            "you": "Press Step up to the clear half, then Step back.",
+            "expect": "From close to the clear half, tokens A and B both show.",
+            "pass": "A appears, and hides again when you step back.",
+            "fail": "A stays hidden, or shows from both places.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 312,
+                "y": 591,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Step up to the clear half",
+                "actions": [
+                  {
+                    "do": "viewer",
+                    "id": "viewer",
+                    "x": 800,
+                    "y": 550
+                  }
+                ],
+                "back": {
+                  "label": "Step back",
+                  "actions": [
+                    {
+                      "do": "viewer",
+                      "id": "viewer",
+                      "x": 650,
+                      "y": 750
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Tinted glass tints the view",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense glass. Tint is red.",
+            "you": "Look, then press Clear the tint to compare.",
+            "expect": "The floor seen through the mural, above the white line, is red, and the floor below the line is grey.",
+            "pass": "Red shows above the line only, and goes after the press.",
+            "fail": "The floor below the line is red too, or neither is.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 312,
+                "y": 591,
+                "scale": 0.85
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "wall",
+                "changes": {
+                  "flags.wall-murals.mural.image": "modules/wall-murals/assets/checks/glass.webp",
+                  "flags.wall-murals.mural.tint": "#ff0000"
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Clear the tint",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.tint": "#ffffff"
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Tint it red",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.tint": "#ff0000"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Frost blurs the view",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense glass. Three dark stripes run up the floor.",
+            "you": "Press Add Frost, then Take it away.",
+            "expect": "With Frost, the stripes blur above the white line and stay sharp below it.",
+            "pass": "They blur above the line only.",
+            "fail": "They stay sharp above it, or blur below it too.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 312,
+                "y": 591,
+                "scale": 0.85
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "wall",
+                "changes": {
+                  "flags.wall-murals.mural.image": "modules/wall-murals/assets/checks/glass.webp"
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Add Frost",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.frost": 1
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Take it away",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.frost": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Heavy Frost hides a token",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is solid on its left half and clear on its right. Alpha's Lift makes the clear half a pane of half-dense glass, with light Frost.",
+            "you": "Press Heavy Frost, then Light Frost.",
+            "expect": "With heavy Frost, token B is hidden.",
+            "pass": "B shows through light Frost, and not through heavy Frost.",
+            "fail": "B shows through both, or neither.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 312,
+                "y": 591,
+                "scale": 0.85
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "wall",
+                "changes": {
+                  "flags.wall-murals.mural.alphaLift": 0.5,
+                  "flags.wall-murals.mural.frost": 0.2
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Heavy Frost",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.frost": 0.8
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Light Frost",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.frost": 0.2
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Sight density 0 hides nothing",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is solid on its left half and clear on its right. Sight density is 1.",
+            "you": "Press Set Sight density to 0, then Set it to 1.",
+            "expect": "At Sight density 0, tokens A and B both show.",
+            "pass": "A shows at 0, and hides at 1.",
+            "fail": "A stays hidden.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 312,
+                "y": 591,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Set Sight density to 0",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.sightDensity": 0
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Set it to 1",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.sightDensity": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A tall token sees over it",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is solid on its left half and clear on its right. The mural is 10 ft tall, and the token is its usual height.",
+            "you": "Press Make the token 40 ft tall, then Make it its own size.",
+            "expect": "From 40 ft up, token A shows over the solid half.",
+            "pass": "A shows while the token is tall.",
+            "fail": "A stays hidden, or shows from the start.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 312,
+                "y": 591,
+                "scale": 0.85
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "wall",
+                "changes": {
+                  "flags.wall-profile.top": 10
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Make the token 40 ft tall",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Token",
+                    "id": "viewer",
+                    "changes": {
+                      "flags.wall-profile.tokenHeight": 40
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Make it its own size",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Token",
+                      "id": "viewer",
+                      "changes": {
+                        "flags.wall-profile.tokenHeight": null
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "wall-murals",
+            "wall-profile",
+            "penumbra",
+            "slow-doors",
+            "lib-wrapper"
+          ],
+          "settings": [
+            "wall-murals.eyeShadow",
+            "wall-murals.frostHides",
+            "wall-murals.floorLampHeight",
+            "wall-murals.defaultHeight",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "wall-murals:quality",
+            "wall-murals:debug.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "name": "What a token sees",
+  "folder": "ZZx9WNOsL1JiyE7L",
+  "sort": 600000,
+  "walls": [
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 0,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {
+        "guided-test": {
+          "id": "wall"
+        },
+        "wall-profile": {
+          "bottom": 0,
+          "top": 20
+        },
+        "wall-murals": {
+          "mural": {
+            "enabled": true,
+            "source": "image",
+            "image": "modules/wall-murals/assets/checks/half.webp",
+            "sight": "image",
+            "thickness": 0,
+            "face": false,
+            "saturation": 1,
+            "tint": "#ffffff",
+            "alphaInvert": false,
+            "alphaGain": 1,
+            "alphaLift": 0,
+            "baseColor": "#ffffff",
+            "baseTransparency": 1,
+            "sightDensity": 1,
+            "frost": 0,
+            "fit": "stretch",
+            "scaleX": 1,
+            "scaleY": 1,
+            "offsetX": 0,
+            "offsetY": 0,
+            "rotation": 0,
+            "tile": "off",
+            "fillColor": "#000000",
+            "fillTransparency": 1,
+            "pattern": "bars",
+            "patternSize": 1,
+            "patternGap": 1,
+            "patternGapY": 1,
+            "spin": 0,
+            "drift": 0,
+            "pulse": 0,
+            "ripple": 0
+          }
+        }
+      },
+      "_id": "oHS7UEDaXYrJI1CW",
+      "c": [
+        400,
+        500,
+        1000,
+        500
+      ],
+      "_key": "!scenes.walls!evRuWQHzApGdxrO8.oHS7UEDaXYrJI1CW"
+    },
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {},
+      "_id": "QYvZoDJwVaxhMV8z",
+      "c": [
+        0,
+        500,
+        400,
+        500
+      ],
+      "_key": "!scenes.walls!evRuWQHzApGdxrO8.QYvZoDJwVaxhMV8z"
+    },
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {},
+      "_id": "mUtoxbEGwSCi2Emh",
+      "c": [
+        1000,
+        500,
+        1400,
+        500
+      ],
+      "_key": "!scenes.walls!evRuWQHzApGdxrO8.mUtoxbEGwSCi2Emh"
+    }
+  ],
+  "lights": [],
+  "tokens": [
+    {
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/eye.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": true,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "viewer"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_id": "4Ets0Crcq3po0l28",
+      "name": "Player POV",
+      "x": 650,
+      "y": 750,
+      "_key": "!scenes.tokens!evRuWQHzApGdxrO8.4Ets0Crcq3po0l28"
+    },
+    {
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "a"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_id": "oE1qxuGR6JWfC3B4",
+      "name": "A",
+      "x": 500,
+      "y": 250,
+      "_key": "!scenes.tokens!evRuWQHzApGdxrO8.oE1qxuGR6JWfC3B4"
+    },
+    {
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "b"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_id": "OGp8eJ9Pt9V0Ao4T",
+      "name": "B",
+      "x": 800,
+      "y": 250,
+      "_key": "!scenes.tokens!evRuWQHzApGdxrO8.OGp8eJ9Pt9V0Ao4T"
+    }
+  ],
+  "drawings": [
+    {
+      "shape": {
+        "type": "r",
+        "width": 12,
+        "height": 900,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 1,
+      "fontSize": 40,
+      "textColor": "#ffffff",
+      "interface": false,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#202020",
+      "fillAlpha": 1,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "F6AODXUCYMU3G4A6",
+      "x": 620,
+      "y": 50,
+      "_key": "!scenes.drawings!evRuWQHzApGdxrO8.F6AODXUCYMU3G4A6"
+    },
+    {
+      "shape": {
+        "type": "r",
+        "width": 12,
+        "height": 900,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 1,
+      "fontSize": 40,
+      "textColor": "#ffffff",
+      "interface": false,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#202020",
+      "fillAlpha": 1,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "F8tdKxNS1tkP34iR",
+      "x": 700,
+      "y": 50,
+      "_key": "!scenes.drawings!evRuWQHzApGdxrO8.F8tdKxNS1tkP34iR"
+    },
+    {
+      "shape": {
+        "type": "r",
+        "width": 12,
+        "height": 900,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 1,
+      "fontSize": 40,
+      "textColor": "#ffffff",
+      "interface": false,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#202020",
+      "fillAlpha": 1,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "6YJXJnI2o6oT6xC3",
+      "x": 780,
+      "y": 50,
+      "_key": "!scenes.drawings!evRuWQHzApGdxrO8.6YJXJnI2o6oT6xC3"
+    },
+    {
+      "shape": {
+        "type": "r",
+        "width": 1400,
+        "height": 6,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 1,
+      "fontSize": 40,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#ffffff",
+      "fillAlpha": 1,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "ZWMQESxrPonLXaUn",
+      "x": 0,
+      "y": 497,
+      "_key": "!scenes.drawings!evRuWQHzApGdxrO8.ZWMQESxrPonLXaUn"
+    }
+  ],
+  "_id": "evRuWQHzApGdxrO8",
+  "_key": "!scenes!evRuWQHzApGdxrO8"
+}

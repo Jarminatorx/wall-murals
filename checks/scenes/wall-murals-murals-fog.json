@@ -1,0 +1,775 @@
+{
+  "navigation": false,
+  "width": 1400,
+  "height": 1100,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": true,
+  "fog": {
+    "mode": 1,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 0,
+    "globalLight": {
+      "enabled": true,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 0,
+    "activeOnly": false
+  },
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!f9ydTEN70Til2SvN.defaultLevel0000"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "guided-test": {
+      "checks": {
+        "test": "Wall Murals – Murals",
+        "key": "fog",
+        "order": 6,
+        "baseline": [
+          {
+            "do": "setting",
+            "key": "penumbra.softShadows.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.eyeShadow",
+            "value": true
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.frostHides",
+            "value": 0.3
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.floorLampHeight",
+            "value": 10
+          },
+          {
+            "do": "setting",
+            "key": "wall-murals.defaultHeight",
+            "value": 20
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "wall",
+            "changes": {
+              "flags.wall-murals.mural.enabled": true,
+              "flags.wall-murals.mural.source": "image",
+              "flags.wall-murals.mural.image": "modules/wall-murals/assets/checks/half.webp",
+              "flags.wall-murals.mural.sight": "image",
+              "flags.wall-murals.mural.thickness": 0,
+              "flags.wall-murals.mural.face": false,
+              "flags.wall-murals.mural.saturation": 1,
+              "flags.wall-murals.mural.tint": "#ffffff",
+              "flags.wall-murals.mural.alphaInvert": false,
+              "flags.wall-murals.mural.alphaGain": 1,
+              "flags.wall-murals.mural.alphaLift": 0,
+              "flags.wall-murals.mural.baseColor": "#ffffff",
+              "flags.wall-murals.mural.baseTransparency": 1,
+              "flags.wall-murals.mural.sightDensity": 1,
+              "flags.wall-murals.mural.frost": 0,
+              "flags.wall-murals.mural.fit": "stretch",
+              "flags.wall-murals.mural.scaleX": 1,
+              "flags.wall-murals.mural.scaleY": 1,
+              "flags.wall-murals.mural.offsetX": 0,
+              "flags.wall-murals.mural.offsetY": 0,
+              "flags.wall-murals.mural.rotation": 0,
+              "flags.wall-murals.mural.tile": "off",
+              "flags.wall-murals.mural.fillColor": "#000000",
+              "flags.wall-murals.mural.fillTransparency": 1,
+              "flags.wall-murals.mural.pattern": "bars",
+              "flags.wall-murals.mural.patternSize": 1,
+              "flags.wall-murals.mural.patternGap": 1,
+              "flags.wall-murals.mural.patternGapY": 1,
+              "flags.wall-murals.mural.spin": 0,
+              "flags.wall-murals.mural.drift": 0,
+              "flags.wall-murals.mural.pulse": 0,
+              "flags.wall-murals.mural.ripple": 0,
+              "flags.wall-profile.bottom": 0,
+              "flags.wall-profile.top": 20
+            }
+          },
+          {
+            "do": "viewer",
+            "id": "viewer",
+            "x": 650,
+            "y": 750
+          }
+        ],
+        "steps": [
+          {
+            "title": "Fog keeps only what was seen",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is solid on its left half and clear on its right. The fog of war was cleared a moment ago.",
+            "you": "Wait two seconds, then press Block the view.",
+            "expect": "Above the white line, the part seen through the clear half stays as a dim memory, and the part behind the solid half is black.",
+            "pass": "The right-hand part is dim, and the left-hand part is black.",
+            "fail": "Both parts are black, or both are dim.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 312,
+                "y": 591,
+                "scale": 0.85
+              },
+              {
+                "do": "run",
+                "js": "await canvas.fog.reset();"
+              }
+            ],
+            "hold": 5,
+            "press": [
+              {
+                "label": "Block the view",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "wall",
+                    "changes": {
+                      "flags.wall-murals.mural.sight": "wall"
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Open the view",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "wall",
+                      "changes": {
+                        "flags.wall-murals.mural.sight": "image"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "wall-murals",
+            "wall-profile",
+            "penumbra",
+            "slow-doors",
+            "lib-wrapper"
+          ],
+          "settings": [
+            "wall-murals.eyeShadow",
+            "wall-murals.frostHides",
+            "wall-murals.floorLampHeight",
+            "wall-murals.defaultHeight",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "wall-murals:quality",
+            "wall-murals:debug.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "name": "What fog remembers",
+  "folder": "ZZx9WNOsL1JiyE7L",
+  "sort": 700000,
+  "walls": [
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 0,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {
+        "guided-test": {
+          "id": "wall"
+        },
+        "wall-profile": {
+          "bottom": 0,
+          "top": 20
+        },
+        "wall-murals": {
+          "mural": {
+            "enabled": true,
+            "source": "image",
+            "image": "modules/wall-murals/assets/checks/half.webp",
+            "sight": "image",
+            "thickness": 0,
+            "face": false,
+            "saturation": 1,
+            "tint": "#ffffff",
+            "alphaInvert": false,
+            "alphaGain": 1,
+            "alphaLift": 0,
+            "baseColor": "#ffffff",
+            "baseTransparency": 1,
+            "sightDensity": 1,
+            "frost": 0,
+            "fit": "stretch",
+            "scaleX": 1,
+            "scaleY": 1,
+            "offsetX": 0,
+            "offsetY": 0,
+            "rotation": 0,
+            "tile": "off",
+            "fillColor": "#000000",
+            "fillTransparency": 1,
+            "pattern": "bars",
+            "patternSize": 1,
+            "patternGap": 1,
+            "patternGapY": 1,
+            "spin": 0,
+            "drift": 0,
+            "pulse": 0,
+            "ripple": 0
+          }
+        }
+      },
+      "_id": "RvO8aEwo4HtBRdPy",
+      "c": [
+        400,
+        500,
+        1000,
+        500
+      ],
+      "_key": "!scenes.walls!f9ydTEN70Til2SvN.RvO8aEwo4HtBRdPy"
+    },
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {},
+      "_id": "zeM5CFtzStyJRqDA",
+      "c": [
+        0,
+        500,
+        400,
+        500
+      ],
+      "_key": "!scenes.walls!f9ydTEN70Til2SvN.zeM5CFtzStyJRqDA"
+    },
+    {
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "flags": {},
+      "_id": "b7vhNPRfjb5wU43g",
+      "c": [
+        1000,
+        500,
+        1400,
+        500
+      ],
+      "_key": "!scenes.walls!f9ydTEN70Til2SvN.b7vhNPRfjb5wU43g"
+    }
+  ],
+  "lights": [],
+  "tokens": [
+    {
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/eye.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": true,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "viewer"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_id": "AEqaq8d6vTT4SaAG",
+      "name": "Player POV",
+      "x": 650,
+      "y": 750,
+      "_key": "!scenes.tokens!f9ydTEN70Til2SvN.AEqaq8d6vTT4SaAG"
+    },
+    {
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "a"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_id": "b8i6R3k3fYOrJMo3",
+      "name": "A",
+      "x": 500,
+      "y": 250,
+      "_key": "!scenes.tokens!f9ydTEN70Til2SvN.b8i6R3k3fYOrJMo3"
+    },
+    {
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "b"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_id": "XmIMSAKkXwxU9qa6",
+      "name": "B",
+      "x": 800,
+      "y": 250,
+      "_key": "!scenes.tokens!f9ydTEN70Til2SvN.XmIMSAKkXwxU9qa6"
+    }
+  ],
+  "drawings": [
+    {
+      "shape": {
+        "type": "r",
+        "width": 1400,
+        "height": 6,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 1,
+      "fontSize": 40,
+      "textColor": "#ffffff",
+      "interface": true,
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#ffffff",
+      "fillAlpha": 1,
+      "strokeColor": "#cc3f28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_id": "QpNXhQDcJMwnwFVN",
+      "x": 0,
+      "y": 497,
+      "_key": "!scenes.drawings!f9ydTEN70Til2SvN.QpNXhQDcJMwnwFVN"
+    }
+  ],
+  "_id": "f9ydTEN70Til2SvN",
+  "_key": "!scenes!f9ydTEN70Til2SvN"
+}

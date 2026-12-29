@@ -1,0 +1,335 @@
+{
+  "folder": {
+    "type": "Scene",
+    "description": "",
+    "folder": null,
+    "sorting": "a",
+    "sort": 0,
+    "color": null,
+    "flags": {},
+    "_stats": {
+      "coreVersion": "14.371"
+    }
+  },
+  "scene": {
+    "navigation": false,
+    "width": 1400,
+    "height": 1100,
+    "padding": 0,
+    "grid": {
+      "size": 100,
+      "distance": 5,
+      "units": "ft",
+      "type": 1,
+      "style": "solidLines",
+      "thickness": 1,
+      "color": "#000000",
+      "alpha": 0.2
+    },
+    "tokenVision": true,
+    "fog": {
+      "mode": 0,
+      "colors": {
+        "explored": null,
+        "unexplored": null
+      }
+    },
+    "environment": {
+      "darknessLevel": 0,
+      "globalLight": {
+        "enabled": true,
+        "alpha": 0.5,
+        "bright": false,
+        "color": null,
+        "coloration": 1,
+        "luminosity": 0,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "darknessLock": false,
+      "cycle": true,
+      "base": {
+        "hue": 0,
+        "intensity": 0,
+        "luminosity": 0,
+        "saturation": 0,
+        "shadows": 0
+      },
+      "dark": {
+        "hue": 0.7138888888888889,
+        "intensity": 0,
+        "luminosity": -0.25,
+        "saturation": 0,
+        "shadows": 0
+      }
+    },
+    "active": false,
+    "navOrder": 0,
+    "thumb": null,
+    "shiftX": 0,
+    "shiftY": 0,
+    "initial": {
+      "x": null,
+      "y": null,
+      "scale": null
+    },
+    "initialLevel": "defaultLevel0000",
+    "transition": {
+      "type": null,
+      "duration": 0,
+      "activeOnly": false
+    },
+    "levels": [
+      {
+        "_id": "defaultLevel0000",
+        "name": "Level",
+        "elevation": {
+          "top": 20,
+          "bottom": 0
+        },
+        "background": {
+          "color": "#999999",
+          "src": null,
+          "tint": "#ffffff",
+          "alphaThreshold": 0.75
+        },
+        "foreground": {
+          "src": null,
+          "tint": "#ffffff",
+          "alphaThreshold": 0.75
+        },
+        "fog": {
+          "src": null
+        },
+        "textures": {
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "offsetX": 0,
+          "offsetY": 0,
+          "fit": "fill",
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "visibility": {
+          "levels": []
+        },
+        "sort": 0,
+        "flags": {},
+        "_stats": {
+          "coreVersion": "14.371"
+        }
+      }
+    ],
+    "notes": [],
+    "sounds": [],
+    "regions": [],
+    "tiles": [],
+    "playlist": null,
+    "playlistSound": null,
+    "journal": null,
+    "journalEntryPage": null,
+    "weather": "",
+    "ownership": {
+      "default": 0
+    },
+    "flags": {},
+    "_stats": {
+      "coreVersion": "14.371"
+    }
+  },
+  "wall": {
+    "move": 20,
+    "sight": 20,
+    "light": 20,
+    "sound": 20,
+    "levels": [],
+    "dir": 0,
+    "door": 0,
+    "ds": 0,
+    "threshold": {
+      "light": null,
+      "sight": null,
+      "sound": null,
+      "attenuation": false
+    },
+    "animation": null,
+    "flags": {}
+  },
+  "animation": {
+    "type": "swing",
+    "duration": 0,
+    "texture": null,
+    "direction": 1,
+    "double": false,
+    "flip": false,
+    "strength": 1
+  },
+  "light": {
+    "elevation": 5,
+    "walls": true,
+    "config": {
+      "dim": 30,
+      "bright": 15,
+      "color": "#ffcf8a",
+      "alpha": 0.4,
+      "negative": false,
+      "priority": 0,
+      "angle": 360,
+      "coloration": 1,
+      "attenuation": 0.5,
+      "luminosity": 0.5,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "animation": {
+        "type": null,
+        "speed": 5,
+        "intensity": 5,
+        "reverse": false
+      },
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "flags": {},
+    "levels": [],
+    "rotation": 0,
+    "vision": false,
+    "hidden": false,
+    "locked": false
+  },
+  "token": {
+    "width": 1,
+    "height": 1,
+    "displayName": 50,
+    "texture": {
+      "src": "icons/svg/mystery-man.svg",
+      "tint": "#ff6a3d",
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "fit": "contain",
+      "scaleX": 1,
+      "scaleY": 1,
+      "alphaThreshold": 0.75
+    },
+    "sight": {
+      "enabled": false,
+      "range": 0,
+      "angle": 360,
+      "visionMode": "basic",
+      "color": null,
+      "attenuation": 0.1,
+      "brightness": 0,
+      "saturation": 0,
+      "contrast": 0
+    },
+    "flags": {},
+    "shape": 4,
+    "level": "defaultLevel0000",
+    "actorId": null,
+    "actorLink": false,
+    "delta": null,
+    "elevation": 0,
+    "depth": 1,
+    "sort": 0,
+    "locked": false,
+    "lockRotation": false,
+    "rotation": 0,
+    "alpha": 1,
+    "hidden": false,
+    "disposition": -1,
+    "displayBars": 0,
+    "bar1": {
+      "attribute": "health"
+    },
+    "bar2": {
+      "attribute": "power"
+    },
+    "light": {
+      "negative": false,
+      "priority": 0,
+      "alpha": 0.5,
+      "angle": 360,
+      "bright": 0,
+      "color": null,
+      "coloration": 1,
+      "dim": 0,
+      "attenuation": 0.5,
+      "luminosity": 0.5,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "animation": {
+        "type": null,
+        "speed": 5,
+        "intensity": 5,
+        "reverse": false
+      },
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "detectionModes": {},
+    "occludable": {
+      "radius": 0
+    },
+    "ring": {
+      "enabled": false,
+      "colors": {
+        "ring": null,
+        "background": null
+      },
+      "effects": 1,
+      "subject": {
+        "scale": 1,
+        "texture": null
+      }
+    },
+    "turnMarker": {
+      "mode": 1,
+      "animation": null,
+      "src": null,
+      "disposition": false
+    },
+    "movementAction": null,
+    "_movementHistory": [],
+    "_regions": []
+  },
+  "drawing": {
+    "shape": {
+      "type": "r",
+      "width": 280,
+      "height": 40,
+      "radius": null,
+      "points": []
+    },
+    "strokeWidth": 0,
+    "fillType": 0,
+    "fontSize": 40,
+    "textColor": "#ffffff",
+    "interface": true,
+    "elevation": 0,
+    "levels": [],
+    "sort": 0,
+    "rotation": 0,
+    "bezierFactor": 0,
+    "fillColor": "#cc3f28",
+    "fillAlpha": 0.5,
+    "strokeColor": "#cc3f28",
+    "strokeAlpha": 1,
+    "texture": null,
+    "fontFamily": "",
+    "textAlpha": 1,
+    "hidden": false,
+    "locked": false,
+    "flags": {}
+  }
+}

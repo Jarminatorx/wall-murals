@@ -5,8 +5,11 @@
   "version": "2.0.0",
   "authors": [{ "name": "Jarminator", "url": "https://github.com/Jarminatorx" }],
   "compatibility": { "minimum": "14", "verified": "14" },
-  "esmodules": ["scripts/murals.js"],
+  "esmodules": ["scripts/murals.js", "checks/index.js"],
   "languages": [{ "lang": "en", "name": "English", "path": "lang/en.json" }],
+  "packs": [
+    { "name": "check-scenes", "label": "Wall Murals Test Scenes", "path": "packs/check-scenes", "type": "Scene", "ownership": { "PLAYER": "NONE", "ASSISTANT": "OWNER" } }
+  ],
   "relationships": {
     "requires": [
       { "id": "lib-wrapper", "type": "module", "reason": "Wraps light source and wall methods cooperatively with other modules." },

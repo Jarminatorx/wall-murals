@@ -82,9 +82,19 @@ Penumbra's Quality setting sets how fine the shadows are. It never changes what 
 | `wallMurals.doorSightChanged` | The eye shadow starts or stops drawing a door |
 | `wallMurals.maskChanged` | A light's mask is drawn again or goes |
 
+## Test scenes
+
+The **Wall Murals Test Scenes** compendium holds 11 scenes with 52 checks: pictures, coloured glass and Base, placement, heights, every kind of light, sight, fog, doors, motions and the wall window. The two door scenes need Slow Doors.
+
+1. Unpause the game.
+2. In Wall Murals' settings, press **Open test library** and choose **Murals**. Its scenes are imported if the world has none of them, and the checks panel opens.
+3. View a scene of your own to close the panel. Your settings go back as they were.
+
+Each check sets up its scene, says what you should see, and takes Pass or Fail, with a note if you write one. On the results page, **Copy results** puts the answers and notes on the clipboard for a bug report. `checks/README.md` says how the scenes are built.
+
 ## Development
 
-Run `npm ci` after cloning: Wall Murals loads the panel kit from `node_modules/panel-kit/`.
+Run `npm ci` after cloning: Wall Murals loads the panel kit from `node_modules/panel-kit/`. Then close Foundry and run `npm run checks` to build the test scenes' compendium, which git ignores.
 
 - `npm test` runs the unit tests and the render tests (PIXI in Chromium; `npx playwright install chromium` once). One comparison reads Penumbra's code from `../penumbra` or `PENUMBRA_PATH`.
 - `npm run test:e2e` runs `test/e2e` against a headless Foundry v14 through `foundry-test`. It needs a licensed Foundry and the shared test world, built once per machine with `npx foundry-test create-world`. Set `TEST_WORLD` to use another world.

@@ -5,7 +5,8 @@
   "scripts": {
     "test": "vitest run",
     "pretest:e2e": "foundry-test upgrade --for-tests",
-    "test:e2e": "playwright test"
+    "test:e2e": "node checks/build.mjs --if-stale && playwright test",
+    "checks": "node checks/build.mjs"
   },
   "type": "module",
   "private": true,
