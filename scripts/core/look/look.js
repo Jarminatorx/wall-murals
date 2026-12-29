@@ -4,7 +4,14 @@ import { patternTileOf, patternOf } from "../pattern.js";
 
 export const LOOK_DEFAULTS = defaultsOf(LOOK_FLAGS);
 
-export const paneTint = look => [look?.tintR ?? 1, look?.tintG ?? 1, look?.tintB ?? 1];
+/**
+ * What Tint lets by, per channel. Its brightest channel is its strength and the rest its hue, so a dark tint is a light touch
+ * of its colour, and black is none. Tint only colours: the alpha alone sets how much a mural blocks.
+ */
+export function paneTint(look) {
+  const tint = [look?.tintR ?? 0, look?.tintG ?? 0, look?.tintB ?? 0], strength = Math.max(...tint);
+  return strength > 1e-6 ? tint.map(c => 1 - strength + c) : [1, 1, 1];
+}
 
 /** "#rrggbb" or "#rgb" to 0–1 channels; anything else reads as white. */
 function rgbOf(hex) {

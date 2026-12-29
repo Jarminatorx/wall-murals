@@ -31,12 +31,14 @@ const lightLevel = source => source.level ?? canvas.level;
 /** The murals the light reaches, each as it casts from there. */
 function castersFor(source, rig) {
   const level = lightLevel(source);
-  return current()
+  const casters = current()
     // A wall whose mural blocks all light stops it itself (flat-sight.js); a mask too makes the shadow thicker and blurrier.
     .filter(e => e.doc.includedInLevel(level) && (isDoor(e.doc) || !blocksLight(e.doc)))
     .map(e => ({ e, mural: e.face ? faceLight(e.mural, rig) : e.mural }))
     .filter(({ mural }) => relevant(mural, rig))
     .map(({ e, mural }) => ({ e, item: { mural, texture: e.texture, footprint: footprint(mural, rig), group: e.group ?? null } }));
+  // Jambs only join a door to its neighbours, whose own shadow Penumbra draws.
+  return casters.some(({ e }) => !e.jamb) ? casters : [];
 }
 
 /** One mask over a big scene is coarse, so a directional light's covers the view, snapped so small pans keep it. */
@@ -73,7 +75,7 @@ export function updateMask(source) {
   Object.assign(st, {
     on: true, layout, murals: casters.length,
     swaying: casters.some(({ e }) => moves(e)),
-    walls: new Set(casters.map(({ e }) => e.wall)),
+    walls: new Set(casters.filter(({ e }) => !e.jamb).map(({ e }) => e.wall)),
     // A light has one glow gain: the strongest Glow of its murals.
     glow: Math.max(0, ...casters.filter(({ e }) => !e.mural.solid).map(({ e }) => e.mural.look.glow ?? 1))
   });

@@ -72,6 +72,13 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   // which turns the step along the line into a ramp wider than the mask's texels.
   const dist = Math.abs(d0) - m.half;
   const crosses = Math.abs(dv) > 1e-9 && -d0 / dv >= 0 && -d0 / dv <= 1;
+  // Beside a thick mural in line with the light, a ray can enter its side without crossing the middle: that is real shadow, which the soft front doesn't fade.
+  const box = { lo: 0, hi: 1 };
+  if (m.half > 0) {
+    clipLinear(d0, dv, -m.half, m.half, box);
+    clipLinear(rx * m.ex + ry * m.ey, V[0] * m.ex + V[1] * m.ey, 0, m.len, box);
+  }
+  const enters = m.half > 0 && box.hi > box.lo;
   const front = m.soft > 0 && !crosses && dist < softFront(m);
   if (front) {
     O = [O[0] - 2 * d0 * m.nx, O[1] - 2 * d0 * m.ny, O[2]];
@@ -122,7 +129,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     const mx = Math.max(T0[0], T0[1], T0[2]), sm = Math.min(1, Math.max(0, mx / 0.03)), lets = sm * sm * (3 - 2 * sm);
     solid = Math.max(solid, cov * Math.max(out.fill * fillShare(look), eye ? 0 : 1 - lets));
   }
-  const fl = edgeFade(m, dist, front);
+  const fl = edgeFade(m, dist, front && !enters);
   return withSolid(least.map(v => 1 - fl * (1 - Math.max(0, v) ** k)), solid * fl);
 }
 

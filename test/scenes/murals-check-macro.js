@@ -56,7 +56,8 @@
 
   // Walls and light icons do not show on the token layer, so a scene draws the ones a check names.
   const line = (x0, y, x1) => ({ x: sq(x0), y: sq(y) - 3, shape: { type: "r", width: sq(x1 - x0), height: 6 }, strokeWidth: 0, fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: "#ffffff", fillAlpha: 1, interface: true });
-  const label = (text, x, y) => ({ x: sq(x) - 100, y: sq(y) - 20, shape: { type: "r", width: 200, height: 40 }, strokeWidth: 0, fillType: 0, text, fontSize: 24, textColor: "#ffffff", interface: true });
+  const labelAt = (x, y) => ({ x: sq(x) - 100, y: sq(y) - 20 });
+  const label = (text, x, y, id = null) => ({ ...labelAt(x, y), ...(id ? { flags: mark(id) } : {}), shape: { type: "r", width: 200, height: 40 }, strokeWidth: 0, fillType: 0, text, fontSize: 24, textColor: "#ffffff", interface: true });
   const stripe = x => ({ x: sq(x), y: sq(0.5), shape: { type: "r", width: 12, height: sq(9) }, strokeWidth: 0, fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: "#202020", fillAlpha: 1, interface: false });
 
   const room = (width, height, { day = false, fog = false } = {}) => ({
@@ -87,13 +88,14 @@
   const onLine = half => [8 - half, LINE, 8 + half, LINE];
   const stage = (half, walls, more = {}) => ({
     data: room(16, 14),
-    make: scene => place(scene, { walls: walls.map(w => w.doc), drawings: [line(8 - half, LINE, 8 + half), label("✛ Lamp", ...LAMP)], lights: [lamp()], ...more })
+    make: scene => place(scene, { walls: walls.map(w => w.doc), drawings: [line(8 - half, LINE, 8 + half), label("✛ Lamp", ...LAMP, "lampLabel")], lights: [lamp()], ...more })
   });
   const DARK = "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line.";
 
   const tree = mural("wall", onLine(0.9), { top: 12 }, { image: picture("tree") });
+  const lampLabel = x => update("Drawing", "lampLabel", labelAt(x, LAMP[1]));
   const pictures = {
-    key: "pictures", title: "A picture and its shadow", ...stage(0.9, [tree]), baseline: [...base, tree.reset, lampBack()],
+    key: "pictures", title: "A picture and its shadow", ...stage(0.9, [tree]), baseline: [...base, tree.reset, lampBack(), lampLabel(LAMP[0])],
     steps: [
       {
         title: "A picture casts its shadow", conditions: `${DARK} Its picture is a tree.`, you: "Look, then press Turn the mural off to compare.",
@@ -105,7 +107,7 @@
         title: "The shadow turns with the lamp", conditions: `${DARK} The lamp is straight below the line.`, you: "Press Move the lamp left, then Move the lamp back.",
         expect: "With the lamp on the left, the tree's shadow leans to the right.",
         pass: "The crown swings right, and the trunk still starts at the white line.", fail: "The shadow stays put, leans left, or leaves the line.",
-        setup: [AT_STAGE], press: flip("Move the lamp left", lampBack({ x: sq(5) }), "Move the lamp back", lampBack())
+        setup: [AT_STAGE], press: flip("Move the lamp left", [lampBack({ x: sq(5) }), lampLabel(5)], "Move the lamp back", [lampBack(), lampLabel(LAMP[0])])
       },
       {
         title: "A higher lamp, a shorter shadow", conditions: `${DARK} The lamp is 25 ft up.`, you: "Press Raise the lamp, then Lower the lamp.",
@@ -235,7 +237,7 @@
       {
         title: "Fit takes the height from the picture", conditions: `${ARROW} The wall is 4 ft tall, so the arrow is squashed.`, you: "Press Fit the wall to the picture.",
         expect: "The wall grows to 10 ft, and the arrow's shadow grows with it.",
-        pass: "The arrow is more than twice as long after the press.", fail: "It stays squashed.",
+        pass: "The arrow is more than twice as tall after the press.", fail: "It stays squashed.",
         setup: [AT_STAGE, set("wall", {}, { "flags.wall-profile.top": 4 })],
         press: flip("Fit the wall to the picture", set("wall", { fit: "height" }), "Squash it again", set("wall", { fit: "stretch" }, { "flags.wall-profile.top": 4 }))
       }
@@ -314,11 +316,10 @@
     make: scene => place(scene, { walls: [plainWall(0, 5, 4, 5), plainWall(10, 5, 14, 5), ...walls.map(w => w.doc)], drawings: [line(0, 5, 14)], tokens: [...north, viewer(6.5, 7.5)], ...more })
   });
   const HALF = "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is solid on its left half and clear on its right.";
-  const PANE = "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense glass.";
-  const FULL_HEIGHT = "flags.wall-profile.tokenHeight";
+  const PANE = "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense grey glass.";
   const sight = {
     key: "sight", title: "What a token sees", ...daylight([view], { drawings: [line(0, 5, 14), stripe(6.2), stripe(7), stripe(7.8)] }),
-    baseline: [...base, view.reset, see(6.5, 7.5), update("Token", "viewer", { [FULL_HEIGHT]: null })],
+    baseline: [...base, view.reset, see(6.5, 7.5), update("Token", "viewer", { elevation: 0 })],
     steps: [
       {
         title: "The solid half hides", conditions: HALF, you: "Look, then press Sight as the wall to compare.",
@@ -357,10 +358,10 @@
         setup: [AT_ROOM], press: flip("Set Sight density to 0", set("wall", { sightDensity: 0 }), "Set it to 1", set("wall", { sightDensity: 1 }))
       },
       {
-        title: "A tall token sees over it", conditions: `${HALF} The mural is 10 ft tall, and the token is its usual height.`, you: "Press Make the token 40 ft tall, then Make it its own size.",
-        expect: "From 40 ft up, token A shows over the solid half.",
-        pass: "A shows while the token is tall.", fail: "A stays hidden, or shows from the start.",
-        setup: [AT_ROOM, set("wall", {}, { "flags.wall-profile.top": 10 })], press: flip("Make the token 40 ft tall", update("Token", "viewer", { [FULL_HEIGHT]: 40 }), "Make it its own size", update("Token", "viewer", { [FULL_HEIGHT]: null }))
+        title: "A raised token sees over it", conditions: `${HALF} The mural is 8 ft tall, and the token stands on the floor.`, you: "Press Raise the token 15 ft, then Put it on the floor.",
+        expect: "From 15 ft up, token A shows over the solid half.",
+        pass: "A shows while the token is raised.", fail: "A stays hidden, or shows from the start.",
+        setup: [AT_ROOM, set("wall", {}, { "flags.wall-profile.top": 8 })], press: flip("Raise the token 15 ft", update("Token", "viewer", { elevation: 15 }), "Put it on the floor", update("Token", "viewer", { elevation: 0 }))
       }
     ]
   };
@@ -406,7 +407,7 @@
         setup: [AT_STAGE, update("Wall", "door", { "animation.type": "swing" })], press: opens, hold: 5
       },
       {
-        title: "The door's own picture", conditions: "The mural's Image is @door, which means the picture on the door itself: the same gate.", you: "Look, then press Turn the mural off to compare.",
+        title: "A mural borrows the door's picture", conditions: "The door already shows a picture of a gate. The mural has none of its own: its Image is @door, so it uses the door's.", you: "Look, then press Turn the mural off to compare.",
         expect: "The shadow of a barred gate lies on the floor above the gap.",
         pass: "The bars show, as with a picture of its own.", fail: "There is no shadow, or a plain block.",
         setup: [AT_STAGE, set("door", { image: "@door" })], press: flip("Turn the mural off", set("door", { enabled: false }), "Turn the mural on", set("door", { enabled: true }))

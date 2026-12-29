@@ -211,6 +211,15 @@
               "hidden": false,
               "flags.penumbra.shadows.bulb": 0.3
             }
+          },
+          {
+            "do": "update",
+            "type": "Drawing",
+            "id": "lampLabel",
+            "changes": {
+              "x": 700,
+              "y": 1230
+            }
           }
         ],
         "steps": [
@@ -288,6 +297,15 @@
                       "hidden": false,
                       "flags.penumbra.shadows.bulb": 0.3
                     }
+                  },
+                  {
+                    "do": "update",
+                    "type": "Drawing",
+                    "id": "lampLabel",
+                    "changes": {
+                      "x": 400,
+                      "y": 1230
+                    }
                   }
                 ],
                 "back": {
@@ -303,6 +321,15 @@
                         "elevation": 25,
                         "hidden": false,
                         "flags.penumbra.shadows.bulb": 0.3
+                      }
+                    },
+                    {
+                      "do": "update",
+                      "type": "Drawing",
+                      "id": "lampLabel",
+                      "changes": {
+                        "x": 700,
+                        "y": 1230
                       }
                     }
                   ]
@@ -723,7 +750,11 @@
       "textAlpha": 1,
       "hidden": false,
       "locked": false,
-      "flags": {},
+      "flags": {
+        "guided-test": {
+          "id": "lampLabel"
+        }
+      },
       "_id": "cWH6zODztOTyQkHk",
       "x": 700,
       "y": 1230,

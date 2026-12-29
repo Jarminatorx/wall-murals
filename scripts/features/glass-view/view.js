@@ -7,6 +7,9 @@ import { eyeNow, regions } from "./panes.js";
 
 export const stats = { frames: 0, regions: 0, blurs: 0 };
 
+/** PIXI's 5 samples lie so far apart that bars behind frosted glass show as fine ribs. 15 at this spacing blur as far, smoothly. */
+const BLUR_SPACING = 0.65;
+
 /** The soft edge's width in screen px, close to Foundry's own vision blur. */
 const softPx = () => Math.max(3, 2.5 * canvas.blur.strength);
 
@@ -106,8 +109,8 @@ class Slot {
   /** `px`: Frost's blur in screen px. */
   filtersFor(px) {
     if (px < 0.5) return [this.region];
-    this.blur ??= new PIXI.BlurFilter(px, 2);
-    this.blur.blur = px;
+    this.blur ??= new PIXI.BlurFilter(px * BLUR_SPACING, 2, 1, 15);
+    this.blur.blur = px * BLUR_SPACING;
     this.blur.resolution = px > 8 ? 0.5 : 1;   // a big blur looks the same at half resolution and costs less
     return [this.region, this.blur];
   }

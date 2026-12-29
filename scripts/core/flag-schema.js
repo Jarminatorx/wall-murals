@@ -26,7 +26,7 @@ const IMAGE_FLAGS = deepFreeze({
   colourLift: number(0, -1, 1),
   colourInvert: bool(),
   saturation: number(1, 0, 4),
-  tint: colour("#ffffff"),
+  tint: colour("#000000"),
   glow: number(1, 0, 2),
   alphaLift: number(0, 0, 1),
   alphaGain: number(1, 0, 1),

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- **Tint only colours.** A darker tint now colours less, and black is no tint at all, where it turned the light and the view black. The default is black, so clearing the box clears the tint. Bright tints look as before, and white is still no tint.
+- **Frost blurs a pane fully.** On a half-dense pane the sharp view still showed through the blur. A clear hole stays sharp, and the blur itself is smoother.
+- A door's mural and lintel join the walls beside them, with no thin line of light at the seam.
+- Slow Doors' bars meet the lintel, with no coloured strip where they touch it.
+- A thick mural in line with a light has no thin lines of light along its faces.
+
 ## 2.1.0
 - **A test library.** *Open test library* in the module's settings opens 11 scenes with 52 checks. A panel sets up each check, says what you should see, and records Pass or Fail. Slow Doors, Penumbra and Wall Profile have the same panel, and it lists the tests of all four.
 - Panel kit 4.3.0: Foundry's own numbers in the wall window drag sideways, and its range pickers are the kit's slider and box. A drag on a number box saves once, on release.

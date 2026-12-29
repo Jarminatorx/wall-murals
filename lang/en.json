@@ -49,7 +49,7 @@
       "AlphaGamma": "Gamma",
       "AlphaGammaHint": "Bends the greys in between: below 1 they thin towards clear, above 1 they thicken towards solid. Solid parts and clear holes don't move.",
       "Tint": "Tint",
-      "TintHint": "The colour of the glass: the light through it and the view through it. It multiplies the image's own colours on its part-see-through panes. White = clear. Thickness deepens it where light crosses at a slant.",
+      "TintHint": "The colour of the glass: the light through it and the view through it. It multiplies the image's own colours on its part-see-through panes, and never changes how much they block. A darker tint colours less, and black or white is no tint. Thickness deepens it where light crosses at a slant.",
       "SightDensity": "Sight density",
       "SightDensityHint": "How much the mural hides from sight, against what it does to light: 1 the same, 2 twice as dense (smoky, frosted, one-way), 0 nothing hidden (it still casts its light). Light is unchanged.",
       "SightTint": "Sight tint",

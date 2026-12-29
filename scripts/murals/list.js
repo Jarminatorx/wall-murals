@@ -5,14 +5,17 @@ import { lookFrom } from "../core/look/look.js";
 import { patternOf, patternSrc } from "../core/pattern.js";
 import { CLEAR_SRC, hasContent, isBaseAlone } from "../core/picture.js";
 import { errorOnce } from "../core/report.js";
+import { fillShare } from "../core/look/texel.js";
 import { EDGE_SOFT } from "../core/shadow/edges.js";
+import { JAMB_REACH, jambsOf } from "../core/shadow/jambs.js";
 import { lineGroups, muralFrom } from "../core/shadow/mural.js";
 import { phaseOf, swaying } from "../core/sway.js";
 import { gridSize, pxPerUnit, viewedWalls } from "../host/canvas.js";
 import { savedMural } from "../host/flags.js";
+import { wallBounds } from "../host/heights.js";
 import { doorOf, isDoor } from "./doors/pieces.js";
 import { placedLook } from "./effective-look.js";
-import { heightOfPicture, wallHeights, wallLength } from "./heights.js";
+import { heightOfPicture, muralTop, wallHeights, wallLength } from "./heights.js";
 import { dropOldPatterns, keepOnly, readyCopy } from "./images/copies.js";
 import { pictureSize } from "./images/textures.js";
 import { motionsOf, pose } from "./motion.js";
@@ -135,10 +138,30 @@ const surroundEntry = (w, tag, bottom, top) => fillEntry(w, tag, { line: w.doc.c
 
 const SOLID_LOOK = Object.freeze(lookFrom({ fillTransparency: 0 }));
 
-/** One of Slow Doors' own bars. A rising or sinking bar shows only within the doorway. */
+/**
+ * One of Slow Doors' own bars. A rising or sinking bar shows only within the doorway. A bar that meets a solid wall above or
+ * below the doorway runs on behind it: the bars multiply with that wall, and would let light through where the two meet.
+ */
 function barEntry(w, { segment, bottom, top }, i) {
-  const { band } = w;
-  return fillEntry(w, `bar${i}`, { line: segment, bottom: Math.max(band.bottom, bottom ?? band.bottom), top: Math.min(band.top, top ?? band.top), look: SOLID_LOOK });
+  const { band, wall, look } = w, solid = fillShare(look) >= 1, low = bottom ?? band.bottom, high = top ?? band.top;
+  return fillEntry(w, `bar${i}`, {
+    line: segment, look: SOLID_LOOK,
+    bottom: low > band.bottom ? low : solid ? wall.bottom : band.bottom,
+    top: high < band.top ? high : solid ? wall.top : band.top
+  });
+}
+
+/** Whether a plain wall stands beside the doors for light: a mural or a door has pieces of its own. */
+const stopsLight = doc => doc.light === CONST.EDGE_SENSE_TYPES.NORMAL && !isDoor(doc) && !muralFlags(doc) && !isGone(doc);
+
+/** The plain walls that run straight on from the door, as part of its line. For light only: they stop sight by themselves. */
+function jambEntries(w) {
+  const { doc } = w, beside = viewedWalls().filter(other => other.id !== doc.id && stopsLight(other));
+  return jambsOf(doc.c, beside.map(({ c }) => c), JAMB_REACH * gridSize()).map(({ line, from }, i) => {
+    const { bottom, top } = wallBounds(beside[from]);
+    const entry = fillEntry(w, `jamb${i}`, { line, bottom, top: Number.isFinite(top) ? top : Math.max(w.wall.top, muralTop(bottom, top)), look: SOLID_LOOK });
+    return entry && { ...entry, jamb: true };
+  });
 }
 
 /** Entries on one wall line add up what they stop and enter the mask as one, so no strip of light shows between them. */
@@ -155,6 +178,7 @@ function groupLines(entries, tag) {
 function doorEntries(w) {
   const { door, wall, band } = w, entries = door.pieces.map((piece, i) => pieceEntry(w, piece, i, {}));
   if (door.doorway) entries.push(surroundEntry(w, "below", wall.bottom, band.bottom), surroundEntry(w, "above", band.top, wall.top));
+  entries.push(...jambEntries(w));
   // Bars stand in front of the picture on its own line, so the two multiply and need groups of their own.
   const bars = door.bars.map((bar, i) => barEntry(w, bar, i));
   return [...groupLines(entries.filter(Boolean), "g"), ...groupLines(bars.filter(Boolean), "b")];
@@ -198,6 +222,9 @@ export function refresh() {
  * mural, texture, sig, group?, face, … }. Lengths and heights are in world px.
  */
 export const current = () => list;
+
+/** Whether a plain wall may be a listed door's jamb, so that a change to one redraws the list. */
+export const listsDoors = () => list.some(({ doc }) => isDoor(doc));
 
 export function openScene() {
   deleted.clear();

@@ -117,3 +117,11 @@ describe("Frost", () => {
   check("frost: Frost 1 leaves the light's edge as crisp as Frost 0, near and far", nearF < 3 && farF < 3, `${nearF} ${farF}`);
   check("frost: in the look (0–1), default 0", G.lookFrom({}).frost === 0 && G.lookFrom({ frost: 3 }).frost === 1);
 });
+
+describe("a thick mural in line with a lamp", () => {
+  const slab = mural({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 240, thickness: 60, soft: 4 });
+  const at = (y, py) => G.transmissionAt(slab, G.pointRig({ x: -350, y, z: 500, floor: 0, radius: 1600 }), 260, py, solid)[0];
+  const across = [-34, -31.5, -31, -30.5, -29.5, 0, 29.5, 30.5, 31, 31.5, 34];
+  check("in line: no lines of light beside its faces", [-5, 0, 5].every(y => across.filter(py => Math.abs(py) < 32).every(py => at(y, py) < 1e-3)), across.map(py => at(5, py)));
+  check("off to one side: none inside it", across.filter(py => Math.abs(py) < 30).every(py => at(-40, py) < 1e-3), across.map(py => at(-40, py)));
+});

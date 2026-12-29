@@ -349,8 +349,8 @@
             "hold": 5
           },
           {
-            "title": "The door's own picture",
-            "conditions": "The mural's Image is @door, which means the picture on the door itself: the same gate.",
+            "title": "A mural borrows the door's picture",
+            "conditions": "The door already shows a picture of a gate. The mural has none of its own: its Image is @door, so it uses the door's.",
             "you": "Look, then press Turn the mural off to compare.",
             "expect": "The shadow of a barred gate lies on the floor above the gap.",
             "pass": "The bars show, as with a picture of its own.",

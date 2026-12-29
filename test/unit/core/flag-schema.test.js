@@ -29,7 +29,7 @@ describe("readFlag", () => {
   });
 
   it("gives the default for an empty colour", () => {
-    expect([readFlag(tint, ""), readFlag(tint, "#123456")]).toEqual(["#ffffff", "#123456"]);
+    expect([readFlag(tint, ""), readFlag(tint, "#123456")]).toEqual(["#000000", "#123456"]);
   });
 });
 

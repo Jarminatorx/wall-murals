@@ -682,7 +682,11 @@
       "textAlpha": 1,
       "hidden": false,
       "locked": false,
-      "flags": {},
+      "flags": {
+        "guided-test": {
+          "id": "lampLabel"
+        }
+      },
       "_id": "qxYmPvvrwuZ4fO83",
       "x": 700,
       "y": 1230,

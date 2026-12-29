@@ -317,7 +317,7 @@
             "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. Its picture is an arrow that points right. The wall is 4 ft tall, so the arrow is squashed.",
             "you": "Press Fit the wall to the picture.",
             "expect": "The wall grows to 10 ft, and the arrow's shadow grows with it.",
-            "pass": "The arrow is more than twice as long after the press.",
+            "pass": "The arrow is more than twice as tall after the press.",
             "fail": "It stays squashed.",
             "setup": [
               {
@@ -553,7 +553,11 @@
       "textAlpha": 1,
       "hidden": false,
       "locked": false,
-      "flags": {},
+      "flags": {
+        "guided-test": {
+          "id": "lampLabel"
+        }
+      },
       "_id": "oYwynJxXDcJxgBCj",
       "x": 700,
       "y": 1230,

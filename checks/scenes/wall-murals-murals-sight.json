@@ -211,7 +211,7 @@
             "type": "Token",
             "id": "viewer",
             "changes": {
-              "flags.wall-profile.tokenHeight": null
+              "elevation": 0
             }
           }
         ],
@@ -302,7 +302,7 @@
           },
           {
             "title": "Tinted glass tints the view",
-            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense glass. Tint is red.",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense grey glass. Tint is red.",
             "you": "Look, then press Clear the tint to compare.",
             "expect": "The floor seen through the mural, above the white line, is red, and the floor below the line is grey.",
             "pass": "Red shows above the line only, and goes after the press.",
@@ -355,7 +355,7 @@
           },
           {
             "title": "Frost blurs the view",
-            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense glass. Three dark stripes run up the floor.",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense grey glass. Three dark stripes run up the floor.",
             "you": "Press Add Frost, then Take it away.",
             "expect": "With Frost, the stripes blur above the white line and stay sharp below it.",
             "pass": "They blur above the line only.",
@@ -503,11 +503,11 @@
             ]
           },
           {
-            "title": "A tall token sees over it",
-            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is solid on its left half and clear on its right. The mural is 10 ft tall, and the token is its usual height.",
-            "you": "Press Make the token 40 ft tall, then Make it its own size.",
-            "expect": "From 40 ft up, token A shows over the solid half.",
-            "pass": "A shows while the token is tall.",
+            "title": "A raised token sees over it",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is solid on its left half and clear on its right. The mural is 8 ft tall, and the token stands on the floor.",
+            "you": "Press Raise the token 15 ft, then Put it on the floor.",
+            "expect": "From 15 ft up, token A shows over the solid half.",
+            "pass": "A shows while the token is raised.",
             "fail": "A stays hidden, or shows from the start.",
             "setup": [
               {
@@ -521,32 +521,32 @@
                 "type": "Wall",
                 "id": "wall",
                 "changes": {
-                  "flags.wall-profile.top": 10
+                  "flags.wall-profile.top": 8
                 }
               }
             ],
             "press": [
               {
-                "label": "Make the token 40 ft tall",
+                "label": "Raise the token 15 ft",
                 "actions": [
                   {
                     "do": "update",
                     "type": "Token",
                     "id": "viewer",
                     "changes": {
-                      "flags.wall-profile.tokenHeight": 40
+                      "elevation": 15
                     }
                   }
                 ],
                 "back": {
-                  "label": "Make it its own size",
+                  "label": "Put it on the floor",
                   "actions": [
                     {
                       "do": "update",
                       "type": "Token",
                       "id": "viewer",
                       "changes": {
-                        "flags.wall-profile.tokenHeight": null
+                        "elevation": 0
                       }
                     }
                   ]

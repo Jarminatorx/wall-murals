@@ -36,7 +36,7 @@ function wallsReheighted() {
 }
 
 function wallCameOrWent(doc) {
-  if (!list.muralFlags(doc)) return;
+  if (!list.muralFlags(doc) && !list.listsDoors()) return;
   redrawAll();
   setTimeout(redrawAll, SECOND_LOOK);
 }
@@ -55,6 +55,9 @@ function redrawNow() {
   refreshList();
   tell.drawNow();
 }
+
+/** Whether a change to a plain wall changes the seam between it and a door. */
+const movesJamb = changes => list.listsDoors() && ("c" in changes || "light" in changes || "door" in changes || heightsChanged(changes));
 
 const qualityNow = () => ({ level: qualityLevel(), ...quality() });
 
@@ -94,7 +97,7 @@ export function muralList(listeners) {
         wallCameOrWent(doc);
       },
       updateWall(doc, changes) {
-        if (list.muralFlags(doc) || flagsChanged(changes) || list.current().some(entry => entry.wall === doc.id)) redrawAll();
+        if (list.muralFlags(doc) || flagsChanged(changes) || list.current().some(entry => entry.wall === doc.id) || movesJamb(changes)) redrawAll();
         if (!("ds" in changes)) return;
         doorStateChanged(doc);
         setTimeout(list.markStale, DOOR_MOVING_MS + 100);

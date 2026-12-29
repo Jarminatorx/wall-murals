@@ -1,3 +1,5 @@
+import { HOLE_ALPHA } from "../look/texel.js";
+
 /** The most regions one filter takes: more fill another slot. */
 export const MAX_REGIONS = 8;
 
@@ -89,8 +91,9 @@ void main() {
       vec3 base = max(avg - pb, vec3(0.0));
       avg = min(base * ov / max(ob, vec3(0.02)), max(base, ov)) + paAt(w);
     }
-    // Frost follows the mural's density (1 − the overlay's brightest channel), so a clear hole stays sharp.
-    float fw = uOvRect.z > 0.0 ? clamp(1.0 - max(ovAt(w).r, max(ovAt(w).g, ovAt(w).b)), 0.0, 1.0) : 1.0;
+    // A clear hole stays sharp, and a pane from HOLE_ALPHA dense is all blur: a mix of the two leaves the sharp view showing.
+    vec3 lets = ovAt(w);
+    float fw = uOvRect.z > 0.0 ? smoothstep(0.0, ${HOLE_ALPHA.toFixed(2)}, 1.0 - max(lets.r, max(lets.g, lets.b))) : 1.0;
     gl_FragColor = vec4(avg, 1.0) * (col.a > 1e-3 ? best * fw : 0.0);
     return;
   }

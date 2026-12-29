@@ -14,7 +14,7 @@ export function eyeNow() {
   return token && eyePoint(token);
 }
 
-const isTinted = ({ tintR, tintG, tintB }) => tintR < 0.999 || tintG < 0.999 || tintB < 0.999;
+const isTinted = look => paneTint(look).some(c => c < 0.999);
 
 /** The solid wall round a doorway has no pane, and Slow Doors may draw its own doors' glass. */
 const isPane = ({ mural, doc }, doorGlassDrawn) => !mural.solid && (isTinted(mural.look) || mural.look.frost > 0) && !(doorGlassDrawn && isDoor(doc));

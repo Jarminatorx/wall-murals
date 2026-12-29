@@ -71,6 +71,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | Name | Value | Reason |
 |---|---|---|
 | `FROST_VIEW` (`core/sight/through-glass.js`) | 0.32 squares | The same blur as Slow Doors' Frost at 100 %. |
+| `BLUR_SPACING` (`features/glass-view/view.js`) | 0.65 | 15 blur samples this much closer together spread as far as PIXI's usual 5, which left ribs behind the glass. |
 | `FROST_LIMITS` (`core/sight/through-glass.js`) | 0.6 | From here up the glass shows shapes without detail, which is Limited sight. |
 
 - Only the coloured part of the light gets the gain, so clear floor and grey shadows stay at the light's own level.
@@ -240,6 +241,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | `glassChanged` pacing (`murals/doors/announce.js`) | 100 ms | A slider drag in the sheet would otherwise ask Slow Doors to read the door again at every step. |
 
 - The wall below and above a doorway casts as Fill, solid by default. The image fills the doorway at rest and in motion, so its scale stays the same as the door settles.
+- Plain walls that run straight on from a door join its line for one square (`JAMB_REACH`, `core/shadow/jambs.js`). Their own shadow is a separate mask, and the two let a quarter of the light through at the seam.
 - The pieces on one wall line add up what they stop before they enter the mask. Multiplying their separate averages let a thin strip of light through between a doorway and the wall above it, and up the middle of a double door.
 
 ### Sight at eye level
