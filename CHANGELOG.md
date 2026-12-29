@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.1
 - **Tint only colours.** A darker tint now colours less, and black is no tint at all, where it turned the light and the view black. The default is black, so clearing the box clears the tint. Bright tints look as before, and white is still no tint.
 - **Frost blurs a pane fully.** On a half-dense pane the sharp view still showed through the blur. A clear hole stays sharp, and the blur itself is smoother.
 - A door's mural and lintel join the walls beside them, with no thin line of light at the seam.
