@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.2
 - A token that sees over a mural, or through its clear parts, sees no thin dark line along the mural's edge.
 - A door's mural leaves the shadows of the walls beside it as wide as they are without it.
 
