@@ -66,8 +66,8 @@ export function softOutline(target, shape, solid, sigma, layout, renderer) {
   const across = pooled("blurAcross", "", layout), blurred = pooled("blurred", "", layout);
   // The taps reach 3 sigma: one a texel while they fit, wider apart past that, with sigma in tap units.
   const step = Math.max(1, 3 * sigma / GAUSS_TAPS), uSigma = sigma / step;
-  runPass(GAUSS_FRAG, { uT: solid, uStep: new Float32Array([step / layout.tw, 0]), uSigma, uFirst: 1 }, across, layout, renderer);
-  runPass(GAUSS_FRAG, { uT: across, uStep: new Float32Array([0, step / layout.th]), uSigma, uFirst: 0 }, blurred, layout, renderer);
+  runPass(GAUSS_FRAG, { uT: solid, uU: shape, uStep: new Float32Array([step / layout.tw, 0]), uSigma, uFirst: 1 }, across, layout, renderer);
+  runPass(GAUSS_FRAG, { uT: across, uU: across, uStep: new Float32Array([0, step / layout.th]), uSigma, uFirst: 0 }, blurred, layout, renderer);
   runPass(SOFT_FRAG, { uA: shape, uS: solid, uB: blurred }, target, layout, renderer);
 }
 

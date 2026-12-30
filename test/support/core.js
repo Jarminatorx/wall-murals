@@ -20,6 +20,7 @@ export * from "../../scripts/core/shader/uniforms.js";
 export * from "../../scripts/core/shader/wall-texel.js";
 export * from "../../scripts/core/shadow/edges.js";
 export * from "../../scripts/core/shadow/footprint.js";
+export * from "../../scripts/core/shadow/jambs.js";
 export * from "../../scripts/core/shadow/mask-layout.js";
 export * from "../../scripts/core/shadow/mural.js";
 export * from "../../scripts/core/shadow/ray.js";

@@ -1,3 +1,4 @@
+import { JAMB_EASE } from "../shadow/jambs.js";
 import { MAX_LIGHT_SAMPLES } from "../shadow/rig.js";
 import { COPIES } from "./copies.js";
 import { RAY } from "./ray.js";
@@ -70,15 +71,21 @@ void main() {
   gl_FragColor = acc / cnt;
 }`;
 
-/** A line group into the mask: its scratch holds the sum of what its pieces stop (rgb) and their Fill shares (alpha). */
+/**
+ * A line group into the mask: uSum holds the sum of what its pieces stop (rgb) and their Fill shares (alpha), and uJambs
+ * the jambs' part of it. Penumbra draws the jambs' walls itself, so their share is divided out (withoutJambs).
+ */
 export const GROUP_FRAG = `
 // highp: DRAW_VERT declares uRect too, and the two must match to link.
 precision highp float;
 varying vec2 vWorld;
 uniform vec4 uRect;
 uniform sampler2D uSum;
+uniform sampler2D uJambs;
 void main() {
-  vec4 c = texture2D(uSum, (vWorld - uRect.xy) / uRect.zw);
+  vec2 q = (vWorld - uRect.xy) / uRect.zw;
+  vec4 j = clamp(texture2D(uJambs, q), 0.0, 1.0);
+  vec4 c = max(clamp(texture2D(uSum, q), 0.0, 1.0) - j, 0.0) / (vec4(1.0) - (1.0 - ${JAMB_EASE}) * j);
   vec3 T = clamp(vec3(1.0) - c.rgb, 0.0, 1.0);
   float A = 1.0 - 0.5 * clamp(c.a, 0.0, 1.0);
   gl_FragColor = vec4(T * A, A);

@@ -3,6 +3,7 @@ import { LOOK_DEFAULTS } from "../look/look.js";
 import { blurPaneW, fillShare } from "../look/texel.js";
 import { ramp, wallTexel } from "../look/wall-texel.js";
 import { softFront, edgeSoft, edgeFade } from "./edges.js";
+import { withoutJambs } from "./jambs.js";
 import { castBottom, castTop, pieceU } from "./mural.js";
 import { muralRig, bulbSamples, rigSample, bulbOffset, bulbGap } from "./rig.js";
 import { MAX_SAMPLES, steps, stepsPerSample, levelFor, texelsCrossed, gapLod } from "./steps.js";
@@ -25,16 +26,19 @@ export function transmissionAt(m, rig, px, py, sample, opts = {}) {
   return withSolid(sum, solid);
 }
 
-/** A line group's light: 1 − Σ (1 − T) per channel. Shader twin: GROUP_FRAG. */
+/** A line group's light: 1 − Σ (1 − T) per channel, less its jambs' part. Shader twin: GROUP_FRAG. */
 export function groupTransmission(ms, rig, px, py, sample, opts = {}) {
-  const occ = [0, 0, 0];
-  let solid = 0;
+  // What the pieces stop and the solid share of it, of the whole line and of its jambs.
+  const all = [0, 0, 0, 0], jambs = [0, 0, 0, 0];
   for (const m of ms) {
     const T = transmissionAt(m, rig, px, py, typeof sample === "function" ? sample : sample.get(m), opts);
-    for (let c = 0; c < 3; c++) occ[c] += 1 - T[c];
-    solid += T.solid;
+    [1 - T[0], 1 - T[1], 1 - T[2], T.solid].forEach((share, c) => {
+      all[c] += share;
+      if (m.jamb) jambs[c] += share;
+    });
   }
-  return withSolid(occ.map(o => Math.max(0, 1 - o)), solid);
+  const [r, g, b, solid] = all.map((share, c) => withoutJambs(share, Math.min(1, jambs[c])));
+  return withSolid([1 - r, 1 - g, 1 - b], solid);
 }
 
 /**

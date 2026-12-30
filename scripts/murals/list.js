@@ -155,12 +155,12 @@ function barEntry(w, { segment, bottom, top }, i) {
 const stopsLight = doc => doc.light === CONST.EDGE_SENSE_TYPES.NORMAL && !isDoor(doc) && !muralFlags(doc) && !isGone(doc);
 
 /** The plain walls that run straight on from the door, as part of its line. For light only: they stop sight by themselves. */
-function jambEntries(w) {
+function jambEntries(w, tag) {
   const { doc } = w, beside = viewedWalls().filter(other => other.id !== doc.id && stopsLight(other));
   return jambsOf(doc.c, beside.map(({ c }) => c), JAMB_REACH * gridSize()).map(({ line, from }, i) => {
     const { bottom, top } = wallBounds(beside[from]);
-    const entry = fillEntry(w, `jamb${i}`, { line, bottom, top: Number.isFinite(top) ? top : Math.max(w.wall.top, muralTop(bottom, top)), look: SOLID_LOOK });
-    return entry && { ...entry, jamb: true };
+    const entry = fillEntry(w, `${tag}${i}`, { line, bottom, top: Number.isFinite(top) ? top : Math.max(w.wall.top, muralTop(bottom, top)), look: SOLID_LOOK });
+    return entry && { ...entry, mural: { ...entry.mural, jamb: true }, jamb: true };
   });
 }
 
@@ -178,9 +178,10 @@ function groupLines(entries, tag) {
 function doorEntries(w) {
   const { door, wall, band } = w, entries = door.pieces.map((piece, i) => pieceEntry(w, piece, i, {}));
   if (door.doorway) entries.push(surroundEntry(w, "below", wall.bottom, band.bottom), surroundEntry(w, "above", band.top, wall.top));
-  entries.push(...jambEntries(w));
-  // Bars stand in front of the picture on its own line, so the two multiply and need groups of their own.
+  entries.push(...jambEntries(w, "jamb"));
+  // Bars stand in front of the picture on its own line, so the two multiply and need groups of their own, each with the jambs.
   const bars = door.bars.map((bar, i) => barEntry(w, bar, i));
+  if (bars.length) bars.push(...jambEntries(w, "barJamb"));
   return [...groupLines(entries.filter(Boolean), "g"), ...groupLines(bars.filter(Boolean), "b")];
 }
 

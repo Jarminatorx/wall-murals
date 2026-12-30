@@ -184,6 +184,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 - `renderer.render(sprite, { renderTexture })` inside the mask's render left the frame drawing to the wrong target: a red screen until reload. `hookMask` binds the texture and restores the target itself.
 - Foundry's blur filter drawn into our own texture did not give a plain blur, so the lead's core came out part seen. The outline uses our own Gaussian.
 - One blur over the whole mask eroded the holes and panes inside the mural. Only the outline is soft.
+- The outline of a wholly solid mural, blurred, drew a thin dark line outside the image's clear parts. Outside the outline the blur is of what the image itself hides.
 - Line of sight written into the mask's alpha with custom blend modes on a Graphics failed: Foundry's batch renderer drew it as a plain fill and every mask became fully seen. Each line of sight has its own texture.
 - An eye drawn as a bulb (eight drawings an eye) lagged near walls, and the lead turned see-through while the panes stayed. The eye is a point.
 - An eye 2 ft wide, which saw with its clearest part, let a token at a fence see past the bars. It turned the shadows of bars into spikes near the wall, and each picture needed two more sets of copies on the graphics card.
@@ -241,7 +242,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | `glassChanged` pacing (`murals/doors/announce.js`) | 100 ms | A slider drag in the sheet would otherwise ask Slow Doors to read the door again at every step. |
 
 - The wall below and above a doorway casts as Fill, solid by default. The image fills the doorway at rest and in motion, so its scale stays the same as the door settles.
-- Plain walls that run straight on from a door join its line for one square (`JAMB_REACH`, `core/shadow/jambs.js`). Their own shadow is a separate mask, and the two let a quarter of the light through at the seam.
+- Plain walls that run straight on from a door join its line for one square (`JAMB_REACH`, `core/shadow/jambs.js`). Their own shadow is a separate mask, and the two let a quarter of the light through at the seam. That shadow is drawn by Penumbra as well, so the group divides the jambs' share out again: counted twice, it narrowed the light beside the door, and turning the mural on made the neighbours' shadows thicker. Slow Doors' bars multiply with the picture, so their group has the jambs too.
 - The pieces on one wall line add up what they stop before they enter the mask. Multiplying their separate averages let a thin strip of light through between a doorway and the wall above it, and up the middle of a double door.
 
 ### Sight at eye level

@@ -83,6 +83,8 @@ function compareDoors() {
   compare("lamp, a risen leaf clipped at the lintel", { rig: lampHigh, murals: [risen], source: straight });
   const doorway = muralAlong(LEVEL, { top: 100, fillTransparency: 0 }), above = muralAlong(LEVEL, { bottom: 100, top: 200, fillTransparency: 0, solid: true });
   compare("lamp with a bulb, a doorway and the wall above, added up", { rig: bulbLamp, murals: [doorway, above, second], source: stacked, lightSamples: 16, groups: [[0, 1]] });
+  const jambs = [[0, 200, 100, 200], [400, 200, 500, 200]].map(line => ({ ...muralAlong(line, { top: 200, fillTransparency: 0, solid: true }), jamb: true }));
+  compare("lamp with a bulb, a doorway between jambs", { rig: bulbLamp, murals: [doorway, ...jambs], source: stacked, lightSamples: 16, groups: [[0, 1, 2]] });
   const left = muralAlong([100, 200, 250, 200], { top: 120, u0: 0, u1: 0.5, thickness: 6 }), right = muralAlong([250, 200, 400, 200], { top: 120, u0: 0.5, u1: 1, thickness: 6 });
   compare("directional with a bulb, a closed double door, added up", { rig: wideSun(3), murals: [left, right], source: stacked, lightSamples: 12, groups: [[0, 1]] });
 }

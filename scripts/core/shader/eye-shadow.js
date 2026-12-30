@@ -45,15 +45,17 @@ ${SLOTS.map(k => `  if (who == ${k + 1}.0) val = texture2D(uV${k}, vUv);`).join(
 }`;
 
 // The mural's outline is soft, to meet a plain wall's edge, and the holes inside it stay sharp. uA is the mask as the image
-// has it, uS the mask as if the mural were solid, uB the blurred hidden share of uS. Hidden = uB less what the image opens (uS − uA).
+// has it, uS the mask as if the mural were solid, uB the blurred hidden shares of uS (r) and uA (g). Inside the outline,
+// hidden = uB.r less what the image opens (uS − uA). Outside it, uB.g: past a clear part of the image nothing is hidden.
 export const SOFT_FRAG = `
 precision mediump float;
 varying vec2 vUv;
 uniform sampler2D uA; uniform sampler2D uS; uniform sampler2D uB;
 void main() {
   vec4 a = texture2D(uA, vUv), s = texture2D(uS, vUv);
-  float hA = a.a * (1.0 - a.r), hS = s.a * (1.0 - s.r), hB = texture2D(uB, vUv).r;
-  float v = 1.0 - clamp(hB - (hS - hA), 0.0, 1.0);
+  float hA = a.a * (1.0 - a.r), hS = s.a * (1.0 - s.r);
+  vec2 hB = texture2D(uB, vUv).rg;
+  float v = 1.0 - clamp(mix(hB.g, hB.r - (hS - hA), hS), 0.0, 1.0);
   gl_FragColor = vec4(v, v, v, 1.0);
 }`;
 
@@ -91,20 +93,24 @@ void main() {
 }`;
 
 export const GAUSS_TAPS = 12;
+/** Blurs the hidden shares of two masks at once, uT's in red and uU's in green. The second pass reads the first's result from uT. */
 export const GAUSS_FRAG = `
 precision mediump float;
 varying vec2 vUv;
-uniform sampler2D uT; uniform vec2 uStep; uniform float uSigma; uniform float uFirst;
-float hid(vec2 p) { vec4 c = texture2D(uT, p); return uFirst > 0.5 ? c.a * (1.0 - c.r) : c.r; }
+uniform sampler2D uT; uniform sampler2D uU; uniform vec2 uStep; uniform float uSigma; uniform float uFirst;
+vec2 hid(vec2 p) {
+  vec4 c = texture2D(uT, p), d = texture2D(uU, p);
+  return uFirst > 0.5 ? vec2(c.a * (1.0 - c.r), d.a * (1.0 - d.r)) : c.rg;
+}
 void main() {
-  float s = hid(vUv), w = 1.0;
+  vec2 s = hid(vUv);
+  float w = 1.0;
   for (int i = 1; i <= ${GAUSS_TAPS}; i++) {
     float x = float(i), k = exp(-0.5 * x * x / (uSigma * uSigma));
     s += k * (hid(vUv + uStep * x) + hid(vUv - uStep * x));
     w += 2.0 * k;
   }
-  float h = s / w;
-  gl_FragColor = vec4(h, h, h, 1.0);
+  gl_FragColor = vec4(s / w, 0.0, 1.0);
 }`;
 
 // Fog records seen or hidden: a partial share would add up over the commits until the floor counts as explored.

@@ -28,10 +28,11 @@ def tree(d, at):
 
 
 def gate(d, at):
-    for x in range(8, 257, 40):
-        d.rectangle(at(x - 6, 4, x + 6, 252), fill=INK)
-    for y in (24, 200, 246):
-        d.rectangle(at(2, y - 6, 254, y + 6), fill=INK)
+    # Solid out to the picture's sides: a clear margin there lets a line of light by that looks like a gap beside the door.
+    for x in range(6, 257, 40):
+        d.rectangle(at(x - 6, 0, x + (10 if x > 240 else 6), 256), fill=INK)
+    for y in (24, 200, 250):
+        d.rectangle(at(0, y - 6, 256, y + 6), fill=INK)
 
 
 def strips(d, at):

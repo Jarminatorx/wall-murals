@@ -1,6 +1,16 @@
 /** How far along a neighbouring wall a door's jamb reaches, in grid squares: past any bulb's blur at the seam. */
 export const JAMB_REACH = 1;
 
+/** How soon a jamb's wall counts as stopping all the light: small, so the seam stays dark, and past one step of an 8-bit mask. */
+export const JAMB_EASE = 0.01;
+
+/**
+ * The share a door's line stops of the light its neighbours let by, where the line stops `all` and its jambs alone `jambs`.
+ * The neighbours' own shadows multiply the light as well, and counting a jamb in both narrows the light beside the door.
+ * Where a neighbour stops everything this is 0, and its own shadow stays as it is. Shader twin: GROUP_FRAG.
+ */
+export const withoutJambs = (all, jambs) => Math.max(0, Math.min(1, all) - jambs) / (1 - jambs + JAMB_EASE * jambs);
+
 /**
  * The stretch of each neighbouring wall that runs on from an end of a door's `line`, straight along it: { line, from },
  * `from` being the neighbour's index. A door's murals and the walls beside it cast in separate masks, which multiply: at the
