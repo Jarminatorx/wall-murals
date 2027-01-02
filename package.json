@@ -1,6 +1,6 @@
 {
   "name": "wall-murals",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "Wall Murals (Foundry VTT module): the panel kit, and test dependencies",
   "scripts": {
     "test": "vitest run",
