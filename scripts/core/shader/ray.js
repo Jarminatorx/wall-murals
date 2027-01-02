@@ -1,4 +1,4 @@
-import { NEAR_GONE } from "../shadow/edges.js";
+import { THINNEST_AT } from "../shadow/edges.js";
 import { MAX_SAMPLES, STEPS_PER_TEXEL } from "../shadow/steps.js";
 
 export const RAY = `/** edgeSoft: an edge's width, and how far its middle sits outside it. */
@@ -9,11 +9,8 @@ void clipLinear(float f0, float fv, float a, float b, inout float lo, inout floa
   lo = max(lo, min(t1, t2));
   hi = min(hi, max(t1, t2));
 }
-/** nearHalf: the thickness on the light's side of the line. */
-float nearHalf(float dv, vec3 V) { return uHalf * (1.0 - smoothstep(0.0, ${NEAR_GONE.toFixed(4)}, abs(dv) / max(1e-9, length(V.xy)))); }
-void clipDepth(float d0, float dv, float near, inout float lo, inout float hi) {
-  clipLinear(d0, dv, dv > 0.0 ? -uHalf : -near, dv > 0.0 ? near : uHalf, lo, hi);
-}
+/** depthHalf: half the depth that stops a ray, on each side of the line. */
+float depthHalf(float dv, vec3 V) { return uHalf * (1.0 - 0.5 * smoothstep(0.0, ${THINNEST_AT.toFixed(4)}, abs(dv) / max(1e-9, length(V.xy)))); }
 float between(float v, float lo, float hi, float gap) { return min(ramp(v - lo, gap), ramp(hi - v, gap)); }
 /** wayStops: the share of this ray that the walls round a doorway stop. */
 float wayStops(vec3 O, vec3 V, float n) {
@@ -47,8 +44,8 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   vec2 rel = O.xy - uA;
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
   // Within the soft width in front of the near face, read the point as far behind it.
-  float near = nearHalf(dv, V);
-  float dist = abs(d0) - near;
+  float deep = depthHalf(dv, V);
+  float dist = abs(d0) - deep;
   bool front = uSoft > 0.0 && d0 * dv >= 0.0 && dist > 0.0 && dist < uSoftFront;
   fl = front ? clamp(1.0 - dist / uSoftFront, 0.0, 1.0) : 1.0;
   if (front) {
@@ -73,7 +70,7 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
     float tc = -d0 / dv;
     if (tc < lo || tc > hi) return vec4(1.0, 1.0, 1.0, 0.0);
     lo = tc; hi = tc;
-  } else clipDepth(d0, dv, near, lo, hi);
+  } else clipLinear(d0, dv, -deep, deep, lo, hi);
   if (hi < lo) return vec4(1.0, 1.0, 1.0, 0.0);
   // stepsPerSample, steps and levelFor.
   float span = hi - lo;
@@ -97,7 +94,7 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
     gSharp = uEye > 0.5 ? 1.0 / max(1e-3, max(m, gt)) : 1.0;
   }
   // The least any step lets through, darkened for a path longer than the thickness.
-  float k = thin ? 1.0 : max(1.0, span * length(V.xy) / (2.0 * uHalf));
+  float k = thin ? 1.0 : max(1.0, span * length(V.xy) / (2.0 * deep));
   vec3 least = vec3(1.0);
   float solid = 0.0, fillW = 0.0;
   for (int i = 0; i < ${MAX_SAMPLES}; i++) {

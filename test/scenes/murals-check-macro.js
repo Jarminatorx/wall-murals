@@ -305,9 +305,9 @@
         press: flip("Set the height to 25", settings([`${ID}.floorLampHeight`, 25]), "Set it to 10", settings([`${ID}.floorLampHeight`, 10]))
       },
       {
-        title: "A thick mural's shadow starts at the wall", conditions: "The mural is 3 ft thick. The lamp stands below the white line, off to the left.", you: "Press Move the lamp in line, then Move it back.",
-        expect: "With the lamp off to the left, the tree's shadow starts at the white line, and the floor below the line is lit.",
-        pass: "Nothing dark lies below the line, until the lamp is in line with it.", fail: "A piece of the trunk's shadow lies below the line from the start.",
+        title: "A thick mural's shadow stays on the wall", conditions: "The mural is 3 ft thick. The lamp stands below the white line, off to the left.", you: "Press Move the lamp in line, then Move it back.",
+        expect: "The foot of the trunk's shadow stays in the same place across the white line, wherever the lamp is.",
+        pass: "The foot only widens with the lamp in line, and the shadow has no gap in it.", fail: "The foot jumps across the line, or a sliver of light lies inside the shadow.",
         setup: [AT_STAGE, set("wall", { thickness: 3 }), lampBack({ x: sq(5) })], press: flip("Move the lamp in line", lampBack({ x: sq(3.5), y: sq(LINE) }), "Move it back", lampBack({ x: sq(5) }))
       }
     ]

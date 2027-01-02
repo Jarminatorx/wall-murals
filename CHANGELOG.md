@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## 2.1.4
+- A thick mural's shadow stays centred on the wall's line as the light goes round, where its foot changed sides. With the light to one side, a quarter of the thickness shows in front of the line.
 - A thick mural with a light nearly in line with its wall casts one whole shadow, with no sliver of light in it.
 
 ## 2.1.3

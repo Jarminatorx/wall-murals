@@ -2,7 +2,7 @@ import { BLUR_LEVELS } from "../image-copies/pyramids.js";
 import { LOOK_DEFAULTS } from "../look/look.js";
 import { blurPaneW, fillShare } from "../look/texel.js";
 import { ramp, wallTexel } from "../look/wall-texel.js";
-import { softFront, edgeSoft, edgeFade, nearHalf } from "./edges.js";
+import { softFront, edgeSoft, edgeFade, depthHalf } from "./edges.js";
 import { ofTheOpen, wayStops } from "./jambs.js";
 import { castBottom, castTop, pieceU } from "./mural.js";
 import { muralRig, bulbSamples, rigSample, bulbOffset, bulbGap } from "./rig.js";
@@ -69,10 +69,10 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   let { O, V } = rayFrom(m, rig, px, py);
   let rx = O[0] - m.ax, ry = O[1] - m.ay;
   let d0 = rx * m.nx + ry * m.ny, dv = V[0] * m.nx + V[1] * m.ny;
-  const near = nearHalf(m.half, dv, V);
+  const deep = depthHalf(m.half, dv, V);
   // Just in front of the mural (its near face, or the line of a thin one) the ray misses it. It reads the point as far
   // behind that face instead and fades out, which turns the step at the face into a ramp wider than the mask's texels.
-  const dist = Math.abs(d0) - near, front = m.soft > 0 && d0 * dv >= 0 && dist > 0 && dist < softFront(m);
+  const dist = Math.abs(d0) - deep, front = m.soft > 0 && d0 * dv >= 0 && dist > 0 && dist < softFront(m);
   if (front) {
     const back = 2 * dist * Math.sign(d0);
     O = [O[0] - back * m.nx, O[1] - back * m.ny, O[2]];
@@ -96,7 +96,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     const tc = -d0 / dv;
     if (tc < r.lo || tc > r.hi) return withSolid([1, 1, 1], 0);
     r.lo = r.hi = tc;
-  } else clipDepth(d0, dv, m.half, near, r);
+  } else clipLinear(d0, dv, -deep, deep, r);
   if (r.hi < r.lo) return withSolid([1, 1, 1], 0);
   const look = m.look ?? LOOK_DEFAULTS;
   const span = r.hi - r.lo, ns = thin ? 1 : steps(m, look, span, ve, V[2], texW, texH, stepsPerSample(maxSteps, n));
@@ -106,7 +106,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   const gapU = gap * Math.abs((m.u1 ?? 1) - (m.u0 ?? 0)) / m.len, gapV = gap / (m.top - m.bottom);
   // The image is pushed straight through the thickness. The least light any step passes gives one crisp shadow, and a
   // path longer than the thickness darkens it further: least^(path in plan ÷ thickness).
-  const k = thin ? 1 : Math.max(1, span * Math.hypot(V[0], V[1]) / (2 * m.half));
+  const k = thin ? 1 : Math.max(1, span * Math.hypot(V[0], V[1]) / (2 * deep));
   const least = [1, 1, 1], out = { fill: 0 };
   let solid = 0;
   for (let i = 0; i < ns; i++) {
@@ -135,9 +135,6 @@ export function rayFrom(m, rig, px, py) {
   const k = (m.top - rig.floor + 1) / Math.max(rig.dz, 1e-3);
   return { O, V: [rig.dx * k, rig.dy * k, rig.dz * k] };
 }
-
-/** Narrows r to the mural's depth: `near` on the light's side of the line, `half` behind it. */
-const clipDepth = (d0, dv, half, near, r) => clipLinear(d0, dv, dv > 0 ? -half : -near, dv > 0 ? near : half, r);
 
 /** Narrows r to the t where f0 + t·fv lies within [a, b]. Shader twin: clipLinear. */
 function clipLinear(f0, fv, a, b, r) {

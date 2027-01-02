@@ -17,7 +17,8 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 - A ray keeps the least light any step passes. This gives one continuous shadow of every feature it crosses, with no ghost copies.
 - A faster `dilate` with running sums (van Herk) was no faster in V8.
-- Half of a mural's thickness stood in front of the wall's line whatever the light, and darkened the floor on the light's side. `nearHalf` (`core/shadow/edges.js`) lets it shrink to nothing as the light leaves the wall's line, over `NEAR_GONE` (0.35, about 20°): the full thickness stays for a light in line with the wall.
+- Half of a mural's thickness stood in front of the wall's line whatever the light, and darkened the floor on the light's side as a lump (up to 2.1.2). With none in front (2.1.3) the shadow's foot changed sides as the light crossed the wall's line. `depthHalf` (`core/shadow/edges.js`) thins the mural evenly on both sides instead, to half its thickness, as the light leaves the line, over `THINNEST_AT` (0.35, about 20°). The user chose it from a mock-up.
+- The soft front reads a point mirrored across the mural's near face. Mirrored across the wall's line, a thick mural with a light nearly in line drew a ghost of its far side, with a sliver of light between.
 
 ### Soft edges from the bulb
 
