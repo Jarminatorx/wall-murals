@@ -70,21 +70,13 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   let rx = O[0] - m.ax, ry = O[1] - m.ay;
   let d0 = rx * m.nx + ry * m.ny, dv = V[0] * m.nx + V[1] * m.ny;
   const near = nearHalf(m.half, dv, V);
-  // Just in front of the wall's line the ray misses the wall. It reads the mirror point behind instead and fades out,
-  // which turns the step along the line into a ramp wider than the mask's texels.
-  const dist = Math.abs(d0) - near;
-  const crosses = Math.abs(dv) > 1e-9 && -d0 / dv >= 0 && -d0 / dv <= 1;
-  // Beside a thick mural in line with the light, a ray can enter its side without crossing the middle: that is real shadow, which the soft front doesn't fade.
-  const box = { lo: 0, hi: 1 };
-  if (m.half > 0) {
-    clipDepth(d0, dv, m.half, near, box);
-    clipLinear(rx * m.ex + ry * m.ey, V[0] * m.ex + V[1] * m.ey, 0, m.len, box);
-  }
-  const enters = m.half > 0 && box.hi > box.lo;
-  const front = m.soft > 0 && !crosses && dist < softFront(m);
+  // Just in front of the mural (its near face, or the line of a thin one) the ray misses it. It reads the point as far
+  // behind that face instead and fades out, which turns the step at the face into a ramp wider than the mask's texels.
+  const dist = Math.abs(d0) - near, front = m.soft > 0 && d0 * dv >= 0 && dist > 0 && dist < softFront(m);
   if (front) {
-    O = [O[0] - 2 * d0 * m.nx, O[1] - 2 * d0 * m.ny, O[2]];
-    if (rig.kind === "point") V = [V[0] + 2 * d0 * m.nx, V[1] + 2 * d0 * m.ny, V[2]];
+    const back = 2 * dist * Math.sign(d0);
+    O = [O[0] - back * m.nx, O[1] - back * m.ny, O[2]];
+    if (rig.kind === "point") V = [V[0] + back * m.nx, V[1] + back * m.ny, V[2]];
     rx = O[0] - m.ax; ry = O[1] - m.ay;
     d0 = rx * m.nx + ry * m.ny; dv = V[0] * m.nx + V[1] * m.ny;
   }
@@ -131,7 +123,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     const mx = Math.max(T0[0], T0[1], T0[2]), sm = Math.min(1, Math.max(0, mx / 0.03)), lets = sm * sm * (3 - 2 * sm);
     solid = Math.max(solid, cov * Math.max(out.fill * fillShare(look), eye ? 0 : 1 - lets));
   }
-  const fl = edgeFade(m, dist, front && !enters);
+  const fl = edgeFade(m, dist, front);
   return withSolid(least.map(v => 1 - fl * (1 - Math.max(0, v) ** k)), solid * fl);
 }
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- A thick mural with a light nearly in line with its wall casts one whole shadow, with no sliver of light in it.
+
 ## 2.1.3
 - A thick mural's shadow starts at the wall's line when the light is off to one side, where half of the thickness darkened the floor in front of the wall. In line with the light it keeps its full thickness. What tokens see past a thick mural follows.
 - No light flashes at a swing door's hinge as it starts to open or finishes closing.

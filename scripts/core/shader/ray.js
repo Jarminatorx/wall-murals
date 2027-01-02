@@ -46,22 +46,15 @@ vec2 crossTexels(vec3 O, vec3 V) {
 vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   vec2 rel = O.xy - uA;
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
-  // Within the soft width on the light's side, read the mirror point behind the wall.
+  // Within the soft width in front of the near face, read the point as far behind it.
   float near = nearHalf(dv, V);
   float dist = abs(d0) - near;
-  bool crosses = abs(dv) > 1e-9 && -d0 / dv >= 0.0 && -d0 / dv <= 1.0;
-  // Beside a thick mural in line with the light, a ray can enter its side without crossing the middle: that is real shadow, which the soft front doesn't fade.
-  float boxLo = 0.0, boxHi = 1.0;
-  if (uHalf > 0.0) {
-    clipDepth(d0, dv, near, boxLo, boxHi);
-    clipLinear(dot(rel, uE), dot(V.xy, uE), 0.0, uLen, boxLo, boxHi);
-  }
-  bool enters = uHalf > 0.0 && boxHi > boxLo;
-  bool front = uSoft > 0.0 && !crosses && dist < uSoftFront;
-  fl = front && !enters ? clamp(1.0 - dist / uSoftFront, 0.0, 1.0) : 1.0;
+  bool front = uSoft > 0.0 && d0 * dv >= 0.0 && dist > 0.0 && dist < uSoftFront;
+  fl = front ? clamp(1.0 - dist / uSoftFront, 0.0, 1.0) : 1.0;
   if (front) {
-    O.xy -= 2.0 * d0 * uN;
-    if (uKind < 0.5) V.xy += 2.0 * d0 * uN;
+    float back = 2.0 * dist * sign(d0);
+    O.xy -= back * uN;
+    if (uKind < 0.5) V.xy += back * uN;
     rel = O.xy - uA;
     d0 = dot(rel, uN); dv = dot(V.xy, uN);
   }

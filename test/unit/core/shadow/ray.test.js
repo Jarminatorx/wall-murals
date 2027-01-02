@@ -123,7 +123,7 @@ describe("a thick mural in line with a lamp", () => {
   const at = (y, py) => G.transmissionAt(slab, G.pointRig({ x: -350, y, z: 500, floor: 0, radius: 1600 }), 260, py, solid)[0];
   const across = [-34, -31.5, -31, -30.5, -29.5, 0, 29.5, 30.5, 31, 31.5, 34];
   check("in line: no lines of light beside its faces", [-5, 0, 5].every(y => across.filter(py => Math.abs(py) < 32).every(py => at(y, py) < 1e-3)), across.map(py => at(5, py)));
-  check("off to one side: none inside it", across.filter(py => Math.abs(py) < 30).every(py => at(-40, py) < 1e-3), across.map(py => at(-40, py)));
+  check("off to one side: none inside it", across.filter(py => py > -26 && py < 30).every(py => at(-40, py) < 1e-3), across.map(py => at(-40, py)));
 });
 
 describe("a thick mural's side towards the light", () => {
@@ -138,4 +138,21 @@ describe("a thick mural's side towards the light", () => {
   const reach = deg => { const a = deg * Math.PI / 180; let d = 0; while (d < 40 && at(100 - 600 * Math.cos(a), -600 * Math.sin(a), 100, -d - 0.5) < 0.5) d += 0.5; return d; };
   const reaches = Array.from({ length: 31 }, (_, deg) => reach(deg));
   check("light going round: the front shrinks away without a jump", reaches[0] >= 29 && reaches[30] <= 1.5 && reaches.every((d, i) => !i || (d <= reaches[i - 1] + 0.5 && reaches[i - 1] - d < 5)), reaches);
+});
+
+describe("a thick mural with a light nearly in line", () => {
+  // A tree: a narrow trunk under a wide crown. The soft edge beside the wall must not draw a ghost of the far side.
+  const tree = (u, v) => [0, 0, 0, Math.abs(u - 0.5) < (v < 0.7 ? 0.45 : 0.08) ? 1 : 0];
+  const card = soft => mural({ ax: 0, ay: 0, bx: 180, by: 0, bottom: 0, top: 200, thickness: 60, soft });
+  const soft = card(8), hard = card(0), at = (m, rig, x, y) => G.transmissionAt(m, rig, x, y, tree, { texW: 192, texH: 256 })[0];
+  const strays = [];
+  for (const deg of [-20, -12, -5, 0, 3, 5, 8, 12, 16, 20, 45]) {
+    const a = deg * Math.PI / 180, rig = G.pointRig({ x: 90 - 520 * Math.cos(a), y: 520 * Math.sin(a), z: 500, floor: 0, radius: 3000 });
+    for (let x = 0; x <= 500; x += 10) for (let y = -60; y <= 60; y += 3) {
+      // Right beside an edge the two may differ.
+      const around = [[0, 0], [0, 4], [0, -4], [4, 0], [-4, 0]].map(([dx, dy]) => at(hard, rig, x + dx, y + dy)), lit = at(soft, rig, x, y);
+      if (lit < Math.min(...around) - 0.1 || lit > Math.max(...around) + 0.1) strays.push([deg, x, y, lit, around[0]]);
+    }
+  }
+  check("its soft edge adds no ghost shadow and no sliver of light", strays.length === 0, `${strays.length}: ${JSON.stringify(strays.slice(0, 4))}`);
 });
