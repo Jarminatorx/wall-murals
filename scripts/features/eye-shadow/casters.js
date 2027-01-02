@@ -35,7 +35,7 @@ export function loadingDoors() {
 export function sightMurals() {
   return current()
     // A mural that lets no sight by keeps the plain wall's.
-    .filter(({ doc, jamb }) => !jamb && sightFromImage(doc) && !(isDoor(doc) && !slowDoorsRuns()) && !solidSight(doc))
+    .filter(({ doc }) => sightFromImage(doc) && !(isDoor(doc) && !slowDoorsRuns()) && !solidSight(doc))
     .map(e => ({ e, src: imageSrc(e.doc) }))
     .filter(({ src }) => src);
 }

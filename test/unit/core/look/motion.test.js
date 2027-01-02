@@ -37,3 +37,58 @@ describe("rotation and motion", () => {
   check("drift: down the image at 90°", near(G.animatedLook({ ...base, spin: 0, driftAngle: 90 }, 0.2, { lenPx: 400, heightPx: 100, grid: 100 }).offsetY, 20 / 100));
   check("still: the look as it is", G.animatedLook(G.lookFrom({}), 5, { lenPx: 400, heightPx: 100 }) !== undefined);
 });
+
+describe("a wall's motion clock", () => {
+  const surface = { lenPx: 400, heightPx: 400, grid: 100 };
+  let now = 0;
+  const clockFrom = seed => { now = 0; return new G.MotionClock({ seed, time: () => now }); };
+  const moved = (clock, more, ms) => { now += ms; return G.animatedLook(G.lookFrom(more), clock, surface); };
+
+  const spin = clockFrom(0);
+  moved(spin, {}, 0);
+  check("spin: starts from the image as placed, however long it stood still", near(moved(spin, { spin: 45 }, 7654).rotation, 0));
+  check("spin: turns at its speed", near(moved(spin, { spin: 45 }, 1000).rotation, 45));
+  const drag = [40, 20, 5, 1, -5].map(speed => moved(spin, { spin: speed }, 0).rotation);
+  check("spin: a drag over the speeds turns nothing", drag.every(angle => near(angle, 45)), drag);
+  check("spin: and carries on from there", near(moved(spin, { spin: 10 }, 0).rotation, 45) && near(moved(spin, { spin: 10 }, 1000).rotation, 55));
+  check("spin: off, back to the image as placed", near(moved(spin, { spin: 0 }, 500).rotation ?? 0, 0) && near(moved(spin, { spin: 45 }, 3000).rotation, 0));
+  check("a wall that loads moving keeps its own phase", near(moved(clockFrom(3), { spin: 10 }, 0).rotation, 30));
+
+  const drift = clockFrom(0), tiled = { tile: "repeat", scaleX: 0.25 };
+  moved(drift, { ...tiled, drift: 0.5 }, 0);
+  const slid = moved(drift, { ...tiled, drift: 0.5 }, 1000).offsetX;
+  check("drift: a new speed or direction carries on", near(slid, 50 / 400) && near(moved(drift, { ...tiled, drift: 3 }, 0).offsetX, slid) && near(moved(drift, { ...tiled, drift: 3, driftAngle: 90 }, 0).offsetX, slid));
+  const pulse = clockFrom(0);
+  moved(pulse, { pulse: 0.5, pulseSpeed: 0.5 }, 0);
+  const grown = moved(pulse, { pulse: 0.5, pulseSpeed: 0.5 }, 300).scaleX;
+  check("pulse: a new speed carries on", grown > 1.1 && near(moved(pulse, { pulse: 0.5, pulseSpeed: 2 }, 0).scaleX, grown));
+  const vortex = clockFrom(0), swirl = { swirl: 30, swirlRadius: 1 };
+  moved(vortex, { ...swirl, swirlSpeed: 20 }, 0);
+  const shares = [20, 60, -60].map((speed, i) => moved(vortex, { ...swirl, swirlSpeed: speed }, i ? 0 : 2000).fx.D[2]);
+  check("swirl speed: a new speed carries on", shares.every(share => near(share, shares[0])), shares);
+});
+
+describe("motions that run for a minute", () => {
+  // The largest step between two frames: a loop that jumps would stand out.
+  const surface = { lenPx: 400, heightPx: 400, grid: 100 }, TAU = 2 * Math.PI;
+  const readAt = (look, t, u, v) => { const moved = G.animatedLook(look, t, surface), { uv } = G.imageRead(moved, u, v, 0, moved.fx); return uv.flatMap(x => [Math.cos(TAU * x), Math.sin(TAU * x)]); };
+  function largestStep(look) {
+    let largest = 0;
+    for (const [u, v] of [[0.5, 0.5], [0.37, 0.61], [0.2, 0.45]]) {
+      let was = readAt(look, 0, u, v);
+      for (let frame = 1; frame <= 3600; frame++) {
+        const is = readAt(look, frame / 60, u, v);
+        largest = Math.max(largest, ...is.map((value, i) => Math.abs(value - was[i])));
+        was = is;
+      }
+    }
+    return largest;
+  }
+  for (const [name, look, most] of [
+    ["ripple", { ripple: 1 }, 0.01], ["ripple one way", { ripple: 1, rippleAngle: 30 }, 0.01], ["spin", { spin: 45 }, 0.06],
+    ["drift", { tile: "repeat", scaleX: 0.25, drift: 0.5 }, 0.08], ["drift, mirrored", { tile: "mirror", scaleX: 0.25, drift: 0.5, driftAngle: 30 }, 0.08], ["pulse", { pulse: 0.4 }, 0.06]
+  ]) {
+    const largest = largestStep(G.lookFrom(look));
+    check(`${name}: no jump where it loops`, largest > 0 && largest < most, largest);
+  }
+});

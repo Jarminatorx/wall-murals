@@ -15,17 +15,18 @@ const amountOf = m => readFlag(SWAY_FLAGS.amount, m.amount, 0);
 export const swaying = m => !!m && Math.abs(amountOf(m)) > 1e-6;
 
 /**
- * How far the mural's top leans (scene units, + towards end b) at `now` (ms), within ±amount. The gusts are sines at
+ * How far the mural's top leans (scene units, + towards end b) after `swings`, within ±amount. The gusts are sines at
  * unrelated rates, so the sum never settles into a visible repeat.
  */
-export function swayOffset(m, now = Date.now(), phase = 0) {
-  const amount = amountOf(m), speed = readFlag(SWAY_FLAGS.speed, m.speed), gust = readFlag(SWAY_FLAGS.gust, m.gust);
+export function swayAt(m, swings) {
+  const amount = amountOf(m), gust = readFlag(SWAY_FLAGS.gust, m.gust), w = 2 * Math.PI * swings;
   if (!amount) return 0;
-  const t = (now - (Number(m.epoch) || 0)) / 1000 * speed + phase, w = 2 * Math.PI;
-  const swing = Math.sin(w * t);
-  const gusts = 0.5 * Math.sin(w * 2.37 * t + 1.3) + 0.3 * Math.sin(w * 0.41 * t + 4.1) + 0.2 * Math.sin(w * 5.13 * t + 0.7);
-  return amount * ((1 - 0.6 * gust) * swing + 0.6 * gust * gusts);
+  const gusts = 0.5 * Math.sin(2.37 * w + 1.3) + 0.3 * Math.sin(0.41 * w + 4.1) + 0.2 * Math.sin(5.13 * w + 0.7);
+  return amount * ((1 - 0.6 * gust) * Math.sin(w) + 0.6 * gust * gusts);
 }
+
+/** What a clock needs of a sway: its speed and when it was started. */
+export const swayPace = m => ({ speed: readFlag(SWAY_FLAGS.speed, m.speed), epoch: Number(m.epoch) || 0 });
 
 /** A steady phase (0–1) from an id, so neighbouring murals sway out of step. */
 export function phaseOf(id) {

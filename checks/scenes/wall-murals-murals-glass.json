@@ -171,7 +171,7 @@
               "flags.wall-murals.mural.thickness": 0,
               "flags.wall-murals.mural.face": false,
               "flags.wall-murals.mural.saturation": 1,
-              "flags.wall-murals.mural.tint": "#ffffff",
+              "flags.wall-murals.mural.tint": "#000000",
               "flags.wall-murals.mural.alphaInvert": false,
               "flags.wall-murals.mural.alphaGain": 1,
               "flags.wall-murals.mural.alphaLift": 0,
@@ -260,7 +260,7 @@
           },
           {
             "title": "Tint colours the glass",
-            "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. Tint is white.",
+            "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. Tint is black, which is no tint.",
             "you": "Press Tint it red, then Clear the tint.",
             "expect": "With the red tint, every patch of glass on the floor is a shade of red.",
             "pass": "No blue, green or yellow patch is left.",
@@ -294,7 +294,7 @@
                       "type": "Wall",
                       "id": "wall",
                       "changes": {
-                        "flags.wall-murals.mural.tint": "#ffffff"
+                        "flags.wall-murals.mural.tint": "#000000"
                       }
                     }
                   ]
@@ -558,7 +558,7 @@
             "thickness": 0,
             "face": false,
             "saturation": 1,
-            "tint": "#ffffff",
+            "tint": "#000000",
             "alphaInvert": false,
             "alphaGain": 1,
             "alphaLift": 0,

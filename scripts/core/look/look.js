@@ -49,7 +49,7 @@ export function lookFrom(o = {}) {
     ...look, ...fx.fxLook(o),
     ...(o.fx ? { fx: o.fx } : {}),
     tintR, tintG, tintB, baseR, baseG, baseB, fillR, fillG, fillB,
-    aspect: o.aspect ?? 1, ripplePhase: o.ripplePhase ?? 0,
+    aspect: o.aspect ?? 1,
     ...patternPlacement(o)
   };
 }

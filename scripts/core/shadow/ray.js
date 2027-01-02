@@ -2,8 +2,8 @@ import { BLUR_LEVELS } from "../image-copies/pyramids.js";
 import { LOOK_DEFAULTS } from "../look/look.js";
 import { blurPaneW, fillShare } from "../look/texel.js";
 import { ramp, wallTexel } from "../look/wall-texel.js";
-import { softFront, edgeSoft, edgeFade } from "./edges.js";
-import { withoutJambs } from "./jambs.js";
+import { softFront, edgeSoft, edgeFade, nearHalf } from "./edges.js";
+import { ofTheOpen, wayStops } from "./jambs.js";
 import { castBottom, castTop, pieceU } from "./mural.js";
 import { muralRig, bulbSamples, rigSample, bulbOffset, bulbGap } from "./rig.js";
 import { MAX_SAMPLES, steps, stepsPerSample, levelFor, texelsCrossed, gapLod } from "./steps.js";
@@ -14,31 +14,28 @@ import { MAX_SAMPLES, steps, stepsPerSample, levelFor, texelsCrossed, gapLod } f
  */
 export function transmissionAt(m, rig, px, py, sample, opts = {}) {
   rig = muralRig(m, rig);
-  const n = bulbSamples(rig, opts.lightSamples ?? 1);
-  if (n === 1) return throughRay(m, rig, px, py, sample, opts, 1);
-  const sum = [0, 0, 0];
-  let solid = 0;
+  const n = bulbSamples(rig, opts.lightSamples ?? 1), stopped = [0, 0, 0, 0], way = opts.eye ? null : m.way;
+  let blocked = 0;
   for (let i = 0; i < n; i++) {
-    const T = throughRay(m, rigSample(rig, bulbOffset(i, n)), px, py, sample, opts, n);
-    for (let c = 0; c < 3; c++) sum[c] += T[c] / n;
-    solid += T.solid / n;
+    const point = n === 1 ? rig : rigSample(rig, bulbOffset(i, n)), T = throughRay(m, point, px, py, sample, opts, n);
+    const ray = way && rayFrom(m, point, px, py), stops = way ? wayStops(way, point, ray.O, ray.V, n) : 0;
+    [1 - T[0], 1 - T[1], 1 - T[2], T.solid].forEach((share, c) => { stopped[c] += Math.min(share, 1 - stops); });
+    blocked += stops;
   }
-  return withSolid(sum, solid);
+  const [r, g, b, solid] = stopped.map(share => ofTheOpen(share, blocked, n));
+  return withSolid([1 - r, 1 - g, 1 - b], solid);
 }
 
-/** A line group's light: 1 − Σ (1 − T) per channel, less its jambs' part. Shader twin: GROUP_FRAG. */
+/** A line group's light: 1 − Σ (1 − T) per channel. Shader twin: GROUP_FRAG. */
 export function groupTransmission(ms, rig, px, py, sample, opts = {}) {
-  // What the pieces stop and the solid share of it, of the whole line and of its jambs.
-  const all = [0, 0, 0, 0], jambs = [0, 0, 0, 0];
+  const stopped = [0, 0, 0];
+  let solid = 0;
   for (const m of ms) {
     const T = transmissionAt(m, rig, px, py, typeof sample === "function" ? sample : sample.get(m), opts);
-    [1 - T[0], 1 - T[1], 1 - T[2], T.solid].forEach((share, c) => {
-      all[c] += share;
-      if (m.jamb) jambs[c] += share;
-    });
+    for (let c = 0; c < 3; c++) stopped[c] += 1 - T[c];
+    solid += T.solid;
   }
-  const [r, g, b, solid] = all.map((share, c) => withoutJambs(share, Math.min(1, jambs[c])));
-  return withSolid([1 - r, 1 - g, 1 - b], solid);
+  return withSolid(stopped.map(share => Math.max(0, 1 - share)), solid);
 }
 
 /**
@@ -72,14 +69,15 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
   let { O, V } = rayFrom(m, rig, px, py);
   let rx = O[0] - m.ax, ry = O[1] - m.ay;
   let d0 = rx * m.nx + ry * m.ny, dv = V[0] * m.nx + V[1] * m.ny;
+  const near = nearHalf(m.half, dv, V);
   // Just in front of the wall's line the ray misses the wall. It reads the mirror point behind instead and fades out,
   // which turns the step along the line into a ramp wider than the mask's texels.
-  const dist = Math.abs(d0) - m.half;
+  const dist = Math.abs(d0) - near;
   const crosses = Math.abs(dv) > 1e-9 && -d0 / dv >= 0 && -d0 / dv <= 1;
   // Beside a thick mural in line with the light, a ray can enter its side without crossing the middle: that is real shadow, which the soft front doesn't fade.
   const box = { lo: 0, hi: 1 };
   if (m.half > 0) {
-    clipLinear(d0, dv, -m.half, m.half, box);
+    clipDepth(d0, dv, m.half, near, box);
     clipLinear(rx * m.ex + ry * m.ey, V[0] * m.ex + V[1] * m.ey, 0, m.len, box);
   }
   const enters = m.half > 0 && box.hi > box.lo;
@@ -106,7 +104,7 @@ function throughRay(m, rig, px, py, sample, { texW = 256, texH = 256, maxSteps =
     const tc = -d0 / dv;
     if (tc < r.lo || tc > r.hi) return withSolid([1, 1, 1], 0);
     r.lo = r.hi = tc;
-  } else clipLinear(d0, dv, -m.half, m.half, r);
+  } else clipDepth(d0, dv, m.half, near, r);
   if (r.hi < r.lo) return withSolid([1, 1, 1], 0);
   const look = m.look ?? LOOK_DEFAULTS;
   const span = r.hi - r.lo, ns = thin ? 1 : steps(m, look, span, ve, V[2], texW, texH, stepsPerSample(maxSteps, n));
@@ -145,6 +143,9 @@ export function rayFrom(m, rig, px, py) {
   const k = (m.top - rig.floor + 1) / Math.max(rig.dz, 1e-3);
   return { O, V: [rig.dx * k, rig.dy * k, rig.dz * k] };
 }
+
+/** Narrows r to the mural's depth: `near` on the light's side of the line, `half` behind it. */
+const clipDepth = (d0, dv, half, near, r) => clipLinear(d0, dv, dv > 0 ? -half : -near, dv > 0 ? near : half, r);
 
 /** Narrows r to the t where f0 + t·fv lies within [a, b]. Shader twin: clipLinear. */
 function clipLinear(f0, fv, a, b, r) {

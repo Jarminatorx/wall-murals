@@ -171,7 +171,7 @@
               "flags.wall-murals.mural.thickness": 0,
               "flags.wall-murals.mural.face": false,
               "flags.wall-murals.mural.saturation": 1,
-              "flags.wall-murals.mural.tint": "#ffffff",
+              "flags.wall-murals.mural.tint": "#000000",
               "flags.wall-murals.mural.alphaInvert": false,
               "flags.wall-murals.mural.alphaGain": 1,
               "flags.wall-murals.mural.alphaLift": 0,
@@ -302,10 +302,10 @@
           },
           {
             "title": "Tinted glass tints the view",
-            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense grey glass. Tint is red.",
+            "conditions": "It is day. A wall runs along the white line, and you look through the Player POV token below it. The mural in the middle is one pane of half-dense grey glass. Tint is red. The glass itself is grey, so it hazes the view with no tint too.",
             "you": "Look, then press Clear the tint to compare.",
             "expect": "The floor seen through the mural, above the white line, is red, and the floor below the line is grey.",
-            "pass": "Red shows above the line only, and goes after the press.",
+            "pass": "Red shows above the line only, and after the press a grey haze is left: the glass itself.",
             "fail": "The floor below the line is red too, or neither is.",
             "setup": [
               {
@@ -333,7 +333,7 @@
                     "type": "Wall",
                     "id": "wall",
                     "changes": {
-                      "flags.wall-murals.mural.tint": "#ffffff"
+                      "flags.wall-murals.mural.tint": "#000000"
                     }
                   }
                 ],
@@ -618,7 +618,7 @@
             "thickness": 0,
             "face": false,
             "saturation": 1,
-            "tint": "#ffffff",
+            "tint": "#000000",
             "alphaInvert": false,
             "alphaGain": 1,
             "alphaLift": 0,

@@ -50,4 +50,10 @@ uniform float uRows;       // rows stacked in uImage: the copies, then the pane 
 uniform float uPane;       // 1: the last row is the pane map
 uniform float uSoft;       // soft edges' width on the floor (px; 0 none)
 uniform float uSoftFront;  // how far the fade at the wall's line reaches in front of it (px)
-uniform vec3 uSoftFree;    // end a, end b, top and bottom: 1 fades out past the edge`;
+uniform vec3 uSoftFree;    // end a, end b, top and bottom: 1 fades out past the edge
+uniform float uWayOn;      // 1: a door's piece; the walls round its doorway follow (wayStops)
+uniform vec4 uWay;         // the door's line: an end, and the unit vector along it
+uniform float uWayLen;
+uniform vec3 uWayStart;    // the wall beside each end: how far it runs (0: none), its bottom and top
+uniform vec3 uWayEnd;
+uniform vec4 uWayLintel;   // the wall below the doorway and the wall above it: bottom and top of each`;

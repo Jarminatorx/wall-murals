@@ -27,6 +27,13 @@ function wallUniforms(m) {
   };
 }
 
+/** The walls round a door's doorway, for its light. */
+function wayUniforms({ way }, { eye }) {
+  const beside = side => (side ? floats(side.reach, side.bottom, side.top) : new Float32Array(3));
+  if (!way || eye) return { uWayOn: 0, uWay: new Float32Array(4), uWayLen: 0, uWayStart: beside(null), uWayEnd: beside(null), uWayLintel: new Float32Array(4) };
+  return { uWayOn: 1, uWay: floats(way.ax, way.ay, way.ex, way.ey), uWayLen: way.len, uWayStart: beside(way.start), uWayEnd: beside(way.end), uWayLintel: floats(...(way.lintel ?? [0, 0, 0, 0])) };
+}
+
 /** The base as the pass draws it, worked out here once: it is the same at every texel. */
 function baseUniform(look, { eye, paint }) {
   const base = baseModel(look);
@@ -80,7 +87,7 @@ export const layoutUniforms = ({ rect, tw, th }) => ({ uRect: floats(...rect), u
 export function muralUniforms({ mural, texture }, rig, pass) {
   const bulbRig = muralRig(mural, rig);
   return {
-    ...passUniforms(pass), ...rigUniforms(rig), ...wallUniforms(mural),
+    ...passUniforms(pass), ...rigUniforms(rig), ...wallUniforms(mural), ...wayUniforms(mural, pass),
     ...lookUniforms(mural.look, pass), ...warpUniforms(mural.look), ...pictureUniforms(texture), ...blurUniforms(texture),
     uBulb: Math.max(0, bulbRig.bulb ?? 0), uLightN: bulbSamples(bulbRig, pass.lightSamples)
   };

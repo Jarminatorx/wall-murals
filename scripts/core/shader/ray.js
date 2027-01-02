@@ -1,3 +1,4 @@
+import { NEAR_GONE } from "../shadow/edges.js";
 import { MAX_SAMPLES, STEPS_PER_TEXEL } from "../shadow/steps.js";
 
 export const RAY = `/** edgeSoft: an edge's width, and how far its middle sits outside it. */
@@ -7,6 +8,30 @@ void clipLinear(float f0, float fv, float a, float b, inout float lo, inout floa
   float t1 = (a - f0) / fv, t2 = (b - f0) / fv;
   lo = max(lo, min(t1, t2));
   hi = min(hi, max(t1, t2));
+}
+/** nearHalf: the thickness on the light's side of the line. */
+float nearHalf(float dv, vec3 V) { return uHalf * (1.0 - smoothstep(0.0, ${NEAR_GONE.toFixed(4)}, abs(dv) / max(1e-9, length(V.xy)))); }
+void clipDepth(float d0, float dv, float near, inout float lo, inout float hi) {
+  clipLinear(d0, dv, dv > 0.0 ? -uHalf : -near, dv > 0.0 ? near : uHalf, lo, hi);
+}
+float between(float v, float lo, float hi, float gap) { return min(ramp(v - lo, gap), ramp(hi - v, gap)); }
+/** wayStops: the share of this ray that the walls round a doorway stop. */
+float wayStops(vec3 O, vec3 V, float n) {
+  if (uWayOn < 0.5) return 0.0;
+  vec2 e = uWay.zw, rel = O.xy - uWay.xy;
+  float dv = V.y * e.x - V.x * e.y;
+  if (abs(dv) < 1e-9) return 0.0;
+  float t = -(rel.y * e.x - rel.x * e.y) / dv;
+  if (t < 0.0 || t > 1.0) return 0.0;
+  float a = dot(rel, e) + t * dot(V.xy, e), z = O.z + t * V.z;
+  float gap = n > 1.0 && uBulb > 0.0 ? 2.0 * t * (uKind < 0.5 ? uBulb : length(V) * uBulb) / sqrt(n) : 0.0;
+  float s = 0.0;
+  if (uWayStart.x > 0.0) s += between(-a, 0.0, uWayStart.x, gap) * between(z, uWayStart.y, uWayStart.z, gap);
+  if (uWayEnd.x > 0.0) s += between(a - uWayLen, 0.0, uWayEnd.x, gap) * between(z, uWayEnd.y, uWayEnd.z, gap);
+  float wall = 0.0;
+  if (uWayLintel.y > uWayLintel.x) wall = between(z, uWayLintel.x, uWayLintel.y, gap);
+  if (uWayLintel.w > uWayLintel.z) wall = max(wall, between(z, uWayLintel.z, uWayLintel.w, gap));
+  return min(1.0, s + between(a, 0.0, uWayLen, gap) * wall);
 }
 /** Where the ray from floor point O crosses the wall's line, in image texels (along, up). */
 vec2 crossTexels(vec3 O, vec3 V) {
@@ -22,12 +47,13 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
   vec2 rel = O.xy - uA;
   float d0 = dot(rel, uN), dv = dot(V.xy, uN);
   // Within the soft width on the light's side, read the mirror point behind the wall.
-  float dist = abs(d0) - uHalf;
+  float near = nearHalf(dv, V);
+  float dist = abs(d0) - near;
   bool crosses = abs(dv) > 1e-9 && -d0 / dv >= 0.0 && -d0 / dv <= 1.0;
   // Beside a thick mural in line with the light, a ray can enter its side without crossing the middle: that is real shadow, which the soft front doesn't fade.
   float boxLo = 0.0, boxHi = 1.0;
   if (uHalf > 0.0) {
-    clipLinear(d0, dv, -uHalf, uHalf, boxLo, boxHi);
+    clipDepth(d0, dv, near, boxLo, boxHi);
     clipLinear(dot(rel, uE), dot(V.xy, uE), 0.0, uLen, boxLo, boxHi);
   }
   bool enters = uHalf > 0.0 && boxHi > boxLo;
@@ -54,7 +80,7 @@ vec4 throughRay(vec3 O, vec3 V, float n, out float fl) {
     float tc = -d0 / dv;
     if (tc < lo || tc > hi) return vec4(1.0, 1.0, 1.0, 0.0);
     lo = tc; hi = tc;
-  } else clipLinear(d0, dv, -uHalf, uHalf, lo, hi);
+  } else clipDepth(d0, dv, near, lo, hi);
   if (hi < lo) return vec4(1.0, 1.0, 1.0, 0.0);
   // stepsPerSample, steps and levelFor.
   float span = hi - lo;

@@ -171,7 +171,7 @@
               "flags.wall-murals.mural.thickness": 0,
               "flags.wall-murals.mural.face": false,
               "flags.wall-murals.mural.saturation": 1,
-              "flags.wall-murals.mural.tint": "#ffffff",
+              "flags.wall-murals.mural.tint": "#000000",
               "flags.wall-murals.mural.alphaInvert": false,
               "flags.wall-murals.mural.alphaGain": 1,
               "flags.wall-murals.mural.alphaLift": 0,
@@ -295,8 +295,8 @@
             "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. Its picture is an arrow that points right. Scale is 0.6, and Spin is 45.",
             "you": "Watch the shadow for eight seconds, then press Stop it.",
             "expect": "The arrow's shadow turns round and round, clockwise.",
-            "pass": "It turns clockwise, and stops after the press.",
-            "fail": "It stands still, or turns the other way.",
+            "pass": "It turns clockwise, and points right after the press. Start it sets off from there.",
+            "fail": "It stands still, turns the other way, or starts from another angle.",
             "setup": [
               {
                 "do": "pan",
@@ -457,10 +457,10 @@
           {
             "title": "Ripple bends it like water",
             "conditions": "The scene is dark but for one lamp, at “Lamp”. The mural stands on the wall at the white line. Its picture is an arrow that points right. Ripple is 1.",
-            "you": "Watch the arrow's edges, then press Stop it.",
+            "you": "Watch the arrow's edges for twenty seconds, then press Stop it.",
             "expect": "The edges of the arrow's shadow bend in and out in waves.",
-            "pass": "The edges wave, and are straight after the press.",
-            "fail": "They are straight from the start.",
+            "pass": "The edges wave without a skip, and are straight after the press.",
+            "fail": "They are straight from the start, or skip to another place.",
             "setup": [
               {
                 "do": "pan",
@@ -570,7 +570,7 @@
             "thickness": 0,
             "face": false,
             "saturation": 1,
-            "tint": "#ffffff",
+            "tint": "#000000",
             "alphaInvert": false,
             "alphaGain": 1,
             "alphaLift": 0,

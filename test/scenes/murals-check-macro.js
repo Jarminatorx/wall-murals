@@ -19,7 +19,7 @@
 
   // What a check may change on a mural, at the value it goes back to.
   const DEFAULTS = {
-    enabled: true, source: "image", image: "", sight: "image", thickness: 0, face: false, saturation: 1, tint: "#ffffff",
+    enabled: true, source: "image", image: "", sight: "image", thickness: 0, face: false, saturation: 1, tint: "#000000",
     alphaInvert: false, alphaGain: 1, alphaLift: 0, baseColor: "#ffffff", baseTransparency: 1, sightDensity: 1, frost: 0,
     fit: "stretch", scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotation: 0, tile: "off", fillColor: "#000000", fillTransparency: 1,
     pattern: "bars", patternSize: 1, patternGap: 1, patternGapY: 1, spin: 0, drift: 0, pulse: 0, ripple: 0
@@ -148,10 +148,10 @@
         setup: [AT_STAGE], press: flip("Take the colour out", set("wall", { saturation: 0 }), "Put the colour back", set("wall", { saturation: 1 }))
       },
       {
-        title: "Tint colours the glass", conditions: `${DARK} Tint is white.`, you: "Press Tint it red, then Clear the tint.",
+        title: "Tint colours the glass", conditions: `${DARK} Tint is black, which is no tint.`, you: "Press Tint it red, then Clear the tint.",
         expect: "With the red tint, every patch of glass on the floor is a shade of red.",
         pass: "No blue, green or yellow patch is left.", fail: "Other colours still show, or the whole floor turns red.",
-        setup: [AT_STAGE], press: flip("Tint it red", set("wall", { tint: "#ff0000" }), "Clear the tint", set("wall", { tint: "#ffffff" }))
+        setup: [AT_STAGE], press: flip("Tint it red", set("wall", { tint: "#ff0000" }), "Clear the tint", set("wall", { tint: "#000000" }))
       },
       {
         title: "Base fills the gaps", conditions: `${DARK} It is a pattern of bars. Base is blue, and Base transparency is 0.6.`, you: "Look, then press Make the gaps clear to compare.",
@@ -303,6 +303,12 @@
         pass: "The shadow is there, and shortens at 25.", fail: "There is no shadow, or its length stays the same.",
         setup: [AT_STAGE, set("wall", {}, { "flags.wall-profile.top": 5 }), lampBack({ elevation: 0 })],
         press: flip("Set the height to 25", settings([`${ID}.floorLampHeight`, 25]), "Set it to 10", settings([`${ID}.floorLampHeight`, 10]))
+      },
+      {
+        title: "A thick mural's shadow starts at the wall", conditions: "The mural is 3 ft thick. The lamp stands below the white line, off to the left.", you: "Press Move the lamp in line, then Move it back.",
+        expect: "With the lamp off to the left, the tree's shadow starts at the white line, and the floor below the line is lit.",
+        pass: "Nothing dark lies below the line, until the lamp is in line with it.", fail: "A piece of the trunk's shadow lies below the line from the start.",
+        setup: [AT_STAGE, set("wall", { thickness: 3 }), lampBack({ x: sq(5) })], press: flip("Move the lamp in line", lampBack({ x: sq(3.5), y: sq(LINE) }), "Move it back", lampBack({ x: sq(5) }))
       }
     ]
   };
@@ -334,10 +340,10 @@
         setup: [AT_ROOM], press: flip("Step up to the clear half", see(8, 5.5), "Step back", see(6.5, 7.5))
       },
       {
-        title: "Tinted glass tints the view", conditions: `${PANE} Tint is red.`, you: "Look, then press Clear the tint to compare.",
+        title: "Tinted glass tints the view", conditions: `${PANE} Tint is red. The glass itself is grey, so it hazes the view with no tint too.`, you: "Look, then press Clear the tint to compare.",
         expect: "The floor seen through the mural, above the white line, is red, and the floor below the line is grey.",
-        pass: "Red shows above the line only, and goes after the press.", fail: "The floor below the line is red too, or neither is.",
-        setup: [AT_ROOM, set("wall", { image: picture("glass"), tint: "#ff0000" })], press: flip("Clear the tint", set("wall", { tint: "#ffffff" }), "Tint it red", set("wall", { tint: "#ff0000" }))
+        pass: "Red shows above the line only, and after the press a grey haze is left: the glass itself.", fail: "The floor below the line is red too, or neither is.",
+        setup: [AT_ROOM, set("wall", { image: picture("glass"), tint: "#ff0000" })], press: flip("Clear the tint", set("wall", { tint: "#000000" }), "Tint it red", set("wall", { tint: "#ff0000" }))
       },
       {
         title: "Frost blurs the view", conditions: `${PANE} Three dark stripes run up the floor.`, you: "Press Add Frost, then Take it away.",
@@ -403,7 +409,7 @@
       {
         title: "The shadow turns with a swing door", conditions: "The gate is a swing door, and it is shut.", you: "Press Open the door and watch the floor for two seconds. Then press Shut the door.",
         expect: "The bars' shadow turns with the gate as it swings open.",
-        pass: "The shadow turns as the gate turns.", fail: "It stays put, or jumps at the end.",
+        pass: "The shadow turns as the gate turns, and no light flashes at the hinge.", fail: "It stays put, jumps at the end, or a line of light shows beside the gate as it starts or stops.",
         setup: [AT_STAGE, update("Wall", "door", { "animation.type": "swing" })], press: opens, hold: 5
       },
       {
@@ -466,7 +472,7 @@
       {
         title: "Spin turns the picture", conditions: `${ARROW} Scale is 0.6, and Spin is 45.`, you: "Watch the shadow for eight seconds, then press Stop it.",
         expect: "The arrow's shadow turns round and round, clockwise.",
-        pass: "It turns clockwise, and stops after the press.", fail: "It stands still, or turns the other way.",
+        pass: "It turns clockwise, and points right after the press. Start it sets off from there.", fail: "It stands still, turns the other way, or starts from another angle.",
         setup: [AT_STAGE, set("wall", { scaleX: 0.6, scaleY: 0.6, spin: 45 })], press: startStop({ spin: 45 }), hold: 8
       },
       {
@@ -482,9 +488,9 @@
         setup: [AT_STAGE, set("wall", { scaleX: 0.6, scaleY: 0.6, pulse: 0.4 })], press: startStop({ pulse: 0.4 })
       },
       {
-        title: "Ripple bends it like water", conditions: `${ARROW} Ripple is 1.`, you: "Watch the arrow's edges, then press Stop it.",
+        title: "Ripple bends it like water", conditions: `${ARROW} Ripple is 1.`, you: "Watch the arrow's edges for twenty seconds, then press Stop it.",
         expect: "The edges of the arrow's shadow bend in and out in waves.",
-        pass: "The edges wave, and are straight after the press.", fail: "They are straight from the start.",
+        pass: "The edges wave without a skip, and are straight after the press.", fail: "They are straight from the start, or skip to another place.",
         setup: [AT_STAGE, set("wall", { ripple: 1 })], press: startStop({ ripple: 1 })
       }
     ]

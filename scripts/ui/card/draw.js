@@ -18,7 +18,7 @@ function fitCanvas(canvas, { W, H }) {
 }
 
 /**
- * `t` is in seconds (null: still), `sway` a share of the wall, `px` display px per canvas px. Returns the canvas's size, the
+ * `t` is the wall's MotionClock, or seconds (null: still), `sway` a share of the wall, `px` display px per canvas px. Returns the canvas's size, the
  * wall's rect (`inner`), the look before motion (`look`), the doorway's shares from the wall's top (`b0`, `b1`) and the
  * eye line's row (`eyeY`).
  */

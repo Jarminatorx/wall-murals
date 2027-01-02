@@ -17,6 +17,7 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 
 - A ray keeps the least light any step passes. This gives one continuous shadow of every feature it crosses, with no ghost copies.
 - A faster `dilate` with running sums (van Herk) was no faster in V8.
+- Half of a mural's thickness stood in front of the wall's line whatever the light, and darkened the floor on the light's side. `nearHalf` (`core/shadow/edges.js`) lets it shrink to nothing as the light leaves the wall's line, over `NEAR_GONE` (0.35, about 20°): the full thickness stays for a light in line with the wall.
 
 ### Soft edges from the bulb
 
@@ -242,7 +243,8 @@ These values have no recorded reason: `SIGHT.open`, `SIGHT.limited`, `SEE_THROUG
 | `glassChanged` pacing (`murals/doors/announce.js`) | 100 ms | A slider drag in the sheet would otherwise ask Slow Doors to read the door again at every step. |
 
 - The wall below and above a doorway casts as Fill, solid by default. The image fills the doorway at rest and in motion, so its scale stays the same as the door settles.
-- Plain walls that run straight on from a door join its line for one square (`JAMB_REACH`, `core/shadow/jambs.js`). Their own shadow is a separate mask, and the two let a quarter of the light through at the seam. That shadow is drawn by Penumbra as well, so the group divides the jambs' share out again: counted twice, it narrowed the light beside the door, and turning the mural on made the neighbours' shadows thicker. Slow Doors' bars multiply with the picture, so their group has the jambs too.
+- Plain walls that run straight on from a door, and a solid wall above or below its doorway, each cast a shadow of their own, and two masks that multiply let a quarter of the light through at a seam. So a door's piece averages only the bulb's points that those walls leave open (`wayStops`, `core/shadow/jambs.js`), which is exact for a leaf at any angle. Adding the walls to the door's line group instead held only for a shut door: a line of light flashed at the hinge as a swing door left the line. Counted twice, the walls also narrowed the light beside the door.
+- The motions were speed × time, so a slider drag threw the picture about. `MotionClock` (`core/look/motion.js`) adds up how far each has gone. Ripple's phase runs for ten waves before it starts again, as its two waves run at 1 and 0.7 of its speed; the panel kit's own phase starts again after one, which skips.
 - The pieces on one wall line add up what they stop before they enter the mask. Multiplying their separate averages let a thin strip of light through between a doorway and the wall above it, and up the middle of a double door.
 
 ### Sight at eye level

@@ -83,8 +83,11 @@ function compareDoors() {
   compare("lamp, a risen leaf clipped at the lintel", { rig: lampHigh, murals: [risen], source: straight });
   const doorway = muralAlong(LEVEL, { top: 100, fillTransparency: 0 }), above = muralAlong(LEVEL, { bottom: 100, top: 200, fillTransparency: 0, solid: true });
   compare("lamp with a bulb, a doorway and the wall above, added up", { rig: bulbLamp, murals: [doorway, above, second], source: stacked, lightSamples: 16, groups: [[0, 1]] });
-  const jambs = [[0, 200, 100, 200], [400, 200, 500, 200]].map(line => ({ ...muralAlong(line, { top: 200, fillTransparency: 0, solid: true }), jamb: true }));
-  compare("lamp with a bulb, a doorway between jambs", { rig: bulbLamp, murals: [doorway, ...jambs], source: stacked, lightSamples: 16, groups: [[0, 1, 2]] });
+  const side = { reach: 100, bottom: 0, top: 1e6 }, way = { ax: 100, ay: 200, ex: 1, ey: 0, len: 300, start: side, end: { ...side, reach: 1000, top: 150 }, lintel: null }, whole = { ...way, lintel: [0, 0, 100, 200] };
+  compare("lamp with a bulb, a doorway between walls", { rig: bulbLamp, murals: [{ ...doorway, way }, { ...above, way }], source: stacked, lightSamples: 16, groups: [[0, 1]] });
+  const swung = { ...muralAlong([100, 200, 360, 350], { top: 100 }), way: whole };
+  compare("lamp with a bulb, a leaf swung from the wall", { rig: bulbLamp, murals: [swung, { ...above, way }], source: stacked, lightSamples: 16 });
+  compare("directional with a bulb, a leaf swung from the wall", { rig: wideSun(3), murals: [swung], source: stacked, lightSamples: 16 });
   const left = muralAlong([100, 200, 250, 200], { top: 120, u0: 0, u1: 0.5, thickness: 6 }), right = muralAlong([250, 200, 400, 200], { top: 120, u0: 0.5, u1: 1, thickness: 6 });
   compare("directional with a bulb, a closed double door, added up", { rig: wideSun(3), murals: [left, right], source: stacked, lightSamples: 12, groups: [[0, 1]] });
 }

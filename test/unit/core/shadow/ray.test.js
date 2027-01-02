@@ -80,14 +80,14 @@ describe("a thick mural", () => {
   const g = G.transmissionAt(thick, along, 450, 0, grey)[0];
   check("end on: half see-through goes as 0.5^(path ÷ thickness)", near(g, 0.5 ** (50 / 20), 0.01), g);
   // 1 ft deep (20 px), lamp 22 ft up (440), 15 ft tall (300), a thin opaque rail across it
-  // (v 0.45–0.55, z 135–165). The front face throws it to y 29.8–44, the back face to 58.7–76: one continuous
-  // shadow between, no ghost copies or gaps.
+  // (v 0.45–0.55, z 135–165). The wall's line throws it to y 44–60, the back face to 58.7–76: one continuous
+  // shadow between, no ghost copies or gaps. The lamp stands to one side, so nothing of the thickness is in front of the line.
   const rail = (u, v) => [0, 0, 0, v >= 0.45 && v <= 0.55 ? 1 : 0];
   const m1 = mural({ ax: 0, ay: 0, bx: 400, by: 0, bottom: 0, top: 300, thickness: 20 });
   const lamp = G.pointRig({ x: 200, y: -100, z: 440, floor: 0, radius: 3000 });
   let gaps = 0, spill = 0;
-  for (let y = 32; y <= 73; y += 0.5) if (G.transmissionAt(m1, lamp, 200, y, rail, { texW: 64, texH: 64 })[0] > 0.05) gaps++;
-  for (const y of [15, 22, 84, 95]) if (G.transmissionAt(m1, lamp, 200, y, rail, { texW: 64, texH: 64 })[0] < 0.95) spill++;
+  for (let y = 46; y <= 73; y += 0.5) if (G.transmissionAt(m1, lamp, 200, y, rail, { texW: 64, texH: 64 })[0] > 0.05) gaps++;
+  for (const y of [15, 22, 40, 84, 95]) if (G.transmissionAt(m1, lamp, 200, y, rail, { texW: 64, texH: 64 })[0] < 0.95) spill++;
   check("thick at a slant: one continuous smear, no gaps", gaps === 0, `gaps ${gaps}`);
   check("thick at a slant: nothing past its two faces", spill === 0, `spill ${spill}`);
   // Steps: more for a longer or steeper path, at least 2, at most MAX_SAMPLES.
@@ -124,4 +124,18 @@ describe("a thick mural in line with a lamp", () => {
   const across = [-34, -31.5, -31, -30.5, -29.5, 0, 29.5, 30.5, 31, 31.5, 34];
   check("in line: no lines of light beside its faces", [-5, 0, 5].every(y => across.filter(py => Math.abs(py) < 32).every(py => at(y, py) < 1e-3)), across.map(py => at(5, py)));
   check("off to one side: none inside it", across.filter(py => Math.abs(py) < 30).every(py => at(-40, py) < 1e-3), across.map(py => at(-40, py)));
+});
+
+describe("a thick mural's side towards the light", () => {
+  // 3 ft thick, its faces 30 px either side of the line, with the soft edges that murals have.
+  const slab = mural({ ax: 0, ay: 0, bx: 200, by: 0, bottom: 0, top: 200, thickness: 60, soft: 8 });
+  const at = (x, y, px, py) => G.transmissionAt(slab, G.pointRig({ x, y, z: 500, floor: 0, radius: 3000 }), px, py, solid)[0];
+  const front = [-4, -10, -20, -29], behind = [1, 15, 29], aside = [[100, -400], [-300, -400], [500, -300]];
+  check("light to one side: no shadow in front of the wall's line", aside.every(([x, y]) => front.every(py => at(x, y, 100, py) > 0.99)));
+  check("light to one side: dark from the line on", aside.every(([x, y]) => behind.every(py => at(x, y, 100, py) < 0.01)));
+  check("light in line: the full thickness on both sides", [...front, ...behind].every(py => at(-350, 0, 100, py) < 0.01));
+  // How far the shadow reaches in front of the line as the lamp goes round from in line with it.
+  const reach = deg => { const a = deg * Math.PI / 180; let d = 0; while (d < 40 && at(100 - 600 * Math.cos(a), -600 * Math.sin(a), 100, -d - 0.5) < 0.5) d += 0.5; return d; };
+  const reaches = Array.from({ length: 31 }, (_, deg) => reach(deg));
+  check("light going round: the front shrinks away without a jump", reaches[0] >= 29 && reaches[30] <= 1.5 && reaches.every((d, i) => !i || (d <= reaches[i - 1] + 0.5 && reaches[i - 1] - d < 5)), reaches);
 });

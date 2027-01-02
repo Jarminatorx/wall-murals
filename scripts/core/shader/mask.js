@@ -29,7 +29,8 @@ ${RAY}
 vec4 shadeAt(vec2 P) {
   vec3 O = vec3(P, uFloor);
   float n = uBulb > 0.0 ? uLightN : 1.0;
-  vec4 sum = vec4(0.0);
+  vec4 sum = vec4(0.0);   // what the bulb's points lose (rgb), and to solid parts (alpha)
+  float blocked = 0.0;
   for (int i = 0; i < ${MAX_LIGHT_SAMPLES}; i++) {
     if (float(i) >= n) break;
     // bulbOffset and rigSample.
@@ -51,13 +52,16 @@ vec4 shadeAt(vec2 P) {
     // minutes to compile.
     float fl;
     vec4 r = throughRay(O, V, n, fl);
-    r = vec4(vec3(1.0) - fl * (vec3(1.0) - r.rgb), r.a * fl);
-    sum += r;
+    float stops = wayStops(O, V, n);
+    sum += min(fl * vec4(vec3(1.0) - r.rgb, r.a), vec4(1.0 - stops));
+    blocked += stops;
   }
   // Alpha is solidAlpha. Premultiplied, colour and alpha multiply alike over several murals.
-  if (uAdd > 0.5) return vec4(vec3(1.0) - sum.rgb / n, sum.a / n);
-  float A = 1.0 - 0.5 * sum.a / n;
-  return vec4(sum.rgb / n * A, A);
+  // ofTheOpen.
+  sum /= n - (1.0 - ${JAMB_EASE}) * blocked;
+  if (uAdd > 0.5) return sum;
+  float A = 1.0 - 0.5 * sum.a;
+  return vec4((vec3(1.0) - sum.rgb) * A, A);
 }
 void main() {
   // Four samples on a rotated grid smooth the eye shadow's staircase. The loop keeps shadeAt at one call site.
@@ -71,21 +75,15 @@ void main() {
   gl_FragColor = acc / cnt;
 }`;
 
-/**
- * A line group into the mask: uSum holds the sum of what its pieces stop (rgb) and their Fill shares (alpha), and uJambs
- * the jambs' part of it. Penumbra draws the jambs' walls itself, so their share is divided out (withoutJambs).
- */
+/** A line group into the mask: uSum holds the sum of what its pieces stop (rgb) and their Fill shares (alpha). */
 export const GROUP_FRAG = `
 // highp: DRAW_VERT declares uRect too, and the two must match to link.
 precision highp float;
 varying vec2 vWorld;
 uniform vec4 uRect;
 uniform sampler2D uSum;
-uniform sampler2D uJambs;
 void main() {
-  vec2 q = (vWorld - uRect.xy) / uRect.zw;
-  vec4 j = clamp(texture2D(uJambs, q), 0.0, 1.0);
-  vec4 c = max(clamp(texture2D(uSum, q), 0.0, 1.0) - j, 0.0) / (vec4(1.0) - (1.0 - ${JAMB_EASE}) * j);
+  vec4 c = texture2D(uSum, (vWorld - uRect.xy) / uRect.zw);
   vec3 T = clamp(vec3(1.0) - c.rgb, 0.0, 1.0);
   float A = 1.0 - 0.5 * clamp(c.a, 0.0, 1.0);
   gl_FragColor = vec4(T * A, A);

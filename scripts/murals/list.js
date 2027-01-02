@@ -1,13 +1,13 @@
 import { DOOR_IMAGE } from "../core/ids.js";
 import { readFlag, WALL_FLAGS } from "../core/flag-schema.js";
-import { animatedLook, fxMovingLook, fxOn, motionTime } from "../core/look/motion.js";
+import { animatedLook, fxMovingLook } from "../core/look/motion.js";
 import { lookFrom } from "../core/look/look.js";
 import { patternOf, patternSrc } from "../core/pattern.js";
 import { CLEAR_SRC, hasContent, isBaseAlone } from "../core/picture.js";
 import { errorOnce } from "../core/report.js";
 import { fillShare } from "../core/look/texel.js";
 import { EDGE_SOFT } from "../core/shadow/edges.js";
-import { JAMB_REACH, jambsOf } from "../core/shadow/jambs.js";
+import { jambsOf } from "../core/shadow/jambs.js";
 import { lineGroups, muralFrom } from "../core/shadow/mural.js";
 import { phaseOf, swaying } from "../core/sway.js";
 import { gridSize, pxPerUnit, viewedWalls } from "../host/canvas.js";
@@ -15,10 +15,10 @@ import { savedMural } from "../host/flags.js";
 import { wallBounds } from "../host/heights.js";
 import { doorOf, isDoor } from "./doors/pieces.js";
 import { placedLook } from "./effective-look.js";
-import { heightOfPicture, muralTop, wallHeights, wallLength } from "./heights.js";
+import { heightOfPicture, wallHeights, wallLength } from "./heights.js";
 import { dropOldPatterns, keepOnly, readyCopy } from "./images/copies.js";
 import { pictureSize } from "./images/textures.js";
-import { motionsOf, pose } from "./motion.js";
+import { clockOf, motionsOf, pose } from "./motion.js";
 import { quality } from "./quality.js";
 
 /** Values of an open wall window that the wall does not hold yet, by wall id. */
@@ -108,8 +108,8 @@ function pieceEntry(w, piece, i, fades) {
   });
   if (!mural) return null;
   const look0 = mural.look, surface = { lenPx: w.lengthPx, heightPx: (band.top - band.bottom) * k, grid: gridSize() };
-  // A still Swirl or Ripple bends the picture once; a moving one redraws.
-  if (fxOn(look0)) mural.look = animatedLook(look0, motionTime(doc.id), surface);
+  // A still Swirl or Ripple bends the picture once; a moving one redraws. The clock hears of a still look too, so a motion starts from rest.
+  mural.look = animatedLook(look0, clockOf(doc.id), surface);
   return {
     id: door ? `${doc.id}#${i}` : doc.id, wall: doc.id, doc, mural, texture: w.texture, doorLen: w.lengthPx,
     sway: w.sway, phase: phaseOf(doc.id), anim: fxMovingLook(mural.look) ? surface : null, look0,
@@ -154,14 +154,30 @@ function barEntry(w, { segment, bottom, top }, i) {
 /** Whether a plain wall stands beside the doors for light: a mural or a door has pieces of its own. */
 const stopsLight = doc => doc.light === CONST.EDGE_SENSE_TYPES.NORMAL && !isDoor(doc) && !muralFlags(doc) && !isGone(doc);
 
-/** The plain walls that run straight on from the door, as part of its line. For light only: they stop sight by themselves. */
-function jambEntries(w, tag) {
-  const { doc } = w, beside = viewedWalls().filter(other => other.id !== doc.id && stopsLight(other));
-  return jambsOf(doc.c, beside.map(({ c }) => c), JAMB_REACH * gridSize()).map(({ line, from }, i) => {
-    const { bottom, top } = wallBounds(beside[from]);
-    const entry = fillEntry(w, `${tag}${i}`, { line, bottom, top: Number.isFinite(top) ? top : Math.max(w.wall.top, muralTop(bottom, top)), look: SOLID_LOOK });
-    return entry && { ...entry, mural: { ...entry.mural, jamb: true }, jamb: true };
-  });
+/** Past any light: the top of a wall that has none, in px. */
+const ENDLESS = 1e6;
+
+/** The plain walls round a door's doorway that stop light by themselves (core/shadow/jambs.js), in px. */
+function wayOf(w) {
+  const { doc, k, band, wall, door, look } = w, beside = viewedWalls().filter(other => other.id !== doc.id && stopsLight(other)), heights = beside.map(wallBounds);
+  const { start, end } = jambsOf(doc.c, beside.map(({ c }) => c), i => heights[i].top - heights[i].bottom);
+  const px = v => Math.min(ENDLESS, Math.max(-ENDLESS, v * k)), side = at => at && { reach: at.reach, bottom: px(heights[at.from].bottom), top: px(heights[at.from].top) };
+  const [ax, ay, bx, by] = doc.c, len = Math.hypot(bx - ax, by - ay);
+  return {
+    ax, ay, ex: (bx - ax) / len, ey: (by - ay) / len, len, start: side(start), end: side(end),
+    // See-through Fill stops a part of the light, which multiplies.
+    lintel: door.doorway && fillShare(look) >= 1 ? [wall.bottom * k, band.bottom * k, band.top * k, wall.top * k] : null
+  };
+}
+
+/** Gives each of a door's entries the walls that stop light beside it. The wall round the doorway is none to itself, nor to a leaf in its line group. */
+function besideWalls(entries, way, around) {
+  const alone = { ...way, lintel: null }, groups = new Set(around.map(({ group }) => group).filter(Boolean));
+  for (const entry of entries) {
+    entry.mural.way = around.includes(entry) || groups.has(entry.group) ? alone : way;
+    entry.base += `:${JSON.stringify(entry.mural.way)}`;
+  }
+  return entries;
 }
 
 /** Entries on one wall line add up what they stop and enter the mask as one, so no strip of light shows between them. */
@@ -176,13 +192,11 @@ function groupLines(entries, tag) {
 }
 
 function doorEntries(w) {
-  const { door, wall, band } = w, entries = door.pieces.map((piece, i) => pieceEntry(w, piece, i, {}));
-  if (door.doorway) entries.push(surroundEntry(w, "below", wall.bottom, band.bottom), surroundEntry(w, "above", band.top, wall.top));
-  entries.push(...jambEntries(w, "jamb"));
-  // Bars stand in front of the picture on its own line, so the two multiply and need groups of their own, each with the jambs.
-  const bars = door.bars.map((bar, i) => barEntry(w, bar, i));
-  if (bars.length) bars.push(...jambEntries(w, "barJamb"));
-  return [...groupLines(entries.filter(Boolean), "g"), ...groupLines(bars.filter(Boolean), "b")];
+  const { door, wall, band } = w, leaves = door.pieces.map((piece, i) => pieceEntry(w, piece, i, {})).filter(Boolean);
+  const around = (door.doorway ? [surroundEntry(w, "below", wall.bottom, band.bottom), surroundEntry(w, "above", band.top, wall.top)] : []).filter(Boolean);
+  // Bars stand in front of the picture on its own line, so the two multiply and need groups of their own.
+  const bars = door.bars.map((bar, i) => barEntry(w, bar, i)).filter(Boolean);
+  return besideWalls([...groupLines([...leaves, ...around], "g"), ...groupLines(bars, "b")], wayOf(w), around);
 }
 
 function wallEntries(w, isFree) {

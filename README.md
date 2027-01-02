@@ -84,7 +84,7 @@ Penumbra's Quality setting sets how fine the shadows are. It never changes what 
 
 ## Test scenes
 
-The **Wall Murals Test Scenes** compendium holds 11 scenes with 52 checks: pictures, coloured glass and Base, placement, heights, every kind of light, sight, fog, doors, motions and the wall window. The two door scenes need Slow Doors.
+The **Wall Murals Test Scenes** compendium holds 11 scenes with 53 checks: pictures, coloured glass and Base, placement, heights, every kind of light, sight, fog, doors, motions and the wall window. The two door scenes need Slow Doors.
 
 1. Unpause the game.
 2. In Wall Murals' settings, press **Open test library** and choose **Murals**. Its scenes are imported if the world has none of them, and the checks panel opens.

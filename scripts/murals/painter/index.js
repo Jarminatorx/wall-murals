@@ -11,14 +11,14 @@ const PASS = Object.freeze({ maxSteps: MAX_SAMPLES, lightSamples: 1, supersample
 
 const cornersOf = ([x, y, w, h]) => [x, y, x + w, y, x + w, y + h, x, y + h];
 
-/** The items that draw alone, and the line groups of two or more pieces. Jambs with no piece beside them have nothing to join. */
+/** The items that draw alone, and the line groups of two or more pieces. */
 function byLine(items) {
   const lines = new Map();
   for (const item of items) {
     const line = item.group ?? item;
     lines.set(line, [...(lines.get(line) ?? []), item]);
   }
-  const pieces = [...lines.values()].filter(line => line.some(({ mural }) => !mural.jamb));
+  const pieces = [...lines.values()];
   return { alone: pieces.filter(line => line.length === 1).flat(), groups: pieces.filter(line => line.length > 1) };
 }
 
@@ -32,21 +32,11 @@ export class MuralPainter {
     this.groupProgram = PIXI.Program.from(DRAW_VERT, GROUP_FRAG);
     this.empty = new PIXI.Container();
     this.sum = null;
-    this.jambs = null;
   }
 
   clear(target, colour) {
     clearsTo(target, colour);
     this.renderer.render(this.empty, { renderTexture: target, clear: true });
-  }
-
-  /** Adds up what `pieces` stop in a scratch texture: `name` is "sum" or "jambs". */
-  addUp(name, pieces, pass) {
-    const { tw, th } = pass.layout;
-    this[name] = sizedTarget(this[name], tw, th);
-    this.clear(this[name], [0, 0, 0, 0]);
-    for (const item of pieces) this.drawMural(this[name], item, { ...pass, blendMode: addBlend(this.renderer), add: true });
-    return this[name];
   }
 
   /**
@@ -65,9 +55,11 @@ export class MuralPainter {
 
   /** Pieces on one wall line add up, then multiply in as one mural. */
   drawGroup(rt, group, pass) {
-    const jambs = group.filter(({ mural }) => mural.jamb);
-    const uSum = this.addUp("sum", group, pass), uJambs = jambs.length ? this.addUp("jambs", jambs, pass) : PIXI.Texture.EMPTY;
-    const shader = new PIXI.Shader(this.groupProgram, { ...layoutUniforms(pass.layout), uSum, uJambs });
+    const { tw, th } = pass.layout;
+    this.sum = sizedTarget(this.sum, tw, th);
+    this.clear(this.sum, [0, 0, 0, 0]);
+    for (const item of group) this.drawMural(this.sum, item, { ...pass, blendMode: addBlend(this.renderer), add: true });
+    const shader = new PIXI.Shader(this.groupProgram, { ...layoutUniforms(pass.layout), uSum: this.sum });
     this.drawPolygon(rt, cornersOf(pass.layout.rect), shader, pass.blendMode);
   }
 
@@ -92,6 +84,5 @@ export class MuralPainter {
 
   destroy() {
     this.sum = dropTarget(this.sum);
-    this.jambs = dropTarget(this.jambs);
   }
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- A thick mural's shadow starts at the wall's line when the light is off to one side, where half of the thickness darkened the floor in front of the wall. In line with the light it keeps its full thickness. What tokens see past a thick mural follows.
+- No light flashes at a swing door's hinge as it starts to open or finishes closing.
+- Ripple no longer skips every few seconds.
+- A new speed for Spin, Drift, Pulse, Ripple, Swirl or Sway carries on from where the picture is, with no jump. Spin and Drift start from the picture as placed.
+- Sway stays still when only its Speed is set.
+
 ## 2.1.2
 - A token that sees over a mural, or through its clear parts, sees no thin dark line along the mural's edge.
 - A door's mural leaves the shadows of the walls beside it as wide as they are without it.
